@@ -49,7 +49,7 @@ def test_reads_runtime_status_for_this_deployment_only(template) -> None:
     assert f":runtime/{PREFIX.replace('-', '_')}_{ENVIRONMENT}_*" in resource
     # No invoke and no create on AgentCore: runtime status, the MCP server
     # targets' status for validation, and the deletes that retry a
-    # retired server's unfinished teardown (phase-3 finding).
+    # retired server's unfinished teardown.
     every = {a for s in _role_statements(template, FN) for a in _actions(s)}
     assert {a for a in every if a.startswith("bedrock-agentcore:")} == {
         "bedrock-agentcore:GetAgentRuntime",

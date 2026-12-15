@@ -76,7 +76,7 @@ describe('syncInternalAudioModels', () => {
     });
 });
 
-// ── Speech capability descriptor (self-hosted speech models, phase 1) ──────────
+// ── Speech capability descriptor (self-hosted speech models) ──────────
 
 const MOSS_SPEECH = {
     segmentTimestamps: true,
@@ -131,7 +131,13 @@ describe('SageMaker entries from the runtime descriptor (fixture)', () => {
                     languages: ['en'],
                     maxSinglePassSeconds: 1800,
                 },
-                billing: { runtime: 'sagemaker-async', instanceType: 'ml.g5.xlarge', region: 'eu-west-1' },
+                billing: {
+                    runtime: 'sagemaker-async',
+                    instanceType: 'ml.g5.xlarge',
+                    region: 'eu-west-1',
+                    instanceTypes: ['ml.g5.xlarge', 'ml.g6.xlarge'],
+                    endpointName: 'ml-dev-model-moss-transcribe-diariz-aa7eedbc90',
+                },
             },
         ]);
     });

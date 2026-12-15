@@ -210,7 +210,44 @@ describe('deriveStatusesAt', () => {
 
     const atEnd = deriveStatusesAt(events, T0 + 60_000);
     expect(atEnd.get('b')).toBe('error');
-    expect(atEnd.get('c')).toBe('idle');
+    expect(atEnd.get('c')).toBe('skipped');
+  });
+
+  it('reads the specific ending off a step.failed event, not just the verb', () => {
+    // One failure verb, three endings: the ingest writes failed / timed_out /
+    // aborted all as `step.failed` and carries which one in `status`. A branch
+    // that was only stopped must not play back as a second failure.
+    const parallel = [
+      event(1, 'step.started', 'boom'),
+      event(1, 'step.started', 'sibling'),
+      event(1, 'step.started', 'slow'),
+      event(4, 'step.failed', 'boom', { status: 'failed' }),
+      event(4, 'step.failed', 'sibling', { status: 'aborted' }),
+      event(4, 'step.failed', 'slow', { status: 'timed_out' }),
+    ];
+    const statuses = deriveStatusesAt(parallel, T0 + 10_000);
+    expect(statuses.get('boom')).toBe('error');
+    expect(statuses.get('sibling')).toBe('aborted');
+    expect(statuses.get('slow')).toBe('timed_out');
+  });
+
+  it('a step.failed with no status still reads as a failure', () => {
+    const statuses = deriveStatusesAt([event(2, 'step.failed', 'old')], T0 + 10_000);
+    expect(statuses.get('old')).toBe('error');
+  });
+
+  it('a same-instant completion does not overwrite a stopped or timed-out verdict', () => {
+    for (const status of ['aborted', 'timed_out'] as const) {
+      const statuses = deriveStatusesAt(
+        [
+          event(1, 'step.started', 's'),
+          event(4, 'step.failed', 's', { status }),
+          event(4, 'step.completed', 's'),
+        ],
+        T0 + 10_000
+      );
+      expect(statuses.get('s')).toBe(status);
+    }
   });
 
   it('a redrive boundary clears prior step states — the new epoch re-executes', () => {

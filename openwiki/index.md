@@ -9,11 +9,11 @@ generated sections are rebuilt from route ASTs and event JSON Schemas.
 
 # Sections
 
-* [Platform Concepts](concepts/index.md) - 17 documents.
-* [Domain Services](domains/index.md) - 270 documents.
+* [Platform Concepts](concepts/index.md) - 25 documents.
+* [Domain Services](domains/index.md) - 280 documents.
 * [Event Contracts](contracts/index.md) - 46 documents.
 * [Integrations](integrations/index.md) - 1 document.
-* [Runbooks](runbooks/index.md) - 15 documents.
+* [Runbooks](runbooks/index.md) - 16 documents.
 * [Registers & Records](indexes/index.md) - 2 documents.
 
 # Reference

@@ -58,9 +58,23 @@ WITHDRAWN_SCHEMA_IDS = frozenset(
 )
 
 #: The entity types the platform still seeds. The templates-suite companion
-#: states this pair literally when validating relationship endpoints; asserted
+#: states this set literally when validating relationship endpoints; asserted
 #: here so the two cannot drift.
-STILL_SEEDED_ENTITY_TYPES = frozenset({"person", "location"})
+STILL_SEEDED_ENTITY_TYPES = frozenset(
+    {"person", "location", "narrative-location", "character", "production-location"}
+)
+
+#: System schemas RETIRED outright — replaced by another seeded contract, so there
+#: is no template to import them from. Kept apart from ``WITHDRAWN_SCHEMA_IDS``
+#: because that set is the templates suite's contract ("every withdrawn type still
+#: ships as a template"), and a retired id would fail it by having nowhere to go.
+#: The runtime path is the same for both: the seeder's reconciliation archives the
+#: row on the next run (``_withdraw_undeclared``).
+#:
+#: ``portrays`` → the ``(person, character)`` pair of ``depicts`` (narrative-location
+#: ). With ``character`` a type of its own there is nothing left for an
+#: identity-kind constraint to say, and OMC-JSON models a portrayal as a Depiction.
+RETIRED_SCHEMA_IDS = frozenset({"sch-system-relationship-portrays"})
 
 
 class TestTheWithdrawnTypesAreAbsent:
@@ -104,6 +118,33 @@ class TestTheWithdrawnTypesAreAbsent:
         )
         offenders = sorted(sid for sid in WITHDRAWN_SCHEMA_IDS if sid in source)
         assert not offenders, f"withdrawn ids present in the catalog source: {offenders}"
+
+
+class TestTheRetiredTypesAreAbsent:
+    """A retired id has no template to fall back to, so absence is all there is."""
+
+    def test_none_are_in_the_seeded_catalog(self):
+        seeded = {block.namespace for block in SYSTEM_BLOCKS}
+        assert "relationship.portrays" not in seeded
+
+    def test_retired_and_withdrawn_are_disjoint(self):
+        """One id, one fate: either it ships as a template or it is gone."""
+        assert not WITHDRAWN_SCHEMA_IDS & RETIRED_SCHEMA_IDS
+
+    def test_no_seeded_contract_still_carries_the_retired_name(self):
+        """A rename that kept the old NAME under a new id would leave the Entity
+        Service resolving the same ``relationship_type`` string to a new contract,
+        and every stored edge of the old one silently reinterpreted."""
+        names = {block.namespace.split(".", 1)[1] for block in SYSTEM_BLOCKS if block.relationship}
+        assert "portrays" not in names
+
+    def test_the_catalog_source_does_not_mention_the_retired_ids(self):
+        domain = _REPO / "backend" / "src" / "schema" / "domain"
+        source = "".join(
+            path.read_text()
+            for path in (domain / "catalog.py", *(domain / "catalog").glob("*.json"))
+        )
+        assert not sorted(sid for sid in RETIRED_SCHEMA_IDS if sid in source)
 
 
 class TestTheCompanionFileStaysInStep:

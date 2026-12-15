@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from domain.storage_roots import (
     MANAGED_DERIVED,
-    MANAGED_MEDIA_ASSETS,
+    MANAGED_UPLOADS,
     IngestState,
     Locator,
     ReadState,
@@ -176,13 +176,13 @@ class TestScope:
         assert not root.tenant_owns_key("tenant/t2/assets/a/proxy.mp4")
         assert not root.tenant_owns_key("tenant/t1")
 
-    def test_the_media_assets_root_scopes_each_tenant(self):
-        root = managed_root(MANAGED_MEDIA_ASSETS, "t1", bucket="media", region="us-east-1")
-        assert root.tenant_owns_key("assets/t1/u1/clip.mov")
-        assert root.tenant_owns_key("scratch/t1/x.png")
-        assert not root.tenant_owns_key("assets/t2/u1/clip.mov")
+    def test_the_uploads_root_scopes_each_tenant(self):
+        root = managed_root(MANAGED_UPLOADS, "t1", bucket="uploads", region="us-east-1")
+        assert root.tenant_owns_key("user/t1/u1/clip.mov")
+        assert root.tenant_owns_key("shared/t1/x.png")
+        assert not root.tenant_owns_key("user/t2/u1/clip.mov")
         assert not root.tenant_owns_key("/t1/x.png")
-        assert not root.tenant_owns_key("assets/t1")
+        assert not root.tenant_owns_key("user/t1")
 
     def test_managed_roots_are_enabled_readable_and_managed(self):
         root = managed_root(MANAGED_DERIVED, "t1", bucket="derived", region="us-east-1")

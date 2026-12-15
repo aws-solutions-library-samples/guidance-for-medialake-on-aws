@@ -137,7 +137,7 @@ class TestFacetTriggers:
             {"status": {"S": "trashed"}},
             {"asset_type": {"S": "audio"}},
             {"projects": {"L": [{"S": "p1"}]}},
-            {"collections": {"L": [{"S": "c1"}]}},
+            {"collection_items": {"M": {"c1|ASSET#a": {"M": {"v": {"N": "1"}}}}}},
             # No `sensitivity` or `is_deleted` case: main took sensitivity out of the
             # access envelope, and trash is the lifecycle `status` (case above).
             {"media_timeline": {"M": {"start": {"S": "5"}, "head": {"S": "120"}}}},

@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from moto import mock_aws
 
 from connectors.infra import sync_failures as sf
 
@@ -214,3 +215,75 @@ def test_a_run_reports_progress_and_finishes():
     assert kw["ConditionExpression"] == "run_id = :run"
     sf.finish_run(table, "j", "run-1", status="completed")
     assert table.update_item.call_args.kwargs["ExpressionAttributeValues"][":status"] == "completed"
+
+
+def _moto_job_table(status: str | None = "processing"):
+    """A moto sync-job table, with the job's INFO row unless ``status`` is None."""
+    import boto3
+
+    table = boto3.resource("dynamodb", region_name="us-east-1").create_table(
+        TableName="sync-jobs",
+        KeySchema=[
+            {"AttributeName": "PK", "KeyType": "HASH"},
+            {"AttributeName": "SK", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "PK", "AttributeType": "S"},
+            {"AttributeName": "SK", "AttributeType": "S"},
+        ],
+        BillingMode="PAY_PER_REQUEST",
+    )
+    if status:
+        table.put_item(Item={"PK": "JOB#job-1", "SK": "INFO", "status": status})
+    return table
+
+
+def _moto_rows(table):
+    return sorted(i["SK"] for i in table.scan()["Items"] if i["SK"] != "INFO")
+
+
+@mock_aws
+@pytest.mark.parametrize("status", ["processing", "completed", "failed"])
+def test_record_each_writes_every_failure_while_the_job_lives(status):
+    table = _moto_job_table(status)
+    assert sf.record_each(table, "job-1", {"a": "r1", "b": "r2"}, now="t") == 2
+    assert _moto_rows(table) == sorted([sf.sort_key("a"), sf.sort_key("b")])
+    # A failed retry of a known key counts one more attempt and is not a first failure.
+    assert sf.record_each(table, "job-1", {"a": "r3"}, now="t2") == 0
+    row = table.get_item(Key={"PK": "JOB#job-1", "SK": sf.sort_key("a")})["Item"]
+    assert (row["attempts"], row["reason"], row["failed_at"]) == (2, "r3", "t2")
+
+
+@mock_aws
+@pytest.mark.parametrize("status", [None, "cancelled"])
+def test_record_each_writes_no_row_once_the_job_is_gone_or_cancelled(status, monkeypatch):
+    """A report in flight when a tenant erasure ends the sync leaves nothing behind."""
+    # moto's DynamoDB backend is not thread-safe: two transactions run from the pool at once
+    # can let one through its condition check (CI flake). DynamoDB itself is atomic, so the
+    # writes are run one after another here; the condition is what is under test.
+    from concurrent.futures import Executor, Future
+
+    class _Serial(Executor):
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def submit(self, fn, /, *args, **kwargs):
+            future: Future = Future()
+            try:
+                future.set_result(fn(*args, **kwargs))
+            except BaseException as error:  # noqa: BLE001 - handed to the caller
+                future.set_exception(error)
+            return future
+
+    monkeypatch.setattr(sf, "_Pool", _Serial)
+    table = _moto_job_table(status)
+    with pytest.raises(sf.SyncJobGone):
+        sf.record_each(table, "job-1", {"a": "r1", "b": "r2"}, now="t")
+    assert _moto_rows(table) == []
+
+
+def test_clear_each_deletes_every_row_with_its_own_delete():
+    table = MagicMock()
+    sf.clear_each(table, "job-1", ["a", "b"])
+    table.batch_writer.assert_not_called()
+    assert table.delete_item.call_count == 2

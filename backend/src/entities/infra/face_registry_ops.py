@@ -690,7 +690,10 @@ def retire_scope(
 
     For each face of *scope* resolved under an older numbering: its vectors, crops,
     contribution, membership, ref and pointers go; each affected cluster's counts are
-    recomputed; an unbound cluster left with no member is deleted. A bound cluster stays.
+    recomputed; an unbound cluster left with no member is deleted. A bound cluster stays,
+    except a card-bound one left with no member and no contribution: the re-run's bind step
+    binds the person again, so the empty shell is deleted. A cluster bound by a person's
+    decision (``confirmed``, ``voice``) stays even when empty (product decision).
     """
     affected: set[str] = set()
     retired = 0
@@ -725,7 +728,12 @@ def retire_scope(
     for cluster_id in sorted(affected):
         row = repo.get_cluster(tenant_id, cluster_id) or {}
         remaining = repo.members(tenant_id, cluster_id)
-        if not remaining and not row.get("person_id"):
+        empty_card_bound = (
+            not remaining
+            and row.get("bound_via") == "card"
+            and not repo.contributions(tenant_id, cluster_id)
+        )
+        if not remaining and (not row.get("person_id") or empty_card_bound):
             if delete_cluster(repo, tenant_id, cluster_id, collection_id, keep_markers=False):
                 deleted += 1
             continue

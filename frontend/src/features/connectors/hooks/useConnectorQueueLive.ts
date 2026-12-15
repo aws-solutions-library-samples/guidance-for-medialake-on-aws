@@ -11,6 +11,11 @@
  * `bufferedEventCount` is updated alongside `queueStats.queueDepth` (same
  * queue, same semantics — the header BUFFERED badge stays live too).
  *
+ * The same subscription carries `connector.provisioning` frames (a connector being
+ * created: its status and `provisioning` block are patched into the same caches; when
+ * the run ends the connector is read again, since the frame is only a push and the
+ * record is the truth).
+ *
  * On reconnect the list + detail families are invalidated (frames missed while
  * offline carry no deltas — the stamped item is authoritative). While the
  * socket is NOT delivering (`refetching`), this hook owns the degrade path
@@ -31,7 +36,8 @@ import {
   type RealtimeFrame,
 } from '@/shared/realtime/useRealtimeChannel';
 import { connectorKeys } from '../api';
-import type { Connector, QueueStats } from '../types';
+import { applyProvisioningFrame } from '../model/provisioning';
+import type { Connector, ProvisioningState, QueueStats } from '../types';
 
 /** Cadence of the degrade-path refetch while the socket is not delivering. */
 const FALLBACK_POLL_MS = 30_000;
@@ -46,7 +52,20 @@ interface QueueStatsFrame extends RealtimeFrame {
   sampledAt?: string;
 }
 
-const MESSAGE_TYPES = ['connector.queue_stats'] as const;
+/** Wire frame for `connector.provisioning` (camelCase). */
+interface ProvisioningFrame extends RealtimeFrame {
+  connectorId?: string;
+  status?: string;
+  state?: ProvisioningState;
+  step?: number;
+  totalSteps?: number;
+  stepKey?: string;
+  stepKeys?: string[];
+  updatedAt?: string;
+  error?: { code: string; message: string };
+}
+
+const MESSAGE_TYPES = ['connector.queue_stats', 'connector.provisioning'] as const;
 
 function toQueueStats(frame: QueueStatsFrame): QueueStats {
   return {
@@ -69,9 +88,26 @@ export function useConnectorQueueLive(): RealtimeChannelState {
   const channel = tenantId ? `connectors:tenant:${tenantId}` : null;
 
   const onMessage = useCallback(
-    (frame: QueueStatsFrame) => {
+    (frame: QueueStatsFrame & ProvisioningFrame) => {
       const connectorId = frame.connectorId;
       if (!connectorId) return;
+
+      if (frame.type === 'connector.provisioning') {
+        queryClient.setQueriesData<Connector[]>({ queryKey: connectorKeys.lists() }, (old) =>
+          old?.map((c) => (c.connectorId === connectorId ? applyProvisioningFrame(c, frame) : c))
+        );
+        queryClient.setQueryData<Connector>(connectorKeys.detail(connectorId), (old) =>
+          old ? applyProvisioningFrame(old, frame) : old
+        );
+        if (frame.state && frame.state !== 'running') {
+          // The run ended: the record carries what the frame does not (the settings,
+          // the declaration, the connectivity result).
+          void queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
+          void queryClient.invalidateQueries({ queryKey: connectorKeys.lists() });
+        }
+        return;
+      }
+
       const stats = toQueueStats(frame);
 
       // Patch every list variant (filtered or not) in place.

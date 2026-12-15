@@ -14,12 +14,15 @@
     "sourceTypes": [
       "season",
       "episode",
-      "event"
+      "event",
+      "narrative-scene",
+      "shoot-day"
     ],
     "targetTypes": [
       "series",
       "season",
-      "episode"
+      "episode",
+      "feature"
     ],
     "cardinality": "many_to_one",
     "reverseLabel": "Contains",

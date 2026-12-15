@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-access-changed.schema.json",
+  "title": "CollectionAccessChanged",
+  "description": "The access facts of one collection: what the authorizer, the WebSocket subscribe check and the access module need, and nothing else. Emitted on every change to any of these fields, on the move worker's path rewrites, and on CollectionPurged with status purged. Auth stores it as a resource row and ignores a version older than the one it holds. tenantWideAllowed is a tenant setting that Auth reads itself and is not on the event. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionAccessChanged"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "version",
+        "status",
+        "owner",
+        "path",
+        "inherit",
+        "grants"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The core row's version. A projection ignores an event older than the row it holds."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "deleted",
+            "purged"
+          ]
+        },
+        "owner": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "The owner. kind is user, team or tenant; id is that user, team or tenant id.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "tenant"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "parent_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Parent collection id; null for a root."
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Ancestor ids, root first. Empty for a root."
+        },
+        "pathVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The core row's pathVersion."
+        },
+        "inherit": {
+          "type": "boolean",
+          "description": "True when this collection's access includes its ancestors' grants."
+        },
+        "pathRewriteBlocked": {
+          "type": "boolean",
+          "const": true,
+          "description": "Present and true only when the path rewrite could not move this collection because its new path would pass the safety depth. The row keeps its old path; consumers treat it (and everything below it) as not found, except for a tenant admin. Absent means the path is current."
+        },
+        "grants": {
+          "type": "object",
+          "required": [
+            "users",
+            "teams",
+            "tenant"
+          ],
+          "description": "Grants as maps keyed by grantee id. Expiry is evaluated by the reader.",
+          "properties": {
+            "users": {
+              "type": "object",
+              "description": "Grants by user id.",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "level"
+                ],
+                "description": "One grant: its level and optional expiry.",
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "viewer",
+                      "contributor",
+                      "editor",
+                      "admin"
+                    ]
+                  },
+                  "expiresAt": {
+                    "$ref": "common.defs.schema.json#/$defs/timestamp"
+                  }
+                }
+              }
+            },
+            "teams": {
+              "type": "object",
+              "description": "Grants by team id.",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "level"
+                ],
+                "description": "One grant: its level and optional expiry.",
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "viewer",
+                      "contributor",
+                      "editor",
+                      "admin"
+                    ]
+                  },
+                  "expiresAt": {
+                    "$ref": "common.defs.schema.json#/$defs/timestamp"
+                  }
+                }
+              }
+            },
+            "tenant": {
+              "type": "object",
+              "description": "The tenant-wide grant; empty when none.",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "level"
+                ],
+                "description": "One grant: its level and optional expiry.",
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "viewer",
+                      "contributor",
+                      "editor",
+                      "admin"
+                    ]
+                  },
+                  "expiresAt": {
+                    "$ref": "common.defs.schema.json#/$defs/timestamp"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

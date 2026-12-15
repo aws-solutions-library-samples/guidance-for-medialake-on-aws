@@ -53,7 +53,10 @@ these pairs.
 | `collection` | `asset` |
 | `relationship` | `asset` |
 
-Any other pair is `422`. A representation block describes one rendition of an asset, and its
+Any other pair is `422`. A `collection` block is the metadata definition of a
+[collection type](../collections/types.md): the type names the block's namespace and a major, and
+Collections validates a collection's `metadata` against the compiled artifact of that major. It has
+no content document, so it adds nothing to a content index. A representation block describes one rendition of an asset, and its
 values are read out of the file. A segment-plane block stores values anchored to a span of an
 asset's timeline, and its majors carry a granularity policy.
 

@@ -38,6 +38,14 @@ from domain.metadata_fields import index_rows, sort_key
 from domain.read_plane import resolve_binding
 from infra.repositories import EntityRepository, entity_type_partition_order
 
+from shared_utilities.content_indexes import DocumentKind
+from shared_utilities.document_events import (
+    document_deleted,
+    document_indexed,
+    publish_document_events,
+)
+from shared_utilities.tenant_index import is_index_not_found
+
 try:
     import search_gateway  # Lambda runtime: the worker directory is the import root
 
@@ -183,7 +191,7 @@ def _analysis_status(item: dict) -> str | None:
     return None
 
 
-def _build_doc(item: dict) -> dict:
+def _build_doc(item: dict, collection_ids: list[str] | None = None) -> dict:
     """Build the OpenSearch document from a DynamoDB entity item."""
     external_ids = item.get("external_ids")
     if not isinstance(external_ids, dict):
@@ -196,6 +204,7 @@ def _build_doc(item: dict) -> dict:
         name=item.get("name", ""),
         name_sort=sort_key(item.get("name") or ""),
         aliases=list(item.get("aliases") or []),
+        collection_ids=list(collection_ids or []),
         external_ids=external_ids,
         external_id_values=[f"{key}:{value}" for key, value in external_ids.items()],
         status=item.get("status", "active"),
@@ -293,7 +302,9 @@ def process_event(event_id: str, tenant_id: str, detail_type: str, detail: dict)
 
     if detail_type == "EntityPurged":
         # The purge removed CORE itself; there is nothing left to reconcile against.
-        search_gateway.delete_entity(tenant_id, entity_id)
+        _delete_document(
+            tenant_id, entity_id, (_repository.current_doc_seq(tenant_id, entity_id) or 0) + 1
+        )
         return
 
     # Every other event, deletes included, is reconciled from the authoritative row, so
@@ -307,6 +318,9 @@ def _reindex(tenant_id: str, entity_id: str) -> None:
 
     ``CORE`` absent or ``purging`` removes the document; Trash writes the minimal one.
     """
+    # Allocated BEFORE the source is read, so of two overlapping rebuilds the one that
+    # read later always carries the higher ``doc_seq`` and wins in OpenSearch.
+    doc_seq = _repository.next_doc_seq(tenant_id, entity_id)
     item = _repository.get(tenant_id, entity_id, with_metadata=False)
     if projection_state(item) == PROJECTION_LIVE:
         # The full document needs the assembled metadata for key art. Re-reading also
@@ -314,8 +328,54 @@ def _reindex(tenant_id: str, entity_id: str) -> None:
         item = _repository.get(tenant_id, entity_id)
     state = projection_state(item)
     if state == PROJECTION_GONE:
-        search_gateway.delete_entity(tenant_id, entity_id)
+        _delete_document(tenant_id, entity_id, doc_seq)
+        if item is None:
+            # No CORE row: a purged or erased entity must not keep the SEQ row allocated
+            # above. (A purging entity still has its CORE and its purge removes the row.)
+            _repository.discard_doc_seq(tenant_id, entity_id)
     elif state == PROJECTION_TRASHED:
-        search_gateway.index_entity(_build_trash_doc(item or {}))
+        _index_document(tenant_id, entity_id, _build_trash_doc(item or {}), doc_seq)
     else:
-        search_gateway.index_entity(_build_doc(item or {}))
+        _index_document(
+            tenant_id,
+            entity_id,
+            _build_doc(item or {}, _repository.collection_ids(tenant_id, entity_id)),
+            doc_seq,
+        )
+
+
+def _index_document(tenant_id: str, entity_id: str, doc: dict, doc_seq: int) -> None:
+    """Write the entity document and announce it (``DocumentIndexed``).
+
+    A write the index refused as stale is not announced: a newer one already was.
+    """
+    try:
+        indexed = search_gateway.index_entity(doc, doc_seq=doc_seq)
+    except Exception as exc:  # noqa: BLE001 - re-raised unless the entity is gone too
+        if is_index_not_found(exc) and (
+            _repository.tenant_erasing(tenant_id)
+            or _repository.get(tenant_id, entity_id, with_metadata=False) is None
+        ):
+            # The tenant's erasure removed the index and the entity's rows while this event
+            # was in flight. Nothing is left to index: no park, no retry, no error.
+            logger.info(
+                "Index is gone and the tenant is erased or being erased; dropping the late index event",
+                extra={"tenant_id": tenant_id, "entity_id": entity_id},
+            )
+            _repository.discard_doc_seq(tenant_id, entity_id)
+            return
+        raise
+    if indexed:
+        publish_document_events(
+            [document_indexed(tenant_id, DocumentKind.ENTITY, entity_id, doc_seq)]
+        )
+
+
+def _delete_document(tenant_id: str, entity_id: str, doc_seq: int) -> None:
+    """Delete the entity document and announce it (``DocumentDeleted``).
+
+    The delete is by query with no version, as before: ``doc_seq`` orders the event, not
+    the delete.
+    """
+    search_gateway.delete_entity(tenant_id, entity_id)
+    publish_document_events([document_deleted(tenant_id, DocumentKind.ENTITY, entity_id, doc_seq)])

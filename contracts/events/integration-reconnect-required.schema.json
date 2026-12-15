@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/integration-reconnect-required.schema.json",
+  "title": "IntegrationReconnectRequired",
+  "description": "An OAuth integration lost its sign-in and the connectors that use it need an administrator to reconnect it. Published once per IntegrationAuthorizationLost by the connectors integration-authorization worker, after it has marked the connectors, because that worker is the one place that knows which connectors use the integration. event_id derives from the loss event's id, so a redelivery of the same loss publishes the same notice and a consumer delivers it once; a later loss (after a new sign-in) has its own event_id. connectors lists at most 50, connector_count is the true number. Carries no secret. The notifications service turns it into a notice to the tenant's administrators. Open-content.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "IntegrationReconnectRequired" },
+    "source": { "const": "media-lake.connectors" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "integration_id", "reason", "occurred_at", "connector_count", "connectors"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "description": "Producer-minted. Dedup key for consumers; stable across redeliveries of the same loss." },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "integration_id": { "type": "string", "minLength": 1 },
+        "integration_name": { "type": "string", "description": "The integration's technical name, when the loss event carried one." },
+        "provider": { "type": "string", "description": "The integration's provider, such as box. Absent when the loss event carried none." },
+        "reason": { "enum": ["invalid_grant", "token_storage_failed"], "description": "As on IntegrationAuthorizationLost." },
+        "account_login": { "type": "string", "description": "The provider account that had signed in. Not a secret." },
+        "occurred_at": { "$ref": "common.defs.schema.json#/$defs/timestamp", "description": "When the authorization was lost." },
+        "connector_count": { "type": "integer", "minimum": 0, "description": "How many of the tenant's live connectors use the integration." },
+        "connectors": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "The connectors that use the integration, sorted by name, at most 50.",
+          "items": {
+            "type": "object",
+            "required": ["connector_id", "name"],
+            "properties": {
+              "connector_id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

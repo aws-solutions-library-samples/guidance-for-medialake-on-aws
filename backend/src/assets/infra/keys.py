@@ -180,6 +180,33 @@ def sk_seq() -> str:
     return "SEQ"
 
 
+def tenant_erasing_key(tenant_id: str) -> dict[str, str]:
+    """The marker row the assets erasure worker writes when a tenant's erasure begins.
+
+    Lives beside the sweep's checkpoints (``TENANTERASURE#{tenant}``), outside the
+    tenant's own partitions, and is removed once both sweeps are done. The indexers read
+    it to tell a write that lost a race with the erasure from a real missing index.
+    """
+    return {"PK": f"TENANTERASURE#{tenant_id}", "SK": "ERASING"}
+
+
+#: Seconds the erasure tombstone stands after the erasure began. Longer than any retry window
+#: of an in-flight connector event; short enough that a tenant id deleted and created again
+#: is writable the next day.
+TENANT_ERASED_TTL_SECONDS = 24 * 3600
+
+
+def tenant_erased_key(tenant_id: str) -> dict[str, str]:
+    """The tombstone the assets erasure worker leaves for a tenant whose erasure began.
+
+    Unlike the marker (``tenant_erasing_key``) it is not removed when the sweeps finish:
+    a connector event that reaches the assets domain after the tenant's rows are gone is
+    refused against it. It carries ``purge_at`` (``TENANT_ERASED_TTL_SECONDS``), so the table's
+    TTL removes it. It is outside every tenant prefix, so no sweep touches it.
+    """
+    return {"PK": f"TENANTERASURE#{tenant_id}", "SK": "ERASED"}
+
+
 def sk_hold(hold_id: str) -> str:
     """Immutable history row of one asset hold (placed/released actor, reason, reference)."""
     return f"HOLD#{hold_id}"
@@ -574,3 +601,37 @@ def root_pk(tenant_id: str, root_id: str) -> str:
 
 def sk_root() -> str:
     return "ROOT"
+
+
+# ---------------------------------------------------------------------------
+# Asset identifiers — how other systems name an
+# asset: its filename, its clip name, the reel or tape it was recorded on, an OMC
+# identifier. Two rows per (asset, scope, value):
+#
+#   TENANT#{t}#IDENTPTR#{scope}#{value} / ASSET#{assetId}   the pointer a lookup reads —
+#       one partition per value, one item per asset carrying it (a reel name repeats
+#       across shoots), so "which assets are A001C003?" is one Query;
+#   TENANT#{t}#ASSET#{assetId} / IDENT#{scope}#{value}      its mirror in the asset's own
+#       partition — what a replace diffs against and a purge cleans up from.
+#
+# ``IDENTPTR`` rather than ``ASSETIDENT``: a key starting ``TENANT#{t}#ASSET`` would share
+# the asset partitions' prefix, which stream consumers classify on. ``value`` is the
+# NORMALISED value (``domain.asset_identifiers.normalise``); both rows keep it as written.
+# ---------------------------------------------------------------------------
+
+
+def identifier_pointer_pk(tenant_id: str, scope: str, normalised_value: str) -> str:
+    return f"TENANT#{tenant_id}#IDENTPTR#{scope}#{normalised_value}"
+
+
+def sk_identifier_pointer(asset_id: str) -> str:
+    return f"ASSET#{asset_id}"
+
+
+def sk_asset_identifier(scope: str, normalised_value: str) -> str:
+    return f"IDENT#{scope}#{normalised_value}"
+
+
+def sk_asset_identifier_prefix(scope: str | None = None) -> str:
+    """Range prefix for an asset's identifier mirrors — every scope, or one."""
+    return f"IDENT#{scope}#" if scope else "IDENT#"

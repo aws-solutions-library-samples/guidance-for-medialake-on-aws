@@ -27,7 +27,7 @@ from aws_cdk import aws_sns as sns
 # ``LambdaLayers`` is imported rather than re-spelled: the seeder reads the same
 # parameter the NodeAttachableLayers construct writes, and two copies of that path
 # is exactly how a grant silently stops matching the thing it is meant to authorise.
-from constants import EnvVars, LambdaLayers
+from constants import ArtifactsBucket, EnvVars, LambdaLayers
 from constants import NodesService as NodesConst
 from constructs._cdk import Construct
 from constructs.compute import LambdaFactory, LambdaFactoryProps
@@ -386,7 +386,9 @@ class NodesService(Construct):
         )
 
         self._props.nodes_table.grant_read_write_data(self._seeder_fn)
-        self._props.content_bucket.grant_read(self._seeder_fn)
+        self._props.content_bucket.grant_read(
+            self._seeder_fn, f"{ArtifactsBucket.NODES_CONTENT_PREFIX}*"
+        )
         self._seeder_fn.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["events:PutEvents"],

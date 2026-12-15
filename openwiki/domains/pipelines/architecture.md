@@ -33,7 +33,7 @@ sources:
 provenance:
   extracted:
   - '70 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '14 event class(es) defined in domain/events.py; 13 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '14 event class(es) defined in domain/events.py; 12 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, private_publish_helper, boto3_put_events, publish_event(variable).'
   - 'CDK detail_type patterns in the service stack: AssetCreated, ExecutionCompleted, ExecutionFailed, ExecutionStarted, ModelInvoked, NodeCreated, NodeRunCompleted, NodeRunFailed, NodeRunStarted, NodeRunSucceeded, NodeUpdated, RepresentationReaffirmed, RepresentationRegistered, RepresentationSuperseded, Step Functions Execution Status Change, StepFailureHandled, TenantDeletionRequested.'
   - 'DynamoDB table_name values declared in the service stack: ColdTier.EXECUTIONS_TABLE.'
@@ -125,7 +125,7 @@ The batch-retry code lives in the API, in `routes/batch_retry.py`, and is not a 
 | Store | Used for |
 |---|---|
 | `pipelines`, `pipeline-executions`, `pipeline-trigger-state`, `pending-jobs` tables | See [data model](data-model.md). |
-| Pipeline data bucket | Trigger payloads, node inputs and outputs under `executions/{tenant}/{pipeline}/{execution}/`, and `completion-buffer/`. |
+| Runtime-data bucket | Shared by the services that write while they run. Pipelines own `executions/{tenant}/{pipeline}/{execution}/`, `completion-buffer/`, `pipeline-state/` and `tenants/{tenant}/runs/`. Agents own `agent-runs/`, Models own `models/` and Webhooks own `webhooks/`. A per-pipeline role reaches only its own tenant's pipeline prefixes, never the other three. |
 | Derived bucket | Outputs that nodes register as media. |
 | Playback journal bucket | The immutable event journal. |
 | OpenSearch | Pipeline, execution state and event indices. |
@@ -157,13 +157,13 @@ compute tiers is current before the catalog changes.
 
 Defined in `domain/events.py` (14): `PipelineCreated`, `PipelineCreatedFromTemplate`, `PipelineUpdated`, `PipelineDeleted`, `PipelineDeployed`, `PipelineToggled`, `PipelineDeploymentFailed`, `ExecutionStarted`, `AgentTriggerRequested`, `ExecutionCompleted`, `ExecutionFailed`, `BatchSettled`, `NodeExternalJobCompleted`, `PipelineStateTenantErased`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (13): `AgentTriggerRequested`, `BatchSettled`, `ExecutionCompleted`, `ExecutionFailed`, `ExecutionStarted`, `NodeExternalJobCompleted`, `PipelineAliasUpdatedEvent`, `PipelineCreated`, `PipelineCreatedFromTemplate`, `PipelineDeleted`, `PipelineStateTenantErased`, `PipelineToggled`, `PipelineUpdated`.
+Confirmed emitted via direct `publish_event(Class(...))` (12): `AgentTriggerRequested`, `BatchSettled`, `ExecutionCompleted`, `ExecutionFailed`, `ExecutionStarted`, `NodeExternalJobCompleted`, `PipelineAliasUpdatedEvent`, `PipelineCreated`, `PipelineCreatedFromTemplate`, `PipelineDeleted`, `PipelineToggled`, `PipelineUpdated`.
 
 > Emission also uses indirection (private_publish_helper, boto3_put_events, publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 
 ## Consumed events (registry)
 
-`contracts/consumers.json` registers this domain as consuming: `node-run-completed`. Corroborate with the domain CDK rule before treating as live.
+`contracts/consumers.json` registers this domain as consuming: `collection-created`, `collection-item-added`, `collection-item-removed`, `collection-rule-state-changed`, `collection-updated`, `node-run-completed`. Corroborate with the domain CDK rule before treating as live.
 
 ## CDK EventBridge detail-type patterns
 
@@ -177,9 +177,9 @@ Literal/symbolic patterns from the service stack; symbolic constants are not rew
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (79)
+## Python domain modules (80)
 
-`authorization`, `batch_settlement`, `canonical_json`, `compiler_manifest`, `conditional_branch`, `correlation`, `derived_params`, `digests`, `downstream_permissions`, `drafts`, `entry_nodes`, `environment`, `error_classes`, `event_params`, `events`, `exclusive_outputs`, `execution_ids`, `failure_handled`, `failure_routes`, `graph`, `identity_gates`, `incremental`, `join_policies`, `launch_subjects`, `lifecycle`, `map_config`, `map_identity`, `media_kinds`, `model_cost`, `models`, `native_controls`, `node_ranges`, `node_settings`, `parameter_defaults`, `permissions`, `pipeline_name`, `pipeline_tags`, `playback_coverage`, `playback_events`, `playback_state`, `port_firing`, `price_book`, `produced_ref`, `projections`, `promotion`, `prompt_bindings`, `realtime`, `redrive`, `resilience`, `resource_manifest`, `retry_taxonomy`, `run_concurrency`, `run_group`, `runtime_config`, `runtime_facts`, `satellite_validation`, `sequential_plan`, `services`, `single_flight`, `state_group`, `state_keys`, `state_settings`, `step_dlq`, `step_reuse`, `step_settings`, `sub_pipeline`, `template_bundling`, `testing`, `transform_expressions`, `trigger_conditions`, `trigger_cycle_detection`, `trigger_form`, `trigger_loops`, `trigger_provisioner`, `validation`, `variable_resolver`, `version_graph`, `wait_until`, `waves`
+`authorization`, `batch_settlement`, `canonical_json`, `compiler_manifest`, `conditional_branch`, `correlation`, `derived_params`, `digests`, `downstream_permissions`, `drafts`, `entry_nodes`, `environment`, `error_classes`, `event_params`, `events`, `exclusive_outputs`, `execution_ids`, `failure_handled`, `failure_routes`, `graph`, `identity_gates`, `incremental`, `join_policies`, `launch_subjects`, `lifecycle`, `map_config`, `map_identity`, `media_kinds`, `model_cost`, `models`, `native_controls`, `node_ranges`, `node_settings`, `parameter_defaults`, `permissions`, `pipeline_lineage`, `pipeline_name`, `pipeline_tags`, `playback_coverage`, `playback_events`, `playback_state`, `port_firing`, `price_book`, `produced_ref`, `projections`, `promotion`, `prompt_bindings`, `realtime`, `redrive`, `resilience`, `resource_manifest`, `retry_taxonomy`, `run_concurrency`, `run_group`, `runtime_config`, `runtime_facts`, `satellite_validation`, `sequential_plan`, `services`, `single_flight`, `state_group`, `state_keys`, `state_settings`, `step_dlq`, `step_reuse`, `step_settings`, `sub_pipeline`, `template_bundling`, `testing`, `transform_expressions`, `trigger_conditions`, `trigger_cycle_detection`, `trigger_form`, `trigger_loops`, `trigger_provisioner`, `validation`, `variable_resolver`, `version_graph`, `wait_until`, `waves`
 
 ## DynamoDB tables (declared in service stack)
 

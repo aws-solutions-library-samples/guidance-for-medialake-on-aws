@@ -19,12 +19,13 @@ const m = vi.hoisted(() => ({
   filters: [] as Record<string, unknown>[],
   hasNextPage: false,
   fetchNextPage: vi.fn(),
-  items: [] as Record<string, unknown>[],
+  items: [] as unknown[],
+  navigate: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (config: unknown) => config,
-  useNavigate: () => vi.fn(),
+  useNavigate: () => m.navigate,
   // The page reads the pathname to highlight the open collection in the tree, which moved
   // here from the layout route.
   useRouterState: () => '/collections/all',
@@ -35,23 +36,28 @@ vi.mock('@/features/navigation-tree', () => ({
   TreePanel: () => <div data-testid="tree-panel" />,
 }));
 
-vi.mock('@/features/collections', () => ({
-  useInfiniteCollections: (filters: Record<string, unknown>) => {
-    m.filters.push(filters);
-    return {
-      data: { pages: [{ data: { items: m.items } }] },
-      isLoading: false,
-      hasNextPage: m.hasNextPage,
-      isFetchingNextPage: false,
-      fetchNextPage: m.fetchNextPage,
-    };
-  },
-  useCollectionCovers: (c: unknown[]) => ({ collections: c ?? [] }),
-}));
-
-vi.mock('@/features/collections/hooks/useCollectionOwners', () => ({
-  useCollectionOwners: (c: unknown[]) => c ?? [],
-}));
+vi.mock('@/features/collections', async () => {
+  const mappers = await vi.importActual<
+    typeof import('@/features/collections/mappers/collectionSummary')
+  >('@/features/collections/mappers/collectionSummary');
+  return {
+    toCollectionCardData: mappers.toCollectionCardData,
+    useInfiniteCollections: (filters: Record<string, unknown>) => {
+      m.filters.push(filters);
+      return {
+        data: { pages: [{ data: { items: m.items } }] },
+        isLoading: false,
+        hasNextPage: m.hasNextPage,
+        isFetchingNextPage: false,
+        fetchNextPage: m.fetchNextPage,
+      };
+    },
+    useFavoriteCollectionIds: () => new Set<string>(),
+    useCollectionCoverImages: () => ({}),
+    useOwnerNames: () => () => undefined,
+    useCollectionsTenantLive: () => ({}),
+  };
+});
 
 vi.mock('@/shared/components/collections/CollectionShowcase', () => ({
   CollectionShowcase: (props: { hasNextPage?: boolean; onLoadMore?: () => void }) => (
@@ -88,6 +94,7 @@ vi.mock('@/authorization', () => ({
   PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+import { makeCollection } from '@/features/collections/__tests__/fixtures';
 import { Route } from '../all';
 
 const Page = (Route as unknown as { component: () => React.ReactElement }).component;
@@ -97,9 +104,19 @@ beforeEach(() => {
   m.hasNextPage = false;
   m.fetchNextPage.mockReset();
   m.items = [
-    { collectionId: 'c-1', name: 'One', assetCount: 0, subCollectionCount: 0 },
-    { collectionId: 'c-2', name: 'Two', assetCount: 0, subCollectionCount: 0 },
+    makeCollection({ id: 'c-1', name: 'One' }),
+    makeCollection({ id: 'c-2', name: 'Two' }),
   ];
+});
+
+describe('AllCollectionsPage header', () => {
+  it('links to collection types administration', async () => {
+    const user = userEvent.setup();
+    m.navigate.mockReset();
+    render(<Page />);
+    await user.click(screen.getByTestId('manage-collection-types'));
+    expect(m.navigate).toHaveBeenCalledWith({ to: '/collections/types' });
+  });
 });
 
 describe('AllCollectionsPage data loading', () => {

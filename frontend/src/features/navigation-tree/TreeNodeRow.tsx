@@ -36,10 +36,12 @@
 
 import { useState, type CSSProperties } from 'react';
 import type { NodeRendererProps } from 'react-arborist';
-import { ChevronRight, Folder, Loader2, MoreHorizontal, Share2, Sparkles } from 'lucide-react';
+import { ChevronRight, Folder, Loader2, MoreHorizontal, Share2, Trash2, UserX } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button, Input, Menu, MenuItem } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
+import { TREE_DISPLAY_LIMIT } from './tree-dnd-policy';
+import { countsTitle } from './treeCounts';
 import { useTreeStore } from './tree-store';
 import { TREE_INDENT, type TreeProjectionNode } from './tree-model';
 
@@ -47,8 +49,16 @@ export interface TreeNodeRowCallbacks {
   onRename: (id: string, name: string) => void;
   onCreateChild: (parentId: string) => void;
   onDelete: (id: string) => void;
+  onMove: (id: string) => void;
+  onRecover: (id: string) => void;
   onLoadMore: (parentId: string) => void;
   onActivate: (id: string) => void;
+  /** Commit the in-place create row (`null` parent = top level). */
+  onCreateSubmit: (parentId: string | null, name: string) => void;
+  onCreateCancel: () => void;
+  /** Row whose actions menu is open (right click or the context-menu key). */
+  menuNodeId: string | null;
+  onMenuOpenChange: (id: string, open: boolean) => void;
 }
 
 /**
@@ -64,7 +74,9 @@ function containedStyle(style: CSSProperties): CSSProperties {
 }
 
 /** Vertical rules marking each ancestor level, so depth is readable. */
-function IndentGuides({ level }: { level: number }) {
+function IndentGuides({ level: rawLevel }: { level: number }) {
+  // Past the display limit the guides stop growing: the hierarchy has no depth cap.
+  const level = Math.min(rawLevel, TREE_DISPLAY_LIMIT);
   if (level === 0) return null;
   return (
     <>
@@ -95,6 +107,33 @@ export function TreeNodeRow({
 
   const data = node.data;
 
+  // The in-place create row: a name field where the new collection will appear.
+  if (data.isCreate) {
+    return (
+      <div style={containedStyle(style)} className="relative flex items-center gap-1.5 pr-1.5">
+        <IndentGuides level={node.level} />
+        <span className="h-5 w-4 shrink-0" aria-hidden="true" />
+        <Folder className="h-3.5 w-3.5 shrink-0 text-text-secondary/60" aria-hidden="true" />
+        <Input
+          aria-label={t('TREE_TOOLS.NEW_NAME_LABEL')}
+          placeholder={t('TREE_TOOLS.NEW_PLACEHOLDER')}
+          value={draft}
+          onChange={setDraft}
+          autoFocus
+          onBlur={() => callbacks.onCreateCancel()}
+          onKeyDown={(e) => {
+            // Keys typed in the field must not drive the tree's own navigation.
+            e.stopPropagation();
+            if (e.key === 'Enter') callbacks.onCreateSubmit(data.parentId, draft);
+            if (e.key === 'Escape') callbacks.onCreateCancel();
+          }}
+          className="flex-1 [&_input]:h-6 [&_input]:py-0 [&_input]:text-sm"
+          data-testid="tree-create-input"
+        />
+      </div>
+    );
+  }
+
   // The synthetic paging row: a button, not a tree item with contents.
   if (data.isLoadMore) {
     return (
@@ -115,6 +154,9 @@ export function TreeNodeRow({
 
   const entity = data.entity;
   if (!entity) return null;
+  const isDeleted = data.isDeleted === true;
+  // Recover applies to the deleted root only; its descendants come back with it.
+  const isDeletedRoot = entity.status === 'deleted';
 
   const canExpand = !entity.childrenLoaded || entity.childIds.length > 0 || entity.hasMoreChildren;
 
@@ -134,10 +176,17 @@ export function TreeNodeRow({
           ? 'bg-[var(--color-primary-subtle)] font-medium text-[var(--color-primary-text)]'
           : 'text-text hover:bg-[var(--surface-bg-hover)]',
         // A move awaiting confirmation stays in place but reads as provisional.
-        isPending && 'opacity-60'
+        isPending && 'opacity-60',
+        // A deleted collection, or one inside a deleted subtree, is muted and struck.
+        isDeleted && 'opacity-60 line-through'
       )}
       data-testid="tree-row"
       data-node-id={entity.id}
+      data-deleted={isDeleted ? 'true' : undefined}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        callbacks.onMenuOpenChange(entity.id, true);
+      }}
     >
       <IndentGuides level={node.level} />
 
@@ -182,16 +231,9 @@ export function TreeNodeRow({
         <span className="h-5 w-4 shrink-0" aria-hidden="true" />
       )}
 
-      {/* Identity marker: accent colour when set, quiet folder outline otherwise. */}
+      {/* Identity marker: a quiet folder outline. */}
       <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-        {entity.color ? (
-          <span
-            className="h-2.5 w-2.5 rounded-sm ring-1 ring-inset ring-[var(--surface-border)]"
-            style={{ backgroundColor: entity.color }}
-          />
-        ) : (
-          <Folder className="h-3.5 w-3.5 text-text-secondary/60" />
-        )}
+        <Folder className="h-3.5 w-3.5 text-text-secondary/60" />
       </span>
 
       {isRenaming ? (
@@ -234,9 +276,16 @@ export function TreeNodeRow({
           the two never appear stacked on top of each other. */}
       {!isRenaming && (
         <span className="flex shrink-0 items-center gap-1 text-text-secondary transition-opacity group-hover:opacity-0">
-          {entity.isSmart && (
-            <span title={t('CARD.SMART_COLLECTION')} data-testid="tree-smart-marker">
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
+          {isDeleted && (
+            <span title={t('TREE_TOOLS.DELETED_MARKER')} data-testid="tree-deleted-marker">
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              <span className="sr-only">{t('TREE_TOOLS.DELETED_MARKER')}</span>
+            </span>
+          )}
+          {entity.isOrphaned && (
+            <span title={t('TREE_TOOLS.ORPHAN_MARKER')} data-testid="tree-orphan-marker">
+              <UserX className="h-3 w-3 text-[var(--color-warning)]" aria-hidden="true" />
+              <span className="sr-only">{t('TREE_TOOLS.ORPHAN_MARKER')}</span>
             </span>
           )}
           {entity.isShared && (
@@ -244,12 +293,15 @@ export function TreeNodeRow({
               <Share2 className="h-3 w-3" aria-hidden="true" />
             </span>
           )}
-          {entity.assetCount > 0 && (
+          {/* A collection with counts always shows its number, 0 included, so rows agree. */}
+          {(entity.assetCount > 0 || Boolean(entity.countsAsOf)) && (
             <span
               className="text-xs tabular-nums"
-              title={t('COUNTS.ASSETS', { count: entity.assetCount })}
+              title={countsTitle(entity, t)}
+              data-testid="tree-row-count"
             >
               {entity.assetCount}
+              <span className="sr-only">{countsTitle(entity, t)}</span>
             </span>
           )}
         </span>
@@ -262,28 +314,44 @@ export function TreeNodeRow({
           <Menu
             aria-label={t('TREE.ACTIONS_LABEL', { name: entity.name })}
             placement="bottom end"
+            isOpen={callbacks.menuNodeId === entity.id}
+            onOpenChange={(open) => callbacks.onMenuOpenChange(entity.id, open)}
             onAction={(key) => {
               if (key === 'rename') {
                 setDraft(entity.name);
                 setIsRenaming(true);
               } else if (key === 'new') {
                 callbacks.onCreateChild(entity.id);
+              } else if (key === 'move') {
+                callbacks.onMove(entity.id);
               } else if (key === 'delete') {
                 callbacks.onDelete(entity.id);
+              } else if (key === 'recover') {
+                callbacks.onRecover(entity.id);
               }
             }}
             menuChildren={
-              <>
-                <MenuItem id="rename" isDisabled={!entity.permissions.canRename}>
-                  {t('common:ACTIONS.RENAME')}
+              isDeleted ? (
+                // A deleted subtree offers one thing: bring the root back.
+                <MenuItem id="recover" isDisabled={!isDeletedRoot || !entity.canDelete}>
+                  {t('TREE_TOOLS.RECOVER')}
                 </MenuItem>
-                <MenuItem id="new" isDisabled={!entity.permissions.canCreateChildren}>
-                  {t('DETAIL.NEW_SUBCOLLECTION')}
-                </MenuItem>
-                <MenuItem id="delete" variant="danger" isDisabled={!entity.permissions.canMove}>
-                  {t('common:ACTIONS.DELETE')}
-                </MenuItem>
-              </>
+              ) : (
+                <>
+                  <MenuItem id="rename" isDisabled={!entity.permissions.canRename}>
+                    {t('common:ACTIONS.RENAME')}
+                  </MenuItem>
+                  <MenuItem id="new" isDisabled={!entity.permissions.canCreateChildren}>
+                    {t('DETAIL.NEW_SUBCOLLECTION')}
+                  </MenuItem>
+                  <MenuItem id="move" isDisabled={!entity.permissions.canMove}>
+                    {t('MOVE.TITLE')}
+                  </MenuItem>
+                  <MenuItem id="delete" variant="danger" isDisabled={!entity.canDelete}>
+                    {t('common:ACTIONS.DELETE')}
+                  </MenuItem>
+                </>
+              )
             }
           >
             <Button

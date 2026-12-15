@@ -1,6 +1,6 @@
 //! Reference Rust ECS Fargate node — `echo-ecs-rs`.
 //!
-//! Proves the Phase 2 path: the container ENTRYPOINT is the middleware's ECS
+//! Proves the ECS adapter path: the container ENTRYPOINT is the middleware's ECS
 //! adapter driver, which loads the dispatch event, pumps the task-token
 //! heartbeat, runs this handler, and redeems the token via SendTaskSuccess /
 //! SendTaskFailure. The handler itself is trivial (echo) — the point is the

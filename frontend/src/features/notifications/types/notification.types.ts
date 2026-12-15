@@ -23,7 +23,11 @@ export type NotificationType =
   /** An entity view this user published is no longer what readers see. */
   | 'entity_view_superseded'
   /** Archived files of the user's download are being restored (persisted; hours). */
-  | 'download_restore_started';
+  | 'download_restore_started'
+  /** The user (or their team) was granted access to a collection. */
+  | 'collection_granted'
+  /** An integration's sign-in was lost; its connectors need an administrator to reconnect. */
+  | 'integration_authorization_lost';
 
 /**
  * Notification priority levels.

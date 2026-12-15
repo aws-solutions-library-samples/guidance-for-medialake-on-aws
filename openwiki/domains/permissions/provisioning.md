@@ -108,7 +108,7 @@ The worker acts as follows:
    permissions. Each write is conditional on the item being absent, so a repeated event changes
    nothing. A new tenant has no `platform-operators` set.
 3. It seeds the tenant's other registered resources through the seed registry. The
-   providers write the tenant's configuration row and its system collection types create-only. The
+   providers write the tenant's configuration row create-only. The
    default delegation postures are written as an upsert, so a repeated event rewrites the same
    posture. Postures are written to the Config table at partition key
    `TENANT#{tenantId}` and sort key `DELEGATION#{capability}`. When `CONFIG_TABLE_NAME` is not set,

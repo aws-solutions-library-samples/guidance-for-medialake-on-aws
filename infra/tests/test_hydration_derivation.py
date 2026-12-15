@@ -24,7 +24,7 @@ from hydration import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: What a fresh deployment hydrates: the pipelines whose manifests set the platform and
-#: auto-hydrate flags, at their single shipped version.
+#: auto-hydrate flags, at their latest shipped version.
 HYDRATED_PIPELINES = {
     ("aws-transcribe-pipeline", "1.0.0"),
     ("default-audio-pipeline", "1.0.0"),
@@ -35,7 +35,9 @@ HYDRATED_PIPELINES = {
     ("default-office-pipeline", "1.0.0"),
     ("default-subtitle-pipeline", "1.0.0"),
     ("default-text-pipeline", "1.0.0"),
-    ("default-video-pipeline", "1.0.0"),
+    # 1.1.0 adds the ProRes mezzanine route for video MediaConvert cannot read;
+    # 1.0.0 stays shipped, but a fresh deployment hydrates the latest.
+    ("default-video-pipeline", "1.1.0"),
     # First-part intake: transcodes a multipart upload while it arrives. It starts only on
     # Object Ingest Started from a partIngest connector, so it is idle everywhere else.
     ("streaming-video-pipeline", "1.0.0"),
@@ -70,6 +72,9 @@ class TestDerivationPinsTheHydratedSet:
         assert set(derive_hydrated_set(REPO_ROOT).entity_views) == {
             ("person-entity-view", "1.0.0"),
             ("location-entity-view", "1.0.0"),
+            ("narrative-location-entity-view", "1.0.0"),
+            ("character-entity-view", "1.0.0"),
+            ("production-location-entity-view", "1.0.0"),
         }
 
     def test_nothing_selected_is_unrouted(self) -> None:

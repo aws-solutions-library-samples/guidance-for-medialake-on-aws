@@ -7,7 +7,7 @@ import type { ConnectionTestResult } from '../types';
 
 // The closed sets the integrations service reports (domain/probes.py). A value outside
 // them (a newer server) is shown as the server sent it rather than as a raw key.
-export const KNOWN_PROBES = new Set(['default', 'tams']);
+export const KNOWN_PROBES = new Set(['default', 'tams', 'box']);
 export const KNOWN_CHECKS = new Set([
   'credential_readable',
   'credential_complete',
@@ -22,11 +22,13 @@ export const KNOWN_REASONS = new Set([
   'OK',
   'CREDENTIAL_UNREADABLE',
   'CREDENTIAL_INCOMPLETE',
+  'NOT_SIGNED_IN',
   'URL_NOT_ALLOWED',
   'EXPECTATION_UNSUPPORTED',
   'ENDPOINT_MISMATCH',
   'SAME_ENDPOINT_UNRESOLVED',
   'SCOPE_MISSING',
+  'WEBHOOK_KEY_MISSING',
   'ADMIN_GRANTED',
   'AUTH_REFUSED',
   'UNREACHABLE',

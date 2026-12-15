@@ -1,0 +1,64 @@
+{
+  "description": "Parses a Fountain or Final Draft screenplay and writes its narrative graph: a narrative scene per scene, a character per speaking role, a narrative location per story place, the links between them, and part-of-production to the feature or episode named in the run form.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {"x": 0, "y": 200},
+      "configuration": {
+        "accepts": ["document", "data", "other"],
+        "fan_out_modes": ["per_asset"],
+        "trigger_form": [
+          {
+            "name": "productionEntityId",
+            "type": "text",
+            "label": "Feature or episode entity id",
+            "required": false,
+            "description": "Optional. The scenes are linked to it, and every draft of the production lands on the same scenes."
+          }
+        ],
+        "payload": {},
+        "label": "Import Screenplay"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_parse",
+      "nodeType": "screenplay-parse",
+      "alias": "screenplay_parse",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {"x": 300, "y": 200},
+      "configuration": {
+        "asset_id": "{{nodes.manual_trigger.output.asset_id}}",
+        "production_entity_id": "{{nodes.manual_trigger.output.params.productionEntityId}}",
+        "import_mode": "${import_mode}",
+        "label": "Parse Screenplay"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_parse",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_parse",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 3,
+    "timeout": 900,
+    "maxConcurrentExecutions": 5
+  },
+  "variables": null
+}

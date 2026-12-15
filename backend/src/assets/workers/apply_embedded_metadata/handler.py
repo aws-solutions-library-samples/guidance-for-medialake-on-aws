@@ -11,7 +11,7 @@ queryable without re-probing files.
 Standards are delivered INLINE (EventBridge's 256KB detail cap bounds one
 event; nodes split oversized extractions across events per standard — the
 per-standard block model absorbs that naturally). ``payload_uri`` S3
-indirection is DEFERRED: the pipeline data bucket denies access without the
+indirection is DEFERRED: the runtime-data bucket denies access without the
 ``TenantId`` principal session tag, and this worker's role lacks that
 plumbing — events carrying only ``payload_uri`` are skipped with a warning
 until that lands.

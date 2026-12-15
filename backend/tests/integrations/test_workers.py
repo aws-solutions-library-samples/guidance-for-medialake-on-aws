@@ -5,8 +5,21 @@ Tests the Token Refresh Worker and Rotation Reminder Worker handlers.
 
 import json
 import os
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
+
+# The workers import ``domain`` flat, as the Lambda layer lays it out.
+_INTEGRATIONS_SRC = Path(__file__).resolve().parents[2] / "src" / "integrations"
+for _name in list(sys.modules):
+    if _name.split(".")[0] in ("domain", "infra"):
+        _file = getattr(sys.modules[_name], "__file__", "") or ""
+        if not _file.startswith(str(_INTEGRATIONS_SRC)):
+            del sys.modules[_name]
+if str(_INTEGRATIONS_SRC) in sys.path:
+    sys.path.remove(str(_INTEGRATIONS_SRC))
+sys.path.insert(0, str(_INTEGRATIONS_SRC))
 
 # The worker handlers read their table name and build their boto3 clients at
 # MODULE level (Lambda cold-start style), so the environment must be in place

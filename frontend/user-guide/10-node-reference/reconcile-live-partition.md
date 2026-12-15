@@ -81,7 +81,7 @@ With the switch `persistent` (and speakers by voiceprint):
   `vectors` output, which `store-embeddings` writes keyed
   `{hour}#seg:{start}-{end}#opt:speaker`, the keys are recorded in `hour.voice.stored`
   before the write, and an `attach_voice_evidence` action binds them to the person. The
-  action is emitted in `shadow` too, so rollout phase 2 builds cross-hour voiceprints.
+  action is emitted in `shadow` too, so shadow mode builds cross-hour voiceprints.
 
 `ack` reads the apply step's `applied` and `failed` from its input when those settings are
 blank, records applied attaches in `hour.voice.attached`, and moves the keys of an attach
@@ -579,7 +579,7 @@ New settings: `speakerFaces`, `facePeople`, `speakerAssignmentId`, `policyRef` (
 
 | Handle | Types | Description |
 |---|---|---|
-| `shadow` |  | Rollout phases 1 and 2: the state is committed, no entity action was decided. Wire the acknowledgement here. |
+| `shadow` |  | Early rollout stages: the state is committed, no entity action was decided. Wire the acknowledgement here. |
 | `live` |  | The state and its entity actions are committed; wire the apply steps here. |
 | `skip` |  | Nothing to commit: another run already reached this head, or the hour is finalizing or final. Leave it unconnected to end the run. |
 | `stories` |  | decide with storiesClose (a stories-only run the sweep re-drove for a source with no open hour): no hour was read; stories idle in wall time were closed and pending_actions holds the stories outbox's actions. Wire it to the stories-only summarize, materialize and ack steps. |
@@ -596,7 +596,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 
 | Name | Label | Type | Mode | Default | Help | Description |
 |---|---|---|---|---|---|---|
-| `mode` | Mode | `select` | config | `shadow` |  | shadow: reconcile into state only (rollout phases 1-2). decide: reconcile and emit the interview, link and lane writes. ack: acknowledge the applied actions. close_only: settle and close the hour without a partition (also chosen automatically when classify recorded a close). pending (1.7.0): claim the hour's pending actions for this run's summarize and materialize steps and pass the input through. post_close (1.7.0): the sweep's post-close run removes the hour's post_close entry and routes finalized when validate-hour is due. |
+| `mode` | Mode | `select` | config | `shadow` |  | shadow: reconcile into state only (the early rollout stages). decide: reconcile and emit the interview, link and lane writes. ack: acknowledge the applied actions. close_only: settle and close the hour without a partition (also chosen automatically when classify recorded a close). pending (1.7.0): claim the hour's pending actions for this run's summarize and materialize steps and pass the input through. post_close (1.7.0): the sweep's post-close run removes the hour's post_close entry and routes finalized when validate-hour is due. |
 | `shadow` | Shadow | `boolean` | config | `false` |  | decide: true runs this step as shadow (no interview, link or lane write). Bind it to the package's shadow variable, which also drives collect-entities' resolveOnly. |
 | `summarizeInterviews` | Summarize Interviews | `boolean` | config | `true` |  | decide: true (the default) emits one summarize_interview action for each interview that becomes final, which summarize-live-interview turns into a multi-sentence description and person sentences. false emits none and records summaryStatus skipped with summaryReason disabled. A close never emits one (summaryStatus not_run, summaryReason closed_without_model). |
 | `transcript` | Transcript | `text` | config | `` |  | decide: the cues the partition prompt saw (the speaker step's transcript, a JSON list of {start_time, end_time, speaker_id, text}), from which each interview's guest start is computed. Blank computes none; unparsable computes none and counts LiveGuestStartUnavailable. |

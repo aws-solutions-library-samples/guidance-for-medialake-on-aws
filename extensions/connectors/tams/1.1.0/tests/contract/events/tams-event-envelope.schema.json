@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-event-envelope.schema.json",
+  "title": "TamsEventEnvelope",
+  "description": "Shared definitions of the TAMS store events (source media-lake.connectors), published by the TAMS connector (1.0.0) through shared_utilities.events.publish_ordered_events. Every TAMS event concerns ONE asset, the watched source's asset: a delivery whose flow or Source belongs to several watched sources fans out to one event per watched source. event_group_id ({connector_id}:{source_ref}) is the ordering key and deduplication_id (64 hex of SHA-256 over the delivery, or over the observation) the deduplication key; on an EventsV2 bus they become SystemMetadata.EventGroupId and SystemMetadata.DeduplicationId, and today an ordered pipeline trigger queues the event on a FIFO queue with them as MessageGroupId and MessageDeduplicationId. provider_payload is the ingress hint (tams.hint/1: eventType, eventTimestamp, flowId, sourceId, timerange; never a URL, key or credential) or, after a poll or sweep, tams.poll/1 (flow_ids, head_flow_id); the three connector observations carry none. Not an event itself: the eleven tams-*.schema.json events reference $defs/envelope. Open-content: unknown fields must be ignored, never rejected.",
+  "$defs": {
+    "tamsId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "A TAMS flow or Source id (a UUID).",
+      "examples": [
+        "33333333-3333-4333-8333-333333333333"
+      ]
+    },
+    "ns": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,24})$",
+      "description": "Nanoseconds on the source's own timeline, as a decimal string.",
+      "examples": [
+        "1761400807000000000"
+      ]
+    },
+    "timerange": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[\\[(]?(-?(0|[1-9][0-9]*):(0|[1-9][0-9]{0,8}))?(_)?(-?(0|[1-9][0-9]*):(0|[1-9][0-9]{0,8}))?[\\])]?$",
+      "description": "A TAMS timerange.",
+      "examples": [
+        "[1761400800:0_1761400807:0)"
+      ]
+    },
+    "reportInterval": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "description": "Seconds until the connector reports this source again at the latest."
+    },
+    "providerPayload": {
+      "type": "object",
+      "required": [
+        "provider",
+        "schema",
+        "data"
+      ],
+      "properties": {
+        "provider": {
+          "const": "tams"
+        },
+        "schema": {
+          "enum": [
+            "tams.hint/1",
+            "tams.poll/1"
+          ]
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "schema": {
+                "const": "tams.hint/1"
+              }
+            },
+            "required": [
+              "schema"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "required": [
+                  "eventType"
+                ],
+                "properties": {
+                  "eventType": {
+                    "enum": [
+                      "flows/created",
+                      "flows/updated",
+                      "flows/deleted",
+                      "flows/segments_added",
+                      "flows/segments_deleted",
+                      "sources/created",
+                      "sources/updated",
+                      "sources/deleted"
+                    ]
+                  },
+                  "eventTimestamp": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "flowId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sourceId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "timerange": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema": {
+                "const": "tams.poll/1"
+              }
+            },
+            "required": [
+              "schema"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "required": [
+                  "flow_ids"
+                ],
+                "properties": {
+                  "flow_ids": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                    }
+                  },
+                  "head_flow_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "What the store said, as the connector received it: the ingress hint, or what a poll or sweep read."
+    },
+    "envelope": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "connector_id",
+        "connector_type",
+        "provider",
+        "tams_event_type",
+        "asset_id",
+        "source_ref",
+        "store",
+        "mode",
+        "observed_by",
+        "observed_at",
+        "delivery_id",
+        "event_group_id",
+        "deduplication_id"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "connector_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connector_type": {
+          "const": "tams"
+        },
+        "provider": {
+          "const": "tams"
+        },
+        "tams_event_type": {
+          "enum": [
+            "flows/created",
+            "flows/updated",
+            "flows/deleted",
+            "flows/segments_added",
+            "flows/segments_deleted",
+            "sources/created",
+            "sources/updated",
+            "sources/deleted",
+            null
+          ],
+          "description": "The TAMS event type the event mirrors; null for the three connector observations (TamsSourceWatched, TamsSourceIdle, TamsRenditionsRefreshDue)."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The one asset the event concerns: the watched source's asset."
+        },
+        "source_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9._~-]{1,128}$",
+          "description": "The watched Source the event was matched to.",
+          "examples": [
+            "33333333-3333-4333-8333-333333333333"
+          ]
+        },
+        "store": {
+          "type": "string",
+          "pattern": "^[a-z0-9._~-]{1,128}$",
+          "description": "The store's host token, as in the asset's source:// location.",
+          "examples": [
+            "store.example.test"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "webhook",
+            "poll"
+          ]
+        },
+        "observed_by": {
+          "enum": [
+            "delivery",
+            "poll",
+            "sweep",
+            "tick",
+            "watch",
+            "republish",
+            "release"
+          ],
+          "description": "What made the event: a webhook delivery, a poll, the webhook-mode missed-segment sweep, the tick, a watch, an operator's republish, or a source no longer watched (its TamsSourceIdle complete)."
+        },
+        "received_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the ingress received the delivery (deliveries only)."
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "delivery_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The hooks ingress delivery the event was made from; null otherwise."
+        },
+        "event_group_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_:.-]{1,128}$",
+          "description": "The ordering key: {connector_id}:{source_ref}.",
+          "examples": [
+            "f1c931fc-ba7d-43be-8202-22343df5ff26:33333333-3333-4333-8333-333333333333"
+          ]
+        },
+        "deduplication_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The deduplication key, deterministic per delivery and asset, or per observation and subject."
+        },
+        "provider_payload": {
+          "$ref": "#/$defs/providerPayload"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "observed_by": {
+                "const": "delivery"
+              }
+            },
+            "required": [
+              "observed_by"
+            ]
+          },
+          "then": {
+            "properties": {
+              "delivery_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

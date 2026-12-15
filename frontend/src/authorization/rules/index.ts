@@ -72,7 +72,7 @@ export function defineAllRules(builder: AbilityBuilder<AppAbility>, user: MediaL
 
   // 3. Apply restriction rules from each domain module
   defineAssetRestrictions(builder, normalizedUser);
-  defineCollectionRestrictions(builder, normalizedUser);
+  defineCollectionRestrictions(builder);
   defineWorkflowRestrictions(builder, normalizedUser);
   defineUserRestrictions(builder, normalizedUser);
   definePipelineRestrictions(builder, normalizedUser);

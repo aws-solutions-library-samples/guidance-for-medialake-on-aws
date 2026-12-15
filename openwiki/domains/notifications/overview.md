@@ -234,7 +234,7 @@ environment variables set by the stacks:
 | `NOTIFICATIONS_SOFT_DISMISS` | `false` | When `true`, dismissal marks the row instead of deleting it. `NotificationsApiServiceStack` sets this from its `soft_dismiss` property, which defaults to `false`. |
 | `USERS_TABLE_NAME` | none | The users table. The send route reads one membership row from it. Set on the API function. |
 | `EVENT_BUS_NAME` | none | The central event bus. Every bridge raises an error on its first invocation when it is empty. |
-| `PLATFORM_API_BASE_URL` | none | The shared REST API endpoint. The comment-mention bridge uses it to expand a team mention. Without it, a team mention yields no recipients. |
+| `PLATFORM_API_BASE_URL` | none | The shared REST API endpoint. The comment-mention and collection-grants bridges use it to expand a team, and the integration-authorization bridge uses it to read the tenant's administrators. Without it, a team mention or grant yields no recipients, and the integration-authorization bridge fails every record until it is dead-lettered. |
 | `UI_BASE_URL` | empty | A prefix for the interrupt link in approval notifications. The stack does not set it, so the link is the root-relative path `/interrupts/{interruptId}`. |
 
 ## Dependencies
@@ -244,7 +244,7 @@ environment variables set by the stacks:
 | DynamoDB | The notifications table, and one strongly consistent read of the users table per send. |
 | EventBridge | Consuming events through buffered queues, and publishing the realtime frame and the inbox events. |
 | SQS | One main queue and one dead-letter queue per bridge subscription. |
-| Teams API | Expanding a team into member identifiers for comment mentions. The agent-execution bridge calls it for agent approvals only where `PLATFORM_API_BASE_URL` is set, which the stack does not do. Signed with the `NotificationsService` identity. |
+| Teams API | Expanding a team into member identifiers for comment mentions and collection grants. The agent-execution bridge calls it for agent approvals only where `PLATFORM_API_BASE_URL` is set, which the stack does not do. Signed with the `NotificationsService` identity. |
 
 | Called by | For |
 |---|---|
@@ -273,9 +273,13 @@ environment variables set by the stacks:
 - The table uses an AWS-managed encryption key. Queues are encrypted and accept TLS only.
 - A notification link is an in-app path. The send route rejects any other form. Download and
   storage links carry no signed URL.
-- The bridge functions share one execution role, except the comment-mention bridge, which has its
-  own. Each has read and write access to the notifications table and `events:PutEvents` on the
-  central bus. The comment-mention bridge also holds `execute-api:Invoke` on `GET` `/teams/*`.
+- The bridge functions share one execution role, except the comment-mention and collection-grants
+  bridges, which share a second one because they expand teams. Each has read and write access to
+  the notifications table and `events:PutEvents` on the central bus. The team-expanding role also
+  holds `execute-api:Invoke` on `GET` `/teams/*`. The integration-authorization bridge runs on the
+  shared role, which therefore also holds `execute-api:Invoke` on `GET` `/permissions/tenant-admins`;
+  the authorizer limits what the `notifications-service` identity may call to `teams.members:list`
+  and `permissions:list`.
 
 ## Limits
 
@@ -308,7 +312,7 @@ environment variables set by the stacks:
   The shared bridge code counts `BridgeRecordsRefused` and `BridgeRecordsRetried`.
   Each bridge counts its processed events: `PipelineEventsBridged`, `AgentExecutionEventsBridged`,
   `AgentInterruptsBridged`, `DownloadEventsBridged`, `StorageEventsBridged`, `ReviewEventsBridged`,
-  `EntityViewEventsBridged` and `CommentMentionsBridged`. The bridges also count
+  `EntityViewEventsBridged`, `CommentMentionsBridged` and `CollectionGrantsBridged`. The bridges also count
   `BridgePublishErrors`, `AgentInterruptMemberLookupErrors` and `AgentInterruptNotifyTruncated`.
   Each API route counts its calls under a metric named for the operation, such as
   `ListNotifications`, `MarkAsRead`, `DismissNotification`, `DismissAllNotifications`,

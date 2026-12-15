@@ -86,7 +86,7 @@ the queue's visibility timeout of 330 seconds exceeds the worker's timeout of 30
 |---|---|
 | `upload-sessions` table | Upload sessions, with the `userId-createdAt-index` index and a time-to-live attribute `ttl`. |
 | `upload-aliases` table | Aliases, grants, access rows and location memory, with the `resource-index` index. |
-| Media-assets bucket | Objects of the managed contexts. |
+| Uploads bucket | Objects of the managed contexts, under `user/`, `shared/` and `scratch/`. Created in `DataPlaneStack`. |
 | Connector buckets | Objects of connector and alias uploads, outside this service's stack. |
 
 Record keys are listed in [overview](overview.md#data-model).

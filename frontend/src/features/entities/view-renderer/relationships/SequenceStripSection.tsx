@@ -32,7 +32,12 @@ import type { ViewComponentProps } from '../componentContract';
 import { resolveTitle } from '../headerBindings';
 import { useEntityIdentity } from '../identity';
 import { SectionErrorState } from '../ViewSection';
-import { CounterpartLink, RelationshipEmpty, RelationshipUnbound } from './RelationshipChrome';
+import {
+  CounterpartLink,
+  RelationshipEmpty,
+  RelationshipUnbound,
+  RelationshipUnpublished,
+} from './RelationshipChrome';
 import { SEQUENCE_STRIP_DIRECTIONS, counterpartTitle } from './relationshipSectionModel';
 import { useRelationshipSection } from './useRelationshipSection';
 import { InterviewRangeLink } from './InterviewRangeLink';
@@ -64,6 +69,14 @@ export function SequenceStripSection({ section, entityId, entity, summary }: Vie
   });
 
   if (prev.profile === null) return <RelationshipUnbound sectionId={section.id} />;
+  if (prev.isUnpublished) {
+    return (
+      <RelationshipUnpublished
+        sectionId={section.id}
+        relationshipType={prev.profile.relationshipType}
+      />
+    );
+  }
 
   const untitled = t('VIEW_RENDERER.UNTITLED_ENTITY');
   const previousRow = prev.rows[0];

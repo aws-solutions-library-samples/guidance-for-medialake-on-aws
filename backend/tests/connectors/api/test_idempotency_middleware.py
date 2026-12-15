@@ -60,3 +60,24 @@ def test_existing_key_read_failure_fails_closed() -> None:
 
     with pytest.raises(ClientError, match="InternalServerError"):
         middleware.check_and_store("tenant-1#request-1", None)
+
+
+def test_the_key_is_read_from_the_idempotency_key_header() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from connectors.api import handler
+
+    for headers in (
+        {"Idempotency-Key": "abc"},
+        {"idempotency-key": "abc"},
+        {"X-Idempotency-Key": "abc"},
+    ):
+        with (
+            patch.object(
+                handler.app, "current_event", SimpleNamespace(headers=headers), create=True
+            ),
+            patch("shared_utilities.get_current_context") as ctx,
+        ):
+            ctx.return_value.tenant_id = "t-1"
+            assert handler.IdempotencyMiddleware("x").get_idempotency_key() == "t-1#abc"

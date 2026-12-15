@@ -29,7 +29,7 @@ vi.mock('../api', () => ({
   useDisablePipeline: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({
     resolveUser: (id: string | null | undefined) => id ?? '—',
     resolveTeam: (id: string | null | undefined) => id ?? '—',

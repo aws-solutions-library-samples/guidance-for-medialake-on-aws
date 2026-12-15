@@ -26,7 +26,7 @@ import { subjectsForResource, isPlatformResource } from '../utils/permissionMapp
  *
  *  1. **Grants** — author every non-platform grant (tenant-scoped) and the
  *     `*` resource wildcard (`can('manage'|action, 'all')`, unconditional, as
- *     before). Platform-namespaced grants are deferred to phase 3. We record
+ *     before). Platform-namespaced grants are deferred to the re-grant step. We record
  *     whether a **bare `*` resource** wildcard was present.
  *  2. **Carve-out** — if a bare `*` wildcard was present, author an
  *     unconditional `cannot('manage', S)` for every platform-plane subject.
@@ -34,8 +34,8 @@ import { subjectsForResource, isPlatformResource } from '../utils/permissionMapp
  *     the platform plane (including a `*:read`-style read).
  *  3. **Re-grant** — author explicit platform-namespaced grants LAST and
  *     unconditionally, so (by CASL last-matching-rule-wins) a real `platform.*`
- *     grant overrides the phase-2 carve-out. When no bare `*` was present,
- *     phase 2 is skipped and this is simply the platform grant.
+ *     grant overrides the carve-out. When no bare `*` was present,
+ *     the carve-out is skipped and this is simply the platform grant.
  *
  * The carve-out lives INSIDE this translator (not a restriction module) so it
  * survives the `*:*` short-circuit in `rules/index.ts` that skips the separate
@@ -62,14 +62,14 @@ export function definePermissionSetRules(
 
     // Bare `*` resource wildcard: grants across ALL subjects (CASL `all`),
     // unconditionally — mirrors the pre-existing `*:*` behavior. The platform
-    // plane is subtracted in phase 2 (a `*` never satisfies platform).
+    // plane is subtracted in the carve-out (a `*` never satisfies platform).
     if (resource === '*') {
       sawBareResourceWildcard = true;
       builder.can(caslAction, 'all');
       continue;
     }
 
-    // Defer platform-namespaced grants to phase 3 (after the carve-out).
+    // Defer platform-namespaced grants to the re-grant step (after the carve-out).
     if (isPlatformResource(resource)) continue;
 
     for (const subject of subjectsForResource(resource)) {
@@ -81,7 +81,7 @@ export function definePermissionSetRules(
   if (sawBareResourceWildcard) {
     for (const subject of PLATFORM_PLANE_SUBJECTS) {
       // Unconditional `cannot('manage', ...)` denies every action on the
-      // subject. Authored after the phase-1 `can('manage', 'all')`, so it wins.
+      // subject. Authored after the grants step's `can('manage', 'all')`, so it wins.
       builder.cannot('manage', subject);
     }
   }
@@ -96,7 +96,7 @@ export function definePermissionSetRules(
     const caslAction = (action === '*' ? 'manage' : action) as Action;
 
     // Platform administration is cross-tenant; platform grants are
-    // unconditional so they cleanly override the unconditional phase-2 carve-out
+    // unconditional so they cleanly override the unconditional carve-out
     // (CASL last-matching-rule-wins, no conditional-vs-unconditional ambiguity).
     for (const subject of subjectsForResource(resource)) {
       builder.can(caslAction, subject);

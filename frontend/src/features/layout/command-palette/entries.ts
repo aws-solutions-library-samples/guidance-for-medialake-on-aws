@@ -28,6 +28,7 @@
  */
 
 import type { Action, Subject } from '@/authorization/constants';
+import { COLLECTIONS_LIST_PATH } from '@/features/collections/paths';
 
 /** Which group a row belongs to. Order here is render order. */
 export const ENTRY_GROUPS = ['recent', 'action', 'navigation'] as const;
@@ -120,7 +121,7 @@ export const NAVIGATION_ENTRIES: PaletteEntry[] = [
     label: 'navigation:NAV.COLLECTIONS',
     descriptionKey: 'navigation:NAV.DESCRIPTIONS.COLLECTIONS',
     icon: 'collections',
-    to: '/collections/all',
+    to: COLLECTIONS_LIST_PATH,
     permission: { action: 'read', subject: 'Collection' },
   },
   {
@@ -202,7 +203,7 @@ export const ACTION_ENTRIES: PaletteEntry[] = [
     group: 'action',
     label: 'navigation:PALETTE.NEW_COLLECTION',
     icon: 'plus',
-    to: '/collections/all',
+    to: COLLECTIONS_LIST_PATH,
     search: { create: true },
     permission: { action: 'create', subject: 'Collection' },
   },

@@ -70,6 +70,7 @@ import { WebhookTriggerSection } from '@/features/webhooks';
 import { subjectGroup } from '../../utils/subjectReferences';
 import type { FieldControlHandle } from '../FieldControl';
 import { collectUpstream } from '../ReferencePicker';
+import { LastRunContext } from '../../context/lastRunContext';
 import { PresetPicker } from '../presets/PresetPicker';
 import { PresetProvenanceChip } from '../presets/PresetProvenanceChip';
 import { SaveAsPresetDialog } from '../presets/SaveAsPresetDialog';
@@ -174,7 +175,13 @@ export function NodePanel({ isOpen, onClose, instanceId, pipelineId, isImported 
       aria-labelledby={titleId}
     >
       {/* Every control in the panel takes the dense size (one panel, many fields). */}
-      <ControlSizeProvider size="sm">{body}</ControlSizeProvider>
+      <ControlSizeProvider size="sm">
+        {/* A saved pipeline has runs to read; the reference picker can then show
+            what each upstream field held in the last one. */}
+        <LastRunContext.Provider value={pipelineId ? { pipelineId } : null}>
+          {body}
+        </LastRunContext.Provider>
+      </ControlSizeProvider>
     </Dialog>
   );
 }

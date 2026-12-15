@@ -593,7 +593,7 @@ def test_an_invalid_external_clients_save_is_refused_BR3_4(ext, field):
     assert bad.value.field == field
 
 
-# ------------------------------------------------------------- (phase-3 open item)
+# ------------------------------------------------------------- (open item)
 
 
 def _facts(server_id, name, n):

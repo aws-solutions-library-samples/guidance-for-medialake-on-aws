@@ -8,10 +8,52 @@ from __future__ import annotations
 
 from constants._core import ResourceNames
 from constants._infrastructure import DynamoDB
+from constants._services.collections import CollectionsService
+from constants._services.connectors import ConnectorService
 from constants._services.integration import IntegrationService
 from constants._services.neptune import NeptuneGraph
 from constants._services.reviews import ReviewService
 from constants._services.webhooks import WebhooksService
+
+# =============================================================================
+# Shared Build-Output Bucket
+# =============================================================================
+
+
+class ArtifactsBucket:
+    """The one ``artifacts`` bucket (CoreStack) every build writes its output to.
+
+    Layer packages, connector packages, Node.js Lambda bundles and the node and block
+    manifests live under one prefix each, and every grant on the bucket is scoped to its
+    own prefix. ``NODES_CONTENT`` is the only prefix a ``BucketDeployment`` may prune.
+    """
+
+    #: Name segment for ``ResourceNames.bucket_name``.
+    NAME = "artifacts"
+
+    LAYERS_PREFIX = "layers/"
+    CONNECTORS_PREFIX = "connectors/"
+    NODE_LAMBDAS_PREFIX = "node-lambdas/"
+    NODES_CONTENT_PREFIX = "nodes-content/"
+
+    #: Whole-bucket lifecycle: Intelligent-Tiering after this many days...
+    INTELLIGENT_TIERING_DAYS = 30
+    #: ...and noncurrent versions expire after this many.
+    NONCURRENT_VERSION_DAYS = 90
+
+    @staticmethod
+    def bucket_name_for(
+        environment: str, resource_prefix: str, *, account_id: str, region: str
+    ) -> str:
+        """Physical name of the artifacts bucket in one account and region."""
+        return ResourceNames.bucket_name(
+            ArtifactsBucket.NAME,
+            environment,
+            resource_prefix,
+            account_id=account_id,
+            region=region,
+        )
+
 
 # =============================================================================
 # Node.js Lambda Build Constants
@@ -26,11 +68,6 @@ class NodeLambdaBuild:
 
     class SSMPaths:
         """SSM parameter paths for Node.js Lambda build artifacts."""
-
-        @staticmethod
-        def bucket_name(resource_prefix: str, environment: str) -> str:
-            """Get SSM path for Node.js Lambda artifact bucket name."""
-            return f"/{resource_prefix}/{environment}/node-lambdas/bucket-name"
 
         @staticmethod
         def artifact_s3_key(
@@ -103,8 +140,9 @@ class NodeLambdaBuild:
 class ConnectorBuild:
     """Connector build service constants."""
 
-    # Build/catalog types: one per directory under extensions/connectors/.
-    CONNECTOR_TYPES = ["s3", "tams"]
+    # Build/catalog types: one per directory under extensions/connectors/. The one
+    # list lives on ConnectorService; this name is kept for the build stack's readers.
+    CONNECTOR_TYPES = ConnectorService.CONNECTOR_TYPES
 
     # Build configuration
     BUILD_TIMEOUT_MINUTES = 20
@@ -114,25 +152,11 @@ class ConnectorBuild:
     # but are not built once they fall outside this window. Bump to retain more rollback targets.
     MAX_RETAINED_VERSIONS = 3
 
-    # Storage configuration
-    DEFAULT_ARTIFACT_RETENTION_DAYS = 90
-    DEFAULT_INTELLIGENT_TIERING_DAYS = 30
-
     # Version format pattern
     VERSION_PATTERN = r"^[0-9]+\.[0-9]+\.[0-9]+$"
 
     class SSMPaths:
         """SSM parameter paths for connector build resources."""
-
-        @staticmethod
-        def artifact_bucket_name(resource_prefix: str, environment: str) -> str:
-            """Get SSM path for connector artifact bucket name."""
-            return f"/{resource_prefix}/{environment}/connectors/artifact-bucket-name"
-
-        @staticmethod
-        def artifact_bucket_arn(resource_prefix: str, environment: str) -> str:
-            """Get SSM path for connector artifact bucket ARN."""
-            return f"/{resource_prefix}/{environment}/connectors/artifact-bucket-arn"
 
         @staticmethod
         def version_table_name(resource_prefix: str, environment: str) -> str:
@@ -288,6 +312,10 @@ class Deprovision:
         # instance-hour, so an unswept one is the most expensive orphan the platform
         # can leave behind. ModelRuntime.TABLE_NAME.
         "models-runtime",
+        # One-shot purge schedules for deleted collection roots, created by the API at
+        # runtime in the collections purge Scheduler group and registered here. An
+        # unswept schedule fires into a queue that no longer exists.
+        CollectionsService.COLLECTIONS_TABLE,  # "collections-v2"
     ]
 
     @staticmethod

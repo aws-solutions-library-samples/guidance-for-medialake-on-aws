@@ -40,11 +40,12 @@ export function imageEntryFromRuntime(row: HomeCatalogRow): ImageCatalogEntry | 
 
 /**
  * A self-hosted Model on `sagemaker-async` of one capability (`image` for diffusers-async,
+ * `video` for diffusers-video-async,
  * `embed` for tei-async): its catalog identity, trust, source and billing facts.
  */
 export function selfHostedEntryFromRuntime(
     row: HomeCatalogRow,
-    capability: 'image' | 'embed' | 'text' | 'segment',
+    capability: 'image' | 'video' | 'embed' | 'text' | 'segment' | 'upscale',
 ): ImageCatalogEntry | null {
     const descriptor = row.model.descriptor;
     if (!descriptor || descriptor.capability !== capability) return null;

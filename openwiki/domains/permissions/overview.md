@@ -196,6 +196,14 @@ The registry route, `GET /permissions/registry`, has no entry of its own in `rou
 and resolves through the `permissions/*` pattern to `permissions:read`. The health route `GET`
 `/permissions/health` requires `platform.observability:read`.
 
+`GET /permissions/tenant-admins` returns the user ids of the tenant's active administrators: the
+active members who hold `*:*` by role, team or direct grant, as the last-admin rule counts them.
+It has its own entry and requires `permissions:list`. A service that must tell the administrators
+something reads it instead of the Users, Permissions and Teams tables; the notifications
+integration-authorization bridge does, as `NotificationsService`, whose ceiling holds
+`permissions:list` and `teams.members:list`. A directory that is not configured answers 503, so a
+caller retries and never reads a failure as "no administrators".
+
 Beyond the edge permission, the service checks further capabilities of the caller:
 
 - `permissions:manage_metadata_grants` to write `metadataGrants`;

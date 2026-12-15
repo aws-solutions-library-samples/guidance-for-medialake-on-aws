@@ -1,5 +1,6 @@
 # Files
 
+- [Box connector](box.md) - How a Box connector copies the files of chosen Box folders into an S3 connector's bucket, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
 - [Connectors API](api.md) - Every HTTP route of the Connectors service, with its inputs, response and a request example, generated from the route handlers.
 - [Connectors architecture](architecture.md) - The components of the Connectors service, what triggers each function, the stores and queues it uses, and code-derived structural facts.
 - [Connectors events](events.md) - The events the Connectors service and its Workers publish, the events and triggers it consumes, and how each is delivered.

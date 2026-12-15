@@ -69,6 +69,12 @@ _SERVICE_ACTION_PERMISSIONS: dict[str, str] = {
     "edit": "pipelines:update",
     "deploy": "pipelines:execute",
     "delete": "pipelines:delete",
+    # A type action of Collections runs a pipeline as the caller (`POST
+    # /pipelines/{id}/executions`, on behalf of). The mapped capability is the one the route
+    # requires, and a service's permissions are its ceiling ∩ the acting user's own, so the call
+    # never exceeds what that user holds. The team-scope boundary below applies with the
+    # teams the call relays.
+    "trigger": "pipelines:execute",
 }
 
 if TYPE_CHECKING:  # pragma: no cover — typing only, no runtime AWS import
@@ -287,8 +293,9 @@ def is_authorized(action: str, pipeline: Pipeline | Any) -> bool:
     # service ceiling ∩ the on-behalf-of actor's permissions, so this branch
     # can never exceed what the acting user could do by hand. Only the actions
     # a service flow performs are mapped; the rest stay denied (fail closed).
-    # Team-scoped pipelines are still refused above — a service call carries
-    # no membership, and membership is the boundary.
+    # The team-scope boundary above applies to a service call too. It sees the teams an
+    # on-behalf-of service relayed (``X-On-Behalf-Of-Teams``); a call that relays none carries
+    # no membership, so a team-scoped pipeline stays refused.
     if getattr(ctx, "principal_type", "user") == "service":
         required = _SERVICE_ACTION_PERMISSIONS.get(action)
         if required is None:

@@ -21,7 +21,10 @@ pins the two copies together.
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
+
+from shared_utilities.exceptions import UnprocessableEntityError
 
 # ---------------------------------------------------------------------------
 # Vocabularies — closed, and validated on write
@@ -32,14 +35,27 @@ from typing import Final
 #: ``human_person`` on review and ``entity_type_id`` is baked into every
 #: projection — as a type, promotion would mean delete-and-recreate and the
 #: canonical id would move, defeating the whole point of having one.
+#:
+#: Both values are REAL identities. A character is the ``character`` entity type
+#:: nothing promotes a role into a person, so the
+#: reason kind is a field never applied to it.
 IDENTITY_KINDS: Final[frozenset[str]] = frozenset(
     {
         "unknown_recurring_identity",
         "human_person",
-        "fictional_character",
-        "animated_character",
     }
 )
+
+#: Entity types that live in a STORY — the narrative plane of the MovieLabs OMC
+#: model. A character or a story place has no face, no voice and no identity
+#: history; the person who plays a role carries all of that, linked to it by a
+#: ``depicts`` edge. So every route that writes identity evidence or an identity
+#: transition refuses these types (:func:`require_identity_bearing`).
+#:
+#: Named by type id rather than discovered: the seeder owns both types and their
+#: ids are stable, and a rule that inferred "narrative" from a type's fields would
+#: misclassify the first tenant type that happened to look alike.
+NARRATIVE_ENTITY_TYPES: Final[frozenset[str]] = frozenset({"character", "narrative-location"})
 
 #: A ``merged`` identity keeps its row and carries ``mergedInto``, so any id ever
 #: handed out still resolves. That is why merge does not delete.
@@ -112,6 +128,46 @@ class IdentityTransitionError(ValueError):
     def __init__(self, message: str, *, code: str = "ENT_INVALID_TRANSITION") -> None:
         super().__init__(message)
         self.code = code
+
+
+class NotAnIdentityError(UnprocessableEntityError):
+    """A narrative entity was addressed by an identity route (ENT_NOT_AN_IDENTITY).
+
+    Its own code rather than a generic 422 because the remedy is specific and
+    different from every other refusal on these routes: not "fix the value" or
+    "transition the survivor instead", but "this is the wrong entity — act on the
+    person who plays it".
+    """
+
+    def __init__(self, entity_id: str, entity_type_id: str) -> None:
+        # A create is refused before anything exists, so it names the TYPE rather than an
+        # id the caller could never look up.
+        subject = (
+            f"Entity '{entity_id}' is a {entity_type_id}, a narrative entity"
+            if entity_id
+            else f"A {entity_type_id} is a narrative entity"
+        )
+        super().__init__(
+            f"{subject} — not an identity. Faces, voices and identity transitions belong "
+            "to the person who plays or stands in for it; link that person to the "
+            f"{entity_type_id} with `depicts` and act on the person instead."
+        )
+        self.error_code = "ENT_NOT_AN_IDENTITY"
+
+
+def require_identity_bearing(item: Mapping[str, Any]) -> None:
+    """Refuse an entity whose type is narrative (:data:`NARRATIVE_ENTITY_TYPES`).
+
+    Only the narrative types are refused. Which OTHER types may carry identity
+    evidence is a separate question this guard does not answer, and widening it
+    would change what existing deployments accept.
+
+    Raises:
+        NotAnIdentityError: 422 when *item* is a character or a story place.
+    """
+    entity_type_id = item.get("entity_type_id")
+    if entity_type_id in NARRATIVE_ENTITY_TYPES:
+        raise NotAnIdentityError(str(item.get("entity_id") or ""), str(entity_type_id))
 
 
 def validate_identity_kind(kind: str) -> str:

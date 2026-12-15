@@ -36,6 +36,7 @@ import { processVideoAnalysis } from './video-analysis.js';
 import { priceJob } from '../price-job.js';
 import { processRuntimeTextStep, textGenerationResponse } from '../runtime-text.js';
 import { processRuntimeSegmentStep } from '../runtime-segment.js';
+import { processRuntimeUpscaleStep } from '../runtime-upscale.js';
 
 /** Context the runner hands a processor. */
 export interface ProcessorContext {
@@ -187,6 +188,7 @@ const imageProcessor: Processor = {
             // container reports, at its instance's hourly rate (perComputeSecond).
             cost: await priceJob(payload, generated.usage, {
                 expected: ['images', 'megapixels', 'inferenceSteps', 'outputs', 'computeSeconds'],
+                instance: generated.pricedInstance,
             }),
             usage: generated.usage,
             latencyMs: latencySinceQueued(ctx.queuedAt),
@@ -222,8 +224,47 @@ const segmentationProcessor: Processor = {
             outcome: 'done',
             result: segmented.result,
             mediaOutputs: segmented.mediaOutputs,
-            cost: await priceJob(payload, segmented.usage, { expected: ['computeSeconds'] }),
+            cost: await priceJob(payload, segmented.usage, {
+                expected: ['computeSeconds'],
+                instance: segmented.pricedInstance,
+            }),
             usage: segmented.usage,
+            latencyMs: latencySinceQueued(ctx.queuedAt),
+            providerInvocations: step.providerInvocations,
+        };
+    },
+};
+
+/**
+ * Video or image super-resolution on a self-hosted SeedVR2 model (`seedvr-async`). Submit-then-
+ * poll on a SageMaker async endpoint, priced on the container's compute seconds at the
+ * instance's hourly rate. The result names the stored MP4 or PNG, which is also the media output.
+ */
+const upscaleProcessor: Processor = {
+    async run(payload, ctx) {
+        const step = await processRuntimeUpscaleStep(payload, {
+            providerInvocations: ctx.providerInvocations,
+            pollAttempts: ctx.pollAttempts,
+            remainingMs: ctx.remainingMs,
+            persistHandles: persistHandlesFor(payload),
+        });
+        if (step.outcome === 'pending') {
+            return {
+                outcome: 'pending',
+                providerInvocations: step.providerInvocations,
+                requeueDelaySeconds: step.requeueDelaySeconds,
+            };
+        }
+        const { generated } = step;
+        return {
+            outcome: 'done',
+            result: generated.result,
+            mediaOutputs: generated.mediaOutputs,
+            cost: await priceJob(payload, generated.usage, {
+                expected: ['computeSeconds'],
+                instance: generated.pricedInstance,
+            }),
+            usage: generated.usage,
             latencyMs: latencySinceQueued(ctx.queuedAt),
             providerInvocations: step.providerInvocations,
         };
@@ -255,7 +296,10 @@ const textGenerationProcessor: Processor = {
             outputTokens: step.answer.outputTokens,
             computeSeconds: step.answer.computeSeconds,
         };
-        const cost = await priceJob(payload, usage, { expected: ['computeSeconds'] });
+        const cost = await priceJob(payload, usage, {
+            expected: ['computeSeconds'],
+            instance: step.answer.pricedInstance,
+        });
         const latencyMs = latencySinceQueued(ctx.queuedAt);
         return {
             outcome: 'done',
@@ -354,6 +398,7 @@ function mediaProcessor(
                 mediaOutputs: generated.mediaOutputs,
                 cost: await priceJob(payload, generated.usage, {
                     expected: expected(payload.provider),
+                    instance: generated.pricedInstance,
                 }),
                 usage: generated.usage,
                 latencyMs: latencySinceQueued(ctx.queuedAt, generated.latencyMs),
@@ -367,7 +412,13 @@ function mediaProcessor(
 
 const audioProcessor: Processor = mediaProcessor('audio', audioGenerationExpectedUnits);
 
-const videoProcessor: Processor = mediaProcessor('video', () => ['videoSeconds', 'outputs']);
+// A self-hosted video model is priced on the compute seconds its container reports, at its
+// instance's hourly rate (perComputeSecond); priceJob keeps the units the model prices.
+const videoProcessor: Processor = mediaProcessor('video', (provider) =>
+    provider === 'internal'
+        ? ['videoSeconds', 'outputs', 'computeSeconds']
+        : ['videoSeconds', 'outputs'],
+);
 
 const batchProcessor: Processor = {
     async run(payload) {
@@ -473,6 +524,7 @@ function audioAnalysisProcessor(mode: 'audio-separate' | 'audio-structure'): Pro
                 cost: await priceJob(payload, outcome.usage, {
                     expected: payload.provider === 'audioshake' ? ['credits'] : ['computeSeconds'],
                     incomplete: outcome.incomplete,
+                    instance: outcome.pricedInstance,
                 }),
                 usage: outcome.usage,
                 providerInvocations: outcome.providerInvocations,
@@ -623,6 +675,7 @@ const internalSagemakerTranscribeProcessor: Processor = {
             cost: await priceJob(payload, outcome.usage, {
                 expected: ['computeSeconds', 'audioSeconds'],
                 incomplete: outcome.incomplete,
+                instance: outcome.pricedInstance,
             }),
             usage: outcome.usage,
             providerInvocations: outcome.providerInvocations,
@@ -726,6 +779,7 @@ export const PROCESSORS: Partial<Record<InvocationType, Processor>> = {
     image_generation: imageProcessor,
     text_generation: textGenerationProcessor,
     image_segmentation: segmentationProcessor,
+    media_upscale: upscaleProcessor,
     audio_generation: audioProcessor,
     video_generation: videoProcessor,
     batch: batchProcessor,

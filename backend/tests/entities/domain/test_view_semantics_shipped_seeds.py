@@ -285,14 +285,26 @@ def test_the_repo_actually_ships_the_seeds_this_file_claims_to_check():
     """Guards the selection. A path typo would otherwise make every row below pass
     by iterating an empty list — the quietest way for a gate to stop existing.
 
-    16 = the 2 platform views of the system types (person, location) + the 3 news
+    25 = the 2 platform views of the system types (person, location) + the 3 news
     views (organization, story, topic) + the 4 archetypes + the 4 Episodic Package
-    pages + the Interview page + the Scene page + the Monologue page.
+    pages + the Interview page + the Scene page + the Monologue page + the 9 OMC
+    Narrative Package pages (the feature, narrative scene, production scene, shoot day,
+    narrative object, production set, production location, narrative location and
+    character pages).
     A bare count is a weak assertion, so the id list is asserted too: a count alone
     would go green if one composition were deleted and another added in the same change.
     """
-    assert len(SEEDS) == 16, SEED_IDS
+    assert len(SEEDS) == 25, SEED_IDS
     assert set(SEED_IDS) == {
+        "character-entity-view",
+        "feature-entity-view",
+        "narrative-location-entity-view",
+        "narrative-object-entity-view",
+        "narrative-scene-entity-view",
+        "production-location-entity-view",
+        "production-scene-entity-view",
+        "production-set-entity-view",
+        "shoot-day-entity-view",
         "entity-view-archetype-custom",
         "entity-view-archetype-event",
         "entity-view-archetype-hierarchy",
@@ -373,7 +385,13 @@ class TestEveryShippedSeedPassesItsOwnGate:
         ``sweep`` row above would degrade into a second ``install`` row and prove
         nothing — the same failure mode as the glob it sits next to."""
         field_sets = _seeded_field_sets()
-        assert set(field_sets) == {"person", "location"}
+        assert set(field_sets) == {
+            "person",
+            "location",
+            "narrative-location",
+            "character",
+            "production-location",
+        }
         assert {"name", "description", "birthDate", "role"} <= field_sets["person"].names
         assert field_sets["person"].types["birthDate"] == "date"
         assert field_sets["location"].types["coordinates"] == "geoPoint"

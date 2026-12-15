@@ -27,7 +27,7 @@ sources:
 provenance:
   extracted:
   - '46 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '4 event class(es) defined in domain/events.py; 3 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '4 event class(es) defined in domain/events.py; 2 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, private_publish_helper, publish_event(variable).'
   - 'CDK detail_type patterns in the service stack: TenantDeletionRequested.'
   - 'DynamoDB table_name values declared in the service stack: TemplatesService.TEMPLATES_TABLE, TemplatesService.TEMPLATE_IMPORTS_TABLE.'
@@ -136,7 +136,7 @@ Every section from here to the end of the page is derived from the code by
 
 Defined in `domain/events.py` (4): `PackagePublished`, `StandaloneResourcePublished`, `TemplatePublished`, `TenantDataErased`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (3): `PackagePublished`, `StandaloneResourcePublished`, `TenantDataErased`.
+Confirmed emitted via direct `publish_event(Class(...))` (2): `PackagePublished`, `StandaloneResourcePublished`.
 
 > Emission also uses indirection (private_publish_helper, publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 

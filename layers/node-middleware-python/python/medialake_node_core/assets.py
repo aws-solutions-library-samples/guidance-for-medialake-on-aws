@@ -1551,6 +1551,112 @@ class AssetAccessor:
         reps = data.get("representations") or []
         return [rep for rep in reps if isinstance(rep, dict)]
 
+    # ------------------------------------------------------------------
+    # Asset identifiers and producer-owned relationship sets
+    #
+    # ------------------------------------------------------------------
+
+    def _asset_service_call(
+        self, method: str, path: str, body: dict[str, Any], action: str
+    ) -> dict:
+        """One JSON call to the Asset Service; ``data`` back, or ``RuntimeError``.
+
+        A failure is never read as an empty answer: a lookup that failed is not "no asset
+        carries this name", and a set write that failed is not "nothing changed".
+        """
+        import os
+
+        if self._http_client is None:
+            msg = (
+                f"AssetAccessor.{action} requires an http_client; "
+                "pass one via http_client= or ensure the decorator wires it in."
+            )
+            raise RuntimeError(msg)
+        base_url = self._asset_service_url or os.environ.get("ASSET_SERVICE_URL", "")
+        if not base_url:
+            msg = (
+                f"AssetAccessor.{action} requires an asset_service_url; pass one via "
+                "asset_service_url= or set the ASSET_SERVICE_URL environment variable."
+            )
+            raise RuntimeError(msg)
+        endpoint = f"{base_url.rstrip('/')}/v1/{path.lstrip('/')}"
+        send = self._http_client.put if method == "PUT" else self._http_client.post
+        response = send(endpoint, json=body)
+        if not 200 <= response.status_code < 300:
+            try:
+                error = (response.json() or {}).get("error") or {}
+            except ValueError:
+                error = {}
+            detail = error.get("message") if isinstance(error, dict) else None
+            msg = f"{action} failed with status {response.status_code}" + (
+                f": {detail}" if detail else "."
+            )
+            raise RuntimeError(msg)
+        return (response.json() or {}).get("data") or {}
+
+    def lookup_identifiers(self, scope: str, values: list[str]) -> dict[str, list[str]]:
+        """Which live assets carry each value of ``scope`` (``POST /assets/identifiers/lookup``).
+
+        Values match normalised (trimmed, case-folded) on the service. Returns
+        ``{value: [asset ids]}`` keyed by each value exactly as given — an empty list for a
+        value nothing carries, several ids for a value several assets share (a reel name
+        repeats across shoots). Batched 500 values a call.
+        """
+        # The service strips request strings, so it answers " A001 " as "A001": send the
+        # stripped form and map each answer back to every spelling that produced it.
+        asked = [v for v in dict.fromkeys(values) if str(v).strip()]
+        distinct = list(dict.fromkeys(str(v).strip() for v in asked))
+        answered: dict[str, list[str]] = {}
+        for start in range(0, len(distinct), 500):
+            data = self._asset_service_call(
+                "POST",
+                "assets/identifiers/lookup",
+                {"scope": scope, "values": distinct[start : start + 500]},
+                "lookup_identifiers",
+            )
+            for result in data.get("results") or []:
+                if isinstance(result, dict):
+                    answered[str(result.get("value"))] = [
+                        str(a) for a in result.get("assetIds") or []
+                    ]
+        return {v: list(answered.get(str(v).strip(), [])) for v in asked}
+
+    def put_identifiers(
+        self, asset_id: str, identifiers: dict[str, list[str]]
+    ) -> dict[str, list[str]]:
+        """Replace the values of each scope named (``PUT /assets/{id}/identifiers``).
+
+        Returns every identifier the asset carries afterwards, by scope.
+        """
+        data = self._asset_service_call(
+            "PUT",
+            f"assets/{asset_id}/identifiers",
+            {"identifiers": identifiers},
+            "put_identifiers",
+        )
+        return dict(data.get("identifiers") or {})
+
+    def put_relationship_set(
+        self,
+        asset_id: str,
+        *,
+        relationship_type: str,
+        producer: str,
+        edges: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Make the asset's ``relationship_type`` edges from ``producer`` exactly ``edges``
+        (``PUT /assets/{id}/relationship-sets``) — each ``{"targetAssetId", "metadata"}``.
+
+        Returns the counts ``{created, updated, unchanged, removed}`` and the ids. A redrive
+        of the same edges changes nothing.
+        """
+        return self._asset_service_call(
+            "PUT",
+            f"assets/{asset_id}/relationship-sets",
+            {"type": relationship_type, "producer": producer, "edges": edges},
+            "put_relationship_set",
+        )
+
     def get_duration_seconds(self, asset_id: str) -> float | None:
         """Return the asset's probed media duration in seconds, if known.
 

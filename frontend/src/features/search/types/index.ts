@@ -379,6 +379,11 @@ export interface SearchFilters {
    * "show me the untagged assets", which no combination of value selections can express.
    */
   facetPresence?: Record<string, FacetPresenceMode>;
+  /**
+   * Limit the search to the items of one collection (`filters.collectionId`). The server
+   * checks the caller's access to that collection, and the filter composes with every other.
+   */
+  collectionId?: string;
 }
 
 /**
@@ -792,7 +797,7 @@ export interface SearchCapabilities {
    * servers; the client then falls back to a translation or the humanized id.
    */
   facets?: { fieldId: string; control?: string; label?: string | null }[];
-  sorts?: { fieldId: string; defaultOrder?: string }[];
+  sorts?: { fieldId: string; defaultOrder?: string; label?: string | null }[];
   inlineCommands?: SearchInlineCommand[];
   suggestFieldIds?: string[];
   /**

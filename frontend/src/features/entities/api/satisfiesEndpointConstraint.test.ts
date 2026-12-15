@@ -6,6 +6,10 @@
  * link picker from offering a choice that cannot succeed. So the cases that
  * matter are the ones where client and server must AGREE — above all that an
  * unset discriminator fails rather than passes.
+ *
+ * No SEEDED contract narrows by kind since `portrays` was retired (a character is its own type, so a type-level pair says what the
+ * kind constraint used to). A tenant may still author one, so the mechanism is exercised
+ * with such a contract: an identified human flags a recurring face nobody has named.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -15,67 +19,59 @@ function relationshipType(
   endpointConstraints: RelationshipTypeOption['endpointConstraints']
 ): RelationshipTypeOption {
   return {
-    id: 'portrays',
-    displayName: 'Portrays',
-    reverseLabel: 'portrayedBy',
+    id: 'flagged-for',
+    displayName: 'Flagged for',
+    reverseLabel: 'flags',
     sourceTypes: ['person'],
     targetTypes: ['person'],
     cardinality: 'many_to_many',
     allowCircular: false,
     endpointConstraints,
-    origin: 'system',
+    origin: 'tenant',
   };
 }
 
-const PORTRAYS = relationshipType({
+const FLAGGED_FOR = relationshipType({
   source: { entityTypeId: 'person', fields: { identityKind: ['human_person'] } },
-  target: {
-    entityTypeId: 'person',
-    fields: { identityKind: ['fictional_character', 'animated_character'] },
-  },
+  target: { entityTypeId: 'person', fields: { identityKind: ['unknown_recurring_identity'] } },
 });
 
 describe('satisfiesEndpointConstraint', () => {
-  it('accepts a human person as the source of portrays', () => {
-    expect(satisfiesEndpointConstraint(PORTRAYS, 'source', { identityKind: 'human_person' })).toBe(
-      true
-    );
+  it('accepts a human person as the constrained source', () => {
+    expect(
+      satisfiesEndpointConstraint(FLAGGED_FOR, 'source', { identityKind: 'human_person' })
+    ).toBe(true);
   });
 
-  it('rejects a character as the source of portrays', () => {
+  it('rejects an unknown recurring identity as the constrained source', () => {
     expect(
-      satisfiesEndpointConstraint(PORTRAYS, 'source', { identityKind: 'fictional_character' })
+      satisfiesEndpointConstraint(FLAGGED_FOR, 'source', {
+        identityKind: 'unknown_recurring_identity',
+      })
     ).toBe(false);
   });
 
-  it('accepts either character kind as the target', () => {
-    for (const kind of ['fictional_character', 'animated_character'] as const) {
-      expect(satisfiesEndpointConstraint(PORTRAYS, 'target', { identityKind: kind })).toBe(true);
-    }
+  it('accepts an unknown recurring identity as the constrained target', () => {
+    expect(
+      satisfiesEndpointConstraint(FLAGGED_FOR, 'target', {
+        identityKind: 'unknown_recurring_identity',
+      })
+    ).toBe(true);
   });
 
   it('rejects a human person as the target, although the TYPE is admitted', () => {
     // The whole reason the mechanism exists: `targetTypes` is `['person']`, and a
     // human person is a person.
-    expect(satisfiesEndpointConstraint(PORTRAYS, 'target', { identityKind: 'human_person' })).toBe(
-      false
-    );
+    expect(
+      satisfiesEndpointConstraint(FLAGGED_FOR, 'target', { identityKind: 'human_person' })
+    ).toBe(false);
   });
 
   it('rejects an entity with no identity kind', () => {
     // Must match the server, which treats an absent value as a non-member. An
-    // identity whose kind was never established is not a portrayer.
-    expect(satisfiesEndpointConstraint(PORTRAYS, 'source', {})).toBe(false);
-  });
-
-  it('rejects an unknown recurring identity as either endpoint', () => {
-    for (const endpoint of ['source', 'target'] as const) {
-      expect(
-        satisfiesEndpointConstraint(PORTRAYS, endpoint, {
-          identityKind: 'unknown_recurring_identity',
-        })
-      ).toBe(false);
-    }
+    // identity whose kind was never established satisfies no kind constraint.
+    expect(satisfiesEndpointConstraint(FLAGGED_FOR, 'source', {})).toBe(false);
+    expect(satisfiesEndpointConstraint(FLAGGED_FOR, 'target', {})).toBe(false);
   });
 
   it('accepts any kind when the contract constrains nothing', () => {
@@ -111,7 +107,7 @@ describe('satisfiesEndpointConstraint', () => {
     // Only `identityKind` rides the list response. A constraint on anything else
     // is left to the server — the candidate is offered and the submit may 422,
     // which is the honest behaviour for a check the client cannot perform.
-    const other = relationshipType({ source: { fields: { franchise: ['marvel'] } } });
+    const other = relationshipType({ source: { fields: { franchise: ['example'] } } });
     expect(satisfiesEndpointConstraint(other, 'source', { identityKind: 'human_person' })).toBe(
       true
     );

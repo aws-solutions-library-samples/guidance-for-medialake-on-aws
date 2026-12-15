@@ -129,6 +129,46 @@ class TestParseRequestBody:
         with pytest.raises(BadRequestError):
             parse_request_body(app, SampleRequest)
 
+    def test_a_single_failure_reads_as_before(self):
+        from aws_lambda_powertools.event_handler.exceptions import BadRequestError
+
+        app = _make_app(json_body={"age": 5})
+        with pytest.raises(BadRequestError) as exc:
+            parse_request_body(app, SampleRequest)
+        assert str(exc.value) == "name: Field required"
+
+    def test_every_failing_field_is_named_in_one_error(self):
+        # Found by post-deploy validation: a tenant delete missing two of its three
+        # confirmations answered one field per 400, so it took three attempts.
+        from aws_lambda_powertools.event_handler.exceptions import BadRequestError
+
+        app = _make_app(json_body={"age": -1})
+        with pytest.raises(BadRequestError) as exc:
+            parse_request_body(app, SampleRequest)
+        message = str(exc.value)
+        assert "name: Field required" in message
+        assert message.count(";") == 1
+        assert "age:" in message
+
+    def test_a_long_list_of_failures_is_capped(self):
+        from aws_lambda_powertools.event_handler.exceptions import BadRequestError
+
+        class Wide(BaseModel):
+            a: int
+            b: int
+            c: int
+            d: int
+            e: int
+            f: int
+            g: int
+
+        app = _make_app(json_body={})
+        with pytest.raises(BadRequestError) as exc:
+            parse_request_body(app, Wide)
+        message = str(exc.value)
+        assert message.count("Field required") == 5
+        assert message.endswith("and 2 more")
+
 
 # ---------------------------------------------------------------------------
 # json_response

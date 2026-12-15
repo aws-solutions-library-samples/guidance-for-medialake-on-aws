@@ -35,8 +35,13 @@ def _doc_id(tenant_id: str, entity_id: str) -> str:
     return f"{tenant_id}:{entity_id}"
 
 
-def index_entity(doc: dict) -> None:
-    """Index (create or replace) an entity document.
+def index_entity(doc: dict, *, doc_seq: int) -> bool:
+    """Index (create or replace) an entity document. Returns False if it was stale.
+
+    ``doc_seq`` (allocated by the caller before it read the source) is written into the
+    body and as the document's external version: OpenSearch refuses an older one with a
+    version conflict, which here means a newer rebuild already landed and this one is
+    dropped. It is required, so no writer can bypass the ordering.
 
     The id is also written INTO the body as ``doc_id``, and the kind as
     ``document_kind``: the read path's materialized result set stores row identities and
@@ -45,10 +50,38 @@ def index_entity(doc: dict) -> None:
     """
     doc_id = _doc_id(doc["tenant_id"], doc["entity_id"])
     target = content_indexes.resolve_write_target(FAMILY, doc["tenant_id"], KIND)
-    body = {**doc, "doc_id": doc_id, content_indexes.KIND_FIELD: KIND.value}
+    body = {
+        **doc,
+        "doc_id": doc_id,
+        "doc_seq": int(doc_seq),
+        content_indexes.KIND_FIELD: KIND.value,
+    }
     content_indexes.assert_document_matches(target, body)
-    logger.debug("Indexing entity document", extra={"doc_id": doc_id})
-    _get_client().index(index=target.index, id=doc_id, body=body)
+    logger.debug("Indexing entity document", extra={"doc_id": doc_id, "doc_seq": doc_seq})
+    try:
+        _get_client().index(
+            index=target.index,
+            id=doc_id,
+            body=body,
+            version=int(doc_seq),
+            version_type="external",
+        )
+    except Exception as exc:  # noqa: BLE001 — only a version conflict is swallowed
+        if _is_version_conflict(exc):
+            logger.info(
+                "Skipped a stale entity rebuild (a newer one already landed)",
+                extra={"doc_id": doc_id, "doc_seq": doc_seq},
+            )
+            return False
+        raise
+    return True
+
+
+def _is_version_conflict(exc: Exception) -> bool:
+    status = getattr(exc, "status_code", None)
+    if status == 409:
+        return True
+    return "version_conflict_engine_exception" in str(exc)
 
 
 def delete_entity(tenant_id: str, entity_id: str) -> None:

@@ -36,15 +36,14 @@ from config import (
 class Registrant(str, Enum):
     """Who turns a landed object into a library asset (if anyone).
 
-    - ``CORE``: Uploads calls the registration core (``POST /assets``,
-      ``source=upload``) — the managed asset context.
-    - ``CONNECTOR``: the object lands in a connector-owned bucket and the
-      connector worker registers it via the existing S3-event ingest pipeline;
-      Uploads never calls the core (avoids double-registration).
+    - ``CONNECTOR``: the object lands in a bucket a connector watches (the
+      managed uploads bucket or a connector-owned one) and the connector worker
+      registers it from the S3 event, which is also what raises ``ObjectIngested``
+      for the default pipelines. Uploads never calls the registration core, so an
+      object is registered once.
     - ``NONE``: no registration at all — scratch/ephemeral uploads.
     """
 
-    CORE = "core"
     CONNECTOR = "connector"
     NONE = "none"
 
@@ -90,7 +89,7 @@ class ContextSpec:
 
     Attributes:
         context: the context this spec describes.
-        key_prefix: top-level S3 key prefix (``assets``, ``scratch``, …).
+        key_prefix: top-level S3 key prefix (``user``, ``scratch``, …).
         allowed_type_prefixes: MIME prefixes the context accepts. An EMPTY tuple
             means "accept any type" (scratch is deliberately permissive — it is
             ephemeral agent input, not a catalogued asset).
@@ -148,16 +147,16 @@ class ContextSpec:
 _SPECS: dict[UploadContext, ContextSpec] = {
     UploadContext.ASSET: ContextSpec(
         context=UploadContext.ASSET,
-        key_prefix="assets",
+        key_prefix=USER_MEDIA_KEY_PREFIX,
         allowed_type_prefixes=tuple(ASSET_ALLOWED_TYPE_PREFIXES),
         max_size=MAX_ASSET_SIZE,
         mints_asset=True,
-        registrant=Registrant.CORE,
+        registrant=Registrant.CONNECTOR,
         retention_ttl=UPLOAD_SESSION_TTL,
-        # assets/{tenantId}/{userId}/{uuid8}/{safeName}. Tenant-scoped because the
-        # registered Location names the managed:media-assets storage root, which only
-        # admits a tenant's own keys.
+        # user/{tenantId}/{userId}/{uuid8}/{safeName}: a person's own upload in the
+        # uploads bucket, under the root the managed intake connector watches.
         tenant_scoped_key=True,
+        key_scope=KeyScope.USER,
     ),
     UploadContext.SCRATCH: ContextSpec(
         context=UploadContext.SCRATCH,
@@ -177,16 +176,16 @@ _SPECS: dict[UploadContext, ContextSpec] = {
     # owns the result, because that is a save-time choice and not a property of how
     # the media was produced.
     #
-    # Both mint a library asset through the core, so a saved clip is indexed,
-    # searchable and pipeline-processed exactly like an upload — the point of
-    # saving is that it stops being a working artifact.
+    # Both land under a root the managed intake connector watches, so a saved clip
+    # is registered, indexed and pipeline-processed exactly like an upload — the
+    # point of saving is that it stops being a working artifact.
     UploadContext.SHARED_MEDIA: ContextSpec(
         context=UploadContext.SHARED_MEDIA,
         key_prefix=SHARED_MEDIA_KEY_PREFIX,
         allowed_type_prefixes=tuple(ASSET_ALLOWED_TYPE_PREFIXES),
         max_size=MAX_ASSET_SIZE,
         mints_asset=True,
-        registrant=Registrant.CORE,
+        registrant=Registrant.CONNECTOR,
         retention_ttl=UPLOAD_SESSION_TTL,
         # Unused once key_scope is explicit; kept consistent with the layout.
         tenant_scoped_key=True,
@@ -205,7 +204,7 @@ _SPECS: dict[UploadContext, ContextSpec] = {
         allowed_type_prefixes=tuple(ASSET_ALLOWED_TYPE_PREFIXES),
         max_size=MAX_ASSET_SIZE,
         mints_asset=True,
-        registrant=Registrant.CORE,
+        registrant=Registrant.CONNECTOR,
         retention_ttl=UPLOAD_SESSION_TTL,
         tenant_scoped_key=True,
         # user/{tenantId}/{userId}/… — tenant-first, like every other context

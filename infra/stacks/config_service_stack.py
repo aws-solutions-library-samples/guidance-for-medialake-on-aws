@@ -157,6 +157,63 @@ class ConfigServiceStack(Stack):
         self._config_table.grant_read_write_data(worker.function)
         return worker
 
+    def _create_tenant_erasure_worker(self, factory: LambdaFactory) -> PythonLambdaConstruct:
+        """Erase a deleted tenant's rows in the config table (``workers/tenant_erasure``).
+
+        ``TenantDeletionRequested`` -> managed queue (DLQ + alarms) -> worker, then a
+        ``TenantDataErased{domain: config}`` ack for audit's erasure verification. The worker
+        has its own role: the config table (a prefix sweep with a checkpoint row), the queue
+        it continues on, and the ack. A tenant too large for one invocation queues the same
+        event again.
+        """
+        from constructs.data.buffered_subscription import (
+            BufferedSubscription,
+            BufferedSubscriptionProps,
+        )
+
+        props = self._props
+        fn = factory.worker_function(
+            "ConfigTenantErasureFn",
+            entry="backend/src/config/workers/tenant_erasure",
+            handler="handler.handler",
+            function_name="config-tenant-erasure",
+            description="Tenant erasure: deletes a deleted tenant's config rows",
+            domain_layer=self._config_domain_layer,
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "api/**"],
+            environment_variables={"CONFIG_TABLE_NAME": self._config_table.table_name},
+        )
+        self._config_table.grant_read_write_data(fn.function)
+        bus = events.EventBus.from_event_bus_name(self, "TenantErasureBus", props.event_bus_name)
+        bus.grant_put_events_to(fn.function)
+        observability = import_observability(
+            self,
+            "TenantErasureObservability",
+            environment=props.environment,
+            resource_prefix=props.resource_prefix,
+        )
+        subscription = BufferedSubscription(
+            self,
+            "TenantErasureSubscription",
+            BufferedSubscriptionProps(
+                name="config-tenant-erasure",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="config",
+                event_bus=bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.tenants"], detail_type=["TenantDeletionRequested"]
+                ),
+                function=fn.function,
+                observability=observability,
+                batch_size=1,
+                max_concurrency=2,
+                max_receive_count=20,
+            ),
+        )
+        subscription.queue.grant_send_messages(fn.function)
+        fn.function.add_environment("ERASURE_QUEUE_URL", subscription.queue.queue_url)
+        return fn
+
     def _wire_binding_projection_events(self) -> None:
         """Route `ProjectionRevisionActivated` -> SQS -> Config's binding projector."""
         if not self._props.event_bus_name:
@@ -299,6 +356,7 @@ class ConfigServiceStack(Stack):
         # gate has no ceiling to check it against.
         self._binding_projector = self._create_binding_projector(factory)
         self._wire_binding_projection_events()
+        self._tenant_erasure = self._create_tenant_erasure_worker(factory)
 
         # Least-privilege PutEvents on the shared bus, scoped to that bus ARN
         # rather than "*". Publishing a Search Profile's lifecycle is what lets

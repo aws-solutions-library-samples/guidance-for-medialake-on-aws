@@ -46,5 +46,29 @@
       "body": "{\"name\":\"test\"}",
       "headerValue": "t=1659342128,v1=385d14560af4ef4d9ed6a143f1dfbc2529c720b560bc3f463582bcabd146a44c"
     }
+  ],
+  "box": [
+    {
+      "name": "box-v2-openssl",
+      "source": "Box V2 webhook signature docs (body bytes then BOX-DELIVERY-TIMESTAMP bytes, base64); digests from printf '%s%s' \"$BODY\" \"$TS\" | openssl dgst -sha256 -hmac \"$KEY\" -binary | base64",
+      "body": "{\"type\":\"webhook_event\",\"id\":\"evt-1\",\"trigger\":\"FILE.UPLOADED\"}",
+      "timestamp": "2026-01-15T10:00:00-07:00",
+      "timestampEpoch": 1768496400,
+      "primaryKey": "example-primary-key",
+      "secondaryKey": "example-secondary-key",
+      "primarySignature": "bpaqtXdciG+xn5+LXQhWUG/AlZG0CywlgrFXp6pepk8=",
+      "secondarySignature": "PkHzux2G73ptYaHaEttiuTYMpVIgENtL/ng85lwhcp0="
+    },
+    {
+      "name": "box-v2-full-body-openssl",
+      "source": "Box V2 webhook signature docs (body bytes then BOX-DELIVERY-TIMESTAMP bytes, base64); digests from printf '%s%s' \"$BODY\" \"$TS\" | openssl dgst -sha256 -hmac \"$KEY\" -binary | base64",
+      "body": "{\"type\":\"webhook_event\",\"id\":\"eb0c4e06-751f-442c-86f8-fd5bb404dbec\",\"created_at\":\"2016-07-11T10:10:32-07:00\",\"trigger\":\"FILE.UPLOADED\",\"webhook\":{\"id\":\"53\",\"type\":\"webhook\"},\"source\":{\"id\":\"73835521473\",\"type\":\"file\",\"name\":\"Test-Image-3.png\"}}",
+      "timestamp": "2026-01-15T10:00:00-07:00",
+      "timestampEpoch": 1768496400,
+      "primaryKey": "example-primary-key",
+      "secondaryKey": "example-secondary-key",
+      "primarySignature": "UM2PAnN+6UyqyM2qD3fk00ydCvIADF4fYr8i03EiHEE=",
+      "secondarySignature": "gdbH1bkunBdqLWbxlhOLWMuTFV+t0W57kmPt7BBS+UU="
+    }
   ]
 }

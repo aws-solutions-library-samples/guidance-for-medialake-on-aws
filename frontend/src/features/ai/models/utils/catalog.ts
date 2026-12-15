@@ -40,6 +40,43 @@ export function formatLimitMinutes(seconds: number): string {
   });
 }
 
+function formatHourly(perSecond: number): string {
+  return formatNumber(perSecond * 3600, {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
+ * The machine price of a self-hosted model installed on a pool of instance types.
+ *
+ * `tiers` holds one hourly-rate entry per type. A base rate above the cheapest tier is the
+ * type serving right now; otherwise nothing is running (or the cheapest is), and the
+ * honest answer is the range plus each type's price.
+ */
+export function pooledPriceParts(model: ProviderModel, t: TranslateFn): string[] {
+  const tiers = Object.entries(model.pricing?.tiers ?? {}).flatMap(([type, card]) =>
+    typeof card.perComputeSecond === 'number' && Number.isFinite(card.perComputeSecond)
+      ? [[type, card.perComputeSecond] as const]
+      : []
+  );
+  if (tiers.length < 2) return [];
+  const rates = tiers.map(([, rate]) => rate);
+  const low = Math.min(...rates);
+  const high = Math.max(...rates);
+  const base = model.pricing?.perComputeSecond;
+  const serving =
+    typeof base === 'number' && base > low ? tiers.find(([, rate]) => rate === base) : undefined;
+  const list = tiers.map(([type, rate]) => `${type} ${formatHourly(rate)}`).join(', ');
+  const headline = serving
+    ? t('AI_MODELS.MODELS.PRICE_SERVING', { value: formatHourly(serving[1]), type: serving[0] })
+    : low === high
+      ? t('AI_MODELS.MODELS.PRICE_PER_HOUR', { value: formatHourly(low) })
+      : t('AI_MODELS.MODELS.PRICE_RANGE', { from: formatHourly(low), to: formatHourly(high) });
+  return [headline, list];
+}
+
 /** The present details, in display order, ready to join onto one line. */
 export function catalogDetailParts(model: ProviderModel, t: TranslateFn): string[] {
   const parts: string[] = [];
@@ -60,5 +97,6 @@ export function catalogDetailParts(model: ProviderModel, t: TranslateFn): string
       t('AI_MODELS.MODELS.MAX_DURATION', { value: formatLimitMinutes(model.maxDurationSeconds) })
     );
   }
+  parts.push(...pooledPriceParts(model, t));
   return parts;
 }

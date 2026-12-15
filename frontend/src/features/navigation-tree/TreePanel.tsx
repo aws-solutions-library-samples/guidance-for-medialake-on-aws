@@ -4,7 +4,7 @@ import { PermissionGate } from '@/authorization';
 import { Button } from '@/shared/components/ui/primitives';
 import { surfaceClasses } from '@/config/surface';
 import { useI18n } from '@/i18n';
-import { NavigationTree } from './NavigationTree';
+import { CollectionTree } from '@/features/collections/tree';
 
 export interface TreePanelProps {
   selectedId?: string | null;
@@ -101,7 +101,7 @@ export function TreePanel({ selectedId, onSelect, onCreate, className }: TreePan
           owns the single scroll region. Adding one back gives a scrollbar inside a
           scrollbar. */}
       <div className="min-h-0 flex-1 px-1 py-1">
-        <NavigationTree selectedId={selectedId} onSelect={onSelect} fillHeight />
+        <CollectionTree selectedId={selectedId} onSelect={onSelect} fillHeight />
       </div>
     </aside>
   );

@@ -28,7 +28,7 @@ sources:
 provenance:
   extracted:
   - '21 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '10 event class(es) defined in domain/events.py; 10 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '10 event class(es) defined in domain/events.py; 9 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, private_publish_helper, publish_event(variable).'
   - 'CDK detail_type patterns in the service stack: MemberRemoved, TenantDeletionRequested, UserDeleted.'
   - 'DynamoDB table_name values declared in the service stack: "me", "users".'
@@ -132,7 +132,7 @@ Every section from here to the end of the page is derived from the code by
 
 Defined in `domain/events.py` (10): `UserCreated`, `UserUpdated`, `UserDeleted`, `UserEnabled`, `UserDisabled`, `UserPasswordReset`, `TenantDataErased`, `ProfileUpdated`, `PasswordChanged`, `ActiveTenantChanged`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (10): `ActiveTenantChanged`, `PasswordChanged`, `ProfileUpdated`, `TenantDataErased`, `UserCreated`, `UserDeleted`, `UserDisabled`, `UserEnabled`, `UserPasswordReset`, `UserUpdated`.
+Confirmed emitted via direct `publish_event(Class(...))` (9): `ActiveTenantChanged`, `PasswordChanged`, `ProfileUpdated`, `UserCreated`, `UserDeleted`, `UserDisabled`, `UserEnabled`, `UserPasswordReset`, `UserUpdated`.
 
 > Emission also uses indirection (private_publish_helper, publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 
@@ -158,5 +158,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `dynamo_utils`, `events`, `exceptions`, `health_route`, `membership`, `membership_projection`, `membership_types`, `models`, `pagination`, `request_context`, `service_signing`, `tenant_keys`
+`(root)`, `aws_errors`, `dynamo_utils`, `events`, `exceptions`, `health_route`, `membership`, `membership_projection`, `membership_types`, `models`, `pagination`, `request_context`, `service_signing`, `tenant_keys`
 <!-- generated:facts:end -->

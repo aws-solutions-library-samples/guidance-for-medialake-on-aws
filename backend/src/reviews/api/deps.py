@@ -126,6 +126,9 @@ class EventPublisher:
 # ---------------------------------------------------------------------------
 
 
+_GONE_ASSET_STATES = frozenset({"trashed", "purging", "deleted"})
+
+
 class AssetGateway:
     """Resolves asset existence + owner facts inside the *claimed* tenant scope.
 
@@ -166,7 +169,16 @@ class AssetGateway:
     def asset_exists(self, tenant_id: str, asset_id: str) -> bool:
         if not self._enabled:
             return True
-        return self._core(tenant_id, asset_id) is not None
+        core = self._core(tenant_id, asset_id)
+        if core is None:
+            return False
+        # Same states the Assets service treats as gone (assets lifecycle: TRASHED,
+        # PURGING). A trashed asset must not take a new review.
+        if str(core.get("status") or "") in _GONE_ASSET_STATES:
+            from domain.errors import AssetDeletedError
+
+            raise AssetDeletedError(f"Asset {asset_id} is deleted")
+        return True
 
     def owner_facts(self, tenant_id: str, asset_id: str) -> AssetOwnerFacts:
         if not self._enabled:

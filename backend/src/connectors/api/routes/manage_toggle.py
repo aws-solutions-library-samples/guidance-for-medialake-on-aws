@@ -42,6 +42,7 @@ from handler import (
     repository,
     tracer,
 )
+from provisioning_guard import refuse_while_provisioning
 from repository import ConnectorChanged
 
 #: The status message a paused connector carries until it is resumed.
@@ -67,6 +68,8 @@ def _toggle_connector(connector_id: str, *, enabled: bool):
     connector_item = repository.get_connector(connector_id, tenant_id)
     if not connector_item:
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(connector_item)) is not None:
+        return blocked
 
     if webhook_state(connector_item) is not None:
         now = datetime.now(UTC)

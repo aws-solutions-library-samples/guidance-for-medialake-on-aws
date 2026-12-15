@@ -101,6 +101,61 @@ def test_capacity_failures_back_off_and_never_fail_before_the_rollout_deadline(
     assert DS.FAILED.value not in {t for _, t in sm.audit.transitions()}
 
 
+def test_a_create_with_no_instance_past_the_launch_deadline_waits_for_capacity_at_once(
+    sm: World, sm_cloud: SageMakerFakeCloud
+) -> None:
+    """SageMaker keeps a no-capacity create 'Creating' for about an hour; we do not."""
+    sm_cloud.endpoint_ready_after_describes = 10_000
+    sm_cloud.endpoint_creation_time = b.NOW
+    sm.driver._clock = lambda: sm.clock.now  # type: ignore[attr-defined]
+    m, d, r = install(sm, sagemaker=True)
+    sm.dispatcher.handle_command(cmd("install", m.installation_id))
+    name = _endpoint(sm, d)
+    assert sm.deployment(d).status == DS.PROVISIONING
+
+    # Not due for its provisioning deadline: reconcile observes it and shows the wait.
+    sm.clock.now = b.NOW + timedelta(minutes=5)
+    sm.reconciler.run()
+    got = sm.deployment(d)
+    assert got.status == DS.PROVISIONING
+    assert (got.status_reason or "").startswith("waiting for a machine since")
+
+    sm.clock.now = b.NOW + timedelta(minutes=35)
+    sm.reconciler.run()
+    assert sm.deployment(d).status == DS.PROVISIONING  # a slow pool fallback is left alone
+
+    sm.clock.now = b.NOW + timedelta(minutes=41)
+    sm.reconciler.run()
+    got = sm.deployment(d)
+    assert got.status == DS.WAITING_FOR_CAPACITY, got
+    assert "no GPU capacity for" in (got.status_reason or "")
+    assert got.capacity_attempts == 1
+    assert got.deadline_at == sm.clock.now + capacity_backoff(0)
+    assert name not in sm_cloud.endpoints  # deleted, not left to come up unattended
+
+    sm.clock.now = got.deadline_at
+    sm_cloud.endpoint_creation_time = sm.clock.now  # the new endpoint's own clock starts
+    sm.reconciler.run()  # the backoff retry creates it again
+    assert sm.deployment(d).status == DS.PROVISIONING
+    assert name in sm_cloud.endpoints
+
+
+def test_a_started_instance_is_left_to_finish_past_the_launch_deadline(
+    sm: World, sm_cloud: SageMakerFakeCloud
+) -> None:
+    sm_cloud.endpoint_ready_after_describes = 10_000
+    sm_cloud.endpoint_creation_time = b.NOW
+    sm.driver._clock = lambda: sm.clock.now  # type: ignore[attr-defined]
+    m, d, r = install(sm, sagemaker=True)
+    sm.dispatcher.handle_command(cmd("install", m.installation_id))
+    sm_cloud.endpoint_log_streams[_endpoint(sm, d)] = ["AllTraffic/i-0abc"]
+    sm.clock.now = b.NOW + timedelta(minutes=50)
+    sm.reconciler.run()
+    got = sm.deployment(d)
+    assert got.status == DS.PROVISIONING and got.capacity_attempts == 0
+    assert _endpoint(sm, d) in sm_cloud.endpoints
+
+
 def test_a_capacity_wait_past_the_rollout_deadline_is_cleaned_up_and_keeps_the_deploykey(
     sm: World, sm_cloud: SageMakerFakeCloud
 ) -> None:
@@ -140,6 +195,7 @@ def test_removal_drains_for_the_in_flight_bound_then_deletes(
     sm: World, sm_cloud: SageMakerFakeCloud
 ) -> None:
     m, d, _ = _ready(sm, sm_cloud)
+    sm_cloud.async_backlog = 2  # requests are queued or running
     sm.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
     got = sm.deployment(d)
     assert got.status == DS.DRAINING
@@ -155,6 +211,48 @@ def test_removal_drains_for_the_in_flight_bound_then_deletes(
     assert sm.table.get_deploy_key(m.installation_id, "home", b.PROFILE, b.SM_DRIVER) is None
 
 
+def test_removal_of_an_idle_endpoint_deletes_after_the_routing_ttl_without_the_in_flight_bound(
+    sm: World, sm_cloud: SageMakerFakeCloud
+) -> None:
+    m, d, _ = _ready(sm, sm_cloud)
+    sm_cloud.async_backlog = 0
+    sm_cloud.calls.clear()
+    sm.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
+    assert sm.deployment(d).status == DS.REMOVED
+    kinds = [kind for kind, _ in sm_cloud.calls]
+    assert kinds[:2] == ["update", "sleep"]  # routing stopped and the TTL waited first
+    assert not sm_cloud.resource_names()
+
+
+def test_removal_with_no_backlog_datapoint_is_idle(sm: World, sm_cloud: SageMakerFakeCloud) -> None:
+    m, d, _ = _ready(sm, sm_cloud)
+    sm_cloud.async_backlog = None  # a scaled-to-zero endpoint that has not reported
+    sm.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
+    assert sm.deployment(d).status == DS.REMOVED
+
+
+def test_removal_keeps_the_in_flight_bound_when_the_backlog_is_unreadable(
+    sm: World, sm_cloud: SageMakerFakeCloud
+) -> None:
+    m, d, _ = _ready(sm, sm_cloud)
+    sm_cloud.backlog_unreadable = True
+    sm.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
+    got = sm.deployment(d)
+    assert got.status == DS.DRAINING and got.deadline_at == b.NOW + timedelta(seconds=3600)
+
+
+def test_a_draining_deployment_whose_backlog_cleared_is_removed_on_the_next_remove(
+    sm: World, sm_cloud: SageMakerFakeCloud
+) -> None:
+    m, d, _ = _ready(sm, sm_cloud)
+    sm_cloud.async_backlog = 3
+    sm.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
+    assert sm.deployment(d).status == DS.DRAINING
+    sm_cloud.async_backlog = 0
+    sm.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
+    assert sm.deployment(d).status == DS.REMOVED
+
+
 def test_uninstall_waits_the_routing_ttl_and_the_in_flight_bound_before_any_delete(
     sm: World, sm_cloud: SageMakerFakeCloud
 ) -> None:
@@ -162,6 +260,7 @@ def test_uninstall_waits_the_routing_ttl_and_the_in_flight_bound_before_any_dele
     still submit while the Deployment drains, so nothing is deleted until the routing
     TTL has passed *and* the in-flight bound has elapsed."""
     m, d, _ = _ready(sm, sm_cloud)
+    sm_cloud.async_backlog = 1  # a request is running
     endpoint = d.physical_names["endpointName"] if d.physical_names else None
     sm_cloud.calls.clear()
 
@@ -418,3 +517,23 @@ def test_uninstall_inside_the_drain_window_after_two_upgrades_leaves_nothing(
     assert sm.deployment(d).status == DS.REMOVED
     assert not sm_cloud.resource_names()
     assert not sm_cloud.registry
+
+
+def test_uninstall_of_an_install_that_never_got_names_completes(
+    sm: World, sm_cloud: SageMakerFakeCloud
+) -> None:
+    """A build failure leaves no ``physicalNames`` and the driver cannot plan a spec for it:
+    the uninstall must still finish and release the source key (it stayed cleanup_pending)."""
+    m, d, _ = install(sm, sagemaker=True, status=DS.FAILED, physical_names={})
+    assert not sm.deployment(d).physical_names
+    _, driver = sm.dispatcher._driver_for(sm.deployment(d))
+
+    def _cannot_plan(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("no ready artifact set to plan from")
+
+    driver.plan = _cannot_plan  # type: ignore[method-assign]
+    sm.dispatcher.handle_command(cmd("uninstall", m.installation_id))
+    assert sm.deployment(d).status == DS.REMOVED
+    assert sm.table.get_model(m.installation_id).aggregate_status == ModelStatus.REMOVED
+    assert sm.table.get_source(m.source_key) is None
+    assert not sm_cloud.resource_names()

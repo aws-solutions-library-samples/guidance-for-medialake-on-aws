@@ -12,10 +12,12 @@ after its 15-minute visibility timeout, and its redrive policy (96 receives) dea
 at the end of the 24-hour window. Re-sending would need a queue delivery delay to avoid a
 tight retry loop, and would restart the receive count each time.
 
-**No tombstone check.** The indexes service owns the tenant's ``CONTENTINDEX`` row, and this
-service may not read another service's table. A write for an erased tenant therefore keeps
-failing with ``index_not_found`` and reaches the DLQ at the end of its window instead of
-being dropped early. Nothing is written for that tenant either way.
+**No tombstone check, but an erasure marker.** The indexes service owns the tenant's
+``CONTENTINDEX`` row, and this service may not read another service's table. The assets
+erasure worker writes its own marker row (``keys.tenant_erasing_key``) before it deletes
+anything, and a missing-index write for a tenant with that marker is dropped (INFO), never
+parked or raised: the erasure removed the index on purpose. Any other tenant keeps the park
+and retry above, and reaches the DLQ at the end of its window if the index never appears.
 """
 
 from __future__ import annotations
@@ -24,13 +26,17 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from aws_lambda_powertools import Logger
+
 from shared_utilities import parked_writes as shared
 from shared_utilities.content_mapping import Family
-from shared_utilities.tenant_index import ParkOutcome
+from shared_utilities.tenant_index import ParkOutcome, is_index_not_found
 
 __all__ = ["PARKED_QUEUE_ENV", "on_write_failure", "reset", "unwrap"]
 
 PARKED_QUEUE_ENV = "PARKED_WRITES_QUEUE_URL"
+
+logger = Logger(child=True)
 
 _sqs: Any | None = None
 
@@ -53,6 +59,12 @@ def _client() -> Any:
     return _sqs
 
 
+def _tenant_erasing(tenant_id: str) -> bool:
+    from infra.repositories import AssetRepository
+
+    return AssetRepository(os.environ.get("ASSETS_TABLE_NAME", "")).tenant_erasing(tenant_id)
+
+
 def on_write_failure(
     error: BaseException,
     body: Mapping[str, Any],
@@ -63,9 +75,17 @@ def on_write_failure(
 ) -> ParkOutcome:
     """Park or re-raise one failed assets index write.
 
-    Returns ``PARK`` when the message was parked (the caller is finished with it); raises
-    ``error`` when it is not a missing index or its window has run out.
+    Returns ``PARK`` when the message was parked (the caller is finished with it) and
+    ``DROP`` when the tenant's erasure has begun: its index is gone on purpose, so the write
+    is discarded at INFO. Raises ``error`` when it is not a missing index or its window has
+    run out.
     """
+    if tenant_id and is_index_not_found(error) and _tenant_erasing(tenant_id):
+        logger.info(
+            "Index is gone because the tenant is being erased; dropping the write",
+            extra={"tenant_id": tenant_id, "family": Family.ASSETS.value},
+        )
+        return ParkOutcome.DROP
     if previous is not None:
         # Already parked: let the parked queue's visibility timeout and redrive do the
         # retrying (see the module docstring).

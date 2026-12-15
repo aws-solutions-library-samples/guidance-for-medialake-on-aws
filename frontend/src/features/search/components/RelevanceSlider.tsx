@@ -19,7 +19,7 @@ import { useId } from 'react';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { Slider } from '@/shared/components/ui/primitives';
-import { RELEVANCE_SHOW_ALL } from '../relevance';
+import { RELEVANCE_SHOW_ALL, SIMILARITY_MAX, SIMILARITY_MIN } from '../relevance';
 
 export interface RelevanceSliderProps {
   /** Current position, 0 (show everything) to 1 (top hit only). */
@@ -62,10 +62,13 @@ export function RelevanceSlider({
   const [message, messageTestId] = disabled
     ? [t('RELEVANCE.SORT_UNSUPPORTED'), 'relevance-slider-disabled']
     : hidden > 0
-      ? [t('RELEVANCE.HIDDEN', { count: hidden }), 'relevance-slider-hidden']
+      ? [
+          t('RELEVANCE.HIDDEN', { count: hidden, value: value.toFixed(2) }),
+          'relevance-slider-hidden',
+        ]
       : value <= RELEVANCE_SHOW_ALL
         ? [t('RELEVANCE.SHOWING_ALL'), 'relevance-slider-showing-all']
-        : [null, undefined];
+        : [t('RELEVANCE.MIN_SIMILARITY', { value: value.toFixed(2) }), 'relevance-slider-value'];
 
   return (
     /*
@@ -118,12 +121,12 @@ export function RelevanceSlider({
           aria-describedby={message ? messageId : undefined}
           value={value}
           onChange={(next) => onChange(Array.isArray(next) ? next[0] : next)}
-          minValue={0}
-          maxValue={1}
+          minValue={SIMILARITY_MIN}
+          maxValue={SIMILARITY_MAX}
           // 0.05 rather than continuous: each notch is a visible change in the list, and a
           // continuous slider re-gates on every pixel of drag, which on a virtualized grid
           // is a re-measure per frame for a distinction nobody can see.
-          step={0.05}
+          step={0.01}
           isDisabled={disabled}
         />
       </div>

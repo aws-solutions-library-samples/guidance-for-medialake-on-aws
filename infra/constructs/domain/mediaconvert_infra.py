@@ -8,28 +8,27 @@ Creates MediaConvert-specific infrastructure prerequisites:
   > 0; Smart-feature jobs are refused on a queue whose limit is 0 (the default queue).
   With reframing off (``reframe.enabled: false``) no queue and no Elemental Inference
   permission is created; pipeline jobs go to the account's ``Default`` queue.
-- Media-assets output bucket with lifecycle rules
 - AwsCustomResource for MediaConvert endpoint discovery (DescribeEndpoints)
-- SSM parameters for execution role ARN, queue ARN, output bucket name, endpoint URL
+- SSM parameters for execution role ARN, queue ARN, endpoint URL
 
 """
 
 from dataclasses import dataclass
 
 import aws_cdk as cdk
-from aws_cdk import Duration, RemovalPolicy
+from aws_cdk import RemovalPolicy
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_mediaconvert as mediaconvert
-from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_ssm as ssm
 from aws_cdk import custom_resources as cr
 
-from constants import ResourceNames, SSMPaths
+from constants import PlatformBuckets, SSMPaths
 from constructs._cdk import Construct
 from constructs.compute.custom_resource_provider import (
     AwsCustomResourceWithLogGroup,
     AwsCustomResourceWithLogGroupProps,
 )
+from constructs.core.s3_grants import outside_platform_buckets
 
 
 @dataclass
@@ -68,7 +67,7 @@ def default_queue_arn(scope: Construct) -> str:
 
 
 class MediaConvertInfra(Construct):
-    """MediaConvert Infrastructure — execution role, output bucket, endpoint discovery.
+    """MediaConvert Infrastructure — execution role, queue, endpoint discovery.
 
     Creates all MediaConvert-specific infrastructure prerequisites needed by
     the mediaconvert-submit pipeline node.
@@ -96,12 +95,6 @@ class MediaConvertInfra(Construct):
             self._queue = None
             self._queue_arn = default_queue_arn(self)
 
-        # Create media-assets output bucket (Req 14.2)
-        self._create_output_bucket()
-
-        # Grant role permissions on the output bucket
-        self._grant_role_permissions()
-
         # Discover MediaConvert endpoint via AwsCustomResource (Req 14.3)
         self._create_endpoint_discovery()
 
@@ -117,17 +110,61 @@ class MediaConvertInfra(Construct):
             description="MediaConvert execution role for pipeline transcoding jobs",
         )
 
-        # Grant S3 read on source buckets (any bucket within the org)
+        # Source media lives in connector and customer buckets, whose names are unknown
+        # at deploy time: every bucket except the platform's own.
+        props = self._props
+        account = cdk.Stack.of(self).account
+        self._execution_role.add_to_policy(
+            outside_platform_buckets(
+                ["s3:GetObject", "s3:GetObjectVersion", "s3:GetBucketLocation", "s3:ListBucket"],
+                resource_prefix=props.resource_prefix,
+                environment=props.environment,
+                account_id=account,
+                sid="S3ReadSourceBuckets",
+            )
+        )
+        # Sources inside the platform, by bucket and prefix. One role serves every
+        # tenant, so the prefixes are per root, not per tenant: originals uploaded to the
+        # managed intake bucket, managed derived media (a proxy or caption file used as
+        # an input), and a pipeline's own working copies under executions/ (a repaired
+        # source, a clip window). Writes stay the DataPlaneStack grant on executions/*.
+        platform_sources = {
+            "uploads": ("shared/", "user/"),
+            "derived": ("tenant/",),
+            "runtime-data": ("executions/",),
+        }
         self._execution_role.add_to_policy(
             iam.PolicyStatement(
-                sid="S3ReadSourceBuckets",
-                actions=[
-                    "s3:GetObject",
-                    "s3:GetObjectVersion",
-                    "s3:GetBucketLocation",
-                    "s3:ListBucket",
+                sid="S3ReadPlatformSources",
+                actions=["s3:GetObject", "s3:GetObjectVersion"],
+                resources=[
+                    PlatformBuckets.object_pattern(
+                        name, f"{prefix}*", props.resource_prefix, props.environment, account
+                    )
+                    for name, prefixes in platform_sources.items()
+                    for prefix in prefixes
                 ],
-                resources=["arn:aws:s3:::*", "arn:aws:s3:::*/*"],
+            )
+        )
+        self._execution_role.add_to_policy(
+            iam.PolicyStatement(
+                sid="S3ListPlatformSources",
+                actions=["s3:ListBucket"],
+                resources=[
+                    PlatformBuckets.bucket_pattern(
+                        name, props.resource_prefix, props.environment, account
+                    )
+                    for name in platform_sources
+                ],
+                conditions={
+                    "StringLike": {
+                        "s3:prefix": [
+                            f"{prefix}*"
+                            for prefixes in platform_sources.values()
+                            for prefix in prefixes
+                        ]
+                    }
+                },
             )
         )
 
@@ -185,103 +222,6 @@ class MediaConvertInfra(Construct):
         )
         self._queue_arn = self._queue.attr_arn
 
-    def _create_output_bucket(self) -> None:
-        """Create media-assets output bucket with lifecycle rules.
-
-        When the stack has no concrete account/region (e.g., synth without
-        ``CDK_DEFAULT_ACCOUNT``/``CDK_DEFAULT_REGION``), ``stack.account``/
-        ``stack.region`` are unresolved CDK tokens that would render as
-        ``${Token[...]}`` and produce an invalid S3 bucket name. In that
-        case fall back to a deterministic name without the account/region
-        suffix so synthesis still succeeds.
-        """
-        stack = self._stack
-        props = self._props
-
-        bucket_name = ResourceNames.bucket_name(
-            "media-assets",
-            props.environment,
-            props.resource_prefix,
-            account_id=stack.account,
-            region=stack.region,
-        )
-
-        self._output_bucket = s3.Bucket(
-            self,
-            "MediaAssetsBucket",
-            bucket_name=bucket_name,
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            versioned=False,
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            removal_policy=props.removal_policy,
-            auto_delete_objects=props.removal_policy == RemovalPolicy.DESTROY,
-            # Browser uploads: the uploads service presigns PUT/POST URLs into
-            # this bucket for the SPA (Uppy), which the browser calls
-            # cross-origin — without CORS every presigned PUT preflight fails.
-            # Presigned signatures gate actual access; mirrors UploadsBucket.
-            cors=[
-                s3.CorsRule(
-                    allowed_methods=[
-                        s3.HttpMethods.GET,
-                        s3.HttpMethods.PUT,
-                        s3.HttpMethods.POST,
-                    ],
-                    allowed_origins=["*"],  # Configure for production
-                    allowed_headers=[
-                        "Authorization",
-                        "Content-Type",
-                        "x-amz-date",
-                        "x-amz-content-sha256",
-                    ],
-                    exposed_headers=["ETag", "Location"],
-                    max_age=3000,
-                ),
-            ],
-            lifecycle_rules=[
-                s3.LifecycleRule(
-                    id="TransitionToIA",
-                    transitions=[
-                        s3.Transition(
-                            storage_class=s3.StorageClass.INFREQUENT_ACCESS,
-                            transition_after=Duration.days(30),
-                        ),
-                    ],
-                ),
-                s3.LifecycleRule(
-                    id="TransitionToGlacier",
-                    transitions=[
-                        s3.Transition(
-                            storage_class=s3.StorageClass.GLACIER,
-                            transition_after=Duration.days(180),
-                        ),
-                    ],
-                ),
-                # Scratch (ephemeral) uploads — agent drag-drop / quick-analyze
-                # objects under scratch/ never become assets and must self-expire
-                # (Upload Service v2). S3 lifecycle is day-granular; 1 day is the
-                # floor matching the default 24h SCRATCH_TTL on the session rows.
-                s3.LifecycleRule(
-                    id="ExpireScratchUploads",
-                    prefix="scratch/",
-                    expiration=Duration.days(1),
-                ),
-                # Abort orphaned multipart uploads bucket-wide (P8): an upload
-                # session that is never completed or aborted leaves parts behind
-                # after its 24h session row TTLs out — unreachable through the API
-                # (abort needs the session's s3UploadId) and billed indefinitely
-                # without this rule.
-                s3.LifecycleRule(
-                    id="AbortIncompleteMultipartUploads",
-                    abort_incomplete_multipart_upload_after=Duration.days(7),
-                ),
-            ],
-        )
-
-    def _grant_role_permissions(self) -> None:
-        """Grant the execution role S3 write on the output bucket."""
-        self._output_bucket.grant_write(self._execution_role)
-
     def _create_endpoint_discovery(self) -> None:
         """Create AwsCustomResource for MediaConvert endpoint discovery (DescribeEndpoints)."""
         describe_endpoints_call = cr.AwsSdkCall(
@@ -315,7 +255,7 @@ class MediaConvertInfra(Construct):
         self._endpoint_url = self._endpoint_resource.get_response_field("Endpoints.0.Url")
 
     def _create_ssm_parameters(self) -> None:
-        """Store execution role ARN, output bucket name, and endpoint URL in SSM."""
+        """Store execution role ARN, queue ARN and endpoint URL in SSM."""
         props = self._props
 
         ssm.StringParameter(
@@ -336,16 +276,6 @@ class MediaConvertInfra(Construct):
             ),
             string_value=self._queue_arn,
             description="MediaConvert queue ARN for pipeline transcoding jobs",
-        )
-
-        ssm.StringParameter(
-            self,
-            "OutputBucketNameParam",
-            parameter_name=SSMPaths.mediaconvert_output_bucket_name(
-                props.resource_prefix, props.environment
-            ),
-            string_value=self._output_bucket.bucket_name,
-            description="MediaConvert media-assets output bucket name",
         )
 
         ssm.StringParameter(
@@ -376,11 +306,6 @@ class MediaConvertInfra(Construct):
     def queue_arn(self) -> str:
         """ARN pipeline jobs are submitted to: the pipeline queue or the Default queue."""
         return self._queue_arn
-
-    @property
-    def output_bucket(self) -> s3.IBucket:
-        """The media-assets output bucket."""
-        return self._output_bucket
 
     @property
     def endpoint_url(self) -> str:

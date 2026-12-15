@@ -38,6 +38,7 @@ import type { ModelTestType, ProviderModel, TestModelResult } from '../types';
 import { formatNumber } from '@/shared/utils';
 import { usageParts } from '../utils/usage';
 import { providerTypeLabel } from '../utils/providerTypeLabel';
+import { UpscalePanel } from './UpscalePanel';
 
 const AUDIO_MODALITIES = ['audio', 'speech'];
 const NEEDS_MEDIA: ModelTestType[] = ['multimodal', 'transcribe', 'video-analyze', 'image-edit'];
@@ -62,6 +63,10 @@ const HAS_PROMPT: ModelTestType[] = [
  * it could never pass.
  */
 export function deriveTestTypes(model: ProviderModel): ModelTestType[] {
+  // An upscaling model (SeedVR2) has no synchronous test: its video-in, video-out
+  // modalities would derive `chat`, which it can never pass. It is driven through
+  // `POST /models/upscale`, so the declared capability decides, not the modalities.
+  if (model.capabilities?.includes('upscale')) return ['upscale'];
   if (model.supportedTestTypes?.length) return model.supportedTestTypes;
 
   // AudioShake is async-only: every model runs as a billed task, so no
@@ -166,7 +171,10 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
   const blocked = model?.testBlocked;
   // No test type to offer is the same dead end, even from a server that did not
   // say why; the dialog states it rather than rendering an empty picker.
-  const notTestable = Boolean(blocked) || supported.length === 0;
+  // An upscale model is driven through its own job route, which the synchronous-test
+  // preflight (`testBlocked`) does not govern.
+  const isUpscale = testType === 'upscale';
+  const notTestable = (Boolean(blocked) && !isUpscale) || supported.length === 0;
 
   // Asset reference search — scoped to the media class the test needs.
   const debouncedAssetQuery = useDebouncedValue(assetQuery);
@@ -287,7 +295,7 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
               label={t('AI_MODELS.TEST.TYPE_LABEL')}
               items={testTypeOptions}
               selectedKey={testType}
-              isDisabled={Boolean(blocked)}
+              isDisabled={Boolean(blocked) && !isUpscale}
               onSelectionChange={(key) => {
                 setTestType(key as ModelTestType);
                 setSelectedAsset(null);
@@ -314,6 +322,17 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
               ) : null}
             </div>
           ) : null}
+
+          {!notTestable && isUpscale && (
+            <UpscalePanel
+              key={`${model.providerId}/${model.providerModelId}`}
+              model={{
+                providerId: model.providerId,
+                providerModelId: model.providerModelId,
+                region: model.region || undefined,
+              }}
+            />
+          )}
 
           {!notTestable && testType !== null && HAS_PROMPT.includes(testType) && (
             <TextArea
@@ -343,6 +362,8 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
                 }}
                 placeholder={t('AI_MODELS.TEST.ASSET_PLACEHOLDER')}
                 menuTrigger="focus"
+                allowsEmptyCollection
+                emptyLabel={t('AI_MODELS.TEST.ASSET_NO_MATCH')}
               >
                 {(item) => <ComboBoxItem id={item.id}>{item.name}</ComboBoxItem>}
               </ComboBox>
@@ -435,10 +456,13 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
             <Button variant="ghost" onPress={onClose}>
               {t('common:ACTIONS.CLOSE')}
             </Button>
-            <Button variant="primary" onPress={handleRun} isDisabled={!canRun}>
-              <FlaskConical className="mr-1 h-4 w-4" aria-hidden="true" />
-              {t('AI_MODELS.TEST.RUN')}
-            </Button>
+            {/* The upscale panel carries its own Run: it submits a job, not a test. */}
+            {!isUpscale && (
+              <Button variant="primary" onPress={handleRun} isDisabled={!canRun}>
+                <FlaskConical className="mr-1 h-4 w-4" aria-hidden="true" />
+                {t('AI_MODELS.TEST.RUN')}
+              </Button>
+            )}
           </div>
         </div>
       )}

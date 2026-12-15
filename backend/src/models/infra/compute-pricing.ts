@@ -40,6 +40,7 @@ import { SignatureV4 } from '@smithy/signature-v4';
 import { Logger } from '@aws-lambda-powertools/logger';
 import type { ProviderRate } from '../domain/pricing.js';
 import type { TargetDescriptor } from './runtime-descriptors.js';
+import { pooledTypes, runningServingType } from './serving-instance.js';
 import { addCallerProof } from './caller-proof';
 
 const logger = new Logger({ serviceName: 'compute-pricing' });
@@ -56,7 +57,15 @@ const MAX_PAGES = 20;
  * `billing.region`); absent, the caller's region applies (the Lambda form).
  */
 export type InternalBilling =
-    | { runtime: 'sagemaker-async'; instanceType: string; region?: string }
+    | {
+          runtime: 'sagemaker-async';
+          instanceType: string;
+          region?: string;
+          /** A pooled install: every type SageMaker may place the endpoint on, in order. */
+          instanceTypes?: string[];
+          /** Set with `instanceTypes`: the endpoint to ask which type is running. */
+          endpointName?: string;
+      }
     | { runtime: 'lambda'; memoryMb: number; architecture: string };
 
 /** The billing facts of one Deployment's target descriptor, or undefined when it names none. */
@@ -71,10 +80,15 @@ export function billingFromTarget(target: TargetDescriptor): InternalBilling | u
     if (target.driverId !== 'sagemaker-async') return undefined;
     const instanceType = target.billing.instanceType;
     if (!instanceType) return undefined;
+    const pool = pooledTypes(target.billing);
     return {
         runtime: 'sagemaker-async',
         instanceType,
         ...(target.billing.region ? { region: target.billing.region } : {}),
+        // A gateway-fronted Deployment has no endpoint of its own to ask.
+        ...(pool.length > 0 && target.endpointName && !target.gateway
+            ? { instanceTypes: pool, endpointName: target.endpointName }
+            : {}),
     };
 }
 
@@ -231,6 +245,48 @@ export async function fetchTranscribeBatchPrice(region: string): Promise<ListPri
 }
 
 /**
+ * The rate card of a pooled SageMaker model: one entry per pool type under `tiers`
+ * (keyed by instance type), so the catalog can list every machine's price. The base
+ * rate is the price of the type serving now when the endpoint is running; when it is
+ * scaled to zero the base is left empty and resolves to the cheapest type (the
+ * "from" price), because no one machine is known to be the one that will start.
+ */
+async function pooledRate(
+    billing: Extract<InternalBilling, { runtime: 'sagemaker-async' }>,
+    priceOf: (type: string) => Promise<ListPrice | null>,
+    at: string,
+): Promise<ProviderRate | null> {
+    const types = billing.instanceTypes ?? [];
+    const prices = await Promise.all(types.map(async (type) => [type, await priceOf(type)] as const));
+    const tiers: Record<string, { perComputeSecond: number }> = {};
+    let effectiveDate: string | undefined;
+    for (const [type, price] of prices) {
+        if (!price) continue;
+        tiers[type] = { perComputeSecond: price.usd / 3600 };
+        effectiveDate = effectiveDate ?? price.effectiveDate;
+    }
+    if (Object.keys(tiers).length === 0) return null;
+    const running = billing.endpointName
+        ? await runningServingType(billing.endpointName, {
+              basis: '',
+              instanceType: billing.instanceType,
+              instanceTypes: types.join(','),
+              ...(billing.region ? { region: billing.region } : {}),
+          })
+        : undefined;
+    const serving = running ? tiers[running] : undefined;
+    if (running && !serving) {
+        logger.warn('Serving type has no list price; showing the pool', { instanceType: running, region: at });
+    }
+    return {
+        rates: serving ? { perComputeSecond: serving.perComputeSecond } : {},
+        tiers,
+        source: 'aws-price-list',
+        ...(effectiveDate ? { effectiveDate } : {}),
+    };
+}
+
+/**
  * Rate cards for every internal model whose registry entry names its billing facts.
  *
  * A model whose rate cannot be fetched is simply absent — the caller leaves it
@@ -252,11 +308,17 @@ export async function fetchInternalModelRates(
                 // The Deployment's own region when its descriptor names one: the same
                 // instance type is priced differently per region.
                 const at = billing.region || region;
-                const key = `${at}\u0000${billing.instanceType}`;
-                if (!hosting.has(key)) {
-                    hosting.set(key, fetchSageMakerHostingPrice(at, billing.instanceType));
+                const priceOf = (type: string) => {
+                    const key = `${at}\u0000${type}`;
+                    if (!hosting.has(key)) hosting.set(key, fetchSageMakerHostingPrice(at, type));
+                    return hosting.get(key)!;
+                };
+                if (billing.instanceTypes && billing.instanceTypes.length > 1) {
+                    const pooled = await pooledRate(billing, priceOf, at);
+                    if (pooled) out[entry.modelId] = pooled;
+                    continue;
                 }
-                const hourly = await hosting.get(key)!;
+                const hourly = await priceOf(billing.instanceType);
                 if (!hourly) continue;
                 out[entry.modelId] = {
                     rates: { perComputeSecond: hourly.usd / 3600 },

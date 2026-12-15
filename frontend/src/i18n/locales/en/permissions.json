@@ -75,8 +75,10 @@
     "ASSET_COMMENTS": "Asset Comments",
     "SCHEMAS": "Schemas",
     "COLLECTIONS": "Collections",
-    "COLLECTION_MEMBERS": "Collection Members",
+    "COLLECTION_GRANTS": "Collection Grants",
     "COLLECTION_ITEMS": "Collection Items",
+    "COLLECTION_RULES": "Collection Rules",
+    "COLLECTION_TYPES": "Collection Types",
     "ENTITIES": "Entities",
     "PIPELINES": "Pipelines",
     "PIPELINE_EXECUTIONS": "Pipeline Executions",
@@ -142,7 +144,9 @@
     "DISCARD": "Discard",
     "EXPORT": "Export",
     "VIEW_AUDIT": "View Audit",
-    "READ_LOGS": "Read Logs"
+    "READ_LOGS": "Read Logs",
+    "WRITE": "Write",
+    "ADMIN": "Administer"
   },
   "TEAMS": {
     "TITLE": "Team Assignments",

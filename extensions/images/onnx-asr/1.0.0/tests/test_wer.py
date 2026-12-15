@@ -4,7 +4,7 @@ WHAT THESE EXIST TO CATCH
 
 The dangerous failure here is not an arithmetic bug, it is a **category error**: reporting
 the model's agreement with its own output as a word error rate. That number would look
-plausible, would be near zero, and would satisfy a Phase-2 gate while measuring nothing.
+plausible, would be near zero, and would satisfy the quality gate while measuring nothing.
 So the first block below is about the refusal, not the maths.
 
 * **A machine pin reported as a WER.** `evaluate()` must return `word_error_rate is None`

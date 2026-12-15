@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-item-added.schema.json",
+  "title": "CollectionItemAdded",
+  "description": "Emitted when an item becomes present in a collection (a presence transition only): added by hand, matched by a rule, or restored after an exclusion. Assets and Entities keep collection_ids from it. The pipeline template social-reframe-collection-pipeline reads detail.collection_id and the asset id (ref.assetId, flat as asset_id) from it, so those names are stable. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionItemAdded"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "ref",
+        "ref_key",
+        "kind",
+        "itemVersion"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection. The pipeline template social-reframe-collection-pipeline filters on detail.collection_id."
+        },
+        "ref": {
+          "$ref": "common.defs.schema.json#/$defs/ref"
+        },
+        "ref_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The canonical reference key of ref (ASSET#id, ENTITY#id or a segment key)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "asset",
+            "asset_segment",
+            "entity"
+          ],
+          "description": "The ref's kind."
+        },
+        "asset_id": {
+          "type": "string",
+          "description": "The owning asset's id for an asset or segment item; absent for an entity. Equals ref.assetId; flat so consumers that index by asset need no join."
+        },
+        "itemVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The item row's monotonic counter after the change. Consumers apply last-writer-wins on it."
+        },
+        "addedVia": {
+          "type": "string",
+          "description": "How the change happened: manual, rule:{ruleId}, lifecycle or similar."
+        },
+        "added_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

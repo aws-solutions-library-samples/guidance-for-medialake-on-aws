@@ -351,7 +351,7 @@ def _tombstone_entity(tenant_id: str, entity_id: str) -> None:
 #: per-entity sweep on a presentation PATCH — everything else in the block
 #: (icon, colour, plural label, card columns) is read from the type catalog at
 #: render time and needs no per-entity work.
-_DISPLAY_ROLE_KEYS = ("title_field", "subtitle_field", "thumbnail_field")
+_DISPLAY_ROLE_KEYS = ("title_field", "subtitle_field", "thumbnail_field", "geo_field")
 
 
 def _display_roles_changed(detail: dict[str, Any]) -> bool:
@@ -452,6 +452,7 @@ def _refresh_type_display(tenant_id: str, detail: dict[str, Any]) -> None:
             "title_field": presentation.get("title_field"),
             "subtitle_field": presentation.get("subtitle_field"),
             "thumbnail_field": presentation.get("thumbnail_field"),
+            "geo_field": presentation.get("geo_field"),
         }
         if isinstance(presentation, dict)
         else _type_row(tenant_id, slug)
@@ -651,6 +652,11 @@ def _refill_absent_primaries(tenant_id: str, asset_id: str) -> None:
 _ENTITY_LIFECYCLE_EVENTS = frozenset(
     {"EntityDeleted", "EntityTrashed", "EntityRestored", "EntityPurging"}
 )
+
+
+def tenant_erasing(tenant_id: str) -> bool:
+    """Whether the tenant is deleted or being erased (its lifecycle row says ``deleted``)."""
+    return _repository.tenant_erasing(tenant_id)
 
 
 def process_event(event_id: str, tenant_id: str, detail_type: str, detail: dict) -> None:

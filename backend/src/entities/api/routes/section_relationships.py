@@ -6,6 +6,13 @@ read-plane relationship projection — ONE OpenSearch query, never Neptune
 (the only infra surfaces this module imports are the entity repository
 existence read and the OpenSearch section gateway).
 
+A section whose profile carries ``via`` passes
+``viaRelationshipType`` + ``viaDirection`` and gets the SECOND hop's edges instead:
+two bounded OpenSearch queries in the gateway (the first hop's counterparts, then
+one ``terms`` read of the second contract from them), still never Neptune. Each
+such row names the first-hop entity it was reached through as ``via``, and the
+cursor, ``total`` and ``counterpartTypes`` are the second hop's.
+
 Each row carries everything a Relationship Profile can bind client-side
 (the "shaped by Relationship Profile" rule — the profile itself lives in the
 view definition): the counterpart display block (renderer fields — the
@@ -39,7 +46,7 @@ Shared 1.6 semantics (mirrored by section_assets):
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError, NotFoundError
 from handler import app, logger, tracer
 from infra.repositories import EntityRepository
-from infra.search_gateway import section_relationship_rows
+from infra.search_gateway import section_relationship_rows, section_via_rows
 from routes.section_common import (
     decode_search_after_cursor,
     encode_search_after_cursor,
@@ -62,6 +69,29 @@ _COUNTERPART_KEYS = {
     "outgoing": ("target_display", "target_id"),
     "incoming": ("source_display", "source_id"),
 }
+
+#: Direction → the row's NEAR endpoint id: on a two-hop row, the first hop's counterpart
+#: the second hop was read from.
+_NEAR_ID_KEYS = {"outgoing": "source_id", "incoming": "target_id"}
+
+
+def _geo_of(value: object) -> dict[str, float] | None:
+    """The projected ``{lat, lon}`` as plain floats, or ``None``.
+
+    Re-checked at the edge rather than trusted, because the projection is a
+    document store and a hand-patched or legacy document must not put a pin at
+    a coordinate that is not one.
+    """
+    if not isinstance(value, dict):
+        return None
+    try:
+        lat = float(value.get("lat"))  # type: ignore[arg-type]
+        lon = float(value.get("lon"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return {"lat": lat, "lon": lon}
 
 
 @app.get("/entities/<entity_id>/sections/relationships")
@@ -92,6 +122,16 @@ def get_section_relationships(entity_id: str):
     # Definition's `relationshipProfile.counterpartTypes` — a section bound to
     # `mentions` on an interview wants the PEOPLE mentioned, not the places.
     counterpart_types = parse_counterpart_types(params)
+    # Optional: one further hop (`relationshipProfile.via`). Both halves or neither — a
+    # direction with no type, or a type with no direction, is a typed 400 rather than a
+    # guess, because the first hop's counterpart may sit at either end of the second.
+    via_type = (params.get("viaRelationshipType") or "").strip()
+    via_direction = params.get("viaDirection")
+    if via_type or via_direction:
+        if not via_type:
+            raise BadRequestError("viaRelationshipType is required with viaDirection")
+        if via_direction not in _DIRECTIONS:
+            raise BadRequestError(f"viaDirection must be one of: {', '.join(_DIRECTIONS)}")
 
     item = _repository.get(ctx.tenant_id, entity_id)
     # A Trash entry (or one being purged) still opens, read-only;
@@ -99,67 +139,103 @@ def get_section_relationships(entity_id: str):
     if item is None:
         raise NotFoundError(f"Entity '{entity_id}' not found")
 
-    rows, next_search_after, total = section_relationship_rows(
-        ctx.tenant_id,
-        entity_id,
-        relationship_type,
-        direction,
-        sort_field=sort_field,
-        sort_order=sort_order,
-        page_size=page_size,
-        search_after=search_after,
-        counterpart_types=counterpart_types,
-    )
+    summary: dict = {}
+    if via_type:
+        page = section_via_rows(
+            ctx.tenant_id,
+            entity_id,
+            relationship_type,
+            direction,
+            via_type,
+            via_direction,
+            sort_field=sort_field,
+            sort_order=sort_order,
+            page_size=page_size,
+            search_after=search_after,
+            counterpart_types=counterpart_types,
+        )
+        rows, next_search_after, total = page.rows, page.next_search_after, page.total
+        row_direction = via_direction
+        if page.first_hop_truncated:
+            # Said, not hidden: the second hop started from the oldest
+            # VIA_FIRST_HOP_LIMIT first-hop counterparts only.
+            summary["firstHopTruncated"] = True
+    else:
+        rows, next_search_after, total = section_relationship_rows(
+            ctx.tenant_id,
+            entity_id,
+            relationship_type,
+            direction,
+            sort_field=sort_field,
+            sort_order=sort_order,
+            page_size=page_size,
+            search_after=search_after,
+            counterpart_types=counterpart_types,
+        )
+        row_direction = direction
 
-    display_key, counterpart_id_key = _COUNTERPART_KEYS[direction]
+    display_key, counterpart_id_key = _COUNTERPART_KEYS[row_direction]
     items = []
     for row in rows:
         display = row.get(display_key) or {}
-        items.append(
-            {
-                "relationshipId": row.get("relationship_id"),
-                "relationshipType": row.get("relationship_type"),
-                "direction": direction,
-                "counterpart": {
-                    "entityId": row.get(counterpart_id_key),
-                    "title": display.get("title"),
-                    "subtitle": display.get("subtitle"),
-                    "thumbnail": display.get("thumbnail"),
-                    # Filled by _attach_counterpart_art when the thumbnail
-                    # resolves from the counterpart's primary asset; None for a
-                    # binding thumbnail (a curated image) or no art at all.
-                    # thumbnailAssetId is the playback-resolve target for typed
-                    # art (the client asks /assets/{id}/resolve lazily).
-                    "thumbnailAssetType": None,
-                    "thumbnailAssetId": None,
-                    # The counterpart's OWN asset -> entity edge, when its art came through
-                    # one: the row's card cues its poster and its inline player to where
-                    # that counterpart sits inside its own primary asset. Filled by
-                    # _attach_counterpart_art; None for curated key art or a positionless
-                    # link. NOTE whose edge this is — the row's own metadata says where the
-                    # counterpart sits inside the PAGE entity's asset, which is a different
-                    # claim and the wrong cue for a card that stands for the counterpart.
-                    "primaryAssetEdge": None,
-                    "entityTypeId": display.get("type"),
-                    # The flag rides the row — tombstones render, never 404.
-                    "tombstone": bool(display.get("tombstone", False)),
-                    # ``active`` | ``trashed`` | ``gone`` (read-plane ``display.status``): a
-                    # link to Trash reads "In trash". ``None`` on a doc projected before
-                    # the field existed; the client treats that as active.
-                    "status": display.get("status"),
-                },
-                # Edge metadata verbatim (convert_case=False keeps keys intact).
-                "metadata": row.get("edge_metadata") or {},
-                "createdAt": row.get("created_at"),
-                # Who made the link — the relationship table's trailing
-                # provenance column. Already carried by the 1.4
-                # projection (``build_relationship_doc``, mapped ``keyword``, so
-                # it rides ``_source``); only the row shaping was missing.
-                # ``modelId`` / ``confidence`` / run ids are metadata-VERSION
-                # fields and do not exist on an edge, so nothing else is added.
-                "createdBy": row.get("created_by"),
+        shaped = {
+            "relationshipId": row.get("relationship_id"),
+            "relationshipType": row.get("relationship_type"),
+            "direction": row_direction,
+            "counterpart": {
+                "entityId": row.get(counterpart_id_key),
+                "title": display.get("title"),
+                "subtitle": display.get("subtitle"),
+                "thumbnail": display.get("thumbnail"),
+                # Filled by _attach_counterpart_art when the thumbnail
+                # resolves from the counterpart's primary asset; None for a
+                # binding thumbnail (a curated image) or no art at all.
+                # thumbnailAssetId is the playback-resolve target for typed
+                # art (the client asks /assets/{id}/resolve lazily).
+                "thumbnailAssetType": None,
+                "thumbnailAssetId": None,
+                # The counterpart's OWN asset -> entity edge, when its art came through
+                # one: the row's card cues its poster and its inline player to where
+                # that counterpart sits inside its own primary asset. Filled by
+                # _attach_counterpart_art; None for curated key art or a positionless
+                # link. NOTE whose edge this is — the row's own metadata says where the
+                # counterpart sits inside the PAGE entity's asset, which is a different
+                # claim and the wrong cue for a card that stands for the counterpart.
+                "primaryAssetEdge": None,
+                "entityTypeId": display.get("type"),
+                # The flag rides the row — tombstones render, never 404.
+                "tombstone": bool(display.get("tombstone", False)),
+                # ``active`` | ``trashed`` | ``gone`` (read-plane ``display.status``): a
+                # link to Trash reads "In trash". ``None`` on a doc projected before
+                # the field existed; the client treats that as active.
+                "status": display.get("status"),
+                # The counterpart's geo display role ({lat, lon}), projected from
+                # its type's `geo_field`. Absent → nothing to plot; a `map` section
+                # bound to this relationship draws one pin per row that has it.
+                "geo": _geo_of(display.get("geo")),
+            },
+            # Edge metadata verbatim (convert_case=False keeps keys intact).
+            "metadata": row.get("edge_metadata") or {},
+            "createdAt": row.get("created_at"),
+            # Who made the link — the relationship table's trailing
+            # provenance column. Already carried by the 1.4
+            # projection (``build_relationship_doc``, mapped ``keyword``, so
+            # it rides ``_source``); only the row shaping was missing.
+            # ``modelId`` / ``confidence`` / run ids are metadata-VERSION
+            # fields and do not exist on an edge, so nothing else is added.
+            "createdBy": row.get("created_by"),
+        }
+        if via_type:
+            # The first-hop counterpart this row was reached THROUGH: the second hop's
+            # NEAR endpoint, named from the first hop's own display block.
+            near_id = str(row.get(_NEAR_ID_KEYS[row_direction]) or "")
+            intermediate = page.intermediates.get(near_id) or {}
+            shaped["via"] = {
+                "entityId": near_id,
+                "title": intermediate.get("title"),
+                "entityTypeId": intermediate.get("type"),
             }
-        )
+        items.append(shaped)
 
     # The projection's counterpart thumbnail is only the type's BINDING (key
     # art); most entities have none and their relationship cards rendered
@@ -175,6 +251,8 @@ def get_section_relationships(entity_id: str):
             "section": "relationships",
             "relationship_type": relationship_type,
             "direction": direction,
+            "via_relationship_type": via_type or None,
+            "via_direction": via_direction if via_type else None,
             "counterpart_types": counterpart_types,
             "sort": sort_field,
             "order": sort_order,
@@ -190,7 +268,7 @@ def get_section_relationships(entity_id: str):
         next_cursor=encode_search_after_cursor(next_search_after),
         page_size=page_size,
         convert_case=False,
-        summary={"total": total},
+        summary={"total": total, **summary},
     )
     response.headers["Cache-Control"] = "private"
     return response

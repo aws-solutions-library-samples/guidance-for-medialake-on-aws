@@ -34,11 +34,7 @@ from shared_utilities.webhooks.verifiers import (
 )
 
 from . import ids
-from .connector_notification import (
-    CONNECTOR_HINT_MAPPING,
-    CONNECTOR_KEY_HEADER,
-    CONNECTOR_SECRET_REF,
-)
+from .connector_profiles import DEFAULT_PROFILE, PROFILES, ConnectorProfile
 from .events import build_webhook_received
 from .mapping import MappingError, apply_mapping, compile_mapping
 from .models import (
@@ -199,7 +195,7 @@ class UpdateEndpoint(_Req):
 #: ``create_connector_endpoint`` (its queue, secret and policy are trusted by the ingress).
 RESERVED_KINDS = frozenset({EndpointKind.CALLBACK, EndpointKind.CONNECTOR})
 
-#: A TAMS connector's id as the connectors service mints it.
+#: A connector's id as the connectors service mints it.
 _CONNECTOR_ID = r"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$"
 #: Characters of a connector id used in its resource names (``ConnectorResourceNames``).
 CONNECTOR_SHORT_ID_LENGTH = 8
@@ -209,13 +205,16 @@ class CreateConnectorEndpoint(_Req):
     """Mint (or return) the one endpoint a connector's store webhook posts to.
 
     Service identity only (``connectors-service``). Everything else on the record is
-    system-assigned: the ``bearer`` policy on the TAMS header key, the hint mapping,
-    the limits.
+    system-assigned from the connector type's profile (``connector_profiles``): the auth
+    policy, the secrets it reads, the hint mapping, the limits.
     """
 
     connector_id: str = Field(pattern=_CONNECTOR_ID)
     queue_url: str = Field(min_length=1, max_length=512)
     secret_arn: str = Field(min_length=1, max_length=2048)
+    #: The connector type's profile. The default is the profile every caller sent before
+    #: profiles existed (:data:`models.LEGACY_CONNECTOR_PROFILE`).
+    profile: str = Field(default=DEFAULT_PROFILE, min_length=1, max_length=32)
     #: Optional source restriction for a store whose egress is fixed:
     #: adds the ``ip_allowlist`` verifier beside the key (mode ``all``).
     ip_allowlist: list[str] | None = Field(default=None, min_length=1, max_length=64)
@@ -244,14 +243,18 @@ class ConnectorEndpointRules:
             f"{self.resource_prefix}-{self.environment}-connector-{short}-hooks.fifo"
         )
 
-    def secret_arn_matches(self, arn: str, *, tenant_id: str, connector_id: str) -> bool:
-        name = (
-            f"{self.resource_prefix}-{self.environment}/{tenant_id}/connector/"
-            f"{connector_id}/webhook-key"
-        )
+    def secret_arn_matches(
+        self,
+        arn: str,
+        *,
+        tenant_id: str,
+        connector_id: str,
+        profile: ConnectorProfile = PROFILES[DEFAULT_PROFILE],
+    ) -> bool:
+        base = f"{self.resource_prefix}-{self.environment}/{tenant_id}/"
         pattern = (
             rf"^arn:aws:secretsmanager:{re.escape(self.region)}:{re.escape(self.account_id)}:"
-            rf"secret:{re.escape(name)}-[A-Za-z0-9]{{6}}$"
+            rf"secret:{re.escape(base)}{profile.secret_name(connector_id)}-[A-Za-z0-9]{{6}}$"
         )
         return re.match(pattern, arn) is not None
 
@@ -756,20 +759,16 @@ class ManagementService:
 
     # --- connector endpoints (connectors service only) -------------------------------
 
-    def _connector_policy(self, ip_allowlist: list[str] | None) -> AuthPolicy:
-        verifiers = [
-            VerifierSpec(
-                type="bearer",
-                config={
-                    "secretRef": CONNECTOR_SECRET_REF,
-                    "header": CONNECTOR_KEY_HEADER,
-                    "scheme": "",
-                },
+    def _connector_policy(
+        self, ip_allowlist: list[str] | None, profile: ConnectorProfile = PROFILES[DEFAULT_PROFILE]
+    ) -> AuthPolicy:
+        if ip_allowlist and not profile.ip_allowlist:
+            raise ManagementError(
+                422,
+                "ip_allowlist_unsupported",
+                f"a {profile.name} endpoint has no source allowlist",
             )
-        ]
-        if ip_allowlist:
-            verifiers.append(VerifierSpec(type="ip_allowlist", config={"cidrs": ip_allowlist}))
-        policy = AuthPolicy(verifiers=verifiers)
+        policy = profile.policy(ip_allowlist)
         for spec in policy.verifiers:
             try:
                 validate_verifier(spec)
@@ -793,16 +792,28 @@ class ManagementService:
             )
         if not self._platform.enabled:
             raise ManagementError(403, "webhooks_disabled", "webhooks are disabled")
+        profile = PROFILES.get(request.profile)
+        if profile is None:
+            raise ManagementError(422, "profile_unknown", "profile is not a known connector type")
         if request.queue_url != rules.queue_url(request.connector_id):
             raise ManagementError(422, "target_invalid", "queueUrl is not the connector's queue")
         if not rules.secret_arn_matches(
-            request.secret_arn, tenant_id=tenant_id, connector_id=request.connector_id
+            request.secret_arn,
+            tenant_id=tenant_id,
+            connector_id=request.connector_id,
+            profile=profile,
         ):
             raise ManagementError(422, "secret_invalid", "secretArn is not the connector's key")
 
         for existing in self._endpoints.by_connector(tenant_id, request.connector_id):
             if existing.status is not EndpointStatus.REVOKED:
+                if existing.connector_profile != profile.name:
+                    raise ManagementError(
+                        409, "profile_mismatch", "the connector's endpoint has another profile"
+                    )
                 return Created(endpoint=existing, existing=True)
+
+        auth = self._connector_policy(request.ip_allowlist, profile)
 
         endpoint = Endpoint(
             endpoint_id=ids.new_endpoint_id(),
@@ -810,16 +821,21 @@ class ManagementService:
             kind=EndpointKind.CONNECTOR,
             status=EndpointStatus.ACTIVE,
             target=EndpointTarget(connector_id=request.connector_id, queue_url=request.queue_url),
-            auth=self._connector_policy(request.ip_allowlist),
+            auth=auth,
             secrets=[
                 EndpointSecret(
-                    ref=CONNECTOR_SECRET_REF, secret_arn=request.secret_arn, grace_in_secret=True
+                    ref=secret.ref,
+                    secret_arn=request.secret_arn,
+                    grace_in_secret=secret.grace_in_secret,
+                    field=secret.field,
                 )
+                for secret in profile.secrets
             ],
-            mapping=CONNECTOR_HINT_MAPPING,
+            mapping=profile.mapping,
+            connector_profile=profile.name,
             rate_per_second=self._platform.connector_rate_per_endpoint_rps,
             max_body_bytes=self._platform.connector_max_body_bytes,
-            description=f"TAMS store webhook for connector {request.connector_id}",
+            description=f"{profile.description} for connector {request.connector_id}",
         )
         try:
             compile_mapping(endpoint.mapping)
@@ -852,7 +868,10 @@ class ManagementService:
         if request.status is not None:
             changes["status"] = EndpointStatus(request.status)
         if request.ip_allowlist is not None:
-            changes["auth"] = self._connector_policy(request.ip_allowlist)
+            profile = PROFILES.get(endpoint.connector_profile)
+            if profile is None:
+                raise ManagementError(422, "profile_unknown", "the endpoint's profile is unknown")
+            changes["auth"] = self._connector_policy(request.ip_allowlist, profile)
         updated = endpoint.model_copy(update=changes)
         self._endpoints.put(updated)
         self._audit(

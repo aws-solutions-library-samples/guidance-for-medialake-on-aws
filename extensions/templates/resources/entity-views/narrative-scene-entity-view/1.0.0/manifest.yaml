@@ -1,0 +1,24 @@
+# Standalone resource: Narrative Scene Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: narrative-scene-entity-view
+  name: Narrative Scene Entity View
+  kind: entity-view
+  description: >-
+    Default Entity Page for Narrative Scene — where the story sets it, who is in it, and the
+    production scenes it was shot as.
+  category: entity-view
+  tags: [entity-view, default-entity-page, narrative-scene, omc]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/narrative-scene-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

@@ -43,7 +43,7 @@ def _click(**over):
     return build_event(kind=KIND_CLICK, tenant_id="t-1", user_id="u-1", body=body)
 
 
-class TestPhase0Acceptance:
+class TestAcceptance:
     def test_an_impression_lists_the_returned_rows_and_their_positions(self):
         doc = _impression()
         assert doc["kind"] == KIND_IMPRESSION

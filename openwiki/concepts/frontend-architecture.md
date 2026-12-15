@@ -3,7 +3,7 @@ type: Platform Concept
 title: Frontend Architecture (Observed State)
 description: The frontend is a React 19 / TypeScript 5.9 SPA built with Vite 7 and Tailwind 4.
 status: stable
-generated: { by: "kiro", at: "2026-12-01T04:05:41.049Z" }
+generated: { by: "kiro", at: "2026-12-13T17:22:09.153Z" }
 verified:
   - by: process:validate-okf
     at: 2026-09-02T00:00:00+00:00
@@ -16,7 +16,7 @@ verified:
   - by: agent/kiro
     at: 2026-09-25T19:40:00+00:00
   - by: openwiki/0.7.1
-    at: 2026-12-05T21:32:15.231Z
+    at: 2026-12-13T17:22:09.153Z
 sources:
   - id: frontend-package-json
     title: frontend/package.json
@@ -108,6 +108,8 @@ sources:
     resource: repo://frontend/src/features/entities/components/PresentationCard.tsx
   - id: openwiki-source-9bf25ce7eb7512bc045e4da0
     resource: repo://frontend/src/features/entities/model/entityGroups.ts
+  - id: openwiki-source-c6efd73e0496d8f0a91b213f
+    resource: repo://frontend/src/features/entities/store/entitiesStore.ts
   - id: openwiki-source-5bab10faea8bc98b89a75b5e
     resource: repo://frontend/src/features/entities/store/entitySelectionStore.ts
   - id: openwiki-source-0d2538d8338f1e93a7dc9674
@@ -492,6 +494,13 @@ the top-left media slot, a selected ring, and modifier-aware additive ranges. Th
 reserves both corner lanes, leaving top-right mute and bottom playback chrome to playable media.
 Flat and grouped modes share the same controller; grouped ranges include only rendered cards in
 expanded groups, and filtering reconciles selection to the visible loaded universe.
+
+Which type groups are collapsed is held in the entities browse store, not in the grouping
+components, as a set of group slugs that both grouping components read and toggle. The set is kept
+in memory only: it outlives the browse route unmounting, so opening an entity and coming back shows
+the same groups collapsed, and a page reload clears it
+(`features/entities/store/entitiesStore.ts`,
+`features/entities/components/EntityTypeGroups.tsx`).
 
 The selection bar reports the count, clears selection, and enforces the 100-item delete bound. It
 locks entity selection before confirmation and keeps checkboxes and modifier selection locked until

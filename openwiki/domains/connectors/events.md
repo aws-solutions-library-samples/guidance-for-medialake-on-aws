@@ -90,7 +90,7 @@ Worker's detail keys are snake_case, and the trigger envelope inside keeps its c
 | `ConnectorVersionUpgraded` | A connector's Worker is upgraded. | none |
 | `ConnectorVersionRolledBack` | A connector's Worker is rolled back. | none |
 | `ConnectorVersionRetentionChanged` | A connector's effective version retention changes. | none |
-| `ConnectorHealthChanged` | A health alarm moves a connector's status. | none |
+| `ConnectorHealthChanged` | A health alarm moves a connector's status, or an integration it uses loses or regains its sign-in (`newState` `RECONNECT` or `OK`; see [health](health.md#integration-authorization)). | none |
 
 The lifecycle events carry the connector's whole state after the change: `connector_id`,
 `tenant_id`, `config_rev`, `connector_type`, `name`, `status`, `ingest_state`
@@ -147,6 +147,10 @@ The queue-statistics sampler publishes `connector.queue_stats` on the channel
 `connectors:tenant:{tenantId}` through the realtime transport. It is not an event-bus event. See
 [health](health.md#queue-statistics).
 
+The provisioning worker (and the stalled-run sweep) publish `connector.provisioning` on the same
+channel, coalesced by connector id: `{connectorId, status, state, step, totalSteps, stepKey,
+stepKeys, updatedAt, error?}`. See [provisioning](provisioning.md#provisioning-progress).
+
 ## Consumed events
 
 | Input | Source | Handled by | Effect |
@@ -155,10 +159,14 @@ The queue-statistics sampler publishes `connector.queue_stats` on the channel
 | `ObjectIngested`, `ConnectorSyncStarted`, `ConnectorSyncCompleted`, `ConnectorSyncFailed`, `ConnectorSyncCancelled` | `media-lake.connectors` | Queue-statistics sampler, through its queue | Samples the connector's queue depths. |
 | `DlqEventEscalated`, `DlqEventReplayed`, `DlqEventDiscarded` | The platform dead-letter inbox | Queue-statistics sampler, through its queue | Samples the connector's queue depths. |
 | CloudWatch alarm state changes | The connector health topic | Health worker | Sets the connector's status. |
+| `IntegrationAuthorizationLost`; `CredentialRotated` with `reason` `oauth_sign_in` | `media-lake.integrations` | Integration authorization worker | Sets or clears `authorization` on the tenant's connectors that use the integration. See [health](health.md#integration-authorization). |
+| `TenantDeletionRequested` | `media-lake.tenants` | Tenant erasure worker, through its queue | For every connector of the tenant, runs the teardown a connector delete runs (queue, dead-letter queue, role, worker function, mappings, rule, schedules, alarm, and Media Lake's own configuration on the bucket), then deletes the tenant's connector rows, storage registries, human-review rows and sync-job rows, and publishes `TenantDataErased` with `domain` set to `connectors`. Before each teardown it runs the type's own `cleanup` (a Box connector's webhooks in the customer's Box account), as a connector delete does ([Cleanup during tenant erasure](lifecycle.md#cleanup-during-tenant-erasure)); a create still provisioning is waited for ([A create still provisioning](provisioning.md#a-create-still-provisioning-during-erasure)). A resource that could not be deleted fails the record. Objects in a connector bucket are never read or deleted. |
 
 `contracts/consumers.json` registers the Connectors domain as the producer of the five lifecycle
 contracts, with a conformance test that validates every event the API records, and registers the
-Assets storage-root projection as their consumer.
+Assets storage-root projection as their consumer. It also registers the integration authorization
+worker as the consumer of `IntegrationAuthorizationLost` and the producer of
+`IntegrationReconnectRequired`, which the notifications service consumes.
 
 ## Related
 

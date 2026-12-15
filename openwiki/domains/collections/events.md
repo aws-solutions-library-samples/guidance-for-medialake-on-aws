@@ -1,7 +1,7 @@
 ---
 type: Domain Reference
 title: Collections events
-description: The events the Collections service publishes and consumes, the realtime messages it pushes, and how each is delivered.
+description: The events the Collections service publishes through its relay, the events it consumes, the realtime messages it pushes, and how each is delivered and kept idempotent.
 status: draft
 owners:
 - media-platform
@@ -9,18 +9,27 @@ sources:
 - id: collections-events
   title: backend/src/collections/domain/events.py
   resource: ../../../backend/src/collections/domain/events.py
-- id: collections-services
-  title: backend/src/collections/domain/services.py
-  resource: ../../../backend/src/collections/domain/services.py
-- id: collections-dependencies
-  title: backend/src/collections/api/dependencies.py
-  resource: ../../../backend/src/collections/api/dependencies.py
+- id: collections-stream-events
+  title: backend/src/collections/domain/stream_events.py
+  resource: ../../../backend/src/collections/domain/stream_events.py
+- id: collections-realtime
+  title: backend/src/collections/domain/realtime.py
+  resource: ../../../backend/src/collections/domain/realtime.py
+- id: collections-stream-relay
+  title: backend/src/collections/infra/stream_relay.py
+  resource: ../../../backend/src/collections/infra/stream_relay.py
+- id: collections-relay-worker
+  title: backend/src/collections/workers/relay/handler.py
+  resource: ../../../backend/src/collections/workers/relay/handler.py
 - id: collections-stack
   title: infra/stacks/collections_service_stack.py
   resource: ../../../infra/stacks/collections_service_stack.py
 - id: collections-constants
   title: infra/constants/_services/collections.py
   resource: ../../../infra/constants/_services/collections.py
+- id: consumers
+  title: contracts/consumers.json
+  resource: ../../../contracts/consumers.json
 - id: event-constants
   title: layers/shared-utilities/python/shared_utilities/event_constants.py
   resource: ../../../layers/shared-utilities/python/shared_utilities/event_constants.py
@@ -30,73 +39,132 @@ sources:
 
 ## Overview
 
-The Collections service publishes its events with source `media-lake.collections`. The classes in
-`backend/src/collections/domain/events.py` define the fields of each event. The service has no
-event contract schemas under `contracts/events/`, so these classes are the contract. Events carry
-identifiers and pointers, not bulk metadata.
+The Collections service publishes its events with source `media-lake.collections`. Each event has a
+schema in `contracts/events/` named `collection-*.schema.json`, and `contracts/consumers.json`
+registers who consumes it. Events carry identifiers and pointers, never bulk data. The builders are
+in `backend/src/collections/domain/events.py`.
 
 ## Delivery
 
-- **After the write.** A service operation publishes its events once the table write has
-  succeeded. There is no outbox. A write that succeeds and whose event fails to publish leaves the
-  change in place and loses the event. The service logs the failure and does not fail the request.
-- **Best effort in workers.** The cleanup worker, the rule evaluator and the API publish through
-  the same shared call. A publish error is logged and never fails cleanup or evaluation.
-- **No event for some changes.** The service emits nothing for rule creation, update or deletion,
-  for a purge, or for a reinclude.
-- **Realtime messages.** A change to membership or order also pushes a message on the realtime
-  transport (`RealtimePublishRequested`), to the channels `collections:collection:{collectionId}`
-  and `collections:tenant:{tenantId}`. The message payload always carries `collectionId`.
+A service write never publishes. The API, the lifecycle worker, the saved-match consumer, the path
+rewrite worker and the purge worker only write table rows. One function, the relay, reads the table
+stream and publishes. A bus failure therefore cannot lose an event, and every event carries a
+version that its consumers use for last-writer-wins.
 
-  | Message type | Pushed when | Payload |
-  |---|---|---|
-  | `collections.membership_changed` | Items are added, removed or replaced. | `added`, `removed`, `itemCount`. |
-  | `collections.order_changed` | An item is moved. | `refKey`, `position`. |
-  | `collections.rule_evaluated` | A reconciliation added or removed an item. | `added`, `removed`, `assetCount`. |
+```mermaid
+flowchart LR
+    writers[API and workers] --> table[(collections table)]
+    table -- stream, both images --> relay[Relay]
+    relay -- PutEvents --> bus{{Event bus}}
+    relay -- RealtimePublishRequested --> bus
+    relay -. failed records .-> dlq[Dead-letter queue]
+    bus --> auth[Auth projection]
+    bus --> ws[WebSocket transport]
+    bus --> others[Audit, Notifications, Assets, Entities, Pipelines]
+```
 
-## Published events
+The diagram shows how a row change becomes events on the bus.
 
-| Event | Emitted when | Fields besides `collection_id` and `tenant_id` |
-|---|---|---|
-| `CollectionCreated` | A collection is created. | `name`, `collection_type_id`, `owner_id`, `owner_team_id`, `parent_collection_id`, `membership_type`, `creation_source`, `performed_by`, `performed_at`. |
-| `CollectionUpdated` | Fields change, or cover art is set or cleared. | `changes` (field to `{old, new}`), `version`, `performed_by`, `performed_at`. |
-| `CollectionDeleted` | A collection is soft-deleted. A cascade emits one per collection. | `name`, `collection_type_id`, `owner_id`, `owner_team_id`, `asset_count`, `deletion_type` (`soft`), `recoverable_until`, `performed_by`, `performed_at`. |
-| `CollectionRecovered` | A collection is recovered. | `performed_by`, `performed_at`. |
-| `CollectionMoved` | A collection gets a new parent. | `old_parent_collection_id`, `new_parent_collection_id`, `performed_by`, `performed_at`. |
-| `CollectionOwnershipTransferred` | Ownership moves to a team. | `source_team_id`, `target_team_id`, `performed_by`, `performed_at`. |
-| `CollectionItemAdded` | One item is added, by a caller or by a rule. | `ref`, `ref_key`, `asset_id`, `added_by`, `added_via`, `new_item_count`. |
-| `CollectionItemsRemoved` | Items are removed in one call, by a caller, a rule or the cleanup worker. | `ref_keys`, `asset_ids`, `removed_by`, `removed_via`, `new_item_count`. |
-| `CollectionShared` | A member is added or changed. | `principal_type`, `principal_id`, `permission`, `shared_by`, `shared_at`, `expires_at`. |
-| `ShareRevoked` | A member is removed. | `principal_type`, `principal_id`, `revoked_by`, `revoked_at`. |
-| `CollectionFavorited` | A user favorites a collection. | `user_id`. |
-| `CollectionUnfavorited` | A user removes a favorite. | `user_id`. |
-| `DynamicRuleEvaluated` | An evaluation finishes. | `rule_id`, `rule_name`, `assets_added`, `assets_removed`, `total_matches`, `evaluation_duration_ms`, `triggered_by`. |
-| `CollectionTypeCreated` | A collection type is created. | `type_id`, `name`, `performed_by`. No `collection_id`. |
-| `CollectionTypeUpdated` | A collection type is updated. | `type_id`, `performed_by`. No `collection_id`. |
-| `CollectionTypeDeleted` | A collection type is deleted. | `type_id`, `performed_by`. No `collection_id`. |
+- **What the relay reads.** Core rows, item rows and rule rows, in batches of 25 or after 5
+  seconds. It receives the old and the new image of each row.
+- **How it decides.** It compares the images and never asks what the writer meant, so every writer
+  is covered. A row that it cannot classify fails its record and ends in the dead-letter queue. A
+  row of another partition kind that the table also holds (a collection type, a user's favorites, a
+  grantee lookup, the erasure checkpoint) is not a collection's: the relay and the indexer skip it
+  at debug level, count it as `skipped`, and fail nothing.
+- **Event ids.** An id is `evt-` followed by 32 hex digits of a hash of the row key, the row's
+  version, the event type and, when one change makes several events of a type, a qualifier. A
+  redelivered record produces the same ids, and the timestamp is the stream record's creation time,
+  not the clock. Consumers deduplicate on the id.
+- **Versions.** Core events carry the row's `version`, item events carry `itemVersion`, rule events
+  carry `ruleVersion`, and `CollectionMoved` and `CollectionAccessChanged` carry `pathVersion`. A
+  removed row's version is its last version plus one.
+- **Failure.** Events go out in as few `PutEvents` calls as the bus allows, and each entry is judged
+  on its own. A record fails when any of its events is refused, and the stream retries it 3 times
+  before it moves to the dead-letter queue, which has an alarm. When a record fails, every later
+  record of the same collection in the batch fails too, so a retry replays them in order. Some may
+  be published again under the same ids.
+- **Metrics.** `EventsPublished`, `PublishFailures`, `RealtimePublished`, `RealtimeRejected` and
+  `RelayLagSeconds`, the age of the oldest record in the batch.
 
-Notes on the fields:
+## Emitted events
 
-- `added_via` and `removed_via` are `manual`, `rule`, `pipeline` or `portal_auto_assign`. The
-  cleanup worker sets `removed_via` to `asset_deleted` and `removed_by` to `system`.
-- `new_item_count` is the cached count before the call plus or minus the change. An item added by a
-  rule reports 0, and a removal by the cleanup worker reports 0.
-- `triggered_by` is `manual`, `scheduler`, `asset_metadata_updated` or `event`.
-- `CollectionMoved` is not consumed by any worker of this service.
-- The service's constants name the team events `TeamArchived` and `TeamRestored` as consumed, but no rule subscribes to them.
-- The audit domain indexes events of source `media-lake.collections` as audit records of resource
-  type `collection`.
+| Event | Published when | Main fields | Consumers |
+|---|---|---|---|
+| `CollectionCreated` | A core row is inserted. | `version`, `owner`, `parent_id`, `type_id`, `performed_by` | Audit, Pipelines |
+| `CollectionUpdated` | `name`, `description`, `metadata`, `type_id` or `cover` changed. | `version`, `owner`, `type_id`, `changed_fields` | Audit, Pipelines |
+| `CollectionMoved` | `parent_id` changed. | `old_parent_id`, `new_parent_id`, `pathVersion`, `version` | The path rewrite worker |
+| `CollectionDeleted` | `status` became `deleted`. | `root_id`, `deleted_at`, `purge_at`, `version` | Audit |
+| `CollectionRecovered` | `status` returned to `active`. | `root_id`, `recovered_at`, `version` | Audit |
+| `CollectionPurged` | A core row is removed. | `root_id`, `purged_at` | Audit |
+| `CollectionAccessChanged` | A row is inserted, or its status, owner, parent, path, path version, `inherit` or any grant's level or expiry changed, or it is removed. | `version`, `status`, `owner`, `parent_id`, `path`, `pathVersion`, `inherit`, `grants`, and `pathRewriteBlocked` (only ever `true`) | The Auth projection, the WebSocket transport |
+| `CollectionGranted` | A user or team grant is new, or its level or expiry changed. A tenant-wide grant publishes none. | `collection_name`, `grantee`, `level`, `expires_at`, `granted_by` | Notifications, Audit |
+| `CollectionGrantRevoked` | A user, team or tenant-wide grant is removed. | `collection_name`, `grantee`, `revoked_by`, `reason` (`manual`, `member_removed`, `user_deleted` or `team_deleted`) | Audit |
+| `CollectionOwnerChanged` | `owner` changed. | `old_owner`, `new_owner`, `reason`, `performed_by` | Audit |
+| `CollectionItemAdded` | An item became present: added by hand, matched by a rule or restored. | `ref`, `ref_key`, `kind`, `asset_id`, `itemVersion`, `addedVia`, `added_by` | Assets, Entities, Audit, Pipelines, the WebSocket transport |
+| `CollectionItemRemoved` | An item stopped being present: removed, excluded, missed by the last rule or deleted. | `ref`, `ref_key`, `kind`, `asset_id`, `itemVersion`, `removedVia`, `removed_by` | Assets, Entities, Audit, Pipelines, the WebSocket transport |
+| `CollectionRuleStateChanged` | A rule row is new, or its state or version changed, or it is removed. | `rule_id`, `ruleVersion`, `state`, `backfill` | Pipelines, the WebSocket transport |
+
+The contracts are `contracts/events/collection-created.schema.json` and its siblings, one per event.
+
+Notes on specific events:
+
+- `CollectionAccessChanged.grants` holds `users`, `teams` and `tenant`, each keyed by grantee id
+  with the `level` and an optional `expiresAt`. `status` is `active`, `deleted` or `purged`. A
+  purge publishes it with `purged` and the row's last version plus one. Every path rewrite of a
+  descendant publishes it too.
+- `CollectionItemAdded` and `CollectionItemRemoved` fire on a change of presence only. `addedVia`
+  and `removedVia` are `manual` or `rule:{ruleId}`. The pipeline template that reacts to additions
+  reads `collection_id` and `asset_id`, so those names are stable.
+- `CollectionRuleStateChanged` has the state `deleted` once, when the rule row is removed. Its
+  `backfill` holds `backfillId`, `hitCount` and `completedAt` when known.
+- `CollectionOwnerChanged.reason` is `transfer`, `member_removed`, `user_deleted`, `team_deleted` or
+  `reassign`.
 
 ## Consumed events
 
-| Event | Source | Worker | Effect |
+| Event | Source | Handled by | Effect |
 |---|---|---|---|
-| `AssetPermanentlyDeleted` | `media-lake.assets` | `asset_cleanup` | Removes the asset's items from every collection. |
-| `ObjectDeleted` | `media-lake.connectors` | `asset_cleanup` | Removes the items of the asset named by `inventory_id` or `asset_id`. |
-| `AssetMetadataUpdated` | `media-lake.assets` | `rule_evaluator` | Evaluates every dynamic and hybrid collection of the event's tenant. |
+| `SavedMatchHit`, `SavedMatchMiss`, `SavedMatchBackfillCompleted`, `SavedMatchFailed` | `media-lake.search` | The saved-match consumer | [Rules](rules.md) |
+| `CollectionMoved` | `media-lake.collections` | The path rewrite worker | [Hierarchy](hierarchy.md) |
+| `AssetPermanentlyDeleted` | `media-lake.assets` | The lifecycle worker | [Lifecycle](lifecycle.md) |
+| `ObjectDeleted` | `media-lake.connectors` | The lifecycle worker | Same as an asset deletion |
+| `EntityDeleted`, `EntityMerged` | `media-lake.entities` | The lifecycle worker | Items removed or moved |
+| `MemberRemoved`, `UserDeleted` | `media-lake.users` | The lifecycle worker | Owners, grants and favorites |
+| `TeamDeleted` | `media-lake.teams` | The lifecycle worker | Owners and grants |
+| `TenantDeletionRequested` | `media-lake.tenants` | The erasure sweeper | Erasure of the tenant |
 
-The `AssetMetadataUpdated` schema is `contracts/events/asset-metadata-updated.schema.json`, and
-its page is `openwiki/contracts/asset-metadata-updated.md`. The first two events have no schema
-under `contracts/events/`. The cleanup rule routes a failed delivery to the `collections-cleanup`
-queue after 2 retries, and the evaluator rules route to the `collections-rules` queue after 2
-retries. See [items and ordering](membership.md) and [dynamic rules](rules.md).
+Each rule on the bus feeds a queue with its own dead-letter queue. A queue that is not drained
+raises an alarm when more than 1,000 messages are visible for three 5-minute periods. The
+saved-match queue also carries `CollectionRuleJob` messages, sent directly to it, that continue a
+sweep or a rule delete.
+
+The erasure sweeper publishes `TenantDataErased` with `domain: collections` when it finishes. The
+schema is `contracts/events/tenant-data-erased.schema.json`.
+
+## Realtime messages
+
+The relay also publishes `RealtimePublishRequested` events for the WebSocket transport. They are
+best effort: a rejected message is counted and never fails a record, because the next change
+replaces it and a client reloads on connect. A batch coalesces them to at most one message per
+collection and type, and one tenant hint per tenant, so a 250-item add is one message.
+
+| Channel | Message type | Sent when | Payload |
+|---|---|---|---|
+| `collections:collection:{collectionId}` | `collections.membership_changed` | An item became present or stopped being present. | `{"collectionId": ...}` |
+| `collections:collection:{collectionId}` | `collections.order_changed` | A present item's order key changed. | `{"collectionId": ...}` |
+| `collections:collection:{collectionId}` | `collections.rule_state_changed` | A rule's state or version changed. | `{"collectionId": ...}` |
+| `collections:tenant:{tenantId}` | `collections.refresh` | A core row produced an event, or its automatic cover changed. | `{"hint": "refresh"}` |
+
+The collection channel is access-checked when a client subscribes, and the transport drops the
+subscription when `CollectionAccessChanged` lowers the subscriber's level below `viewer`. A message
+carries no name, count, item id or rule id: it says that something changed, and the subscriber
+reads what through the API under the access it holds. The tenant channel is open to every member
+of the tenant, so it carries no id, name or count.
+
+## Related
+
+- [Overview](overview.md)
+- [Architecture](architecture.md)
+- [Data model](data-model.md)
+- [Sharing and access](sharing.md)

@@ -177,8 +177,8 @@ def test_the_satellite_manager_routes_the_action(monkeypatch) -> None:
 
 import hashlib  # noqa: E402
 
-CODE_BUCKET = f"ml-dev-connector-artifacts-{LOC}-eu-central-1"
-PRIMARY_BUCKET = "ml-dev-layer-artifacts-1234567-eu-west-1"
+CODE_BUCKET = f"ml-dev-artifacts-{LOC}-eu-central-1"
+PRIMARY_BUCKET = "ml-dev-artifacts-1234567-eu-west-1"
 
 
 class FakeS3:
@@ -218,7 +218,7 @@ class FakeEc2:
 
 
 def _key(body: bytes, kind: str = "agent") -> str:
-    return f"modelctl/location-code/{kind}/{hashlib.sha256(body).hexdigest()}.zip"
+    return f"layers/modelctl/location-code/{kind}/{hashlib.sha256(body).hexdigest()}.zip"
 
 
 @pytest.fixture

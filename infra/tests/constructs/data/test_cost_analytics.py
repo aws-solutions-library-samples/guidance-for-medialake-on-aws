@@ -16,7 +16,7 @@ import json
 import re
 
 import pytest
-from aws_cdk import App, Environment, RemovalPolicy, Stack
+from aws_cdk import App, Environment, Stack
 from aws_cdk.assertions import Template
 
 from constructs.data.cost_analytics import (
@@ -29,7 +29,7 @@ from constructs.data.cost_analytics import (
 PUBLISHERS = ["ml2_dev_agents_cost", "ml2_dev_pipelines_cost"]
 
 
-def _synth(removal_policy: RemovalPolicy = RemovalPolicy.DESTROY) -> Template:
+def _synth() -> Template:
     app = App()
     stack = Stack(
         app,
@@ -43,7 +43,6 @@ def _synth(removal_policy: RemovalPolicy = RemovalPolicy.DESTROY) -> Template:
             environment="dev",
             resource_prefix="ml2",
             publisher_databases=PUBLISHERS,
-            removal_policy=removal_policy,
         ),
     )
     return Template.from_stack(stack)
@@ -114,13 +113,28 @@ class TestMaterialisesNothing:
         database = next(iter(template.find_resources("AWS::Glue::Database").values()))
         assert database["Properties"]["DatabaseInput"]["Name"] == "ml2_dev_cost_conformed"
 
-    def test_the_only_bucket_is_for_query_results(self, template: Template) -> None:
-        """Not a store of cost data, which is why expiring it loses nothing."""
-        buckets = template.find_resources("AWS::S3::Bucket")
-        assert len(buckets) == 1
-        bucket = next(iter(buckets.values()))
-        rules = bucket["Properties"]["LifecycleConfiguration"]["Rules"]
-        assert any(rule.get("ExpirationInDays") for rule in rules)
+    def test_it_creates_no_bucket_and_writes_to_its_own_reports_prefix(
+        self, template: Template
+    ) -> None:
+        """Query results live under a prefix of the shared reports bucket, so this
+        construct owns no storage and nothing to expire or retain."""
+        assert template.find_resources("AWS::S3::Bucket") == {}
+        workgroup = next(iter(template.find_resources("AWS::Athena::WorkGroup").values()))
+        location = workgroup["Properties"]["WorkGroupConfiguration"]["ResultConfiguration"][
+            "OutputLocation"
+        ]
+        assert location == "s3://ml2-dev-reports-1234567-us-east-1/athena-cost-analytics/"
+
+    def test_results_access_is_limited_to_the_prefix(self, template: Template) -> None:
+        resources = json.dumps(
+            [
+                s["Resource"]
+                for s in _reader_statements(template)
+                if "s3:PutObject" in json.dumps(s["Action"])
+            ]
+        )
+        assert "arn:aws:s3:::ml2-dev-reports-1234567-us-east-1/athena-cost-analytics/*" in resources
+        assert "ml2-dev-reports-1234567-us-east-1/*" not in resources
 
 
 class TestWorkgroup:
@@ -170,21 +184,6 @@ class TestWorkgroup:
             resources = json.dumps(statement["Resource"])
             assert "ml2-dev-cost-analytics" in resources
             assert '"*"' not in resources
-
-
-class TestTeardownIsCheap:
-    def test_destroying_it_removes_only_its_own_results(self) -> None:
-        """Views-only means removal is cheap: drop the database and the views and
-        every domain's data is untouched."""
-        template = _synth(RemovalPolicy.DESTROY)
-        bucket = next(iter(template.find_resources("AWS::S3::Bucket").values()))
-        assert bucket["DeletionPolicy"] == "Delete"
-
-    def test_retain_is_honoured_when_asked(self) -> None:
-        template = _synth(RemovalPolicy.RETAIN)
-        bucket = next(iter(template.find_resources("AWS::S3::Bucket").values()))
-        assert bucket["DeletionPolicy"] == "Retain"
-        assert template.find_resources("Custom::S3AutoDeleteObjects") == {}
 
 
 class TestConformedSql:

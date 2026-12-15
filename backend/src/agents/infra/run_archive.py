@@ -25,7 +25,7 @@ class TenantRunEraser:
     Args:
         run_repository: A ``fabric_repositories.RunRepository`` (for the marker
             and the run-row deletes).
-        run_store: A ``run_store.RunStore`` (for the ``runs/{tenant}/`` prefix
+        run_store: A ``run_store.RunStore`` (for the ``agent-runs/{tenant}/`` prefix
             delete). Optional — the subscriber may delete the prefix itself.
         clock: ``() -> iso`` for the marker's ``created_at``.
     """
@@ -55,10 +55,10 @@ class TenantRunEraser:
         return {"marker": True, "objects_deleted": objects_deleted}
 
     def _delete_run_store_prefix(self, tenant_id: str) -> int:
-        """Delete every object under ``runs/{tenant_id}/`` in the run store."""
+        """Delete every object under ``agent-runs/{tenant_id}/`` in the run store."""
         s3 = self._run_store.s3
         bucket = getattr(self._run_store, "_bucket", "")
-        prefix = f"runs/{tenant_id}/"
+        prefix = f"agent-runs/{tenant_id}/"
         deleted = 0
         continuation: str | None = None
         while True:

@@ -196,6 +196,11 @@ export function MonacoCodeEditor({
         // Let the surrounding panel keep scrolling once the editor reaches its
         // end, instead of trapping the wheel inside it.
         scrollbar: { alwaysConsumeMouseWheel: false },
+        // Sticky scroll pins the enclosing lines at the top, painted in the
+        // editor's background. That background is transparent (the wrapper owns
+        // it), so the pinned lines and the lines scrolling under them overlap
+        // and neither can be read.
+        stickyScroll: { enabled: false },
       }}
     />
   );

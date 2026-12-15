@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from shared_utilities import content_indexes
 from shared_utilities.content_indexes import DocumentKind, Family
@@ -38,6 +39,8 @@ __all__ = [
     "PROJECTION_FOR_KIND",
     "PROJECTION_IDS",
     "PROJECTION_SEGMENT",
+    "document_id_of",
+    "index_doc_id",
     "kind_of",
     "projected_fields",
     "projection_of_index",
@@ -102,10 +105,45 @@ def projection_of_index(index: str) -> str | None:
 
 
 @cache
-def projected_fields(projection: str) -> frozenset[str]:
-    """The top-level fields a channel's kind maps in the baseline."""
+def baseline_properties(projection: str) -> dict[str, Any]:
+    """The top-level mapping properties of a channel's kind in the baseline (do not mutate)."""
     family, kind = kind_of(projection)
     with (_BASELINE_DIR / f"{family.value}.baseline.json").open(encoding="utf-8") as handle:
         document = json.load(handle)
     mappings = (document["kinds"].get(kind.value) or {}).get("mappings") or {}
-    return frozenset(mappings.get("properties") or {})
+    return dict(mappings.get("properties") or {})
+
+
+@cache
+def baseline_settings(projection: str) -> dict[str, Any]:
+    """The index settings of a channel's kind in the baseline (do not mutate)."""
+    family, kind = kind_of(projection)
+    with (_BASELINE_DIR / f"{family.value}.baseline.json").open(encoding="utf-8") as handle:
+        document = json.load(handle)
+    return dict((document["kinds"].get(kind.value) or {}).get("settings") or {})
+
+
+@cache
+def projected_fields(projection: str) -> frozenset[str]:
+    """The top-level fields a channel's kind maps in the baseline."""
+    return frozenset(baseline_properties(projection))
+
+
+def index_doc_id(tenant_id: str, document_id: str) -> str:
+    """The OpenSearch ``_id`` of an asset or entity document: ``{tenant_id}:{document_id}``.
+
+    The asset and entity indexers write each document under this id (``_doc_id`` in
+    ``assets/workers/index_assets/search_gateway.py`` and
+    ``entities/workers/index_entities/search_gateway.py``) and copy it into the body as
+    ``doc_id``. Document events and saved-match events carry the bare asset or entity id.
+    """
+    return f"{tenant_id}:{document_id}"
+
+
+def document_id_of(tenant_id: str, doc_id: str) -> str:
+    """The bare asset or entity id behind an index ``doc_id`` (the inverse of :func:`index_doc_id`).
+
+    A value without the tenant prefix is returned unchanged.
+    """
+    prefix = f"{tenant_id}:"
+    return doc_id[len(prefix) :] if doc_id.startswith(prefix) else doc_id

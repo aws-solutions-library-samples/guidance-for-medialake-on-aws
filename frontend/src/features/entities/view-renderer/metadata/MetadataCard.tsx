@@ -5,8 +5,8 @@
  * hand this component (see `metadataSectionModel.ts` for the whole distinction).
  * Everything a reader trusts about governed metadata is here, so the two cannot
  * drift apart: the namespace title and machine id, the live/candidate/write-mode
- * chips, the field grid, the candidate banner, the read-only states, the provenance
- * line, and both pills.
+ * chips, the field grid, the candidate banner, the read-only states, and both pills.
+ * Who wrote a version is not stated on the card: see the Provenance & activity panel.
  *
  * ## Versioning affordances are not removable by configuration
  *
@@ -46,12 +46,11 @@ import { isEntityWritable } from '../../model/activityModel';
 import { useId, useState } from 'react';
 import { clsx } from 'clsx';
 import { Link } from '@tanstack/react-router';
-import { Archive, Lock, Sparkles, TriangleAlert } from 'lucide-react';
+import { Archive, Lock, TriangleAlert } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { usePermission } from '@/authorization';
 import { useEffectiveEditability } from '@/shared/api/capabilities';
 import { Button, toast } from '@/shared/components/ui/primitives';
-import { formatDate } from '@/shared/utils';
 import { logger } from '@/utils/logger';
 // See `useNamespaceFieldWriter` for why `metadata-edit-model.ts` stays where it is.
 import {
@@ -73,17 +72,14 @@ import { EditableField } from './EditableField';
 import {
   activeVersionOf,
   candidateVersionOf,
-  displayedVersion,
   isFieldEditAffordanceOffered,
   isGateHeldCandidate,
   isInlineEditingEnabled,
-  provenanceOf,
   versionCountOf,
   withOverflow,
   type MetadataFieldEntry,
 } from './metadataSectionModel';
 import { useNamespaceFieldWriter } from './useNamespaceFieldWriter';
-import { VersionPrompt, VersionWriter } from './VersionWriter';
 
 /** the design system's write mode that explains why a save can land as a candidate. */
 const REVIEW_WRITE_MODE = 'review';
@@ -109,6 +105,13 @@ interface ReadOnlyState {
  * The shared pill surface (DESIGN → pill standard / Surfaces): the `raised` tier,
  * flat rather than glass-on-glass, overlapping the card edge by −10px. The two
  * pills differ only in which corner they take, so the rest is stated once.
+ *
+ * "The card edge" is the BORDER the reader sees, which `ViewSection` draws, not
+ * this component's own root. The root is therefore deliberately not a positioning
+ * context: a `relative` here anchored the pills to the content box, one section
+ * padding (16px) inside the border, so they floated over the provenance lines
+ * instead of sitting half on and half off the edge as they do on asset detail's
+ * `NamespaceCard`. `ViewSection` is the `relative` ancestor.
  */
 const PILL_CLASS = clsx(
   'absolute -bottom-2.5 rounded-full border px-2 py-0.5 text-micro-1 font-extrabold',
@@ -225,10 +228,6 @@ export function MetadataCard({
     ? 'grid-cols-[108px_minmax(0,1fr)]'
     : 'grid-cols-[96px_minmax(0,1fr)]';
 
-  const provenance = provenanceOf(displayedVersion(versions), {
-    runLabel: (ref) => t('VIEW_RENDERER.METADATA_WRITTEN_BY_RUN', { ref }),
-  });
-
   /**
    * Save one field, and turn every state change the server reports into a
    * SPECIFIC message plus a refreshed affordance.
@@ -344,11 +343,7 @@ export function MetadataCard({
   }
 
   return (
-    <div
-      className="relative"
-      data-testid={`metadata-card-${section.id}`}
-      data-namespace={namespace ?? ''}
-    >
+    <div data-testid={`metadata-card-${section.id}`} data-namespace={namespace ?? ''}>
       {namespace !== null ? (
         // DESIGN → `mcard .h`: 10px/800 uppercase, tracking .1em, secondary text.
         <div className="flex flex-wrap items-center gap-1.5">
@@ -496,37 +491,13 @@ export function MetadataCard({
 
       {/* Provenance — ✦ marks model authorship. `modelId` and `confidence` are on
           the VERSION and nowhere else, which is why this waits on that read. */}
-      {provenance !== null ? (
-        <div
-          data-testid={`metadata-provenance-${section.id}`}
-          className="mt-2 flex items-center gap-1.5 border-t border-[var(--surface-border)] pt-1.5 text-micro-1 text-ev-micro-muted"
-        >
-          {provenance.system ? <Sparkles aria-hidden="true" className="size-2.5" /> : null}
-          <VersionWriter
-            version={displayedVersion(versions)}
-            fallback={provenance.author || t('VIEW_RENDERER.METADATA_UNKNOWN_AUTHOR')}
-            testIdPrefix={`metadata-writer-${section.id}`}
-          />
-          {provenance.confidence !== null ? (
-            <span data-testid={`metadata-confidence-${section.id}`}>
-              {t('VIEW_RENDERER.CONFIDENCE', {
-                percent: Math.round(provenance.confidence * 100),
-              })}
-            </span>
-          ) : null}
-          {provenance.createdAt ? (
-            <span className="ml-auto">{formatDate(provenance.createdAt)}</span>
-          ) : null}
-        </div>
-      ) : null}
-      {provenance?.system ? (
-        <VersionPrompt
-          version={displayedVersion(versions)}
-          subtitle={namespace ?? undefined}
-          testId={`metadata-generation-${section.id}`}
-        />
-      ) : null}
-
+      {/*
+        No provenance line and no prompt line. Who wrote this version, with which
+        model and prompt, is stated in the Provenance & activity panel (its Metadata
+        block reads this same version) and per version in the history the versions
+        pill opens. Here the two lines were truncated in a rail card and sat under
+        the pill.
+      */}
       {/* The pill standard: `morepill` bottom-LEFT … */}
       {hiddenCount > 0 ? (
         <Button

@@ -6,13 +6,11 @@ Provisions async job infrastructure in a satellite region/account:
   2. Create IAM role for cross-region event forwarding
   3. Configure cross-region targets to forward events to primary region's custom bus
   4. Create MediaConvert execution role in satellite
-  5. Create media-assets output bucket in satellite region
-  6. Discover and store MediaConvert endpoint URL in satellite SSM
+  5. Discover and store MediaConvert endpoint URL in satellite SSM
 
 Decommission:
   - Remove async-*-completion EventBridge rules from satellite default bus
   - Remove cross-region forwarding IAM role (if no other users)
-  - Retain media-assets bucket (data retention policy)
 
 Each step is idempotent — re-running on existing resources is a no-op.
 
@@ -100,12 +98,6 @@ def _rule_name(suffix: str, account_id: str, region: str) -> str:
 def _forwarding_role_name(account_id: str, region: str) -> str:
     """Build the cross-region forwarding IAM role name."""
     return f"{RESOURCE_PREFIX}-{ENVIRONMENT}-async-fwd-{account_id}-{region}"
-
-
-def _media_assets_bucket_name(region: str, account_id: str) -> str:
-    """Build the media-assets output bucket name for a satellite region."""
-    acct_prefix = account_id[:6]
-    return f"{RESOURCE_PREFIX}-{ENVIRONMENT}-media-assets-{region}-{acct_prefix}"
 
 
 # ===========================================================================
@@ -325,14 +317,12 @@ def provision_async_job_forwarding(
 def create_mediaconvert_execution_role(
     region: str,
     account_id: str,
-    output_bucket_name: str,
     credentials: dict[str, str] | None,
 ) -> str:
     """Create MediaConvert execution role in the satellite region.
 
     The role trusts mediaconvert.amazonaws.com and grants:
       - S3 read on source buckets (any bucket)
-      - S3 write on the output bucket
       - KMS Decrypt/GenerateDataKey for encrypted buckets
 
     Returns the role ARN.
@@ -367,19 +357,6 @@ def create_mediaconvert_execution_role(
                         "s3:ListBucket",
                     ],
                     "Resource": ["arn:aws:s3:::*", "arn:aws:s3:::*/*"],
-                },
-                {
-                    "Sid": "S3WriteOutputBucket",
-                    "Effect": "Allow",
-                    "Action": [
-                        "s3:PutObject",
-                        "s3:GetObject",
-                        "s3:ListBucket",
-                    ],
-                    "Resource": [
-                        f"arn:aws:s3:::{output_bucket_name}",
-                        f"arn:aws:s3:::{output_bucket_name}/*",
-                    ],
                 },
                 {
                     "Sid": "KMSDecryptForEncryptedBuckets",
@@ -430,122 +407,6 @@ def create_mediaconvert_execution_role(
 
 
 @tracer.capture_method
-def create_media_assets_bucket(
-    region: str,
-    account_id: str,
-    credentials: dict[str, str] | None,
-) -> str:
-    """Create media-assets output bucket in the satellite region.
-
-    Bucket naming: {resource_prefix}-{environment}-media-assets-{region}-{first_6_chars_of_account_id}
-    Configured with:
-      - Block public access
-      - SSL enforcement (via bucket policy)
-      - SSE-S3 encryption
-      - Lifecycle rules (30d→IA, 180d→Glacier)
-
-    Returns the bucket name.
-    """
-    s3 = _boto_client("s3", region, credentials)
-    bucket_name = _media_assets_bucket_name(region, account_id)
-
-    try:
-        create_kwargs: dict[str, Any] = {"Bucket": bucket_name}
-        if region != "us-east-1":
-            create_kwargs["CreateBucketConfiguration"] = {
-                "LocationConstraint": region,
-            }
-        s3.create_bucket(**create_kwargs)
-        logger.info("Created media-assets bucket", extra={"bucket": bucket_name})
-    except ClientError as exc:
-        code = exc.response["Error"]["Code"]
-        if code in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
-            logger.info("Media-assets bucket already exists", extra={"bucket": bucket_name})
-        else:
-            raise
-
-    # Block public access
-    s3.put_public_access_block(
-        Bucket=bucket_name,
-        PublicAccessBlockConfiguration={
-            "BlockPublicAcls": True,
-            "IgnorePublicAcls": True,
-            "BlockPublicPolicy": True,
-            "RestrictPublicBuckets": True,
-        },
-    )
-
-    # Enable default encryption (SSE-S3)
-    s3.put_bucket_encryption(
-        Bucket=bucket_name,
-        ServerSideEncryptionConfiguration={
-            "Rules": [
-                {
-                    "ApplyServerSideEncryptionByDefault": {
-                        "SSEAlgorithm": "AES256",
-                    },
-                    "BucketKeyEnabled": True,
-                }
-            ]
-        },
-    )
-
-    # Configure lifecycle rules (30d→IA, 180d→Glacier)
-    s3.put_bucket_lifecycle_configuration(
-        Bucket=bucket_name,
-        LifecycleConfiguration={
-            "Rules": [
-                {
-                    "ID": "TransitionToIA",
-                    "Status": "Enabled",
-                    "Filter": {"Prefix": ""},
-                    "Transitions": [
-                        {
-                            "Days": 30,
-                            "StorageClass": "STANDARD_IA",
-                        }
-                    ],
-                },
-                {
-                    "ID": "TransitionToGlacier",
-                    "Status": "Enabled",
-                    "Filter": {"Prefix": ""},
-                    "Transitions": [
-                        {
-                            "Days": 180,
-                            "StorageClass": "GLACIER",
-                        }
-                    ],
-                },
-            ]
-        },
-    )
-
-    # Enforce SSL via bucket policy
-    ssl_policy = json.dumps(
-        {
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Sid": "EnforceSSL",
-                    "Effect": "Deny",
-                    "Principal": "*",
-                    "Action": "s3:*",
-                    "Resource": [
-                        f"arn:aws:s3:::{bucket_name}",
-                        f"arn:aws:s3:::{bucket_name}/*",
-                    ],
-                    "Condition": {"Bool": {"aws:SecureTransport": "false"}},
-                }
-            ],
-        }
-    )
-    s3.put_bucket_policy(Bucket=bucket_name, Policy=ssl_policy)
-
-    return bucket_name
-
-
-@tracer.capture_method
 def discover_mediaconvert_endpoint(
     region: str,
     credentials: dict[str, str] | None,
@@ -570,7 +431,6 @@ def discover_mediaconvert_endpoint(
 def store_satellite_ssm_parameters(
     region: str,
     execution_role_arn: str,
-    output_bucket_name: str,
     endpoint_url: str,
     credentials: dict[str, str] | None,
 ) -> None:
@@ -582,11 +442,6 @@ def store_satellite_ssm_parameters(
             "name": f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/execution-role-arn",
             "value": execution_role_arn,
             "description": "MediaConvert execution role ARN (satellite)",
-        },
-        {
-            "name": f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/output-bucket-name",
-            "value": output_bucket_name,
-            "description": "MediaConvert media-assets output bucket name (satellite)",
         },
         {
             "name": f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/endpoint-url",
@@ -616,41 +471,31 @@ def provision_mediaconvert_infrastructure(
 
     Creates:
       1. MediaConvert execution role
-      2. Media-assets output bucket
-      3. Discovers MediaConvert endpoint URL
-      4. Stores all references in SSM
+      2. Discovers MediaConvert endpoint URL
+      3. Stores all references in SSM
 
-    Returns dict with execution_role_arn, output_bucket_name, endpoint_url.
+    Returns dict with execution_role_arn, endpoint_url.
     """
-    # Create media-assets bucket (needed for role permissions)
-    output_bucket_name = create_media_assets_bucket(region, account_id, credentials)
-
     # Create execution role
-    execution_role_arn = create_mediaconvert_execution_role(
-        region, account_id, output_bucket_name, credentials
-    )
+    execution_role_arn = create_mediaconvert_execution_role(region, account_id, credentials)
 
     # Discover endpoint
     endpoint_url = discover_mediaconvert_endpoint(region, credentials)
 
     # Store in SSM
-    store_satellite_ssm_parameters(
-        region, execution_role_arn, output_bucket_name, endpoint_url, credentials
-    )
+    store_satellite_ssm_parameters(region, execution_role_arn, endpoint_url, credentials)
 
     logger.info(
         "MediaConvert infrastructure provisioned in satellite",
         extra={
             "region": region,
             "execution_role_arn": execution_role_arn,
-            "output_bucket": output_bucket_name,
             "endpoint_url": endpoint_url,
         },
     )
 
     return {
         "execution_role_arn": execution_role_arn,
-        "output_bucket_name": output_bucket_name,
         "endpoint_url": endpoint_url,
     }
 
@@ -671,9 +516,6 @@ def decommission_async_job_forwarding(
     Removes:
       1. EventBridge rules on the DEFAULT bus for async job completions
       2. Cross-region forwarding IAM role (if no other policies attached)
-
-    Does NOT remove:
-      - Media-assets bucket (data retention policy)
 
     Returns dict with removed_rules count and role_removed flag.
     """
@@ -761,7 +603,6 @@ def decommission_mediaconvert_role(
     """Remove MediaConvert execution role from satellite region.
 
     Returns True if role was removed, False if it was already gone.
-    Note: media-assets bucket is RETAINED per data retention policy.
     """
     iam = _boto_client("iam", region, credentials)
     role_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-mediaconvert-exec-{region}"
@@ -815,7 +656,6 @@ def delete_satellite_ssm_parameters(
     ssm = _boto_client("ssm", region, credentials)
     names = [
         f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/execution-role-arn",
-        f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/output-bucket-name",
         f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/endpoint-url",
     ]
 
@@ -854,9 +694,6 @@ def decommission_async_job_infrastructure(
       - MediaConvert execution role
       - The runtime-written satellite SSM parameters
 
-    Retains:
-      - Media-assets bucket (data retention policy)
-
     Returns a summary dict. ``decommissioned`` is False when any SSM parameter
     could not be deleted — the region still publishes a dangling pointer, so the
     caller must not treat it as fully torn down.
@@ -891,7 +728,6 @@ def decommission_async_job_infrastructure(
                 "forwarding_role_removed": forwarding_result["role_removed"],
                 "mediaconvert_role_removed": mc_role_removed,
                 "ssm_parameters_removed": ssm_deleted,
-                "media_assets_bucket_retained": True,
             },
         )
 
@@ -902,5 +738,4 @@ def decommission_async_job_infrastructure(
         "ssm_parameters_removed": ssm_deleted,
         "ssm_parameters_failed": ssm_failed,
         "decommissioned": not ssm_failed,
-        "media_assets_bucket_retained": True,
     }

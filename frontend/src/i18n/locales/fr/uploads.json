@@ -47,7 +47,11 @@
     "CANCEL_ALL": "Tout annuler",
     "RETRY_FAILED": "Réessayer les échecs",
     "CLEAR_COMPLETED": "Effacer les terminés",
-    "ADD_MORE": "Ajouter d'autres fichiers"
+    "ADD_MORE": "Ajouter d'autres fichiers",
+    "UPLOAD_FILES_one": "Téléverser {{count}} fichier",
+    "UPLOAD_FILES_other": "Téléverser {{count}} fichiers",
+    "UPLOADING_PERCENT": "Téléversement {{progress}} %",
+    "UPLOADED": "Téléversé"
   },
   "MODAL": {
     "TITLE": "Téléverser des fichiers",

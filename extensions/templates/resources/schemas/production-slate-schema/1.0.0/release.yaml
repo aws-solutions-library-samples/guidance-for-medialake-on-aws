@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. What the slate says about a camera original: scene, setup, take, camera and sound rolls, and whether the take was circled.

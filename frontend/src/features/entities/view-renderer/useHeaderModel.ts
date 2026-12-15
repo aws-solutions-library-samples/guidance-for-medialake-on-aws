@@ -24,6 +24,7 @@ import {
   entityStateChips,
   keyArtAspectClass,
   keyArtIsMap,
+  displayHeaderValue,
   resolveBoundBadges,
   resolveSubtitle,
   resolveThumbnail,
@@ -202,7 +203,7 @@ export function useHeaderModel(
   return {
     identity,
     title,
-    subtitle: resolveSubtitle(entity, header, presentation),
+    subtitle: resolveSubtitle(entity, header, presentation, displayHeaderValue),
     thumbnail,
     faceArt: faceArt ?? null,
     art,

@@ -20,6 +20,7 @@ import { Plus } from 'lucide-react';
 import { useIntegrations } from '@/features/integrations/api';
 import type { IntegrationType, HealthStatusLevel } from '@/features/integrations/types';
 import { CreateIntegrationDialog } from './CreateIntegrationDialog';
+import { IntegrationSignInState } from './IntegrationSignInState';
 import { surfaceClasses } from '@/config/surface';
 import { clsx } from 'clsx';
 import type { BadgeVariant } from '@/shared/components/ui/primitives/Badge';
@@ -269,6 +270,11 @@ export function IntegrationPickerField({
             </button>
           </div>
         </div>
+      )}
+
+      {/* An integration that signs in through its provider says whether it has. */}
+      {value && selectedItem?.authMethod === 'oauth2_authorization_code' && (
+        <IntegrationSignInState integrationId={value} />
       )}
 
       <CreateIntegrationDialog

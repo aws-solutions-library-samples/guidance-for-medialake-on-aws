@@ -24,7 +24,7 @@ def write_terminal_event(
 
     Args:
         s3_client: Boto3 S3 client.
-        data_bucket: The pipeline data bucket name.
+        data_bucket: The runtime-data bucket name.
         output_prefix: The wait node's S3 execution prefix
             (e.g., executions/{tenant}/{pipeline}/{exec}/nodes/{instance}/).
         event_detail: The full raw EventBridge event dict.
@@ -57,7 +57,7 @@ def write_output_json(
 
     Args:
         s3_client: Boto3 S3 client.
-        data_bucket: The pipeline data bucket name.
+        data_bucket: The runtime-data bucket name.
         output_prefix: The wait node's S3 execution prefix.
         output_data: The output dict containing job_handle, terminal_status,
             terminal_event_ref, submitted_request_ref, output_paths, completed_at.
@@ -102,7 +102,7 @@ def write_error_json(
 
     Args:
         s3_client: Boto3 S3 client.
-        data_bucket: The pipeline data bucket name.
+        data_bucket: The runtime-data bucket name.
         output_prefix: The wait node's S3 execution prefix.
         error_data: The error dict containing error type, cause, and event details.
 
@@ -138,7 +138,7 @@ def write_completion_buffer(
 
     Args:
         s3_client: Boto3 S3 client.
-        data_bucket: The pipeline data bucket name.
+        data_bucket: The runtime-data bucket name.
         tenant_id: The tenant ID for path scoping.
         event_source: The EventBridge source (e.g., "aws.mediaconvert").
         job_id: The external job identifier.

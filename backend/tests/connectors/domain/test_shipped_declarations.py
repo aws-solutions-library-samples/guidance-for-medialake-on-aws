@@ -58,9 +58,11 @@ class TestS3:
                 "bucketName": "medialake-dev-uploads-123456789012",
                 "bucketRegion": "us-east-1",
                 "uploadPermission": "read_write",
+                "prefixFilter": {"include": [], "exclude": ["scratch/"]},
             }
         )
         assert config["uploadPermission"] == "read_write"
+        assert config["prefixFilter"]["exclude"] == ["scratch/"]
 
     def test_the_key_filter_is_two_lists(self, s3) -> None:
         config = s3.validate_config(
@@ -132,7 +134,7 @@ class TestS3:
         assert len(json.dumps(longest, separators=(",", ":"))) < 3000
 
 
-@pytest.fixture(scope="module", params=["1.0.0"])
+@pytest.fixture(scope="module", params=["1.0.0", "1.1.0"])
 def tams(request):
     return _declaration("tams", request.param)
 
@@ -202,9 +204,9 @@ class TestTams:
 class TestTams220:
     """Creating TAMS sources for derived assets is a setting, off by default."""
 
-    @pytest.fixture(scope="class")
-    def tams(self):
-        return _declaration("tams", "1.0.0")
+    @pytest.fixture(scope="class", params=["1.0.0", "1.1.0"])
+    def tams(self, request):
+        return _declaration("tams", request.param)
 
     def test_the_switch_and_the_write_integration_stay_editable(self, tams) -> None:
         # Only the store is fixed; the role is refreshed when the integration changes.
@@ -234,9 +236,9 @@ class TestTams220:
 class TestTams230:
     """Webhook-triggered ingest (ingestMode, poll by default) through notify."""
 
-    @pytest.fixture(scope="class")
-    def tams(self):
-        return _declaration("tams", "1.0.0")
+    @pytest.fixture(scope="class", params=["1.0.0", "1.1.0"])
+    def tams(self, request):
+        return _declaration("tams", request.param)
 
     def test_it_declares_notify(self, tams) -> None:
         assert tams.supports("notify")

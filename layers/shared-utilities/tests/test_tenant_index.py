@@ -246,11 +246,11 @@ def test_the_capacity_guard_names_no_index_so_it_needs_no_index_permission() -> 
 def test_only_data_nodes_count_toward_the_limit() -> None:
     capacity = ti.capacity_from_readings(_settings(), _nodes(8, 8, 8, managers=3), _health(0))
     assert (capacity.data_nodes, capacity.heap_bytes) == (3, 24 * GIB)
-    assert capacity.shard_limit == 600  # min(1000 x 3, 25 x 24 GiB)
+    assert capacity.shard_limit == 2400  # min(1000 x 3, 100 x 24 GiB)
 
 
 def test_the_limit_is_the_smaller_of_the_node_and_heap_rules() -> None:
-    assert Capacity(1000, 1, 2 * GIB, 0).shard_limit == 50
+    assert Capacity(1000, 1, 2 * GIB, 0).shard_limit == 200
     assert Capacity(10, 2, 64 * GIB, 0).shard_limit == 20
 
 
@@ -261,12 +261,12 @@ def test_replicas_are_placed_only_with_two_or_more_data_nodes() -> None:
 
 
 def test_the_guard_refuses_only_past_the_margin() -> None:
-    # L = 50, so 0.9 x L = 45 shards: an index that lands on 45 fits, one past it does not.
-    assert Capacity(1000, 1, 2 * GIB, 44).allows_new_index is True
-    assert Capacity(1000, 1, 2 * GIB, 45).allows_new_index is False
-    # Two data nodes: the new index brings a replica, so 2 shards.
-    assert Capacity(1000, 2, 4 * GIB, 88).allows_new_index is True
-    assert Capacity(1000, 2, 4 * GIB, 89).allows_new_index is False
+    # L = 200, so 0.9 x L = 180 shards: an index that lands on 180 fits, one past it does not.
+    assert Capacity(1000, 1, 2 * GIB, 179).allows_new_index is True
+    assert Capacity(1000, 1, 2 * GIB, 180).allows_new_index is False
+    # Two data nodes: the new index brings a replica, so 2 shards. L = 400, margin 360.
+    assert Capacity(1000, 2, 4 * GIB, 358).allows_new_index is True
+    assert Capacity(1000, 2, 4 * GIB, 359).allows_new_index is False
 
 
 def _tenants_admitted(capacity: Capacity) -> int:
@@ -286,9 +286,9 @@ def _tenants_admitted(capacity: Capacity) -> int:
 @pytest.mark.parametrize(
     ("data_nodes", "heap_gib", "fixed_primaries", "tenants"),
     [
-        (1, 2, 13, 10),  # 1 x t3.medium.search: about 10 tenants after the margin
-        (1, 8, 13, 55),  # 1 x r7g.large.search: about 55
-        (3, 8, 13, 85),  # 3 x r6g.large.search with a replica: about 85
+        (1, 2, 13, 55),  # 1 x t3.medium.search: about 55 tenants after the margin
+        (1, 8, 13, 235),  # 1 x r7g.large.search: about 235
+        (3, 8, 13, 355),  # 3 x r6g.large.search with a replica: about 355
     ],
 )
 def test_the_guard_admits_the_design_22_2_tenant_counts(
@@ -299,6 +299,24 @@ def test_the_guard_admits_the_design_22_2_tenant_counts(
     fixed = fixed_primaries * (1 + replicas)
     capacity = Capacity(1000, data_nodes, data_nodes * heap_gib * GIB, fixed)
     assert _tenants_admitted(capacity) == tenants
+
+
+def test_a_one_node_small_profile_admits_the_standard_family_set() -> None:
+    """A fresh install on 1 x t3.medium (about 2 GiB heap, no replicas) is not refused.
+
+    The standard set is one index per family. 100 shards are already assigned (the
+    platform's own indexes and a few tenants), a typical load for a small install.
+    """
+    capacity = Capacity(1000, 1, 2 * GIB, 100)
+    for _family in Family:
+        assert capacity.allows_new_index is True
+        capacity = Capacity(
+            capacity.max_shards_per_node,
+            capacity.data_nodes,
+            capacity.heap_bytes,
+            capacity.assigned_shards + capacity.new_index_shards,
+        )
+    assert capacity.assigned_shards == 100 + len(Family)
 
 
 def test_read_capacity_reads_settings_with_defaults_node_stats_and_shard_states() -> None:
@@ -346,16 +364,16 @@ def test_a_missing_index_is_created_in_one_call_with_every_alias() -> None:
 
 
 def test_the_guard_refuses_at_the_margin_and_nothing_is_created() -> None:
-    client = FakeClient(indices__exists_alias=False, **_cluster(45))
+    client = FakeClient(indices__exists_alias=False, **_cluster(180))
     result = ti.ensure_index(client, Family.VECTORS, T, _BODY)
     assert result.outcome is EnsureOutcome.REFUSED_CAPACITY
     assert result.outcome.value == IndexState.REFUSED_CAPACITY.value
-    assert result.capacity is not None and result.capacity.assigned_shards == 45
+    assert result.capacity is not None and result.capacity.assigned_shards == 180
     assert "indices.create" not in client.names()
 
 
 def test_a_replay_after_capacity_is_added_creates_the_index() -> None:
-    refused = FakeClient(indices__exists_alias=False, **_cluster(45))
+    refused = FakeClient(indices__exists_alias=False, **_cluster(180))
     assert (
         ti.ensure_index(refused, Family.ENTITIES, T, _BODY).outcome
         is EnsureOutcome.REFUSED_CAPACITY
@@ -364,7 +382,7 @@ def test_a_replay_after_capacity_is_added_creates_the_index() -> None:
         indices__exists_alias=False,
         cluster__get_settings=_settings(),
         nodes__stats=_nodes(8),
-        cluster__health=_health(45),
+        cluster__health=_health(180),
     )
     assert ti.ensure_index(upsized, Family.ENTITIES, T, _BODY).outcome is EnsureOutcome.CREATED
 

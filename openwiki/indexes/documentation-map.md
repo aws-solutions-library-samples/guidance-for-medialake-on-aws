@@ -17,9 +17,9 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 
 ## User guide (ships with the frontend)
 
-210 files:
+214 files:
 
-* `frontend/user-guide/` - 210 files
+* `frontend/user-guide/` - 214 files
 
 ## Extension authoring guides
 
@@ -31,17 +31,17 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 
 ## Extension package READMEs
 
-422 files:
+466 files:
 
 * `extensions/agents/` - 2 files
 * `extensions/blocks/` - 4 files
 * `extensions/claude-plugin/` - 2 files
-* `extensions/connectors/` - 2 files
-* `extensions/images/` - 19 files
+* `extensions/connectors/` - 3 files
+* `extensions/images/` - 20 files
 * `extensions/model-runtime-drivers/` - 2 files
 * `extensions/models/` - 16 files
-* `extensions/nodes/` - 185 files
-* `extensions/templates/` - 190 files
+* `extensions/nodes/` - 189 files
+* `extensions/templates/` - 228 files
 
 ## Contract documentation
 
@@ -56,6 +56,7 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 * `contracts/schema/README.md`
 * `contracts/schema/events.md`
 * `contracts/source-asset-location/README.md`
+* `contracts/source-copy-tags/README.md`
 * `contracts/speech-transcript/README.md`
 * `contracts/webhooks/README.md`
 
@@ -75,6 +76,8 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 
 * `docs/releases/README.md`
 * `docs/releases/index.md`
+* `docs/releases/v2.0.0-beta.1.md`
+* `docs/releases/v2.0.0-beta.2.md`
 
 ## Release-note fragments
 
@@ -92,6 +95,7 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 * `docs/release-notes/fragments/live-speaker-labels.highlight.md`
 * `docs/release-notes/fragments/live-stories.highlight.md`
 * `docs/release-notes/fragments/media-lake-2-public-beta.highlight.md`
+* `docs/release-notes/fragments/narrative-characters.md`
 * `docs/release-notes/fragments/representation-version-backfill.md`
 * `docs/release-notes/fragments/review-queues.highlight.md`
 * `docs/release-notes/fragments/review-queues.md`
@@ -111,6 +115,7 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 * `docs/release-notes/fragments/tams-webhook-mode.highlight.md`
 * `docs/release-notes/fragments/tenant-content-indexes.md`
 * `docs/release-notes/fragments/voice-registry-dev-flag.md`
+* `docs/release-notes/fragments/vpc-endpoints-optional.md`
 
 ## Agent skills and role briefs
 

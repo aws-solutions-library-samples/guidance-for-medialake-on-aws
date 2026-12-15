@@ -383,7 +383,7 @@ class SkillRegistryService:
     # ------------------------------------------------------------------
 
     def _require_edit(self, skill: FabricSkill, caller: SkillCaller) -> None:
-        # skills:create also edits, as it did in phase 1.
+        # skills:create also edits, as it did originally.
         permission = SKILLS_EDIT if SKILLS_EDIT in caller.permissions else SKILLS_CREATE
         self._require(skill, caller, permission, switch=True)
 
@@ -448,7 +448,7 @@ def _parse(text: str) -> skill_md.ParsedSkill:
 
 
 def _caller(caller: SkillCaller | None, permissions: set[str] | None) -> SkillCaller:
-    """The callers of phase 1 passed ``permissions`` only; both forms work."""
+    """The earlier callers passed ``permissions`` only; both forms work."""
     if caller is not None:
         return caller
     return SkillCaller(permissions=set(permissions or ()))

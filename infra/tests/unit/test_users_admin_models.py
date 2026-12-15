@@ -24,36 +24,36 @@ class TestCreateUserRequest:
     """Tests for CreateUserRequest model."""
 
     def test_valid_email(self):
-        req = CreateUserRequest(email="user@example.com", tenant_id="tenant-1")
+        req = CreateUserRequest(email="user@example.com", tenantId="tenant-1")
         assert req.email == "user@example.com"
 
     def test_email_normalized_to_lowercase(self):
-        req = CreateUserRequest(email="User@Example.COM", tenant_id="tenant-1")
+        req = CreateUserRequest(email="User@Example.COM", tenantId="tenant-1")
         assert req.email == "user@example.com"
 
     def test_invalid_email_rejected(self):
         with pytest.raises(ValidationError):
-            CreateUserRequest(email="not-an-email", tenant_id="tenant-1")
+            CreateUserRequest(email="not-an-email", tenantId="tenant-1")
 
     def test_optional_name_fields(self):
         req = CreateUserRequest(
-            email="user@example.com", tenant_id="tenant-1", given_name="John", family_name="Doe"
+            email="user@example.com", tenantId="tenant-1", givenName="John", familyName="Doe"
         )
         assert req.given_name == "John"
         assert req.family_name == "Doe"
 
     def test_role_defaults_to_viewer(self):
-        req = CreateUserRequest(email="user@example.com", tenant_id="tenant-1")
+        req = CreateUserRequest(email="user@example.com", tenantId="tenant-1")
         assert req.role.value == "viewer"
 
     def test_role_none_is_allowed(self):
-        req = CreateUserRequest(email="user@example.com", tenant_id="tenant-1", role="none")
+        req = CreateUserRequest(email="user@example.com", tenantId="tenant-1", role="none")
         assert req.role.value == "none"
 
     def test_teams_are_not_accepted(self):
         """Teams are added through the Teams API."""
         with pytest.raises(ValidationError):
-            CreateUserRequest(email="user@example.com", tenant_id="tenant-1", teams=["editors"])
+            CreateUserRequest(email="user@example.com", tenantId="tenant-1", teams=["editors"])
 
 
 class TestUpdateUserRequest:
@@ -64,16 +64,16 @@ class TestUpdateUserRequest:
             UpdateUserRequest()
 
     def test_given_name_only(self):
-        req = UpdateUserRequest(given_name="Jane")
+        req = UpdateUserRequest(givenName="Jane")
         assert req.given_name == "Jane"
         assert req.family_name is None
 
     def test_family_name_only(self):
-        req = UpdateUserRequest(family_name="Smith")
+        req = UpdateUserRequest(familyName="Smith")
         assert req.family_name == "Smith"
 
     def test_both_names(self):
-        req = UpdateUserRequest(given_name="Jane", family_name="Smith")
+        req = UpdateUserRequest(givenName="Jane", familyName="Smith")
         assert req.given_name == "Jane"
         assert req.family_name == "Smith"
 

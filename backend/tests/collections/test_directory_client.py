@@ -7,15 +7,8 @@ a directory that cannot be reached, or rows with nothing usable to display.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
-
-_COLLECTIONS_SRC = Path(__file__).resolve().parents[2] / "src" / "collections"
-sys.path.insert(0, str(_COLLECTIONS_SRC))
-
-from infra import directory_client  # noqa: E402
+from infra import directory_client
 
 
 @pytest.fixture
@@ -244,3 +237,46 @@ class TestPagingAndPageSize:
         directory_client.list_shareable_users("t-1")
         assert "a%20b%26c%3Dd" in calls[1]
         assert "&c=d" not in calls[1].replace("%26c%3Dd", "")
+
+
+class TestMembership:
+    """``has_user`` and ``has_team`` answer ``None`` unless the directory could say for sure."""
+
+    def pages(self, monkeypatch, *pages):
+        calls: list[str] = []
+
+        def fake(url, tenant):
+            calls.append(url)
+            page = pages[min(len(calls), len(pages)) - 1]
+            return page
+
+        monkeypatch.setattr(directory_client, "_signed_get", fake)
+        return calls
+
+    def test_finds_a_user_on_a_later_page_and_stops(self, configured, monkeypatch):
+        calls = self.pages(
+            monkeypatch,
+            {"data": {"items": [{"userId": "u-1"}], "pagination": {"nextCursor": "p2"}}},
+            {"data": {"items": [{"userId": "u-2"}], "pagination": {"nextCursor": "p3"}}},
+        )
+        assert directory_client.SignedPrincipalDirectory().has_user("t-1", "u-2") is True
+        assert len(calls) == 2
+
+    def test_a_complete_listing_without_the_id_says_no(self, configured, monkeypatch):
+        self.pages(monkeypatch, {"data": {"items": [{"teamId": "t-1"}]}})
+        assert directory_client.SignedPrincipalDirectory().has_team("t-1", "t-9") is False
+
+    def test_an_unreachable_directory_cannot_say(self, configured, monkeypatch):
+        self.pages(monkeypatch, None)
+        assert directory_client.SignedPrincipalDirectory().has_user("t-1", "u-1") is None
+
+    def test_a_listing_cut_short_by_the_page_bound_cannot_say(self, configured, monkeypatch):
+        self.pages(
+            monkeypatch,
+            {"data": {"items": [{"userId": "u-x"}], "pagination": {"nextCursor": "more"}}},
+        )
+        assert directory_client.SignedPrincipalDirectory().has_user("t-1", "u-9") is None
+
+    def test_an_unconfigured_base_url_cannot_say(self, monkeypatch):
+        monkeypatch.setattr(directory_client, "base_url_configured", lambda: False)
+        assert directory_client.SignedPrincipalDirectory().has_user("t-1", "u-1") is None

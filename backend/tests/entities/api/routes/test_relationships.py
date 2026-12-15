@@ -849,11 +849,18 @@ class TestInlineRelationshipsOnCreate:
 # ---------------------------------------------------------------------------
 
 
-def _portrays_row() -> dict:
+def _flagged_for_row() -> dict:
+    """A tenant contract only a field constraint can express: both ends are ``person``.
+
+    No SEEDED contract narrows by kind since ``portrays`` was retired (a character is
+    its own type now, so ``depicts`` pairs say what the kind constraint used to). The
+    mechanism is generic and a tenant may author one: an identified human flags a
+    recurring face nobody has named yet.
+    """
     return {
-        "relationship_type_id": "portrays",
-        "display_name": "Portrays",
-        "reverse_label": "portrayedBy",
+        "relationship_type_id": "flagged-for",
+        "display_name": "Flagged for",
+        "reverse_label": "flags",
         "source_types": ["person"],
         "target_types": ["person"],
         "cardinality": "many_to_many",
@@ -862,12 +869,12 @@ def _portrays_row() -> dict:
             "source": {"entity_type_id": "person", "fields": {"identityKind": ["human_person"]}},
             "target": {
                 "entity_type_id": "person",
-                "fields": {"identityKind": ["fictional_character", "animated_character"]},
+                "fields": {"identityKind": ["unknown_recurring_identity"]},
             },
         },
-        "origin": "system",
+        "origin": "tenant",
         "status": "active",
-        "source_schema_id": "sch-system-relationship-portrays",
+        "source_schema_id": "sch-tenant-relationship-flagged-for",
     }
 
 
@@ -878,18 +885,18 @@ def _person(eid, kind=None):
     return item
 
 
-class TestPortraysEndpointConstraintsAtLinkTime:
-    """``portrays`` is the case type-level endpoints cannot express.
+class TestKindConstraintsAtLinkTime:
+    """A same-type contract is the case type-level endpoints cannot express.
 
     Both endpoints are ``person`` (identity kind is a FIELD, not an entity type),
     so ``source_types``/``target_types`` admit human → human. Only the field
-    constraint distinguishes an actor from the character they play.
+    constraint distinguishes the two ends.
     """
 
     @staticmethod
     def _wire(mock_link_repo, source, target):
         mock_link_repo.list_relationship_types.side_effect = lambda t: (
-            [_portrays_row()] if t == "SYSTEM" else []
+            [_flagged_for_row()] if t == "tenant-1" else []
         )
         mock_link_repo.get.side_effect = lambda t, eid: {
             source["entity_id"]: source,
@@ -899,7 +906,7 @@ class TestPortraysEndpointConstraintsAtLinkTime:
         mock_link_repo.get_relationship.return_value = None
         mock_link_repo.create_relationship.return_value = {
             "relationship_id": "rel-1",
-            "relationship_type": "portrays",
+            "relationship_type": "flagged-for",
             "source_id": source["entity_id"],
             "target_id": target["entity_id"],
             "direction": "outgoing",
@@ -908,24 +915,24 @@ class TestPortraysEndpointConstraintsAtLinkTime:
     @patch("routes.relationship_linker.publish_event", create=True)
     @patch("routes.relationship_linker._repository")
     @patch("routes.relationships.get_current_context")
-    def test_human_to_character_is_created(
+    def test_human_to_unnamed_face_is_created(
         self, mock_ctx, mock_link_repo, _publish, lambda_context
     ):
         from api.handler import handler
 
-        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
         mock_link_repo.get_relationship.return_value = None
         self._wire(
             mock_link_repo,
-            _person("e-actor", "human_person"),
-            _person("e-char", "fictional_character"),
+            _person("e-reviewer", "human_person"),
+            _person("e-face", "unknown_recurring_identity"),
         )
 
         response = handler(
             _event(
                 "POST",
-                "/entities/e-actor/relationships",
-                body={"relationshipType": "portrays", "targetEntityId": "e-char"},
+                "/entities/e-reviewer/relationships",
+                body={"relationshipType": "flagged-for", "targetEntityId": "e-face"},
             ),
             lambda_context,
         )
@@ -939,19 +946,19 @@ class TestPortraysEndpointConstraintsAtLinkTime:
     ):
         from api.handler import handler
 
-        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
         mock_link_repo.get_relationship.return_value = None
         self._wire(
             mock_link_repo,
-            _person("e-actor", "human_person"),
+            _person("e-reviewer", "human_person"),
             _person("e-other", "human_person"),
         )
 
         response = handler(
             _event(
                 "POST",
-                "/entities/e-actor/relationships",
-                body={"relationshipType": "portrays", "targetEntityId": "e-other"},
+                "/entities/e-reviewer/relationships",
+                body={"relationshipType": "flagged-for", "targetEntityId": "e-other"},
             ),
             lambda_context,
         )
@@ -962,20 +969,22 @@ class TestPortraysEndpointConstraintsAtLinkTime:
     @patch("routes.relationship_linker.publish_event", create=True)
     @patch("routes.relationship_linker._repository")
     @patch("routes.relationships.get_current_context")
-    def test_an_identity_with_no_kind_cannot_portray(
+    def test_an_identity_with_no_kind_cannot_be_the_constrained_source(
         self, mock_ctx, mock_link_repo, _publish, lambda_context
     ):
         from api.handler import handler
 
-        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
         mock_link_repo.get_relationship.return_value = None
-        self._wire(mock_link_repo, _person("e-actor"), _person("e-char", "fictional_character"))
+        self._wire(
+            mock_link_repo, _person("e-reviewer"), _person("e-face", "unknown_recurring_identity")
+        )
 
         response = handler(
             _event(
                 "POST",
-                "/entities/e-actor/relationships",
-                body={"relationshipType": "portrays", "targetEntityId": "e-char"},
+                "/entities/e-reviewer/relationships",
+                body={"relationshipType": "flagged-for", "targetEntityId": "e-face"},
             ),
             lambda_context,
         )
@@ -1048,21 +1057,21 @@ class TestPortraysOnInlineCreate:
         from api.handler import handler
 
         mock_ctx.return_value = MagicMock(
-            tenant_id="SYSTEM", user_id="user-1", principal_type="user", is_service=False
+            tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
         )
         mock_link_repo.list_relationship_types.side_effect = lambda t: (
-            [_portrays_row()] if t == "SYSTEM" else []
+            [_flagged_for_row()] if t == "tenant-1" else []
         )
         mock_link_repo.get.side_effect = lambda t, eid: (
-            _person("e-char", "fictional_character") if eid == "e-char" else None
+            _person("e-face", "unknown_recurring_identity") if eid == "e-face" else None
         )
         mock_link_repo.count_relationships_of_type.return_value = 0
         mock_link_repo.get_relationship.return_value = None
         mock_link_repo.create_relationship.return_value = {
             "relationship_id": "rel-1",
-            "relationship_type": "portrays",
+            "relationship_type": "flagged-for",
             "source_id": "e-new",
-            "target_id": "e-char",
+            "target_id": "e-face",
             "direction": "outgoing",
         }
         mock_repo.create.side_effect = lambda item, **_: item
@@ -1073,9 +1082,11 @@ class TestPortraysOnInlineCreate:
                 "/entities",
                 body={
                     "entityTypeId": "person",
-                    "name": "Some Actor",
+                    "name": "Some Reviewer",
                     "identityKind": "human_person",
-                    "relationships": [{"relationshipType": "portrays", "targetEntityId": "e-char"}],
+                    "relationships": [
+                        {"relationshipType": "flagged-for", "targetEntityId": "e-face"}
+                    ],
                 },
             ),
             lambda_context,
@@ -1094,13 +1105,13 @@ class TestPortraysOnInlineCreate:
         from api.handler import handler
 
         mock_ctx.return_value = MagicMock(
-            tenant_id="SYSTEM", user_id="user-1", principal_type="user", is_service=False
+            tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
         )
         mock_link_repo.list_relationship_types.side_effect = lambda t: (
-            [_portrays_row()] if t == "SYSTEM" else []
+            [_flagged_for_row()] if t == "tenant-1" else []
         )
         mock_link_repo.get.side_effect = lambda t, eid: (
-            _person("e-char", "fictional_character") if eid == "e-char" else None
+            _person("e-face", "unknown_recurring_identity") if eid == "e-face" else None
         )
 
         response = handler(
@@ -1109,13 +1120,281 @@ class TestPortraysOnInlineCreate:
                 "/entities",
                 body={
                     "entityTypeId": "person",
-                    "name": "A Character",
-                    # A character cannot be the portrayer.
-                    "identityKind": "animated_character",
-                    "relationships": [{"relationshipType": "portrays", "targetEntityId": "e-char"}],
+                    "name": "Person 7",
+                    # An unnamed face cannot be the flagger.
+                    "identityKind": "unknown_recurring_identity",
+                    "relationships": [
+                        {"relationshipType": "flagged-for", "targetEntityId": "e-face"}
+                    ],
                 },
             ),
             lambda_context,
         )
         assert response["statusCode"] == 422
         mock_repo.create.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Endpoint PAIRS at link time
+# ---------------------------------------------------------------------------
+
+
+def _depicts_row() -> dict:
+    return {
+        "relationship_type_id": "depicts",
+        "display_name": "Depicts",
+        "reverse_label": "depictedBy",
+        "source_types": ["location"],
+        "target_types": ["narrative-location"],
+        "cardinality": "many_to_many",
+        "allow_circular": False,
+        "endpoint_constraints": {},
+        "endpoint_pairs": [
+            {
+                "source": "location",
+                "target": "narrative-location",
+                "edge_values": {"depictionType": "depiction"},
+            }
+        ],
+        "origin": "system",
+        "status": "active",
+        "source_schema_id": "sch-system-relationship-depicts",
+    }
+
+
+class TestDepictsStampsItsPairAtLinkTime:
+    """A real location stands in for a story place; the pairing decides depictionType."""
+
+    @staticmethod
+    def _wire(mock_link_repo):
+        stage = {"entity_id": "e-stage", "entity_type_id": "location", "status": "active"}
+        house = {"entity_id": "e-house", "entity_type_id": "narrative-location", "status": "active"}
+        mock_link_repo.list_relationship_types.side_effect = lambda t: (
+            [_depicts_row()] if t == "SYSTEM" else []
+        )
+        mock_link_repo.get.side_effect = lambda t, eid: {"e-stage": stage, "e-house": house}.get(
+            eid
+        )
+        mock_link_repo.count_relationships_of_type.return_value = 0
+        mock_link_repo.get_relationship.return_value = None
+        mock_link_repo.create_relationship.side_effect = lambda tenant_id, **kw: {
+            "relationship_id": kw["relationship_id"],
+            "relationship_type": kw["relationship_type"],
+            "source_id": kw["source_id"],
+            "target_id": kw["target_id"],
+            "metadata": kw["metadata"],
+            "direction": "outgoing",
+        }
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_the_platform_stamps_the_depiction_type(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        self._wire(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-stage/relationships",
+                body={
+                    "relationshipType": "depicts",
+                    "targetEntityId": "e-house",
+                    "metadata": {"depictionScope": "interior", "startDate": "2009-04-01"},
+                },
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 201, response["body"]
+        written = mock_link_repo.create_relationship.call_args.kwargs["metadata"]
+        assert written == {
+            "depictionScope": "interior",
+            "startDate": "2009-04-01",
+            "depictionType": "depiction",
+        }
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_a_writer_contradicting_the_pair_is_refused(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        self._wire(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-stage/relationships",
+                body={
+                    "relationshipType": "depicts",
+                    "targetEntityId": "e-house",
+                    "metadata": {"depictionType": "portrayal"},
+                },
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 422
+        assert "SCHEMA-023" in response["body"]
+        mock_link_repo.create_relationship.assert_not_called()
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_a_story_place_cannot_depict_a_real_one(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        """Direction is production → narrative; the reverse is not a depiction."""
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        self._wire(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-house/relationships",
+                body={"relationshipType": "depicts", "targetEntityId": "e-stage"},
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 422
+        assert "SCHEMA-023" in response["body"]
+
+
+# ---------------------------------------------------------------------------
+# Edge values against the contract at link time
+# ---------------------------------------------------------------------------
+
+
+def _depicts_row_with_fields() -> dict:
+    row = _depicts_row()
+    row["fields"] = [
+        {
+            "name": "depictionType",
+            "type": "enum",
+            "allowed_values": ["depiction", "portrayal"],
+            "editable": False,
+            "system_defined": True,
+        },
+        {
+            "name": "depictionScope",
+            "type": "enum",
+            "allowed_values": ["exterior", "interior", "establishing", "aerial", "full"],
+        },
+        {"name": "startDate", "type": "date"},
+        {"name": "endDate", "type": "date"},
+        {"name": "note", "type": "string"},
+    ]
+    return row
+
+
+class TestEdgeValuesMeetTheirContract:
+    """The contract's field summary rides its RELTYPE# row, so the link path refuses a value
+    outside a closed vocabulary — or a date that is not one — at no extra read."""
+
+    @staticmethod
+    def _wire(mock_link_repo):
+        TestDepictsStampsItsPairAtLinkTime._wire(mock_link_repo)
+        mock_link_repo.list_relationship_types.side_effect = lambda t: (
+            [_depicts_row_with_fields()] if t == "SYSTEM" else []
+        )
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_a_scope_outside_the_vocabulary_is_refused(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        self._wire(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-stage/relationships",
+                body={
+                    "relationshipType": "depicts",
+                    "targetEntityId": "e-house",
+                    "metadata": {"depictionScope": "other"},
+                },
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 422, response["body"]
+        assert "ENT_EDGE_METADATA_INVALID" in response["body"]
+        assert "depictionScope" in response["body"]
+        mock_link_repo.create_relationship.assert_not_called()
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_a_period_that_is_not_a_date_is_refused(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        self._wire(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-stage/relationships",
+                body={
+                    "relationshipType": "depicts",
+                    "targetEntityId": "e-house",
+                    "metadata": {"startDate": "the summer shoot"},
+                },
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 422
+        assert "startDate" in response["body"]
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_declared_values_and_undeclared_anchors_link(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        self._wire(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-stage/relationships",
+                body={
+                    "relationshipType": "depicts",
+                    "targetEntityId": "e-house",
+                    "metadata": {
+                        "depictionScope": "exterior",
+                        "startDate": "2009",
+                        "endDate": "2017-06",
+                        "evidenceRef": "call-sheet-12",
+                    },
+                },
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 201, response["body"]
+        written = mock_link_repo.create_relationship.call_args.kwargs["metadata"]
+        assert written["depictionScope"] == "exterior"
+        assert written["evidenceRef"] == "call-sheet-12"

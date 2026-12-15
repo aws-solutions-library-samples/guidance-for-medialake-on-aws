@@ -229,9 +229,7 @@ class TestRunArchive:
             for stmt in _role_statements(template, name):
                 if "s3:DeleteObject" in _actions(stmt):
                     holders.add(name)
-                    assert json.dumps(stmt["Resource"]).endswith(
-                        '/runs/*"]}'
-                    ) or "/runs/*" in json.dumps(stmt["Resource"])
+                    assert "/agent-runs/*" in json.dumps(stmt["Resource"])
         # The run archiver deletes its run's prefix; the subscriber the tenant's.
         assert holders == {"agents-run-archiver", "agents-tenant-deprovision"}
 

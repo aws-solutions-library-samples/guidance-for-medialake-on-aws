@@ -37,7 +37,7 @@ from webhooks.infra.repositories import (
 from webhooks.infra.secret_store import SecretStore
 from webhooks.workers.events.handler import WEBHOOK_TRIGGER_SOURCE, handle_event
 
-from .conftest import BUCKET, TABLE
+from .conftest import BODY_KEY, BUCKET, TABLE
 
 TENANT = "tenant-a"
 OTHER = "tenant-b"
@@ -56,7 +56,7 @@ class World:
         self.settings = DynamoSettingsStore(TABLE, cache=TtlCache(0, 0))
         self.ledger = DynamoDeliveryLedger(TABLE)
         self.secrets = SecretsManagerReader(boto3.client("secretsmanager", region_name="us-east-1"))
-        self.bodies = S3BodyStore(BUCKET)
+        self.bodies = S3BodyStore(BUCKET, kms_key_id=BODY_KEY)
         self.published = Published()
         self.audit: list[tuple[str, dict]] = []
         self.service = ManagementService(

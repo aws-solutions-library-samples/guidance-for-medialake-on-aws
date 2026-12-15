@@ -341,6 +341,113 @@ class TestServiceCapabilityEnforcement:
                 _authorizer_handler.handler(self._on_behalf_event("*:*"), lambda_ctx)
 
 
+class TestOnBehalfOfActorContext:
+    """The acting user's teams and tenant-admin flag, relayed by an on-behalf-of service."""
+
+    def _event(self, *, permissions="users:read", extra=None, signed_extra=None) -> dict:
+        event = _service_event()
+        names = ["host", "x-on-behalf-of-permissions", "x-on-behalf-of-user", "x-source-service"]
+        names += ["x-tenant-id", *(signed_extra if signed_extra is not None else [])]
+        event["headers"]["Authorization"] = (
+            "AWS4-HMAC-SHA256 Credential=AKIA.../20260707/us-east-1/execute-api, "
+            f"SignedHeaders={';'.join(sorted(names))}, Signature=abc"
+        )
+        event["headers"]["X-On-Behalf-Of-User"] = "user-789"
+        event["headers"]["X-On-Behalf-Of-Permissions"] = permissions
+        event["headers"].update(extra or {})
+        return event
+
+    def _call(self, lambda_ctx, event, *, ceiling, flagged=True):
+        strat = _iam_strategy()
+        with patch.object(
+            strat,
+            "_get_service_identity",
+            return_value=_service_identity(ceiling, allow_on_behalf_of=flagged),
+        ):
+            return _authorizer_handler.handler(event, lambda_ctx)
+
+    def test_signed_teams_reach_the_request_context(self, lambda_ctx):
+        event = self._event(
+            extra={"X-On-Behalf-Of-Teams": "team-a, team-b,team-a"},
+            signed_extra=["x-on-behalf-of-teams"],
+        )
+        response = self._call(lambda_ctx, event, ceiling=["users:read"])
+        assert _effects(response) == ["Allow"]
+        assert response["context"]["teams"] == "team-a,team-b"
+        assert response["context"]["userId"] == "user-789"
+
+    def test_no_teams_header_means_no_teams(self, lambda_ctx):
+        response = self._call(lambda_ctx, self._event(), ceiling=["users:read"])
+        assert response["context"]["teams"] == ""
+
+    def test_unsigned_teams_are_refused(self, lambda_ctx):
+        event = self._event(extra={"X-On-Behalf-Of-Teams": "team-a"})
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, event, ceiling=["users:read"])
+
+    @pytest.mark.parametrize("value", ["team a", "team-a;drop", "a" * 129, "-lead"])
+    def test_malformed_team_ids_are_refused(self, lambda_ctx, value):
+        event = self._event(
+            extra={"X-On-Behalf-Of-Teams": value}, signed_extra=["x-on-behalf-of-teams"]
+        )
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, event, ceiling=["users:read"])
+
+    def test_too_many_teams_are_refused(self, lambda_ctx):
+        teams = ",".join(f"team-{i}" for i in range(51))
+        event = self._event(
+            extra={"X-On-Behalf-Of-Teams": teams}, signed_extra=["x-on-behalf-of-teams"]
+        )
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, event, ceiling=["users:read"])
+
+    def test_a_service_not_flagged_for_actors_cannot_relay_teams(self, lambda_ctx):
+        event = self._event(
+            extra={"X-On-Behalf-Of-Teams": "team-a"}, signed_extra=["x-on-behalf-of-teams"]
+        )
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, event, ceiling=["users:read"], flagged=False)
+
+    def test_context_without_an_actor_is_refused(self, lambda_ctx):
+        event = _service_event()
+        event["headers"]["X-On-Behalf-Of-Teams"] = "team-a"
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, event, ceiling=["users:read"])
+
+    def test_the_admin_flag_adds_collections_admin_within_the_ceiling(self, lambda_ctx):
+        event = self._event(
+            extra={"X-On-Behalf-Of-Admin": "true"}, signed_extra=["x-on-behalf-of-admin"]
+        )
+        response = self._call(lambda_ctx, event, ceiling=["users:read", "collections:admin"])
+        assert _effects(response) == ["Allow"]
+        assert response["context"]["permissions"].split(",") == ["users:read", "collections:admin"]
+
+    def test_the_admin_flag_adds_nothing_beyond_the_ceiling(self, lambda_ctx):
+        event = self._event(
+            extra={"X-On-Behalf-Of-Admin": "true"}, signed_extra=["x-on-behalf-of-admin"]
+        )
+        response = self._call(lambda_ctx, event, ceiling=["users:read"])
+        assert response["context"]["permissions"] == "users:read"
+
+    def test_no_admin_flag_leaves_collections_admin_out_even_when_the_ceiling_holds_it(
+        self, lambda_ctx
+    ):
+        response = self._call(
+            lambda_ctx, self._event(), ceiling=["users:read", "collections:admin"]
+        )
+        assert response["context"]["permissions"] == "users:read"
+
+    def test_an_unsigned_or_malformed_admin_flag_is_refused(self, lambda_ctx):
+        unsigned = self._event(extra={"X-On-Behalf-Of-Admin": "true"})
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, unsigned, ceiling=["users:read", "collections:admin"])
+        malformed = self._event(
+            extra={"X-On-Behalf-Of-Admin": "yes"}, signed_extra=["x-on-behalf-of-admin"]
+        )
+        with pytest.raises(Exception, match="Unauthorized"):
+            self._call(lambda_ctx, malformed, ceiling=["users:read", "collections:admin"])
+
+
 # ---------------------------------------------------------------------------
 # AC #1 — the allowed service principal reaches the downstream context as a
 # service (principalType=service / authStrategy=iam), end-to-end through handler.

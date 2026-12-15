@@ -27,8 +27,8 @@ from .state_keys import (
     STATE_SCOPES,
 )
 
-#: Default object expiration of the pipeline data bucket
-#: (``PipelineDataBucket.EXPIRATION_DAYS``), used when the deployment does not say.
+#: Default object expiration of the runtime-data bucket
+#: (``RuntimeDataBucket.EXPIRATION_DAYS``), used when the deployment does not say.
 DEFAULT_DATA_EXPIRATION_DAYS = 90
 #: Margin between a scope's TTL and the bucket expiration for a scope that may
 #: overflow to S3 ("Lifecycle"): clock and scheduling skew.
@@ -84,7 +84,7 @@ def parse_state_settings(
 ) -> tuple[PipelineStateSettings | None, list[str]]:
     """``(settings, problems)``. ``settings`` is ``None`` when ``raw`` is absent or invalid.
 
-    ``data_expiration_days`` is the pipeline data bucket's object expiration
+    ``data_expiration_days`` is the runtime-data bucket's object expiration
     (``PIPELINE_DATA_EXPIRATION_DAYS``): a scope whose TTL outlives it minus 7 days
     must stay inline (``maxDocumentBytes`` at most 128 KiB), because an overflow
     object cannot outlive the bucket's lifecycle.
@@ -236,7 +236,7 @@ def _parse_scopes(
             continue
         if ttl > overflow_ttl_limit and size > INLINE_THRESHOLD_BYTES:
             problems.append(
-                f"{where}: ttlDays {ttl} outlives the pipeline data bucket's object expiration "
+                f"{where}: ttlDays {ttl} outlives the runtime-data bucket's object expiration "
                 f"({data_expiration_days} days) minus {OVERFLOW_TTL_MARGIN_DAYS}, so its "
                 f"documents must stay inline: set maxDocumentBytes to at most "
                 f"{INLINE_THRESHOLD_BYTES}, or ttlDays to at most {overflow_ttl_limit}"

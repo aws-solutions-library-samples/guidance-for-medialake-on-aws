@@ -20,7 +20,7 @@ PIPELINE_ID = "dc3840c9-1111-2222-3333-444444444444"
 EXECUTION_ID = "exec-777"
 INSTANCE_ID = "n_stem_proxy"
 ALIAS = "stem_proxy"
-DATA_BUCKET = "pipeline-data"
+DATA_BUCKET = "runtime-data"
 PREFIX = f"executions/t-1/{PIPELINE_ID}/{EXECUTION_ID}/"
 
 
@@ -113,7 +113,7 @@ class TestDispatch:
         """The token travels in the override, not in dispatch.json.
 
         A task token is a capability: whoever holds it can SendTaskSuccess and
-        forge this step's outcome. dispatch.json lives under the pipeline-data
+        forge this step's outcome. dispatch.json lives under the runtime-data
         bucket's executions/* prefix, which the API role can read and the
         step-documents route serves — and it is kept deliberately after the run,
         so persisting the token would leave a live forgery credential behind an

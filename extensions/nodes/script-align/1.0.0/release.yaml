@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-10-13
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First release. Places a screenplay's scenes on a cut's timeline by matching each
+  scene's distinctive dialogue against the cut's audio.transcript lane, snaps the
+  boundaries to video.shots cuts, and stages structure.scenes rows that name the
+  narrative scene each one is.

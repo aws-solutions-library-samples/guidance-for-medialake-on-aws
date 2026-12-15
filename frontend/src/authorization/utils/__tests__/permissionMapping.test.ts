@@ -45,3 +45,33 @@ describe('mapBackendPermission', () => {
     );
   });
 });
+
+describe('collection permission names', () => {
+  it('maps the grants, items, rules and types resources to their own subjects', () => {
+    expect(mapBackendPermission('collections.grants:add')).toEqual({
+      action: 'add',
+      subject: 'CollectionGrant',
+    });
+    expect(mapBackendPermission('collections.items:remove')).toEqual({
+      action: 'remove',
+      subject: 'CollectionItem',
+    });
+    expect(mapBackendPermission('collections.rules:write')).toEqual({
+      action: 'write',
+      subject: 'CollectionRule',
+    });
+    expect(mapBackendPermission('collection-types:update')).toEqual({
+      action: 'update',
+      subject: 'CollectionType',
+    });
+    expect(mapBackendPermission('collections:admin')).toEqual({
+      action: 'admin',
+      subject: 'Collection',
+    });
+  });
+
+  it('no longer knows the retired collections.members resource', () => {
+    expect(RESOURCE_TO_SUBJECT['collections.members']).toBeUndefined();
+    expect(mapBackendPermission('collections.members:add')).toBeNull();
+  });
+});

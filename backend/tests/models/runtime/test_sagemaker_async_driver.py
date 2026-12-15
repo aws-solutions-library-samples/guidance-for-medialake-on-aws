@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -495,6 +496,97 @@ def test_observe_reports_a_capacity_failure_and_provision_retries_it() -> None:
     assert d.observe(record).phase == "ready"
 
 
+T0 = datetime(2026, 12, 1, 4, 21, tzinfo=UTC)
+
+
+def _creating(minutes: int, **cloud_kw: Any) -> tuple[SageMakerFakeCloud, Any, Any, Any]:
+    """An endpoint ``Creating`` since T0, observed ``minutes`` later."""
+    cloud = H.new_cloud()
+    cloud.endpoint_ready_after_describes = 10_000
+    cloud.endpoint_creation_time = T0
+    for key, value in cloud_kw.items():
+        setattr(cloud, key, value)
+    cloud_, d, record, plan = _install(cloud)
+    d._clock = lambda: T0 + timedelta(minutes=minutes)
+    return cloud_, d, record, plan
+
+
+def test_launch_state_is_pure() -> None:
+    ls = classify.launch_state
+    assert ls(age_seconds=3000, deadline_seconds=900, instance_started=True) == "started"
+    assert ls(age_seconds=60, deadline_seconds=900, instance_started=False) == "launching"
+    assert ls(age_seconds=300, deadline_seconds=900, instance_started=False) == "waiting"
+    assert ls(age_seconds=900, deadline_seconds=900, instance_started=False) == "stalled"
+    assert ls(age_seconds=9000, deadline_seconds=0, instance_started=False) == "waiting"
+
+
+def test_a_creating_endpoint_with_no_instance_past_the_deadline_is_a_capacity_stall() -> None:
+    _, d, record, _ = _creating(41)
+    observed = d.observe(record)
+    assert observed.phase == "failed" and observed.failure_kind == "waiting_for_capacity"
+    assert observed.capacity_stall is True
+    assert observed.reason and observed.reason.startswith(
+        "waiting_for_capacity: no GPU capacity for"
+    )
+    assert "ml.g5" in observed.reason or "ml." in observed.reason
+    assert "after 41 min" in observed.reason
+
+
+def test_a_slow_instance_pool_fallback_is_not_cut_short() -> None:
+    # dev17: an InstancePools create showed its first log stream 34 min in.
+    _, d, record, _ = _creating(35)
+    observed = d.observe(record)
+    assert observed.phase == "provisioning" and not observed.capacity_stall
+
+
+def test_a_started_instance_is_never_a_stall_however_late() -> None:
+    cloud, d, record, plan = _creating(240)
+    cloud.endpoint_log_streams[plan.physical_names["endpointName"]] = ["AllTraffic/i-0abc"]
+    observed = d.observe(record)
+    assert observed.phase == "provisioning" and not observed.capacity_stall
+    assert observed.reason is None
+
+
+def test_a_running_instance_count_is_never_a_stall() -> None:
+    cloud, d, record, plan = _creating(240)
+    cloud.endpoints[plan.physical_names["endpointName"]]["current"] = 1
+    assert d.observe(record).phase == "provisioning"
+
+
+def test_an_unreadable_log_group_is_not_a_stall() -> None:
+    _, d, record, _ = _creating(
+        240, logs_error=_client_error("AccessDeniedException", "not allowed")
+    )
+    observed = d.observe(record)
+    assert observed.phase == "provisioning" and not observed.capacity_stall
+
+
+def test_a_creating_endpoint_early_says_it_waits_for_a_machine() -> None:
+    cloud, d, record, _ = _creating(5)
+    observed = d.observe(record)
+    assert observed.phase == "provisioning" and not observed.capacity_stall
+    assert observed.reason and observed.reason.startswith(
+        "waiting for a machine since 2026-12-01 04:21 UTC, trying ml."
+    )
+    # Under two minutes nothing is said, and CloudWatch is not asked.
+    d._clock = lambda: T0 + timedelta(minutes=1)
+    cloud.api_calls.clear()
+    assert d.observe(record).reason is None
+    assert ("logs", "describe_log_streams") not in cloud.api_calls
+
+
+def test_the_launch_deadline_is_a_profile_setting() -> None:
+    _, d, record, _ = _creating(41)
+    longer = record.model_copy(
+        update={"config": {**record.config, "capacity_launch_deadline_seconds": 3600}}
+    )
+    assert d.observe(longer).phase == "provisioning"
+    off = record.model_copy(
+        update={"config": {**record.config, "capacity_launch_deadline_seconds": 0}}
+    )
+    assert d.observe(off).phase == "provisioning"
+
+
 @pytest.mark.parametrize(
     ("status", "phase"),
     [
@@ -646,6 +738,15 @@ def test_a_target_row_without_extra_is_refused() -> None:
         cleanup.delete(row)
 
 
+def test_delete_of_a_deployment_without_recorded_names_is_a_no_op() -> None:
+    """A build that failed before the names were written: nothing was ever created."""
+    cloud, d, record, _ = _install()
+    cloud.calls.clear()
+    result = d.delete(record.model_copy(update={"physical_names": {}}))
+    assert result.deleted == [] and result.remaining_registry_rows == []
+    assert cloud.calls == []
+
+
 def test_delete_waits_for_the_endpoint_to_be_gone() -> None:
     cloud, d, record, _ = _install()
     cloud.delete_lingers_describes = 3
@@ -653,6 +754,45 @@ def test_delete_waits_for_the_endpoint_to_be_gone() -> None:
     assert not result.remaining_registry_rows
     assert [op for op, _ in cloud.calls].count("sleep") == 3
     assert cloud.clock_seconds == 45
+
+
+def test_in_flight_idle_reads_the_backlog_metric() -> None:
+    cloud, d, record, plan = _install()
+    cloud.async_backlog = 0
+    assert d.in_flight_idle(record) is True
+    cloud.async_backlog = 2
+    assert d.in_flight_idle(record) is False
+    cloud.async_backlog = None  # scaled to zero: the metric publishes no datapoint
+    assert d.in_flight_idle(record) is True
+    cloud.backlog_unreadable = True  # unknown is not idle
+    assert d.in_flight_idle(record) is False
+
+
+def test_in_flight_idle_for_a_failed_or_missing_endpoint() -> None:
+    cloud, d, record, plan = _install()
+    cloud.async_backlog = 5
+    cloud.endpoints[plan.physical_names["endpointName"]]["EndpointStatus"] = "Failed"
+    assert d.in_flight_idle(record) is True
+    del cloud.endpoints[plan.physical_names["endpointName"]]
+    assert d.in_flight_idle(record) is True
+
+
+def test_delete_treats_an_endpoint_deleted_by_hand_as_gone() -> None:
+    """The endpoint was deleted outside the platform: the rest is removed, nothing is pending."""
+    cloud, d, record, plan = _install()
+    del cloud.endpoints[plan.physical_names["endpointName"]]
+    result = d.delete(record)
+    assert result.remaining_registry_rows == []
+    assert plan.physical_names["endpointConfigName"] not in cloud.configs
+
+
+def test_delete_removes_a_failed_endpoint_and_its_config() -> None:
+    cloud, d, record, plan = _install()
+    cloud.endpoints[plan.physical_names["endpointName"]]["EndpointStatus"] = "Failed"
+    result = d.delete(record)
+    assert result.remaining_registry_rows == []
+    assert plan.physical_names["endpointName"] not in cloud.endpoints
+    assert plan.physical_names["endpointConfigName"] not in cloud.configs
 
 
 def test_delete_waits_out_an_in_progress_update_then_deletes() -> None:
@@ -998,6 +1138,14 @@ def test_descriptor_matches_section_7_2() -> None:
     assert desc.invocation_timeout_seconds == 3600 and desc.function_alias_arn is None
 
 
+def test_descriptor_lists_every_pool_type_in_order_and_keeps_the_first_as_instance_type() -> None:
+    config = {**SM_CONFIG, "instance_types": ["ml.p5.4xlarge", "ml.p4de.24xlarge"]}
+    _, d, record, _ = _install(config=config)
+    billing = d.build_descriptor(record, d.observe(record)).billing
+    assert billing["instanceType"] == "ml.p5.4xlarge"
+    assert billing["instanceTypes"] == "ml.p5.4xlarge,ml.p4de.24xlarge"
+
+
 # ---------------------------------------------------------------------------
 # Settings and clients
 # ---------------------------------------------------------------------------
@@ -1091,3 +1239,108 @@ def test_the_schema_s_ami_versions_are_ones_sagemaker_knows() -> None:
     model = botocore.session.get_session().get_service_model("sagemaker")
     known = set(model.shape_for("ProductionVariantInferenceAmiVersion").enum)
     assert set(schema["properties"]["inference_ami_version"]["enum"]) <= known
+
+
+# ---------------------------------------------------------------------------
+# Pools and endpoint quota headroom
+# ---------------------------------------------------------------------------
+
+
+def _foreign_endpoint(cloud: SageMakerFakeCloud, instance_type: str, count: int = 1) -> None:
+    """An endpoint of someone else's holding ``count`` instances of ``instance_type``."""
+    cloud.configs["other-config"] = {
+        "ProductionVariants": [{"VariantName": "AllTraffic", "InstanceType": instance_type}]
+    }
+    cloud.endpoints["other-endpoint"] = {
+        "EndpointName": "other-endpoint",
+        "EndpointArn": cloud.arn("endpoint", "other-endpoint"),
+        "EndpointConfigName": "other-config",
+        "EndpointStatus": "InService",
+        "desired": count,
+        "current": count,
+    }
+
+
+def _created_variant(cloud: SageMakerFakeCloud) -> dict[str, Any]:
+    (config,) = [c for n, c in cloud.configs.items() if n != "other-config"]
+    return config["ProductionVariants"][0]
+
+
+POOL = {**SM_CONFIG, "instance_types": ["ml.g5.xlarge", "ml.g6.xlarge"]}
+
+
+def test_a_pool_type_without_quota_headroom_is_dropped_at_create_time() -> None:
+    cloud = H.new_cloud()
+    cloud.quota_by_type = {"ml.g5.xlarge": 1}
+    _foreign_endpoint(cloud, "ml.g5.xlarge")
+    _install(cloud, config=POOL)
+    variant = _created_variant(cloud)
+    assert variant["InstanceType"] == "ml.g6.xlarge" and "InstancePools" not in variant
+
+
+def test_the_pool_keeps_its_order_and_stays_a_pool_when_two_types_have_headroom() -> None:
+    cloud = H.new_cloud()
+    cloud.quota_by_type = {"ml.g6.xlarge": 1}
+    _foreign_endpoint(cloud, "ml.g6.xlarge")
+    config = {**POOL, "instance_types": ["ml.g5.xlarge", "ml.g6.xlarge", "ml.m5.xlarge"]}
+    _install(cloud, config=config)
+    assert _created_variant(cloud)["InstancePools"] == [
+        {"InstanceType": "ml.g5.xlarge", "Priority": 1},
+        {"InstanceType": "ml.m5.xlarge", "Priority": 2},
+    ]
+
+
+def test_a_pool_with_no_headroom_anywhere_is_refused_before_anything_is_created() -> None:
+    cloud = H.new_cloud()
+    cloud.endpoint_quota = 0
+    driver = _driver(cloud)
+    plan = driver.plan(H.spec(config=POOL), ABSENT, H.location)
+    with pytest.raises(DriverError, match="no instance type in the pool") as err:
+        driver.provision(plan)
+    assert err.value.code == ErrorCode.QUOTA_EXCEEDED
+    assert not [c for n, c in cloud.configs.items()]
+
+
+def test_an_unreadable_quota_leaves_the_pool_as_planned() -> None:
+    cloud = H.new_cloud()
+    cloud.quota_unreadable = True
+    _install(cloud, config=POOL)
+    assert [p["InstanceType"] for p in _created_variant(cloud)["InstancePools"]] == [
+        "ml.g5.xlarge",
+        "ml.g6.xlarge",
+    ]
+
+
+def test_a_pooled_endpoint_still_starting_counts_against_its_first_pool_type() -> None:
+    cloud = H.new_cloud()
+    cloud.quota_by_type = {"ml.g5.xlarge": 1}
+    _foreign_endpoint(cloud, "ml.g5.xlarge", count=0)
+    cloud.configs["other-config"]["ProductionVariants"] = [
+        {
+            "VariantName": "AllTraffic",
+            "InstancePools": [
+                {"InstanceType": "ml.g5.xlarge", "Priority": 1},
+                {"InstanceType": "ml.g6.xlarge", "Priority": 2},
+            ],
+        }
+    ]
+    cloud.endpoints["other-endpoint"].update(EndpointStatus="Creating", desired=1, until_ready=0)
+    _install(cloud, config=POOL)
+    assert _created_variant(cloud)["InstanceType"] == "ml.g6.xlarge"
+
+
+def test_descriptor_carries_each_pool_types_hardware_facts() -> None:
+    config = {**SM_CONFIG, "instance_types": ["ml.p5.4xlarge", "ml.p4de.24xlarge"]}
+    _, d, record, _ = _install(config=config)
+    facts = json.loads(d.build_descriptor(record, d.observe(record)).billing["instancePoolFacts"])
+    assert facts["ml.p5.4xlarge"]["gpuCount"] == 1
+    assert facts["ml.p4de.24xlarge"] == {
+        "gpuCount": 8,
+        "vramBytes": 80 * 10**9,
+        "hostMemoryBytes": 1_152 * 10**9,
+    }
+
+
+def test_a_single_type_descriptor_has_no_pool_facts() -> None:
+    _, d, record, _ = _install()
+    assert "instancePoolFacts" not in d.build_descriptor(record, d.observe(record)).billing

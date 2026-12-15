@@ -61,6 +61,7 @@ only the bridges and `POST /notifications/send` do. Where an event has a schema,
 | `NotificationDismissed` | `DELETE /notifications/{notificationId}` succeeds. | `notification_id`, `user_id` | — |
 | `AllNotificationsDismissed` | `DELETE /notifications` completes. | `user_id` | — |
 | `NotificationPreferencesUpdated` | `PATCH /notifications/preferences` saves. | `user_id` | — |
+| `TenantDataErased` | The tenant erasure worker has deleted a deleted tenant's notification rows. Detail: `tenant_id`, `domain` (`notifications`), `items_deleted`, `erasure_contract_version`. | `tenant-data-erased` |
 | `RealtimePublishRequested` | A delivery reaches the push step. | Channel `notifications:user:{userId}`, message type `notification`, and a payload with `type`, `notification` and `channels`. | The WebSocket transport defines the envelope; see [WebSocket transport events](../websocket_transport/events.md). |
 
 The class `NotificationCreated` exists in `domain/events.py`, and no code publishes it.
@@ -85,7 +86,10 @@ The Audit service indexes the events of the source `media-lake.notifications`; s
 | `CommentCreated` | `media-lake.reviews` | Reviews bridge | Notifies the mentioned users. |
 | `CommentCreated` | `media-lake.comments` | Comment-mention bridge | Notifies the mentioned users and the members of mentioned teams, except the author. |
 | `EntityViewPublished` | `media-lake.entities` | Entity-views bridge | Notifies the author of a replaced view. Contract: `openwiki/contracts/entity-view-published.md`. |
+| `CollectionGranted` | `media-lake.collections` | Collection-grants bridge | Notifies the user grantee, or the members of a team grantee, except the actor. Contract: `contracts/events/collection-granted.schema.json`. |
 | `EntityViewRolledBack` | `media-lake.entities` | Entity-views bridge | Notifies the author of a replaced view. Contract: `openwiki/contracts/entity-view-rolled-back.md`. |
+| `IntegrationReconnectRequired` | `media-lake.connectors` | Integration-authorization bridge | Notifies each tenant administrator that an integration's sign-in was lost, naming the connectors that use it. Schema: `contracts/events/integration-reconnect-required.schema.json`; `contracts/consumers.json` registers this consumption. |
+| `TenantDeletionRequested` | `media-lake.tenants` | Tenant erasure worker, through its queue | Deletes every row of the tenant in the notifications table (`NOTIF`, `CLAIM`, `PREF`, `SUB`), found by key prefix and resumable, then publishes `TenantDataErased` with `domain` set to `notifications`. |
 
 The recipients, titles and links of each notification are in [bridges](bridges.md).
 

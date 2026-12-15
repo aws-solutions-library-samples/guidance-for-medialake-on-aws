@@ -12,26 +12,14 @@
  * sections" no longer means "no rail". Only the `stacked` arrangement has no rail at
  * all, and that decision lives in `EntityViewRoute`.
  *
- * It is **not a second page-level scroller**. The mock's model
- * (`.page{overflow:hidden}` + `.idrail{overflow-y:auto}`) presumes the window
- * scrolls; this app scrolls an inner `<main>` element (`AppScrollContext`), and
- * replacing that with a page-level double scrollbar would break every consumer
- * that targets it. The rail is `sticky` instead, which gives the same "pinned for
- * the life of the page scroll" behaviour with one page scroller.
- *
- * It *is* height-bounded with its own inner scroller, which is a different thing.
- * A `sticky` box taller than the scrollport pins at its `top` and never unsticks,
- * so anything below the fold inside it is permanently unreachable — and this column
- * carries key art, title, subtitle and status chips to this same 300px column, which
- * makes overflow the expected case rather than a corner. So above `lg` the column
- * is capped at `100vh` minus the top chrome and scrolls internally. Below `lg` it
- * is an ordinary full-width block in the page flow, where a cap would create a
- * pointless tiny scroller — hence the 1024px container gate on both.
- *
- * `sticky` needs an explicit top offset, not `top-0`: `<main>` scrolls, but its
- * padding box still starts at y=0, inside `TopBar`'s fixed 9…79px band. See
- * `anchors.ts` for the derivation; `stickyTopStyle()` is the one place it is
- * stated.
+ * It is **not pinned and not a scroller**. The column runs its full length and scrolls
+ * with the page, like any other content. It used to be `sticky` with a height cap and its
+ * own inner scroller, because a `sticky` box taller than the scrollport never unsticks.
+ * That kept the picture in view, but on a person page the column is usually taller than
+ * the screen (key art, provenance, profile, bio, faces), so everything below the cap sat
+ * behind a second, easily missed scroll: the bio and the stored faces looked cut off.
+ * One page scroller, nothing hidden, is the simpler contract. The page still has exactly
+ * one scroller (`AppScrollContext`'s `<main>`).
  *
  * ## Responsive is pure CSS
  *
@@ -49,14 +37,13 @@
 import { useEffect } from 'react';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
-import { stickyTopStyle } from './anchors';
 import { useEntityKeyArt, type ContextSummary } from '../api';
 import { DEFAULT_ART_SLOT } from '@/shared/imaging/art-bake';
 import type { Entity } from '../types';
 import { HeaderBadges } from './HeaderBadges';
 import { InterviewTiming, InterviewTitleLink } from './InterviewTiming';
 import { interviewSpanOf } from '../model/interviewSpan';
-import { EntityProvenance } from './EntityProvenance';
+import { EntityAliases } from './EntityAliases';
 import { EntityWebSources } from './EntityWebSources';
 import { KeyArt } from './KeyArt';
 import { markRegionComplete, markRegionStart, type ViewTelemetryContext } from './telemetry';
@@ -131,28 +118,17 @@ export function IdentityRail({
   return (
     <aside
       data-testid="entity-view-identity-rail"
-      // `@min-[1024px]:max-h-…` reads `--ev-top-chrome-h` rather than the TS constant:
-      // it has to be a breakpoint-gated Tailwind arbitrary value, and a class cannot
-      // interpolate a constant. The custom property is published from that same
-      // constant on the renderer root (`layoutVarsStyle()`).
-      //
-      // CONTAINER queries, not viewport ones — see `PAGE_CONTAINER_CLASS`. The 1024px
-      // threshold is unchanged; what changed is which width it measures. `100vh` stays
-      // viewport-relative on purpose: the rail's scroll ceiling is about the reader's
-      // screen, not the page's column.
+      // CONTAINER queries, not viewport ones — see `PAGE_CONTAINER_CLASS`. No `sticky`, no
+      // height cap and no `overflow`: the column is as tall as its content (see the doc).
       className={clsx(
-        'w-full space-y-4 @min-[1024px]:sticky @min-[1024px]:w-[300px]',
-        '@min-[1024px]:shrink-0 @min-[1024px]:self-start',
-        'scrollbar-thin @min-[1024px]:max-h-[var(--ev-rail-max-h)]',
-        '@min-[1024px]:overflow-y-auto'
+        'w-full space-y-4 @min-[1024px]:w-[300px]',
+        '@min-[1024px]:shrink-0 @min-[1024px]:self-start'
       )}
-      style={stickyTopStyle()}
     >
       {/*
         The identity content, ABOVE the rail sections (DESIGN → Identity rail:
         "key art (16/10 landscape; 4:5 portrait on Person), title + subtitle,
-        status chips, metadata mcard(s)"). This is what the bounded internal
-        scroller exists for — the column now overflows in the normal case.
+        status chips, metadata mcard(s)").
 
         Not a section: it is never placed, never grouped, never in the scrollspy.
       */}
@@ -217,6 +193,11 @@ export function IdentityRail({
             </p>
           ) : null}
         </div>
+        <EntityAliases
+          aliases={entity?.aliases}
+          className="px-[2px]"
+          data-testid="entity-view-rail-aliases"
+        />
         <HeaderBadges
           boundBadges={model.boundBadges}
           stateChips={model.stateChips}
@@ -232,11 +213,11 @@ export function IdentityRail({
           className="px-[2px]"
           data-testid="entity-view-rail-interview-timing"
         />
-        <EntityProvenance
-          provenance={entity?.provenance}
-          className="px-[2px]"
-          data-testid="entity-view-rail-provenance"
-        />
+        {/*
+          No provenance line here. Who made the entity and with which prompts is
+          stated once, in the Provenance & activity panel the header opens. In this
+          300px column the pipeline and prompt names were cut to a few characters.
+        */}
         <EntityWebSources
           metadata={entity?.metadata}
           entityId={entityId}

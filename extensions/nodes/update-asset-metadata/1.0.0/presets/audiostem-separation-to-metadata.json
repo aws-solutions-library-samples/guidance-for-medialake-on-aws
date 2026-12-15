@@ -1,13 +1,12 @@
 {
     "preset_id": "audiostem-separation-to-metadata",
     "name": "Audio Stem Separation → Asset Metadata",
-    "description": "Writes the external audio-stem-separation result into the asset's 'audiostem_separation' metadata namespace. Pairs with the external-sfn-step 'ibc26-audiostem-separation' preset: it reads {{nodes.external_state_machine.output.external_result.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'. Field mapping confirmed against a real ibc26demo-audiostem-separation run.",
+    "description": "Writes the external audio-stem-separation result into the asset's 'audiostem_separation' metadata namespace. Pairs with an external-sfn-step that runs an external audio-stem-separation state machine: it reads {{nodes.external_state_machine.output.external_result.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'. Field mapping confirmed against a real audio-stem-separation run.",
     "icon": "database-edit",
     "tags": [
         "audio",
         "stem-separation",
-        "metadata",
-        "ibc26"
+        "metadata"
     ],
     "version": "1.0.0",
     "node_version_range": ">=1.0.0",

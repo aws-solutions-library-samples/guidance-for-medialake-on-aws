@@ -1,5 +1,17 @@
 /**
- * LegacyEntityDetail — the Generic Fallback View, rung 3 of the resolution ladder.
+ * LegacyEntityDetail — the floor for an entity the page renderer cannot draw at all.
+ *
+ * ## Where it still renders
+ *
+ * Two cases, both in `EntityViewRoute`: the entity's type cannot be learned (both
+ * id-only reads failed, or the entity carries no type), and resolution found no designed
+ * view while the entity read itself produced no entity. It owns the not-found and
+ * load-failed states for those.
+ *
+ * It is NO LONGER what a type with no designed page opens on. That is the default page:
+ * a definition generated from what the entity holds (`view-renderer/defaultView.ts`) and
+ * drawn by the same shell as every designed page. The rest of this comment describes the
+ * screen as it was built for that earlier job.
  *
  * The name is historical. This began as a VERBATIM extraction of the pre-renderer
  * screen with two callers: the route when the `entityViews` tenant
@@ -75,7 +87,7 @@ import { getEntityTrashRetentionDays } from '@/config/awsConfig';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useMemo, useState } from 'react';
-import { ChevronRight, Pencil, Trash2 } from 'lucide-react';
+import { ChevronRight, History, Pencil, Trash2 } from 'lucide-react';
 import { Button, toast } from '@/shared/components/ui/primitives';
 import { confirm } from '@/shared/components/feedback';
 import { usePermission } from '@/authorization';
@@ -255,7 +267,18 @@ function RelationshipsSection({
   );
 }
 
-export function LegacyEntityDetail({ entityId }: { entityId: string }) {
+export function LegacyEntityDetail({
+  entityId,
+  onOpenActivity,
+}: {
+  entityId: string;
+  /**
+   * Opens the Provenance & activity panel, which the route owns and mounts beside
+   * this page. Absent, the control is not drawn: a button that opened nothing would
+   * be worse than none.
+   */
+  onOpenActivity?: () => void;
+}) {
   const navigate = useNavigate();
   const { t } = useI18n(['entities', 'common']);
   const { can } = usePermission();
@@ -423,8 +446,25 @@ export function LegacyEntityDetail({ entityId }: { entityId: string }) {
           ) : null}
         </div>
 
-        {(canUpdate || canDelete) && (
-          <div className="flex items-center gap-2">
+        {(onOpenActivity || canUpdate || canDelete) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/*
+              The same control, label and test id as the designed pages' header
+              (`HeaderActions`), so who made an entity is one press away on every
+              entity page, and closing the panel can hand focus back to it
+              (`restorePanelFocus` looks this id up). It is not gated on a write
+              permission: reading provenance needs only the entity.
+            */}
+            {onOpenActivity && (
+              <Button
+                variant="ghost"
+                onPress={() => onOpenActivity()}
+                data-testid="header-action-activity"
+              >
+                <History className="w-4 h-4" />
+                {t('VIEW_RENDERER.PROVENANCE_AND_ACTIVITY')}
+              </Button>
+            )}
             {canUpdate && (
               <Button variant="ghost" onPress={() => setIsEditOpen(true)}>
                 <Pencil className="w-4 h-4" />

@@ -679,6 +679,87 @@ describe('the two pills', () => {
     for (const pill of [vpill, morepill]) expect(pill.className).toContain('-bottom-2.5');
   });
 
+  it('states no writer, model or prompt line on the card: the Provenance panel does', async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: { f0: 'v0' } } },
+      versions: versions({
+        rows: [
+          {
+            version: 1,
+            createdAt: '2024-03-01T00:00:00Z',
+            createdBy: 'run-1',
+            createdByRunId: 'run-1',
+            executionId: 'exec-1',
+            confidence: 0.9,
+            provenance: {
+              origin: 'pipeline',
+              actor: { kind: 'pipeline', id: 'p1' },
+              derivedFrom: [],
+              writtenAt: '2024-03-01T00:00:00Z',
+              contributions: [
+                {
+                  role: 'generation',
+                  invocationId: 'i-1',
+                  assurance: 'asserted',
+                  model: { kind: 'model', id: 'm', nameAtWrite: 'Claude Sonnet' },
+                  prompt: { kind: 'prompt', id: 'pr1', nameAtWrite: 'Summary', version: 1 },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    // The version read landed (the pill counts from it) …
+    const card = screen.getByTestId('metadata-card-details');
+    await screen.findByTestId('metadata-versions-pill-details');
+    // … and none of what it says about the writer is drawn on the card.
+    expect(screen.queryByTestId('metadata-provenance-details')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('metadata-generation-details')).not.toBeInTheDocument();
+    expect(card.textContent).not.toContain('Claude Sonnet');
+    expect(card.textContent).not.toContain('Summary');
+    expect(card.textContent).not.toContain('VIEW_RENDERER.CONFIDENCE');
+  });
+
+  it('anchors both pills to the bordered section, so they straddle the edge the reader sees', async () => {
+    const wide = Object.fromEntries(
+      Array.from({ length: 8 }, (_, index) => [`f${index}`, `v${index}`])
+    );
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: wide } },
+      versions: versions({ rows: [{ version: 1, createdAt: '2024-03-01T00:00:00Z' }] }),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const vpill = await screen.findByTestId('metadata-versions-pill-details');
+    const morepill = screen.getByTestId('metadata-more-pill-details');
+    const card = screen.getByTestId('metadata-card-details');
+    const section = screen.getByTestId('view-section-details');
+
+    // jsdom has no layout, so the geometry is pinned by what decides it: the pills
+    // are `absolute`, and the nearest positioned ancestor must be the box that draws
+    // the border. A `relative` on the card root put that anchor one section padding
+    // inside the border, and the pill floated over the provenance lines.
+    for (const pill of [vpill, morepill]) {
+      expect(pill.className.split(' ')).toContain('absolute');
+      expect(card).toContainElement(pill);
+    }
+    expect(card.className.split(' ')).not.toContain('relative');
+    expect(section).toContainElement(card);
+    expect(section.className.split(' ')).toContain('relative');
+    expect(section.className.split(' ')).toContain('border');
+    // Nothing positioned sits between the pill and the section.
+    for (let node = vpill.parentElement; node && node !== section; node = node.parentElement) {
+      expect(node.className.split(' ')).not.toContain('relative');
+    }
+  });
+
   /**
    * DESIGN gives the `.line` key column two widths — 108px in the rail arrangement,
    * 96px in a zone card — so the width has to be READ from the section's placement

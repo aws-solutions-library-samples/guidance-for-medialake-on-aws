@@ -47,7 +47,7 @@ class TestDelegationDomain:
         from domain.delegation import DelegationPosture, default_posture
 
         # Delegated by default.
-        for cap in ("branding", "features", "limits", "connectors", "collection_types"):
+        for cap in ("branding", "features", "limits", "connectors"):
             assert default_posture(cap) is DelegationPosture.DELEGATED
         # Reserved by default.
         for cap in ("bucket_infrastructure", "capability_registry", "regions_satellites"):

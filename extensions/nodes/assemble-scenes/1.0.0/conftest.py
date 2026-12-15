@@ -1,4 +1,4 @@
-"""Test harness for the assemble-scenes node (1.0.0).
+"""Test harness for the assemble-scenes node.
 
 Adds the node's ``src/`` and the ``node-middleware-python`` layer to ``sys.path`` at
 collection time so ``from handler import ...`` and ``from node_middleware import ...``

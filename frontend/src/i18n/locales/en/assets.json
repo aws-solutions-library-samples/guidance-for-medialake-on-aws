@@ -1225,7 +1225,8 @@
   "SHOWCASE": {
     "LOADING": "Loading assets",
     "EMPTY_TITLE": "No assets found",
-    "EMPTY_DESCRIPTION": "Upload assets or adjust your filters to see results here."
+    "EMPTY_DESCRIPTION": "Upload assets or adjust your filters to see results here.",
+    "EMPTY_DESCRIPTION_READ_ONLY": "Adjust your filters, or ask an editor to add assets."
   },
   "PROVENANCE": {
     "TITLE": "Provenance",
@@ -1536,5 +1537,8 @@
     "ASKED": "Asked {{date}}",
     "DOWNLOADS_NOTE": "Retrievals a download starts are listed with that download.",
     "DOWNLOADS_LINK": "Show downloads"
+  },
+  "UPSCALE": {
+    "MENU": "Upscale"
   }
 }

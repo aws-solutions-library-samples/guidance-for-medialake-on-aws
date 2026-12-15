@@ -46,6 +46,12 @@ import {
     checkSegmentPrompt,
     type StoredSegmentRequest,
 } from '../infra/profiles/sam-async.js';
+import {
+    SeedvrContractError,
+    buildSeedvrRequest,
+    upscaleSource,
+    type StoredUpscaleRequest,
+} from '../infra/profiles/seedvr-async.js';
 import { deadlineMsFor, queueAllowanceMs } from '../domain/job-deadlines.js';
 import { AWS_TRANSCRIBE_PROVIDER_ID } from '../infra/transcribe-jobs.js';
 import { jobIdForKey } from './idempotency.js';
@@ -324,6 +330,44 @@ export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult
                 throw new InvocationInputError(`Model '${refLabel}': ${error.message}`);
             }
             throw error;
+        }
+    }
+    // `/upscale` needs a model that declares the `upscale` capability and the request's task
+    // among its own; the request is validated against the container's contract here, so a bad
+    // option is a typed 422 before a job exists and not a failed job later.
+    if (args.invocationType === 'media_upscale') {
+        if (!(resolvedModel.capabilities ?? []).includes('upscale')) {
+            throw new CapabilityNotDeclaredError(
+                `Model '${refLabel}' does not declare the 'upscale' capability: it does not enlarge video or images.`,
+            );
+        }
+        const upscaleRequest = args.requestPayload as unknown as StoredUpscaleRequest;
+        try {
+            upscaleSource(upscaleRequest);
+            buildSeedvrRequest({
+                tenantId: ctx.tenantId,
+                jobId: 'check',
+                request: upscaleRequest,
+                sourceUri: 's3://check/source',
+                resultPrefix: 's3://check/results/',
+            });
+        } catch (error) {
+            if (error instanceof SeedvrContractError) {
+                throw new InvocationInputError(`Model '${refLabel}': ${error.message}`);
+            }
+            throw error;
+        }
+        const declared = resolvedModel.upscale;
+        if (declared && !declared.tasks.includes(upscaleRequest.task)) {
+            throw new InvocationInputError(
+                `Model '${refLabel}' does not serve '${upscaleRequest.task}' (it serves ${declared.tasks.join(', ')}).`,
+            );
+        }
+        const factor = upscaleRequest.options?.scale;
+        if (declared && typeof factor === 'number' && factor > declared.maxScale) {
+            throw new InvocationInputError(
+                `Model '${refLabel}': options.scale ${factor} is above the model's limit of ${declared.maxScale}.`,
+            );
         }
     }
     if (requestModeOf(args.requestPayload) === 'audio-transcribe') {

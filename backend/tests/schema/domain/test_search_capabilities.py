@@ -72,7 +72,7 @@ class TestVocabularies:
         assert {"always", "authorizedOnly", "never"} == ALLOWED_RESULT_RETURN_ELIGIBLE
 
     def test_result_return_defaults_to_always_and_is_declared_not_enforced(self):
-        """Field-level return authz is Phase 2+; Phase 1 declares the capability."""
+        """Field-level return authz is not yet enforced; the capability is declared."""
         assert _entry()["resultReturnEligible"] == "always"
 
     def test_every_derived_keyword_value_is_in_the_vocabulary(self):

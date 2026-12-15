@@ -22,7 +22,7 @@ dependencies = [
     # The Lambda Python runtime's bundled boto3 lags the SageMaker API the
     # sagemaker-async driver calls: it rejects ProductionVariants[].
     # VariantInstanceProvisionTimeoutInSeconds and InstancePools at CreateEndpointConfig
-    # (found in the runtime-models Phase 1 gate). The layer sits ahead of the runtime on
+    # (found in the runtime-models gate). The layer sits ahead of the runtime on
     # sys.path, so pinning boto3 here is what the driver actually imports.
     "boto3>=1.43.96,<2",
     "PyYAML>=6.0,<7",

@@ -180,10 +180,10 @@ class ModelsServiceStack(Stack):
 
         # ── Pipeline data bucket for the inline media-embedding path ───
         # Imported from SSM rather than taken as a cross-stack reference. Passing
-        # `DataPlaneStack.pipeline_data_bucket.bucket` in directly works on a full
+        # `DataPlaneStack.runtime_data_bucket.bucket` in directly works on a full
         # deploy but creates a CloudFormation export/import edge, and this stack is
         # routinely deployed with `--exclusively` — which failed with "No export named
-        # ml2-uat-DataPlaneStack:ExportsOutputRefPipelineDataBucket... found" because
+        # ml2-uat-DataPlaneStack:ExportsOutputRefRuntimeDataBucket... found" because
         # the producing stack had not been updated to publish it. The repo already
         # imports this same bucket by SSM name in `PipelineNodeBuildStack`.
         # The derived bucket holds the filmstrip frames the Decider scores; /decide checks
@@ -205,10 +205,10 @@ class ModelsServiceStack(Stack):
         if pipeline_bucket is None:
             pipeline_bucket = s3.Bucket.from_bucket_name(
                 self,
-                "PipelineDataBucket",
+                "RuntimeDataBucket",
                 ssm.StringParameter.value_for_string_parameter(
                     self,
-                    SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment),
+                    SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment),
                 ),
             )
 
@@ -259,7 +259,7 @@ class ModelsServiceStack(Stack):
             if pipeline_bucket is not None
             else ssm.StringParameter.value_for_string_parameter(
                 self,
-                SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment),
+                SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment),
             )
         )
 

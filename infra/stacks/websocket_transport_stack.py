@@ -33,7 +33,6 @@ from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_events as events
 from aws_cdk import aws_iam as iam
-from aws_cdk import aws_kms as kms
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_logs as logs
@@ -42,17 +41,35 @@ from aws_cdk import aws_ssm as ssm
 from constants import (
     CloudWatch,
     CollectionsService,
+    DynamoDB,
     Lambda,
     LambdaLayers,
+    ResourceNames,
     SSMPaths,
 )
 from constructs._cdk import Construct
 from constructs.core import ManagedQueue, ManagedQueueProps, import_observability
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
+from constructs.data.buffered_subscription import BufferedSubscription, BufferedSubscriptionProps
 from constructs.data.tables import DynamoDBTable, DynamoDBTableProps
 from constructs.edge.websocket_api import WebSocketApi, WebSocketApiProps
 
 _WEBSOCKET_TRANSPORT_SRC = "backend/src/websocket_transport"
+
+#: Env var the collections subscribe hook and the access-revocation worker read the
+#: projection table name from.
+AUTHZ_PROJECTION_TABLE_ENV = "AUTHZ_PROJECTION_TABLE_NAME"
+
+#: Env var the collections subscribe hook reads the Collections table name from (the
+#: fallback for a collection whose projection row has not arrived yet).
+COLLECTIONS_TABLE_ENV = CollectionsService.TABLE_ENV_VAR
+
+#: Env var the same two read the tenant config table name from (the tenant-wide grant
+#: setting, ``collections.tenant_wide_grants_enabled``).
+TENANTS_TABLE_ENV = "TENANTS_TABLE_NAME"
+
+#: Logical queue name (and discovery name) of the access-revocation subscription.
+ACCESS_REVOCATION_NAME = "websocket-access-revocation"
 
 
 @dataclass
@@ -96,38 +113,50 @@ class WebsocketTransportStack(Stack):
         )
 
         # Subscribe-authorizer hooks resolve their own resource on $default:
-        # collections (collections:collection:{id}) and comments (comments:asset:{id}).
-        #
-        # OPTIONAL wiring: the collections authz table is looked up at SYNTH time
-        # so a deployment where the collections domain is absent (its SSM table
-        # params were never written) still deploys the realtime transport rather
-        # than hard-failing on an unresolvable ``{{resolve:ssm:...}}`` reference.
-        # When absent, the collections subscribe hook fails closed at runtime
-        # (COLLECTIONS_TABLE_NAME unset) — the documented behavior — and no other
-        # channel/domain is affected.
+        # collections (collections:collection:{id}) from Auth's projection (below), and
+        # comments (comments:asset:{id}).
         default_route_environment: dict[str, str] = {}
-        subscribe_authz_read_tables: list[dynamodb.ITable] = []
-        collections_table_name = self._optional_ssm_lookup(
-            CollectionsService.SSMPaths.table_name(props.resource_prefix, props.environment)
+
+        # Auth's projection of collection access facts, read for the subscribe check. Same
+        # deterministic-name import ApiStack's other tables use (ApiStack is a dependency
+        # of this stack), so a deployment without Collections still deploys.
+        projection_table_name = ResourceNames.table_name(
+            DynamoDB.AUTHZ_PROJECTION_TABLE, props.environment, props.resource_prefix
         )
-        collections_table_arn = self._optional_ssm_lookup(
-            CollectionsService.SSMPaths.table_arn(props.resource_prefix, props.environment)
+        projection_table = dynamodb.Table.from_table_name(
+            self, "AuthzProjectionTableForSubscribeAuthz", projection_table_name
         )
-        if collections_table_name and collections_table_arn:
-            collections_table = dynamodb.Table.from_table_attributes(
-                self,
-                "CollectionsTableForSubscribeAuthz",
-                table_arn=collections_table_arn,
-                encryption_key=kms.Key.from_key_arn(
-                    self,
-                    "CollectionsTableKmsKey",
-                    ssm.StringParameter.value_for_string_parameter(
-                        self, SSMPaths.core_kms_key_arn(props.resource_prefix, props.environment)
-                    ),
-                ),
-            )
-            default_route_environment[CollectionsService.TABLE_ENV_VAR] = collections_table_name
-            subscribe_authz_read_tables.append(collections_table)
+        # The collections hook (and the access-revocation worker below) read the rows by
+        # this name. Without it the hook fails closed and no collection channel subscribes.
+        default_route_environment[AUTHZ_PROJECTION_TABLE_ENV] = projection_table_name
+
+        # The Collections table, read for one thing: the collection's own row when the
+        # projection has none yet (created a moment ago). Same deterministic name the other
+        # stacks use. The hook reads the name from this env var; without it a missing
+        # projection row simply denies.
+        collections_table_name = ResourceNames.table_name(
+            CollectionsService.COLLECTIONS_TABLE, props.environment, props.resource_prefix
+        )
+        collections_table = dynamodb.Table.from_table_name(
+            self, "CollectionsTableForSubscribeAuthz", collections_table_name
+        )
+        default_route_environment[COLLECTIONS_TABLE_ENV] = collections_table_name
+        # The table is encrypted with the core key, and DynamoDB decrypts with the caller's
+        # credentials.
+        core_kms_key_arn = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.core_kms_key_arn(props.resource_prefix, props.environment)
+        )
+
+        # The tenant config row holds the tenant setting a tenant-wide grant depends on
+        # (``collections.tenant_wide_grants_enabled``). Imported by its deterministic name,
+        # read with ``GetItem`` only; without it the hook treats the setting as off.
+        tenants_table_name = ResourceNames.table_name(
+            "config", props.environment, props.resource_prefix
+        )
+        tenants_table = dynamodb.Table.from_table_name(
+            self, "TenantConfigTableForSubscribeAuthz", tenants_table_name
+        )
+        default_route_environment[TENANTS_TABLE_ENV] = tenants_table_name
 
         # The WebSocket API (bundled from the websocket_transport package).
         self._websocket_api = WebSocketApi(
@@ -140,49 +169,23 @@ class WebsocketTransportStack(Stack):
                 cognito_user_pool_id=user_pool_id,
                 log_retention=self._log_retention,
                 default_route_environment=default_route_environment,
-                subscribe_authz_read_tables=subscribe_authz_read_tables,
+                subscribe_authz_projection_tables=[projection_table],
+                subscribe_collections_tables=[collections_table],
+                subscribe_collections_key_arns=[core_kms_key_arn],
+                subscribe_tenant_config_tables=[tenants_table],
             ),
         )
 
         # Central envelope fan-out: EventBridge rule → SQS buffer → fan-out Lambda.
         self._create_realtime_fanout(props)
 
+        # Drop a collection subscription when an access change takes the subscriber's
+        # level below viewer.
+        self._create_access_revocation(
+            props, projection_table, projection_table_name, tenants_table, tenants_table_name
+        )
+
         self._create_outputs()
-
-    # --------------------------------------------------------------- ssm helper
-    def _optional_ssm_lookup(self, name: str) -> str | None:
-        """Return an SSM parameter value at SYNTH time, or None if it is absent.
-
-        Uses a direct SSM read with the synth-time credentials so a parameter
-        that does not exist (e.g. an optional cross-domain table in an
-        environment where that domain was never deployed) degrades gracefully
-        instead of producing an unresolvable ``{{resolve:ssm:...}}`` reference
-        that fails the whole stack at deploy time.
-        """
-        try:
-            import os
-
-            import boto3
-            from aws_cdk import Token
-
-            # Read from the region THIS stack deploys to. The CLI region is only a
-            # fallback for an env-agnostic stack (unit tests): once environments
-            # span regions, the CLI region names some other environment's parameters.
-            region = (
-                (None if Token.is_unresolved(self.region) else self.region)
-                or os.environ.get("CDK_DEFAULT_REGION")
-                or os.environ.get("AWS_REGION")
-            )
-            if not region:
-                return None
-            return (
-                boto3.client("ssm", region_name=region)
-                .get_parameter(Name=name)
-                .get("Parameter", {})
-                .get("Value")
-            )
-        except Exception:  # noqa: BLE001 — absent/unreadable param → optional wiring skipped
-            return None
 
     # ------------------------------------------------------------------ layers
     def _get_powertools_layer(self) -> lambda_.ILayerVersion:
@@ -334,6 +337,109 @@ class WebsocketTransportStack(Stack):
             )
         )
         return fn
+
+    # ------------------------------------------------------- access revocation
+    def _create_access_revocation(
+        self,
+        props: WebsocketTransportStackProps,
+        projection_table: dynamodb.ITable,
+        projection_table_name: str,
+        tenants_table: dynamodb.ITable,
+        tenants_table_name: str,
+    ) -> None:
+        """``CollectionAccessChanged`` → queue (DLQ + alarms) → the subscription-drop worker.
+
+        The worker finds the connections subscribed to the changed collection's channel and
+        removes the subscription of each whose user can no longer read it. It reads the
+        connection rows and subscription index (and deletes subscription rows), and reads
+        the projection for the collection's ancestors: ``GetItem`` and ``BatchGetItem``
+        only, no write. It publishes nothing and calls no WebSocket API; the client simply
+        stops receiving.
+        """
+        prefix, environment = props.resource_prefix, props.environment
+        function_name = f"{prefix}-{environment}-{ACCESS_REVOCATION_NAME}"
+        log_group = logs.LogGroup(
+            self,
+            "AccessRevocationLogGroup",
+            log_group_name=f"/aws/lambda/{function_name}",
+            retention=self._log_retention,
+            removal_policy=props.removal_policy,
+        )
+        fn = lambda_.Function(
+            self,
+            "AccessRevocationFunction",
+            function_name=function_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="ws.access_revocation.handler",
+            code=lambda_.Code.from_asset(
+                _WEBSOCKET_TRANSPORT_SRC,
+                exclude=[
+                    "**/__pycache__",
+                    "**/*.pyc",
+                    "**/tests/**",
+                    "**/.venv/**",
+                    ".venv/**",
+                    "**/.pytest_cache/**",
+                    "uv.lock",
+                ],
+            ),
+            timeout=Duration.seconds(60),
+            memory_size=Lambda.Memory.API_LIGHT,
+            layers=[self._powertools_layer, self._shared_utils_layer],
+            tracing=lambda_.Tracing.ACTIVE,
+            environment={
+                "CONNECTIONS_TABLE": self._connections_table.table_name,
+                AUTHZ_PROJECTION_TABLE_ENV: projection_table_name,
+                TENANTS_TABLE_ENV: tenants_table_name,
+                "POWERTOOLS_SERVICE_NAME": ACCESS_REVOCATION_NAME,
+                "POWERTOOLS_METRICS_NAMESPACE": f"{prefix}/WebsocketTransport",
+                "POWERTOOLS_LOG_LEVEL": "INFO",
+                "LOG_LEVEL": "INFO",
+            },
+            log_group=log_group,
+        )
+        # Subscriptions: list who is on a channel, read each connection, delete rows.
+        self._connections_table.grant_read_write_data(fn)
+        # The table ARN alone (``Table.grant`` would add ``/index/*``, which is never read).
+        iam.Grant.add_to_principal(
+            grantee=fn,
+            actions=["dynamodb:GetItem", "dynamodb:BatchGetItem"],
+            resource_arns=[projection_table.table_arn],
+        )
+        # The tenant-wide grant setting, so it keeps a subscription the subscribe check allowed.
+        iam.Grant.add_to_principal(
+            grantee=fn, actions=["dynamodb:GetItem"], resource_arns=[tenants_table.table_arn]
+        )
+
+        subscription = BufferedSubscription(
+            self,
+            "AccessRevocationSubscription",
+            BufferedSubscriptionProps(
+                name=ACCESS_REVOCATION_NAME,
+                environment=environment,
+                resource_prefix=prefix,
+                domain="websocket_transport",
+                event_bus=events.EventBus.from_event_bus_name(
+                    self, "AccessEventBus", props.event_bus_name
+                ),
+                event_pattern=events.EventPattern(
+                    source=[CollectionsService.EVENT_SOURCE],
+                    detail_type=[CollectionsService.EventTypes.COLLECTION_ACCESS_CHANGED],
+                ),
+                function=fn,
+                observability=import_observability(
+                    self,
+                    resource_prefix=prefix,
+                    environment=environment,
+                    construct_id="AccessRevocationObservability",
+                ),
+                # A burst of grant changes must not turn into unbounded table reads.
+                max_concurrency=5,
+            ),
+        )
+        self._access_revocation_queue = subscription.queue
+        self._access_revocation_lambda = fn
 
     # ----------------------------------------------------------------- outputs
     def _create_outputs(self) -> None:

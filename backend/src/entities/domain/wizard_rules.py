@@ -76,6 +76,7 @@ from domain.view_semantics import (
     TIMELINE_FIELD_TYPES,
     FieldSet,
     RelationshipContract,
+    far_side_types,
 )
 
 __all__ = [
@@ -240,6 +241,10 @@ class TypeSignals:
     #: ``savedFilters`` may legally reference (``ENTITYVIEW-023``). ``None`` = unknown,
     #: which skips the check rather than stripping a filter nobody judged.
     asset_predicate_fields: frozenset[str] | None = None
+    #: Entity types whose catalog row declares a geo display role — the types a
+    #: relationship-sourced map can plot (``ResolutionInputs.geo_types``). ``None`` =
+    #: unknown, which never proposes a relationship map.
+    geo_types: frozenset[str] | None = None
 
     # -- derived, and each one is a named signal --------------------------------
 
@@ -319,6 +324,27 @@ class TypeSignals:
     def relationship_reach(self) -> int:
         return len([c for c in (self.relationships or {}).values() if not c.deprecated])
 
+    @property
+    def geo_relationships(self) -> tuple[str, ...]:
+        """Live relationships whose FAR side can carry a point, sorted by id.
+
+        The facts a map needs when the type has no point of its own: a story place has no
+        coordinate, but its ``depicts`` edges face real locations, each of which does. The
+        far side is judged exactly as ENTITYVIEW-047 judges it (``far_side_types``), so the
+        wizard never proposes a binding the validator would refuse. Empty when either fact
+        is unknown — unknown proposes nothing.
+        """
+        if self.geo_types is None or self.relationships is None:
+            return ()
+        return tuple(
+            sorted(
+                contract.id
+                for contract in self.relationships.values()
+                if not contract.deprecated
+                and far_side_types(contract, self.entity_type_id) & self.geo_types
+            )
+        )
+
     def _fields_of_types(self, tokens: tuple[str, ...]) -> tuple[str, ...]:
         """Fields of the given declared types, in the type's own DECLARATION order.
 
@@ -359,6 +385,7 @@ def detect_signals(
     relationship_types: dict[str, RelationshipContract] | None = None,
     relationship_catalog_authoritative: bool = True,
     asset_predicate_fields: frozenset[str] | None = None,
+    geo_types: frozenset[str] | None = None,
 ) -> TypeSignals:
     """Build the facts from the same inputs the semantic validator takes.
 
@@ -386,6 +413,7 @@ def detect_signals(
         relationships=relationships,
         asset_plane_known=None if asset_predicate_fields is None else True,
         asset_predicate_fields=asset_predicate_fields,
+        geo_types=geo_types,
     )
 
 
@@ -806,16 +834,22 @@ def plan_view(archetype_body: Any, signals: TypeSignals) -> WizardPlan:
         # `domain.view_diff` already uses for id-less sections).
         section_id = str(raw.get("id") or f"#{index}")
         component = str(raw.get("component") or "")
+        # A map on a type with no point of its own is re-pointed at a relationship that
+        # faces located things BEFORE it is judged, rather than hidden for want of a geo
+        # field: that is the only map such a type can have (a story place maps its
+        # shooting locations). Recorded as the rebound binding, so the review step says so.
+        raw, relationship_rebound = _rebind_map_to_relationship(raw, component, signals)
         signal, hidden_reason = _justify(component, raw, signals)
         planned_body = dict(raw)
         dropped: str | None = None
-        rebound: str | None = None
+        rebound: str | None = relationship_rebound
         if hidden_reason is None:
             # The archetype may name fields THIS type does not have while having its own
             # of the required kind — an episode with `airDate` under an archetype written
             # for `startDate`/`endDate`. Re-pointing is the whole job; refusing would hide
             # a section the type can perfectly well support.
-            planned_body, rebound = _rebind_fields(planned_body, component, signals)
+            planned_body, fields_rebound = _rebind_fields(planned_body, component, signals)
+            rebound = rebound or fields_rebound
             planned_body, pruned = _prune_references(planned_body, component, signals)
             if pruned:
                 dropped = ", ".join(pruned)
@@ -900,6 +934,48 @@ def _unbindable_title(header: dict[str, Any], signals: TypeSignals) -> str | Non
 #: interval shape every shipped timeline uses (a start and an end) and because a
 #: timeline of eight dates is a table.
 MAX_REBOUND_TEMPORAL_FIELDS = 2
+
+
+def _rebind_map_to_relationship(
+    section: dict[str, Any], component: str, signals: TypeSignals
+) -> tuple[dict[str, Any], str | None]:
+    """Re-point a fields-bound map at a geo-capable relationship, when the type needs it.
+
+    Only when every condition holds, because each one is a fact rather than a guess:
+    the section is a ``map`` with no relationship source yet, the type's declared field
+    types are KNOWN and include no ``geoPoint`` (so its own-fields map could never plot),
+    and at least one live relationship faces a type with a geo display role. The first
+    such relationship by id is chosen — deterministic, and the author can change it.
+
+    The section keeps its id, label, placement and style. Its own-fields binding comes
+    off (it names fields this type does not have — ``ENTITYVIEW-021``), and the profile
+    carries the relationship's date edge fields when the contract declares them, so the
+    pins get a period without the wizard inventing a category.
+    """
+    if component != "map" or isinstance(section.get("relationshipProfile"), dict):
+        return section, None
+    if not signals.types_known or signals.geo_fields:
+        return section, None
+    candidates = signals.geo_relationships
+    if not candidates:
+        return section, None
+    relationship_type = candidates[0]
+    contract = (signals.relationships or {}).get(relationship_type)
+    known_edge_fields = contract.edge_fields if contract is not None else None
+    profile: dict[str, Any] = {"relationshipType": relationship_type}
+    if known_edge_fields:
+        dates = [name for name in ("startDate", "endDate") if name in known_edge_fields]
+        if dates:
+            profile["edgeFields"] = dates
+    rebound = dict(section)
+    rebound["relationshipProfile"] = profile
+    bindings = dict(rebound.get("bindings") or {})
+    bindings.pop("fields", None)
+    if bindings:
+        rebound["bindings"] = bindings
+    else:
+        rebound.pop("bindings", None)
+    return rebound, relationship_type
 
 
 def _rebind_fields(
@@ -1022,25 +1098,26 @@ def _strip_unbindable(section: dict[str, Any], component: str) -> tuple[dict[str
     """
     contract = COMPONENT_CONTRACTS.get(component)
     stripped = dict(section)
+    named: list[str] = []
+    # A component may read BOTH channels — `map` and `timeline` plot the page entity's
+    # own fields and a relationship's counterparts — so each channel is stripped on its
+    # own terms rather than the first match winning. Stopping after the profile left a
+    # hidden map still binding `coordinates` on a type that has none (ENTITYVIEW-021).
     if contract is not None and contract.consumes_relationship_profile:
         profile = stripped.pop("relationshipProfile", None)
-        named = ""
         if isinstance(profile, dict) and isinstance(profile.get("relationshipType"), str):
-            named = profile["relationshipType"]
-        return stripped, named or None
+            named.append(profile["relationshipType"])
     if contract is not None and contract.field_bindings:
         bindings = dict(stripped.get("bindings") or {})
-        dropped: list[str] = []
         for key in contract.field_bindings:
             value = bindings.pop(key, None)
             if isinstance(value, list):
-                dropped.extend(str(item) for item in value)
+                named.extend(str(item) for item in value)
         if bindings:
             stripped["bindings"] = bindings
         else:
             stripped.pop("bindings", None)
-        return stripped, ", ".join(dropped) or None
-    return stripped, None
+    return stripped, ", ".join(item for item in named if item) or None
 
 
 def _justify(
@@ -1054,6 +1131,17 @@ def _justify(
     build does not understand, and hiding its sections would be a guess.
     """
     contract = COMPONENT_CONTRACTS.get(component)
+    has_profile = isinstance(section.get("relationshipProfile"), dict)
+
+    # A relationship-sourced map or timeline is justified by its RELATIONSHIP, exactly
+    # like a relationship list: a narrative location has no geo field of its own, and its
+    # map of shooting locations is the reason its page exists. Judging it by the page
+    # type's geo fields would hide the one map that type can have.
+    if component in ("map", "timeline") and has_profile:
+        return (
+            SIGNAL_GEO_FIELD if component == "map" else SIGNAL_TEMPORAL_FIELD,
+            _relationship_reason(section, signals),
+        )
 
     if component == "map":
         if not signals.types_known:

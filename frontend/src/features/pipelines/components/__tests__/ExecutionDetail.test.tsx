@@ -6,13 +6,25 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockUseExecution = vi.fn();
 const mockUseExecutionTimeline = vi.fn();
+const { mockUseExecutionSnapshot, mockUseBranchesTaken, mockUseAssetTitles } = vi.hoisted(() => ({
+  mockUseExecutionSnapshot: vi.fn(),
+  mockUseBranchesTaken: vi.fn(),
+  mockUseAssetTitles: vi.fn(),
+}));
 vi.mock('../../api/executions', () => ({
   useExecution: (id: string) => mockUseExecution(id),
   useExecutionTimeline: (id: string, live: boolean) => mockUseExecutionTimeline(id, live),
+  // Unset, these read as "nothing known": no as-ran definition, no branch, no title.
+  useExecutionSnapshot: (id: string) => mockUseExecutionSnapshot(id) ?? { data: undefined },
+  useBranchesTaken: (...args: unknown[]) => mockUseBranchesTaken(...args) ?? new Map(),
+}));
+vi.mock('@/features/entities/api/assetTitles', () => ({
+  useAssetTitles: (ids: string[]) => mockUseAssetTitles(ids) ?? {},
 }));
 
 // The inspector panel is stubbed so these tests assert WHERE it is rendered and
@@ -256,5 +268,130 @@ describe('ExecutionDetail scoped to a host asset', () => {
     // the asset-detail Pipelines tab.
     expect(screen.getByTestId('involved-assets')).toBeInTheDocument();
     expect(screen.getByTestId('asset-chip')).toBeInTheDocument();
+  });
+});
+
+// A failed run, a conditional step and the compiler's own states
+
+describe('ExecutionDetail on a run the walkthrough found hard to read', () => {
+  const FAILED = {
+    ...EXECUTION,
+    pipelineId: 'p1',
+    status: 'failed',
+    errorType: 'NodeExecutionFailed',
+    errorMessage: "Node 'wait_for_job' failed during execution.",
+    inputSubjects: [{ assetId: 'ast-1' }],
+  };
+  const entry = (stepName: string, status: string, extra: Record<string, unknown> = {}) => ({
+    executionId: 'e1',
+    stepName,
+    attempt: 0,
+    status,
+    attemptCount: 1,
+    attempts: [],
+    ...extra,
+  });
+  const TIMELINE = [
+    entry('needs_mezzanine', 'succeeded', { nodeInstanceId: 'n_route', nodeVersion: '1.0.0' }),
+    entry('needs_mezzanine__choice', 'succeeded'),
+    entry('wait_for_job', 'failed', {
+      endTime: '2026-07-05T00:00:40Z',
+      errorType: 'ExternalJobFailed',
+      errorMessage: '1030: Video codec [dirac] is not a supported input video codec',
+    }),
+    entry('Handle_n_wait_Error', 'failed', { endTime: '2026-07-05T00:00:41Z' }),
+  ];
+  const SNAPSHOT = {
+    configuration: {
+      nodes: [
+        {
+          instanceId: 'n_route',
+          alias: 'needs_mezzanine',
+          label: 'Needs a Mezzanine?',
+          nodeType: 'conditional-branch',
+          version: '1.0.0',
+          configuration: { branches: [{ id: 'mezzanine', label: 'Codec not readable' }] },
+        },
+        { instanceId: 'n_wait', alias: 'wait_for_job', label: 'Wait for Job', nodeType: 'wait' },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    mockUseExecution.mockReturnValue({ data: FAILED, isLoading: false });
+    mockUseExecutionTimeline.mockReturnValue({ data: TIMELINE, isLoading: false });
+    mockUseExecutionSnapshot.mockReturnValue({ data: SNAPSHOT });
+    mockUseBranchesTaken.mockReturnValue(new Map([['needs_mezzanine', 'branch_mezzanine']]));
+    mockUseAssetTitles.mockReturnValue({ 'ast-1': 'vc2_dirac.mov' });
+  });
+
+  it("leads the error with the failed step and that step's own reason", () => {
+    // The run-level message only says "Node 'wait_for_job' failed during execution."
+    render(<ExecutionDetail executionId="e1" />);
+    expect(screen.getByTestId('execution-go-to-failed-step')).toHaveTextContent('Wait for Job');
+    expect(screen.getByTestId('execution-failed-step')).toHaveTextContent('ExternalJobFailed');
+    expect(screen.getByTestId('execution-failed-step-message')).toHaveTextContent(
+      'Video codec [dirac] is not a supported input video codec'
+    );
+    // What the run itself reported is kept, as the lesser fact.
+    expect(screen.getByTestId('execution-run-error')).toHaveTextContent(
+      "Node 'wait_for_job' failed during execution."
+    );
+  });
+
+  it('hides the compiler states until asked, and says how many there are', async () => {
+    render(<ExecutionDetail executionId="e1" />);
+    const names = () => screen.getAllByTestId('step-name').map((el) => el.textContent);
+    expect(names()).toEqual(['Needs a Mezzanine?', 'Wait for Job']);
+
+    await userEvent.click(screen.getByRole('switch'));
+    expect(names()).toEqual([
+      'Needs a Mezzanine?',
+      'needs_mezzanine__choice',
+      'Wait for Job',
+      'Handle_n_wait_Error',
+    ]);
+  });
+
+  it('names steps as the canvas does, keeping the alias and the node type beside it', () => {
+    render(<ExecutionDetail executionId="e1" />);
+    const row = screen.getByText('Needs a Mezzanine?').closest('li')!;
+    expect(row).toHaveTextContent('needs_mezzanine');
+    expect(row).toHaveTextContent('conditional-branch@1.0.0');
+  });
+
+  it('says which branch a conditional step took', () => {
+    render(<ExecutionDetail executionId="e1" />);
+    // Asked only for the conditional step, and answered in the author's words.
+    expect(mockUseBranchesTaken).toHaveBeenLastCalledWith('p1', 'e1', ['needs_mezzanine']);
+    expect(screen.getByText('Needs a Mezzanine?').closest('li')).toHaveTextContent(
+      'PIPELINES.EXECUTIONS.DETAIL.BRANCH_TAKEN'
+    );
+  });
+
+  it('names the file the run worked on, from the run or else the input asset', () => {
+    const { unmount } = render(<ExecutionDetail executionId="e1" />);
+    expect(screen.getByTestId('execution-file-name')).toHaveTextContent('vc2_dirac.mov');
+    expect(mockUseAssetTitles).toHaveBeenLastCalledWith(['ast-1']);
+    unmount();
+
+    // A run that recorded the name needs no asset read.
+    mockUseExecution.mockReturnValue({
+      data: { ...FAILED, subjectName: 'recorded.mov' },
+      isLoading: false,
+    });
+    render(<ExecutionDetail executionId="e1" />);
+    expect(screen.getByTestId('execution-file-name')).toHaveTextContent('recorded.mov');
+    expect(mockUseAssetTitles).toHaveBeenLastCalledWith([]);
+  });
+
+  it('offers a close button only when its host can close it', async () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<ExecutionDetail executionId="e1" />);
+    expect(screen.queryByTestId('execution-detail-close')).toBeNull();
+
+    rerender(<ExecutionDetail executionId="e1" onClose={onClose} />);
+    await userEvent.click(screen.getByTestId('execution-detail-close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

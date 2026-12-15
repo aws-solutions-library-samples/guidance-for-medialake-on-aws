@@ -47,7 +47,7 @@ class ENV:
     RESOURCE_PREFIX = "RESOURCE_PREFIX"
     ENVIRONMENT = "ENVIRONMENT"
     REGION = "AWS_REGION"
-    #: Not yet set by ``ModelRuntimeStack`` (follow-up pending): the pipeline-data
+    #: Not yet set by ``ModelRuntimeStack`` (follow-up pending): the runtime-data
     #: bucket that holds the ``audio-models/<id>/async-*`` prefixes, and its KMS key
     #: (``AsyncInferenceConfig.OutputConfig.KmsKeyId``).
     IO_BUCKET = "MODELCTL_IO_BUCKET"

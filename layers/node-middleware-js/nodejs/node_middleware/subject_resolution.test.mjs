@@ -1,6 +1,6 @@
 /**
  * Declared-subject resolution, `{{subject.*}}` and `{{assets.*}}` in the JS
- * middleware — peers of the Python decorator's Phase 2.5, `subject_refs.py` and
+ * middleware — peers of the Python decorator's subject resolution, `subject_refs.py` and
  * `asset_preflight.py`. Before this the JS runtime left `ctx.subject` null and
  * passed both reference kinds through as literal strings.
  *

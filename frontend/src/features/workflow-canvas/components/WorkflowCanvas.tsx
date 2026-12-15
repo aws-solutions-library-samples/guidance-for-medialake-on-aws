@@ -1265,6 +1265,9 @@ export const WorkflowCanvas = ({
             {pipelineId && (
               <PipelineRunsDock
                 pipelineId={pipelineId}
+                // The editor is where test runs are started, so the run just
+                // made by "Run Test" has to be in the list it opens.
+                defaultIncludeTest
                 isOpen={isRunsDockOpen}
                 onClose={() => setIsRunsDockOpen(false)}
               />

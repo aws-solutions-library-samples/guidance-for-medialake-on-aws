@@ -6,7 +6,8 @@
  * - `GET    connectors/{id}/sources`                       watched sources + their state
  * - `PUT    connectors/{id}/sources/{sourceRef}`  `{label?}` watch (fires an observe)
  * - `DELETE connectors/{id}/sources/{sourceRef}`           stop watching (asset kept)
- * - `GET    connectors/{id}/sources/available?q&cursor&limit` what could be watched
+ * - `GET    connectors/{id}/sources/available?q&cursor&limit&parent` what could be watched
+ *   (`parent`: the entries inside one parent, for a type whose worker lists a tree)
  *
  * Kept apart from `./index` on purpose: it imports nothing from there, so a module
  * that mocks the connector hooks wholesale does not take these down with it.
@@ -35,8 +36,8 @@ const connectorRootKeys = createQueryKeys('connectors');
 export const connectorSourceKeys = {
   all: ['connectors', 'sources'] as const,
   list: (connectorId: string) => [...connectorSourceKeys.all, 'list', connectorId] as const,
-  available: (connectorId: string, query: string) =>
-    [...connectorSourceKeys.all, 'available', connectorId, query] as const,
+  available: (connectorId: string, query: string, parent = '') =>
+    [...connectorSourceKeys.all, 'available', connectorId, query, parent] as const,
 };
 
 /** How often the watched sources are re-read while any of them is still growing. */
@@ -174,15 +175,16 @@ export function useUnwatchSource() {
 export function useAvailableSources(
   connectorId: string | undefined,
   query: string,
-  { enabled = true }: { enabled?: boolean } = {}
+  { enabled = true, parent }: { enabled?: boolean; parent?: string } = {}
 ) {
   const q = query.trim();
   return useInfiniteQuery({
-    queryKey: connectorSourceKeys.available(connectorId ?? '', q),
+    queryKey: connectorSourceKeys.available(connectorId ?? '', q, parent ?? ''),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
       if (q) params.set('q', q);
+      if (parent) params.set('parent', parent);
       if (pageParam) params.set('cursor', pageParam);
       params.set('limit', String(AVAILABLE_SOURCES_PAGE_SIZE));
       const response = await api.get<ApiResponse<AvailableSourcesPage>>(
@@ -224,6 +226,45 @@ export function useRepublishSource() {
     },
     onError: (error, { connectorId, sourceRef }) => {
       logger.error('[useRepublishSource] Failed', {
+        connectorId,
+        sourceRef,
+        code: error.code,
+        correlationId: error.correlationId,
+      });
+    },
+  });
+}
+
+/**
+ * Sync one watched source of a connector whose worker runs its own sync
+ * (`POST connectors/{id}/sources/{sourceRef}/sync`). Answers `{syncId, sourceRef}`; a
+ * connector already syncing answers 409.
+ */
+export function useTriggerSourceSync() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    { syncId: string; sourceRef?: string },
+    ApiError,
+    { connectorId: string; sourceRef: string }
+  >({
+    mutationFn: async ({ connectorId, sourceRef }) => {
+      try {
+        const response = await api.post<ApiResponse<{ syncId: string; sourceRef?: string }>>(
+          `${sourcePath(connectorId, sourceRef)}/sync`
+        );
+        return response.data;
+      } catch (error) {
+        throw ApiError.fromUnknown(error);
+      }
+    },
+    onSuccess: (_data, { connectorId }) => {
+      queryClient.invalidateQueries({ queryKey: connectorRootKeys.detail(connectorId) });
+      // The sync history (`connectorSyncKeys.history` in `./index`).
+      queryClient.invalidateQueries({ queryKey: ['connectors', 'sync', 'history', connectorId] });
+    },
+    onError: (error, { connectorId, sourceRef }) => {
+      logger.error('[useTriggerSourceSync] Failed', {
         connectorId,
         sourceRef,
         code: error.code,

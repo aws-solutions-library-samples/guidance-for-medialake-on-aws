@@ -1,7 +1,7 @@
 """The per-tenant content-index field budget.
 
 Each tenant has one physical index per family, capped at
-``index.mapping.total_fields.limit = 3000``. The family's baseline and the seeded system
+``index.mapping.total_fields.limit = 12000``. The family's baseline and the seeded system
 blocks take a fixed reserve; what is left is what one tenant's own blocks may add. A publish
 that would push the tenant past it is refused (``SCHEMA-067``) instead of becoming active and
 then being refused by the index, where the paths would stay unqueryable with only an alarm to
@@ -31,7 +31,7 @@ __all__ = [
 
 #: Mirrors ``ContentIndex`` in ``infra/constants/_services/content_index.py``; a test holds
 #: the two equal (CDK cannot import the Lambda code, and the reverse is not allowed).
-TOTAL_FIELDS_LIMIT = 3000
+TOTAL_FIELDS_LIMIT = 12000
 BASELINE_RESERVE: Mapping[Family, int] = {Family.ASSETS: 300, Family.ENTITIES: 300}
 SYSTEM_RESERVE: Mapping[Family, int] = {Family.ASSETS: 400, Family.ENTITIES: 200}
 

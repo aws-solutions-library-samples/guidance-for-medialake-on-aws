@@ -4,7 +4,7 @@
  * Factory functions for creating test data with sensible defaults.
  */
 
-import { Roles, AssetStatus, WorkflowStatus, CollectionVisibility } from '../constants';
+import { Roles, AssetStatus, WorkflowStatus, CollectionAccessLevel } from '../constants';
 import type { Role } from '../constants';
 import type {
   MediaLakeUser,
@@ -70,7 +70,7 @@ export function createAsset(
  * @returns Complete CollectionInstance object
  *
  * @example
- * const collection = createCollection({ visibility: 'shared', memberIds: ['user-2'] });
+ * const collection = createCollection({ myLevel: 'viewer', canDelete: false });
  */
 export function createCollection(
   overrides: Partial<Omit<CollectionInstance, '__typename'>> = {}
@@ -79,9 +79,8 @@ export function createCollection(
     __typename: 'Collection',
     id: 'collection-1',
     tenantId: DEFAULT_TENANT_ID,
-    ownerId: 'user-1',
-    visibility: CollectionVisibility.PRIVATE,
-    memberIds: [],
+    myLevel: CollectionAccessLevel.OWNER,
+    canDelete: true,
     ...overrides,
   };
 }
@@ -168,8 +167,12 @@ const EDITOR_SCOPES = [
   'collections:create',
   'collections:update',
   'collections:delete',
-  'collections:add_member',
-  'collections:remove_member',
+  'collections.grants:list',
+  'collections.grants:add',
+  'collections.grants:remove',
+  'collections.items:add',
+  'collections.items:remove',
+  'collections.rules:write',
   'pipelines:create',
   'pipelines:update',
   'pipelines:clone',
@@ -321,18 +324,27 @@ export const assets = {
  * Pre-built collection fixtures for common test scenarios.
  */
 export const collections = {
-  public: createCollection({
-    id: 'public-collection',
-    visibility: CollectionVisibility.PUBLIC,
+  /** Held at owner level: every level threshold is met and the caller may delete. */
+  owned: createCollection({ id: 'owned-collection' }),
+  asViewer: createCollection({
+    id: 'viewer-collection',
+    myLevel: CollectionAccessLevel.VIEWER,
+    canDelete: false,
   }),
-  private: createCollection({
-    id: 'private-collection',
-    visibility: CollectionVisibility.PRIVATE,
+  asContributor: createCollection({
+    id: 'contributor-collection',
+    myLevel: CollectionAccessLevel.CONTRIBUTOR,
+    canDelete: false,
   }),
-  shared: createCollection({
-    id: 'shared-collection',
-    visibility: CollectionVisibility.SHARED,
-    memberIds: ['viewer-1', 'editor-1'],
+  asEditor: createCollection({
+    id: 'editor-collection',
+    myLevel: CollectionAccessLevel.EDITOR,
+    canDelete: false,
+  }),
+  asAdmin: createCollection({
+    id: 'admin-collection',
+    myLevel: CollectionAccessLevel.ADMIN,
+    canDelete: false,
   }),
   otherTenant: createCollection({
     id: 'other-collection',

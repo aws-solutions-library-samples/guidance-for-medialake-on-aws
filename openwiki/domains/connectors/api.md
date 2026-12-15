@@ -34,10 +34,12 @@ part of the generated list. How the routes behave is described in the topic page
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
 | GET | `/connectors` | List connectors for the caller's tenant. | query: `status`, `type`, `nextToken` | defined by return path; delegated/direct |
-| POST | `/connectors` | Create a connector of a declared type with validated settings. | body: `CreateConnectorRequest` | 201; standard envelope |
+| POST | `/connectors` | Create a connector of a declared type with validated settings. | body: `CreateConnectorRequest` | 202; standard envelope |
 | GET | `/connectors/<connector_id>` | Get connector details. | path: `connector_id` | 200; standard envelope |
 | PATCH | `/connectors/<connector_id>` | Update a connector's name, description, status or settings. | path: `connector_id`<br>body: `UpdateConnectorRequest` | 200; standard envelope |
 | DELETE | `/connectors/<connector_id>` | Delete a connector (soft-delete). | path: `connector_id`<br>body: `DeleteConnectorRequest` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/asset-updates/retry` | Ask the connector's worker to queue its given-up asset updates again. | path: `connector_id` | 200; standard envelope |
+| GET | `/connectors/<connector_id>/copy-targets` | The connectors that copy into this one, each with its own path in its bucket. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/debug/invocations` | Recent Worker invocations for a connector — failure-first, filterable. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/debug/trace` | Assemble the single-object ingestion trace for ``?storageUri=``. | path: `connector_id`<br>query: `storageUri` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/disable` | Pause a connector's ingest stream (ESM Enabled=False). | path: `connector_id` | defined by return path; delegated/direct |
@@ -49,6 +51,7 @@ part of the generated list. How the routes behave is described in the topic page
 | GET | `/connectors/<connector_id>/explorer/registration` | Resolve one object's inline registration status — lazy, per row. | path: `connector_id`<br>query: `storageUri` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/health` | Get connector health metrics. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/metrics` | Time-series metrics for a single connector (read path). | path: `connector_id`<br>query: `window`, `period` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/provision` | Retry the provisioning of a connector whose last run failed. | path: `connector_id` | 202; standard envelope |
 | POST | `/connectors/<connector_id>/restore-object` | copy an older object version back. | path: `connector_id` | 202; standard envelope |
 | POST | `/connectors/<connector_id>/rollback` | Rollback connector to previous version. | path: `connector_id` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/rotate-external-id` | Rotate the External ID for cross-account IAM role assumption. | path: `connector_id` | 200; standard envelope |
@@ -58,10 +61,12 @@ part of the generated list. How the routes behave is described in the topic page
 | POST | `/connectors/<connector_id>/sources/<source_ref>/read` | A live or ranged window of a watched source's media, from the connector's worker. | path: `connector_id`, `source_ref` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/sources/<source_ref>/republish` | "Process again from": the worker publishes one ``TamsFlowSegmentsAdded`` with the | path: `connector_id`, `source_ref` | 200; standard envelope |
 | PUT | `/connectors/<connector_id>/sources/<source_ref>/scope` | Store the scope a live-source node's complete renditions read reported. | path: `connector_id`, `source_ref` | 200; standard envelope |
-| GET | `/connectors/<connector_id>/sources/available` | What the remote system offers to watch, from the connector's worker. | path: `connector_id`<br>query: `limit`, `cursor`, `q` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/sources/<source_ref>/sync` | Sync one watched source of a connector whose worker runs its own sync. | path: `connector_id`, `source_ref` | 200; standard envelope |
+| GET | `/connectors/<connector_id>/sources/available` | What the remote system offers to watch, from the connector's worker. | path: `connector_id`<br>query: `limit`, `cursor`, `q`, `parent` | 200; standard envelope |
+| GET | `/connectors/<connector_id>/stats` | The worker's own summary of the connector. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/storage-root` | One connector as a storage-root snapshot (404 when the tenant has no such connector). | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/sync` | List sync jobs for a connector. | path: `connector_id`<br>query: `status`, `limit` | 200; standard envelope |
-| POST | `/connectors/<connector_id>/sync` | Trigger manual sync for a connector. | path: `connector_id` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/sync` | Sync a connector: every object in its scope that the catalog lacks. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/sync/<job_id>` | Get sync job status. | path: `connector_id`, `job_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/sync/<job_id>/batch` | S3 Batch Operations job-monitoring card for a sync run. | path: `connector_id`, `job_id` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/sync/<job_id>/cancel` | Cancel an active sync job. | path: `connector_id`, `job_id` | 200; standard envelope |
@@ -70,6 +75,7 @@ part of the generated list. How the routes behave is described in the topic page
 | GET | `/connectors/<connector_id>/sync/<job_id>/failures/summary` | Counts of the sync's failed objects by status, reason and top-level prefix, | path: `connector_id`, `job_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/sync/<job_id>/logs` | Recent log lines of a running sync (intake, consumer, engine). Not kept for | path: `connector_id`, `job_id`<br>query: `since` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/sync/<job_id>/pipeline` | One sync, stage by stage: Batch, intake, work queue, consumer, ingestion queue, | path: `connector_id`, `job_id` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/sync/<job_id>/report` | A worker reports its sync's progress, failures and end (worker engine only). | path: `connector_id`, `job_id` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/test` | Test connector connectivity and permissions. | path: `connector_id` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/tier-object` | a storage-tiering command for the Worker. | path: `connector_id` | 202; standard envelope |
 | POST | `/connectors/<connector_id>/upgrade` | Upgrade connector to a new version. | path: `connector_id`<br>body: `UpgradeRequest` | 200; standard envelope |
@@ -125,7 +131,7 @@ Content-Type: application/json
 Body model: `CreateConnectorRequest` from `backend/src/connectors/api/models.py`. Required fields are shown above.
 Optional fields: `description`, `config`, `versionRetention`, `importHistory`.
 
-**Response — 201 (standard envelope)**
+**Response — 202 (standard envelope)**
 
 ```json
 {
@@ -220,13 +226,13 @@ Content-Type: application/json
 ```
 
 Body model: `DeleteConnectorRequest` from `backend/src/connectors/api/models.py`. Required fields are shown above.
-Optional fields: `confirm`, `mode`, `acknowledgeDlqMessages`, `forceDeleteLastConnector`.
+Optional fields: `confirm`, `mode`, `acknowledgeDlqMessages`, `forceDeleteLastConnector`, `force`.
 
 **Response — 200 (standard envelope)**
 
 ```json
 {
-  "data": "<result of {'connectorId': connector_id, 'name': item.get('name'), 'objectCount': item.get('object_count', 0),\u2026 or {'connectorId': connector_id, 'status': 'deleted', 'mode': mode}>",
+  "data": "<result of {'connectorId': connector_id, 'name': item.get('name'), 'objectCount': item.get('object_count', 0),\u2026 or body>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -234,7 +240,65 @@ Optional fields: `confirm`, `mode`, `acknowledgeDlqMessages`, `forceDeleteLastCo
 }
 ```
 
-Implementation result: `{'connectorId': connector_id, 'name': item.get('name'), 'objectCount': item.get('object_count', 0),… or {'connectorId': connector_id, 'status': 'deleted', 'mode': mode}`.
+Implementation result: `{'connectorId': connector_id, 'name': item.get('name'), 'objectCount': item.get('object_count', 0),… or body`.
+
+</details>
+
+<details>
+<summary><code>POST /connectors/&lt;connector_id&gt;/asset-updates/retry</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_worker_retry.py`
+
+**Request**
+
+```http
+POST /connectors/connector-id-123/asset-updates/retry HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of result>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `result`.
+
+</details>
+
+<details>
+<summary><code>GET /connectors/&lt;connector_id&gt;/copy-targets</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/storage_roots.py`
+
+**Request**
+
+```http
+GET /connectors/connector-id-123/copy-targets HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'connectorId': connector_id, 'copiers': [{'connectorId': copier, 'prefix': prefix} for copier, pre\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'connectorId': connector_id, 'copiers': [{'connectorId': copier, 'prefix': prefix} for copier, pre…`.
 
 </details>
 
@@ -555,6 +619,35 @@ Implementation result: `ConnectorMetricsResponse(**result).model_dump(mode='json
 </details>
 
 <details>
+<summary><code>POST /connectors/&lt;connector_id&gt;/provision</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_connectors.py`
+
+**Request**
+
+```http
+POST /connectors/connector-id-123/provision HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 202 (standard envelope)**
+
+```json
+{
+  "data": "<result of _to_detail(written)>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `_to_detail(written)`.
+
+</details>
+
+<details>
 <summary><code>POST /connectors/&lt;connector_id&gt;/restore-object</code> — request/response example</summary>
 
 Source: `backend/src/connectors/api/routes/restore_object.py`
@@ -810,6 +903,35 @@ Implementation result: `{'sourceRef': ref, 'playingExternalId': scope['playing_e
 </details>
 
 <details>
+<summary><code>POST /connectors/&lt;connector_id&gt;/sources/&lt;source_ref&gt;/sync</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_sync.py`
+
+**Request**
+
+```http
+POST /connectors/connector-id-123/sources/source-ref-123/sync HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of _start_sync(item, ctx, scope=ref)>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `_start_sync(item, ctx, scope=ref)`.
+
+</details>
+
+<details>
 <summary><code>GET /connectors/&lt;connector_id&gt;/sources/available</code> — request/response example</summary>
 
 Source: `backend/src/connectors/api/routes/manage_sources.py`
@@ -817,7 +939,7 @@ Source: `backend/src/connectors/api/routes/manage_sources.py`
 **Request**
 
 ```http
-GET /connectors/connector-id-123/sources/available?limit=<limit>&cursor=<cursor>&q=<q> HTTP/1.1
+GET /connectors/connector-id-123/sources/available?limit=<limit>&cursor=<cursor>&q=<q>&parent=<parent> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -835,6 +957,35 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'items': items, 'nextCursor': next_cursor if isinstance(next_cursor, str) else None}`.
+
+</details>
+
+<details>
+<summary><code>GET /connectors/&lt;connector_id&gt;/stats</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_stats.py`
+
+**Request**
+
+```http
+GET /connectors/connector-id-123/stats HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of result>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `result`.
 
 </details>
 
@@ -913,7 +1064,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of {'connectorId': connector_id, 'syncId': job_id, 'status': 'syncing', 'type': 'manual', 'startedAt':\u2026>",
+  "data": "<result of _start_sync(item, ctx)>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -921,7 +1072,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `{'connectorId': connector_id, 'syncId': job_id, 'status': 'syncing', 'type': 'manual', 'startedAt':…`.
+Implementation result: `_start_sync(item, ctx)`.
 
 </details>
 
@@ -1154,6 +1305,35 @@ Content-Type: application/json
 ```
 
 Implementation result: `sync_live.pipeline_view(job_row, item, _pipeline())`.
+
+</details>
+
+<details>
+<summary><code>POST /connectors/&lt;connector_id&gt;/sync/&lt;job_id&gt;/report</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_sync.py`
+
+**Request**
+
+```http
+POST /connectors/connector-id-123/sync/job-id-123/report HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'syncId': job_id, 'status': job.get('status')}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'syncId': job_id, 'status': job.get('status')}`.
 
 </details>
 

@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, screen } from '@testing-library/react';
+import { act, render, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Connector } from '../types';
 
@@ -20,20 +20,39 @@ vi.mock('@/i18n', () => ({
   }),
 }));
 
-const mutateMock = vi.fn();
-vi.mock('../api', () => ({
-  useDeleteConnector: () => ({ mutate: mutateMock, isPending: false }),
+const permission = vi.hoisted(() => ({ canManage: true }));
+vi.mock('@/authorization', () => ({
+  usePermission: () => ({
+    can: (action: string, subject: string) =>
+      action === 'manage' && subject === 'Connector' ? permission.canManage : false,
+  }),
 }));
 
+const mutateMock = vi.fn();
+const refreshMock = vi.fn();
+vi.mock('../api', () => ({
+  useDeleteConnector: () => ({ mutate: mutateMock, isPending: false }),
+  useRefreshConnector: () => refreshMock,
+  useConnectors: () => ({ data: [{ connectorId: 'conn-box', name: 'Studio files' }] }),
+}));
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+}));
+
+const mockToastError = vi.hoisted(() => vi.fn());
 vi.mock('@/shared/components/ui/primitives', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn() },
+    toast: { success: vi.fn(), error: mockToastError },
   };
 });
 
+import type { ReactNode } from 'react';
+import { ApiError } from '@/shared/api';
 import { DeleteConnectorDialog } from '../components/DeleteConnectorDialog';
+import { CLEANUP_GIVE_UP_MS, CLEANUP_RETRY_MS } from '../model/targeted';
 
 const connector = {
   connectorId: 'conn-123',
@@ -52,7 +71,10 @@ const connector = {
 describe('DeleteConnectorDialog', () => {
   afterEach(() => {
     cleanup();
-    mutateMock.mockClear();
+    mutateMock.mockReset();
+    refreshMock.mockReset();
+    mockToastError.mockClear();
+    permission.canManage = true;
   });
 
   it('keeps the delete button disarmed until the connector name is typed', async () => {
@@ -88,10 +110,308 @@ describe('DeleteConnectorDialog', () => {
     });
   });
 
+  it('names the connectors that copy into it when the delete is refused for them', async () => {
+    const user = userEvent.setup();
+    mutateMock.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
+      options.onError(
+        new ApiError({
+          status: 409,
+          error: {
+            code: 'CONNECTOR_TARGETED' as never,
+            message: 'Connector conn-123 receives copies from conn-box',
+            correlationId: 'c',
+            timestamp: '2026-12-09T00:00:00Z',
+            details: [{ connectorId: 'conn-box' }] as unknown as Record<string, unknown>,
+          },
+        })
+      )
+    );
+    render(<DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />);
+
+    await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
+    await user.click(screen.getByTestId('confirm-delete-connector'));
+
+    const notice = await screen.findByTestId('connector-delete-targeted');
+    expect(notice).toHaveTextContent('CONNECTORS.DELETE_DIALOG.TARGETED');
+    // Named as the list names it, linking to its page.
+    expect(notice).toHaveTextContent('Studio files');
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  describe('while the connector cleans up', () => {
+    const cleanupRefusal = () =>
+      new ApiError({
+        status: 409,
+        error: {
+          code: 'CLEANUP_IN_PROGRESS' as never,
+          message: 'The connector is cleaning up',
+          correlationId: 'c',
+          timestamp: '2026-12-09T00:00:00Z',
+        },
+      });
+    type Options = { onSuccess: () => void; onError: (e: unknown) => void };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function confirm() {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
+      await user.click(screen.getByTestId('confirm-delete-connector'));
+    }
+
+    it('says it is cleaning up and sends the same delete again until it succeeds', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let calls = 0;
+      mutateMock.mockImplementation((_input, options: Options) => {
+        calls += 1;
+        if (calls < 3) options.onError(cleanupRefusal());
+        else options.onSuccess();
+      });
+      const onDeleted = vi.fn();
+      render(
+        <DeleteConnectorDialog
+          connector={connector}
+          isOpen
+          onClose={vi.fn()}
+          onDeleted={onDeleted}
+        />
+      );
+      await confirm();
+
+      expect(screen.getByTestId('connector-delete-cleaning')).toHaveTextContent(
+        'CONNECTORS.DELETE_DIALOG.CLEANING_UP'
+      );
+      expect(mockToastError).not.toHaveBeenCalled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(CLEANUP_RETRY_MS);
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(CLEANUP_RETRY_MS);
+      });
+
+      expect(mutateMock).toHaveBeenCalledTimes(3);
+      for (const [input] of mutateMock.mock.calls) {
+        expect(input).toEqual({ connectorId: 'conn-123', mode: 'keep_assets' });
+      }
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops on a different refusal and shows it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let calls = 0;
+      mutateMock.mockImplementation((_input, options: Options) => {
+        calls += 1;
+        options.onError(calls === 1 ? cleanupRefusal() : new Error('boom'));
+      });
+      render(<DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />);
+      await confirm();
+      await act(async () => {
+        vi.advanceTimersByTime(CLEANUP_RETRY_MS);
+      });
+
+      expect(mutateMock).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('connector-delete-cleaning')).not.toBeInTheDocument();
+      expect(mockToastError).toHaveBeenCalledWith('CONNECTORS.TOAST.DELETE_FAILED');
+    });
+
+    it('gives up after ten minutes with a clear message', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      mutateMock.mockImplementation((_input, options: Options) =>
+        options.onError(cleanupRefusal())
+      );
+      render(<DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />);
+      await confirm();
+
+      for (let waited = 0; waited <= CLEANUP_GIVE_UP_MS; waited += CLEANUP_RETRY_MS) {
+        await act(async () => {
+          vi.advanceTimersByTime(CLEANUP_RETRY_MS);
+        });
+      }
+
+      expect(screen.getByTestId('connector-delete-cleanup-timeout')).toHaveTextContent(
+        'CONNECTORS.DELETE_DIALOG.CLEANUP_TIMEOUT'
+      );
+      expect(screen.queryByTestId('connector-delete-cleaning')).not.toBeInTheDocument();
+      const sent = mutateMock.mock.calls.length;
+      await act(async () => {
+        vi.advanceTimersByTime(CLEANUP_RETRY_MS * 3);
+      });
+      expect(mutateMock).toHaveBeenCalledTimes(sent);
+    });
+
+    it('stops sending when the dialog is closed', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      mutateMock.mockImplementation((_input, options: Options) =>
+        options.onError(cleanupRefusal())
+      );
+      const { rerender } = render(
+        <DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />
+      );
+      await confirm();
+      rerender(<DeleteConnectorDialog connector={connector} isOpen={false} onClose={vi.fn()} />);
+      await act(async () => {
+        vi.advanceTimersByTime(CLEANUP_RETRY_MS * 3);
+      });
+      expect(mutateMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('keeps the generic failure for any other refusal', async () => {
+    const user = userEvent.setup();
+    mutateMock.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
+      options.onError(new Error('boom'))
+    );
+    render(<DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />);
+    await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
+    await user.click(screen.getByTestId('confirm-delete-connector'));
+
+    expect(screen.queryByTestId('connector-delete-targeted')).not.toBeInTheDocument();
+    expect(mockToastError).toHaveBeenCalledWith('CONNECTORS.TOAST.DELETE_FAILED');
+  });
+
   it('renders nothing without a connector', () => {
     const { container } = render(
       <DeleteConnectorDialog connector={null} isOpen onClose={vi.fn()} />
     );
     expect(container.innerHTML).toBe('');
+  });
+
+  describe('the delete dialog says what it keeps, by connector type', () => {
+    it('keeps the S3 text for an S3 connector', () => {
+      render(<DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />);
+      expect(screen.getByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE')).toBeInTheDocument();
+    });
+
+    it('says Box files are never touched for a Box connector, not the S3 bucket line', () => {
+      const box = { ...connector, connectorType: 'box', name: 'Box files' } as unknown as Connector;
+      render(<DeleteConnectorDialog connector={box} isOpen onClose={vi.fn()} />);
+      expect(screen.getByText('CONNECTORS.BOX.DELETE_DIALOG.SOURCE_SAFE')).toBeInTheDocument();
+      expect(screen.queryByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE')).toBeNull();
+    });
+  });
+
+  describe('when the worker clean-up fails', () => {
+    type Options = { onSuccess: (data?: unknown) => void; onError: (e: unknown) => void };
+    const cleanupFailure = () =>
+      new ApiError({
+        status: 502,
+        error: {
+          code: 'WORKER_FAILED' as never,
+          message:
+            'The connector could not be prepared for deletion (boom). Nothing was deleted; try again.',
+          correlationId: 'c',
+          timestamp: '2026-12-09T00:00:00Z',
+        },
+      });
+    const forcedAnswer = {
+      forced: true,
+      rowsPending: true,
+      mayRemain: [
+        { kind: 'source_webhooks', message: 'Webhooks may remain' },
+        { kind: 'open_uploads', message: 'Uploads may remain' },
+      ],
+    };
+
+    async function failFirstDelete(onForced?: (options: Options) => void) {
+      const user = userEvent.setup();
+      mutateMock.mockImplementation((input: { force?: boolean }, options: Options) => {
+        if (input.force) onForced?.(options);
+        else options.onError(cleanupFailure());
+      });
+      const onDeleted = vi.fn();
+      const onClose = vi.fn();
+      render(
+        <DeleteConnectorDialog
+          connector={connector}
+          isOpen
+          onClose={onClose}
+          onDeleted={onDeleted}
+        />
+      );
+      await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
+      await user.click(screen.getByTestId('confirm-delete-connector'));
+      return { user, onDeleted, onClose };
+    }
+
+    it('offers Delete anyway to a user who holds connectors:manage', async () => {
+      await failFirstDelete();
+      expect(screen.getByTestId('connector-delete-cleanup-failed')).toBeInTheDocument();
+      expect(screen.getByTestId('connector-delete-anyway')).toBeInTheDocument();
+      expect(mockToastError).not.toHaveBeenCalled();
+    });
+
+    it('hides Delete anyway from a user without that right', async () => {
+      permission.canManage = false;
+      await failFirstDelete();
+      expect(screen.getByTestId('connector-delete-cleanup-failed')).toBeInTheDocument();
+      expect(screen.queryByTestId('connector-delete-anyway')).toBeNull();
+    });
+
+    it('does not offer it for a refusal that is not a failed clean-up', async () => {
+      const user = userEvent.setup();
+      mutateMock.mockImplementation((_input, options: Options) => options.onError(new Error('x')));
+      render(<DeleteConnectorDialog connector={connector} isOpen onClose={vi.fn()} />);
+      await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
+      await user.click(screen.getByTestId('confirm-delete-connector'));
+      expect(screen.queryByTestId('connector-delete-anyway')).toBeNull();
+    });
+
+    it('asks a second time before it sends force: true', async () => {
+      const { user } = await failFirstDelete();
+      await user.click(screen.getByTestId('connector-delete-anyway'));
+      expect(mutateMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('connector-delete-force-confirm')).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('connector-delete-force-confirm-btn'));
+      expect(mutateMock).toHaveBeenCalledTimes(2);
+      expect(mutateMock.mock.calls[1][0]).toEqual({
+        connectorId: 'conn-123',
+        mode: 'keep_assets',
+        force: true,
+      });
+    });
+
+    it('shows what may remain and what is pending, and leaves the page on close', async () => {
+      const { user, onDeleted } = await failFirstDelete((options) =>
+        options.onSuccess(forcedAnswer)
+      );
+      await user.click(screen.getByTestId('connector-delete-anyway'));
+      await user.click(screen.getByTestId('connector-delete-force-confirm-btn'));
+
+      const result = screen.getByTestId('connector-delete-forced-result');
+      expect(result).toHaveTextContent('CONNECTORS.DELETE_DIALOG.MAY_REMAIN.SOURCE_WEBHOOKS');
+      expect(result).toHaveTextContent('CONNECTORS.DELETE_DIALOG.MAY_REMAIN.OPEN_UPLOADS');
+      expect(screen.getByTestId('connector-delete-rows-pending')).toBeInTheDocument();
+      expect(onDeleted).not.toHaveBeenCalled();
+
+      await user.click(screen.getByTestId('connector-delete-forced-close'));
+      expect(refreshMock).toHaveBeenCalledWith('conn-123');
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+
+    it('says plainly that the right is missing when the forced delete answers 403', async () => {
+      const { user } = await failFirstDelete((options) =>
+        options.onError(
+          new ApiError({
+            status: 403,
+            error: {
+              code: 'FORBIDDEN' as never,
+              message: 'Deleting a connector anyway requires connectors:manage',
+              correlationId: 'c',
+              timestamp: '2026-12-09T00:00:00Z',
+            },
+          })
+        )
+      );
+      await user.click(screen.getByTestId('connector-delete-anyway'));
+      await user.click(screen.getByTestId('connector-delete-force-confirm-btn'));
+      expect(screen.getByTestId('connector-delete-force-forbidden')).toHaveTextContent(
+        'CONNECTORS.DELETE_DIALOG.FORCE_FORBIDDEN'
+      );
+      expect(mockToastError).not.toHaveBeenCalled();
+    });
   });
 });

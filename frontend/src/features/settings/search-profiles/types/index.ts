@@ -51,7 +51,7 @@ export interface EntitySettings {
 export type SearchScopeValue = 'assets' | 'entities' | 'all';
 
 /**
- * How an intent-router answer combines with the profile's channel weights (search plan
+ * How an intent-router answer combines with the profile's channel weights:
  * `off` never consults the router, `replace` lets its weights replace the
  * profile's (the default), `multiply` applies the profile's weights as a prior.
  */
@@ -81,7 +81,8 @@ export type FacetControl = 'multiselect' | 'range';
 
 /** Why a profile is not fully intact. Always names the field and the reason. */
 export interface Degradation {
-  kind: /**
+  kind:
+    /**
      * The profile does not enable this field for this operation — a profile
      * decision, so the remedy is to edit the profile, or nothing at all, because
      * withholding a field is a legitimate thing for a profile to do.

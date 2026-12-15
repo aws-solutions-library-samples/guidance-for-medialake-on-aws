@@ -36,7 +36,7 @@ def _child_context(**detail) -> dict:
         patch(f"{_H}.STATE_MACHINE_ARN", "arn:aws:states:us-east-1:123:stateMachine:test"),
         patch(f"{_H}.PIPELINE_ID", "pipe-abc"),
         patch(f"{_H}.TENANT_ID", "tenant-xyz"),
-        patch(f"{_H}.DATA_BUCKET", "pipeline-data"),
+        patch(f"{_H}.DATA_BUCKET", "runtime-data"),
         patch(f"{_H}.ENTRY_INSTANCE_IDS", ["n_00001"]),
         patch(f"{_H}.MAX_CONCURRENT_EXECUTIONS", 40),
     ):

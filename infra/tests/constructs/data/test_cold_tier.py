@@ -290,11 +290,20 @@ class TestNamespaceAndTable:
         fails and the whole stack destroy stalls."""
         template.has_resource_properties("AWS::Athena::WorkGroup", {"RecursiveDeleteOption": True})
 
-    def test_only_the_results_bucket_is_created(self, template: Template) -> None:
-        """Cold DATA lives in S3 Tables, not in a plain bucket. A second bucket
-        here would mean something was storing facts outside the Iceberg table.
-        """
-        assert len(template.find_resources("AWS::S3::Bucket")) == 1
+    def test_no_bucket_is_created(self, template: Template) -> None:
+        """Cold DATA lives in S3 Tables and query results under the shared reports
+        bucket, so the construct creates no plain bucket at all."""
+        assert template.find_resources("AWS::S3::Bucket") == {}
+
+    def test_the_workgroup_writes_to_its_own_prefix_of_the_reports_bucket(
+        self, template: Template
+    ) -> None:
+        workgroup = next(iter(template.find_resources("AWS::Athena::WorkGroup").values()))
+        location = workgroup["Properties"]["WorkGroupConfiguration"]["ResultConfiguration"][
+            "OutputLocation"
+        ]
+        assert location.startswith("s3://")
+        assert location.endswith("-reports-1234567-us-east-1/athena-cold/agents/cost/")
 
 
 class TestTableBucket:

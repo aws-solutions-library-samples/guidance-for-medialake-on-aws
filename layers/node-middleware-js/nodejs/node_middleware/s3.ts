@@ -401,7 +401,7 @@ export class S3Helpers {
      *   inspector shows nothing for the step that produced it. Staging is what
      *   makes "show me what this step produced" answerable after the execution
      *   has finished.
-     * - **It costs nothing durable.** The pipeline-data bucket expires every
+     * - **It costs nothing durable.** The runtime-data bucket expires every
      *   object after 90 days, so the staged copy self-cleans while the Derived
      *   copy remains canonical and permanent.
      * - **It keeps the prefix invariant real.** The staged write goes through

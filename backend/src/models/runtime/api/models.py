@@ -27,6 +27,7 @@ from pydantic import Field
 from shared_utilities.models import BaseResponse
 
 from ..driver_registry import DriverCapabilities, DriverEntry
+from ..licenses import license_info
 from ..state.clock import format_instant
 from ..state.entities import (
     Deployment,
@@ -535,10 +536,30 @@ class RolloutResponse(BaseResponse):
         )
 
 
+class LicenseInfoResponse(BaseResponse):
+    """A licence by name, with where its text is and whether it limits commercial use."""
+
+    name: str
+    url: str
+    #: ``allowed``, ``restricted`` (conditions in ``note``) or ``non-commercial``.
+    commercial_use: str
+    note: str | None = None
+
+
+def license_info_response(license_id: str | None) -> LicenseInfoResponse | None:
+    info = license_info(license_id)
+    if info is None:
+        return None
+    return LicenseInfoResponse(
+        name=info.name, url=info.url, commercial_use=info.commercial_use, note=info.note
+    )
+
+
 class VersionResponse(BaseResponse):
     version: str
     status: str
     license: str | None = None
+    license_info: LicenseInfoResponse | None = None
     source_commit: str | None = None
     trust: str | None = None
     record_version: int
@@ -549,6 +570,7 @@ class VersionResponse(BaseResponse):
             version=v.version,
             status=v.status.value,
             license=v.license,
+            license_info=license_info_response(v.license),
             source_commit=v.source_commit,
             trust=v.trust,
             record_version=v.record_version,
@@ -937,6 +959,16 @@ class HubCatalogInstallation(BaseResponse):
     upgrade_available: bool
 
 
+class HubCatalogCompanion(BaseResponse):
+    repo: str
+    revision: str
+    #: Where it is staged and what it is: ``controlnet``.
+    mount: str
+    license: str
+    size_bytes: int
+    file_count: int
+
+
 class HubCatalogEntryResponse(BaseResponse):
     repo: str
     variant: str
@@ -947,11 +979,15 @@ class HubCatalogEntryResponse(BaseResponse):
     #: Every instance the weights fit, the fitted one first; an install may name another.
     instance_choices: list[str] = []
     license: str
+    license_info: LicenseInfoResponse | None = None
     trust: str
     reviewed_at: str
     trust_evidence: dict[str, Any] | None = None
     size_bytes: int
     file_count: int
+    #: Repositories installed with this model (a ControlNet beside its base): the model is one
+    #: installable, these are what it additionally downloads and runs.
+    companions: list[HubCatalogCompanion] = []
     installation: HubCatalogInstallation | None = None
     #: How the profile runs (driver, image key, endpoint or Lambda); see ``HubProfile.serving``.
     serving: dict[str, Any] | None = None
@@ -960,10 +996,18 @@ class HubCatalogEntryResponse(BaseResponse):
 
     @classmethod
     def from_entry(cls, entry: Any, part: Any | None) -> HubCatalogEntryResponse:
-        from ..hub_package import PROFILES  # noqa: PLC0415 - avoid a cycle at import
+        from ..hub_package import PROFILES, unsplittable_gpu_floor  # noqa: PLC0415 - avoid a cycle
 
         profile = PROFILES.get(entry.profile)
-        weights = sum(f.size for f in entry.files if f.file.endswith(".safetensors"))
+        # The fit counts every repository the install stages (a ControlNet's weights too).
+        weights = sum(f.size for f in entry.all_files if f.file.endswith(".safetensors"))
+        floor = (
+            unsplittable_gpu_floor(
+                [(f.file, f.size) for f in entry.all_files], profile.headroom_min_bytes
+            )
+            if profile
+            else 0
+        )
         installation = None
         if part is not None and part.model is not None:
             m = part.model
@@ -980,15 +1024,27 @@ class HubCatalogEntryResponse(BaseResponse):
             task=entry.task,
             profile=entry.profile,
             instance_type=profile.fit_instance(weights) if profile else None,
-            instance_choices=profile.instance_choices(weights) if profile else [],
+            instance_choices=profile.instance_choices(weights, floor) if profile else [],
             license=entry.license,
+            license_info=license_info_response(entry.license),
             trust=entry.trust,
             reviewed_at=entry.reviewed_at.isoformat(),
             trust_evidence=(
                 entry.trust_evidence.model_dump(mode="json") if entry.trust_evidence else None
             ),
-            size_bytes=sum(f.size for f in entry.files),
-            file_count=len(entry.files),
+            size_bytes=sum(f.size for f in entry.all_files),
+            file_count=len(entry.all_files),
+            companions=[
+                HubCatalogCompanion(
+                    repo=c.repo,
+                    revision=c.revision,
+                    mount=c.mount,
+                    license=c.license,
+                    size_bytes=sum(f.size for f in c.files),
+                    file_count=len(c.files),
+                )
+                for c in entry.companions
+            ],
             installation=installation,
             serving=profile.serving() if profile else None,
         )
@@ -1009,6 +1065,7 @@ class PackageCatalogEntryResponse(BaseResponse):
     description: str
     capability: str
     license: str
+    license_info: LicenseInfoResponse | None = None
     #: ``None`` when the package ships no other variant than the default.
     variant: str | None = None
     #: How it runs: ``{kind: lambda|endpoint, driver, imageKey, instanceType?, memoryMb?}``.

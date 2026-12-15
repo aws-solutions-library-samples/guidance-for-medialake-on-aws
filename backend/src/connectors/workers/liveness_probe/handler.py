@@ -29,7 +29,8 @@ from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
 try:  # pragma: no cover - runtime path (domain layer unpacks at root)
-    from domain.keys import connector_pk
+    from domain import provisioning as run_state
+    from domain.keys import connector_pk, status_gsi2pk
     from domain.liveness import (
         build_backlog_metric_datum,
         evaluate_config_verification,
@@ -65,7 +66,8 @@ try:  # pragma: no cover - runtime path (domain layer unpacks at root)
         try_acquire_sample_slot,
     )
 except ImportError:  # pragma: no cover - test path (backend/src root)
-    from connectors.domain.keys import connector_pk
+    from connectors.domain import provisioning as run_state
+    from connectors.domain.keys import connector_pk, status_gsi2pk
     from connectors.domain.liveness import (
         build_backlog_metric_datum,
         evaluate_config_verification,
@@ -379,6 +381,73 @@ def _scan_connectors(connectors_table: Any) -> list[dict]:
     return items[:MAX_CONNECTORS]
 
 
+def sweep_stalled_provisioning(
+    connectors_table: Any, connectors: list[dict], *, now: datetime
+) -> int:
+    """Mark a provisioning run that stopped updating ``failed`` (``PROVISIONING_STALLED``).
+
+    A run updates its record before every step and the worker's own limit is five minutes,
+    so a run with no update for fifteen is dead: its Lambda was killed, or never started.
+    Without this a connector would stay ``provisioning`` for ever, refusing every command.
+    The write is conditional on the block the sweep read, so a run that moved on meanwhile
+    is left alone. Returns how many runs were failed.
+    """
+    from shared_utilities import publish_realtime  # noqa: PLC0415
+    from shared_utilities.event_constants import EventSources  # noqa: PLC0415
+
+    failed = 0
+    for connector in connectors:
+        connector_id = connector.get("connector_id", "")
+        tenant_id = connector.get("tenant_id", "")
+        if not connector_id or not tenant_id or not run_state.is_stalled(connector, now):
+            continue
+        updates = run_state.stalled_updates(connector, now)
+        seen = run_state.of(connector).get("updated_at")
+        try:
+            values: dict[str, Any] = {
+                ":status": updates["status"],
+                ":msg": updates["status_message"],
+                ":block": updates["provisioning"],
+                ":gsi2pk": status_gsi2pk(tenant_id, updates["status"]),
+                ":now": now.isoformat(),
+                ":deleted": "deleted",
+            }
+            guard = "attribute_exists(PK) AND #s <> :deleted"
+            if seen:
+                guard += " AND #p.updated_at = :seen"
+                values[":seen"] = seen
+            connectors_table.update_item(
+                Key={"PK": connector_pk(tenant_id, connector_id), "SK": "INFO"},
+                UpdateExpression=(
+                    "SET #s = :status, status_message = :msg, #p = :block, "
+                    "GSI2PK = :gsi2pk, updated_at = :now"
+                ),
+                ConditionExpression=guard,
+                ExpressionAttributeNames={"#s": "status", "#p": "provisioning"},
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if _error_code(exc) != "ConditionalCheckFailedException":
+                logger.exception(
+                    "Stalled provisioning not failed", extra={"connector_id": connector_id}
+                )
+            continue
+        failed += 1
+        logger.warning("Provisioning stalled; marked failed", extra={"connector_id": connector_id})
+        try:
+            publish_realtime(
+                source=EventSources.CONNECTORS,
+                tenant_id=tenant_id,
+                channels=[run_state.tenant_channel(tenant_id)],
+                message_type=run_state.MESSAGE_TYPE,
+                payload=run_state.frame(connector_id, updates["status"], updates["provisioning"]),
+                coalesce_key=connector_id,
+            )
+        except Exception:  # noqa: BLE001 — the record is the truth; the frame is a push
+            logger.warning("Provisioning frame not published", extra={"connector_id": connector_id})
+    return failed
+
+
 def _persist_signals(
     connectors_table: Any,
     tenant_id: str,
@@ -682,11 +751,18 @@ def run_probe(
     backlog_data: list[dict] = []
     degraded = 0
     backlogged = 0
+    stalled = sweep_stalled_provisioning(connectors_table, connectors, now=now)
 
     for connector in connectors:
         connector_id = connector.get("connector_id", "")
         tenant_id = connector.get("tenant_id", "")
         if not connector_id or not tenant_id:
+            continue
+        if run_state.of(connector).get("state") == run_state.RUNNING or run_state.is_provisioning(
+            connector
+        ):
+            # Being built: it has no route, queue or notification to verify yet, and
+            # probing it would report a broken config. The run ends it, or the sweep.
             continue
         if connector.get("tick_schedule_name"):
             # A poll connector: no event rule, bucket notification or queue to verify
@@ -735,6 +811,7 @@ def run_probe(
         "probed": len(connectors),
         "degraded": degraded,
         "backlog_emitted": len(backlog_data),
+        "provisioning_stalled": stalled,
     }
     if reconcile_routes_enabled:
         summary.update(

@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import boto3
+import pytest
 from moto import mock_aws
 
 from .._deploy_env import set_deploy_env_vars
@@ -87,12 +88,14 @@ def test_the_tag_follows_the_pipeline_on_redeploy():
     assert "ResourceType" not in _tags(iam, role)
 
 
-def test_a_role_without_a_tenant_is_never_tagged():
+def test_a_role_without_a_tenant_is_never_created():
+    """No tenant, no role at all: its S3 access could not be scoped (fail closed)."""
     iam = MagicMock()
     iam.create_role.return_value = {"Role": {"Arn": "arn:aws:iam::1:role/r"}}
-    _provisioner(iam).create_iam_role("pipe-4", live_source=True, state=None)
-    tags = {t["Key"] for t in iam.create_role.call_args.kwargs["Tags"]}
-    assert "ResourceType" not in tags
+    # Matched by code: this module reaches the provisioner as pipelines.infra.provisioner.
+    with pytest.raises(Exception, match="DEPLOY_003"):
+        _provisioner(iam).create_iam_role("pipe-4", live_source=True, state=None)
+    iam.create_role.assert_not_called()
 
 
 def test_the_secret_grant_is_narrowed_by_tenant_type_provider_and_function():

@@ -45,8 +45,9 @@ vi.mock('@/shared/api', async () => {
 
 // The past-run picker uses the pipelines executions list machinery — stub it
 // so these unit tests do not exercise the list endpoint.
+const { pastRuns } = vi.hoisted(() => ({ pastRuns: { value: [] as unknown[] } }));
 vi.mock('@/features/pipelines', () => ({
-  useExecutions: () => ({ data: [], isLoading: false }),
+  useExecutions: () => ({ data: pastRuns.value, isLoading: false }),
 }));
 
 // Test fixtures / helpers
@@ -232,5 +233,24 @@ describe('TestPipelineDialog', () => {
     // No past run selected → submit disabled, no API calls.
     expect(screen.getByTestId('test-submit-button')).toBeDisabled();
     expect(mockApiPost).not.toHaveBeenCalled();
+  });
+
+  it('names past runs by local date and status word, not the raw timestamp', async () => {
+    pastRuns.value = [
+      { executionId: 'e-1', startTime: '2026-12-11T02:22:54.896000Z', status: 'succeeded' },
+    ];
+    try {
+      renderWithClient(
+        <TestPipelineDialog pipelineId="pipe-1" isOpen onClose={vi.fn()} nodes={NODES} />
+      );
+      fireEvent.click(screen.getByText('TEST.INPUT_MODE_PAST'));
+      await waitFor(() => {
+        expect(document.body.textContent).toContain('PIPELINES.EXECUTIONS.STATUS.SUCCEEDED');
+      });
+      expect(document.body.textContent).not.toContain('2026-12-11T02:22:54');
+      expect(document.body.textContent).toContain('2026');
+    } finally {
+      pastRuns.value = [];
+    }
   });
 });

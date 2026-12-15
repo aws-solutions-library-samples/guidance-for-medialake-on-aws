@@ -44,7 +44,7 @@ FAKE_CREDS = {
 def _presign(client) -> str:
     return client.generate_presigned_url(
         ClientMethod="get_object",
-        Params={"Bucket": "ml2-dev-pipeline-data", "Key": "a/b/proxy.mp4"},
+        Params={"Bucket": "ml2-dev-runtime-data", "Key": "a/b/proxy.mp4"},
         ExpiresIn=300,
     )
 

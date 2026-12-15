@@ -523,6 +523,25 @@ def test_sync_history_carries_the_version_counts():
     assert "versions_skipped" not in stats
 
 
+def test_sync_history_separates_skipped_from_created():
+    """Objects the sync left out show as skipped on the history row, not as created."""
+    from unittest.mock import MagicMock, patch
+
+    from connectors.workers.sync.completion import handler as completion
+
+    table = MagicMock()
+    table.query.return_value = {"Items": [{"PK": "p", "SK": "SYNC#t", "sync_id": "s-1"}]}
+    with (
+        patch.object(completion, "CONNECTORS_TABLE", "connectors"),
+        patch.object(completion.dynamodb, "Table", return_value=table),
+    ):
+        completion._update_sync_history(
+            "t1", "c-1", "s-1", "completed", {"objects_created": 3, "objects_skipped": 5083}
+        )
+    stats = table.update_item.call_args.kwargs["ExpressionAttributeValues"][":stats"]
+    assert (stats["objects_created"], stats["objects_skipped"]) == (3, 5083)
+
+
 class TestCompletionLogsCarryTheJobId:
     """The sync live view shows a job's log lines by filtering on its job id, so every
     line the completion monitor writes about a job must carry it, including those

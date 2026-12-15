@@ -50,6 +50,9 @@ _EVENTS_PAGE_SIZE = 5000
 #: Hard ceiling on pages, so a pathological run cannot spin the Lambda forever.
 #: Reaching it is reported rather than absorbed — see ``_fetch_events``.
 _EVENTS_MAX_PAGES = 20
+#: A run found non-complete this many times is retired: the sweep stops
+#: selecting it and the incomplete metric fires once, on the verdict that retires it.
+_MAX_VERIFY_ATTEMPTS = int(os.environ.get("COVERAGE_MAX_VERIFY_ATTEMPTS", "3"))
 
 _os_client = None
 _repo = None
@@ -217,20 +220,20 @@ def verify_execution(
         verified_at=utc_iso(),
     )
 
-    # The reconciler updates ONLY the registered playback fields.
-    os_client.update(
-        index=STATE_WRITE_ALIAS,
-        id=execution_id,
-        body={"doc": {"playback": playback}},
-    )
-
+    playback["verify_attempts"] = 0  # a complete verdict clears an earlier count
     if playback["coverage"] != "complete":
         # A post-deployment execution without complete coverage is an
-        # operational defect signal, not a UX state.
-        metrics.add_metric(name="PlaybackCoverageIncomplete", unit="Count", value=1)
+        # operational defect signal, not a UX state. Late projection can still
+        # complete it, so it is re-verified up to the cap; the metric fires once,
+        # on the verdict that retires it.
+        attempts = int((state_doc.get("playback") or {}).get("verify_attempts", 0) or 0) + 1
+        playback["verify_attempts"] = attempts
+        if attempts == _MAX_VERIFY_ATTEMPTS:
+            metrics.add_metric(name="PlaybackCoverageIncomplete", unit="Count", value=1)
         logger.warning(
             "Playback coverage incomplete",
             extra={
+                "verify_attempts": attempts,
                 "execution_id": execution_id,
                 "tenant_id": tenant_id,
                 "coverage": playback["coverage"],
@@ -238,6 +241,12 @@ def verify_execution(
                 "missing_sources": playback["missing_sources"],
             },
         )
+    # The reconciler updates ONLY the registered playback fields.
+    os_client.update(
+        index=STATE_WRITE_ALIAS,
+        id=execution_id,
+        body={"doc": {"playback": playback}},
+    )
     return playback
 
 
@@ -307,12 +316,16 @@ def sweep(os_client: Any, repo: Any) -> dict[str, int]:
                         }
                     },
                 ],
+                # Retired: found non-complete `_MAX_VERIFY_ATTEMPTS` times.
+                "must_not": [
+                    {"range": {"playback.verify_attempts": {"gte": _MAX_VERIFY_ATTEMPTS}}}
+                ],
                 "minimum_should_match": 1,
             }
         },
         "size": _SWEEP_PAGE_SIZE,
         "sort": [{"end_time": {"order": "desc", "unmapped_type": "date"}}],
-        "_source": ["tenant_id", "execution_id", "status", "end_time"],
+        "_source": ["tenant_id", "execution_id", "status", "end_time", "playback.verify_attempts"],
     }
     resp = os_client.search(index=STATE_READ_ALIAS, body=body)
     hits = resp.get("hits", {}).get("hits", [])

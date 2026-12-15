@@ -36,7 +36,12 @@ import { toOmakaseFileFormat } from '@/shared/player/fileFormat';
 import { MarkerBarRegistry, type MarkerBarHost } from '@/shared/player/MarkerBarRegistry';
 import { createMirroredMarkerBarHost } from '@/shared/player/mirroredMarkerBarHost';
 import { readMarkerPayload } from '@/shared/player/markerBarProjection';
-import { createSpanGuard, playbackSpan, type SpanAction } from '@/shared/player/playbackSpan';
+import {
+  createSpanGuard,
+  playbackSpan,
+  type SpanAction,
+  type SpanGuard,
+} from '@/shared/player/playbackSpan';
 import { SPAN_BAR_ID, spanMarker, spanMarkerBarSpec } from '@/shared/player/spanMarkerBar';
 import { useMarkerPalette } from '@/shared/player/useMarkerPalette';
 import { PlayerControlBar } from '@/shared/player/controlBar/PlayerControlBar';
@@ -89,15 +94,19 @@ export function FeatureMediaPlayer({
   const palette = useMarkerPalette();
 
   const { data: asset } = useAsset(assetId);
-  const { data: playback, isError: playbackFailed } = useAssetPlayback(assetId);
+  const { data: playback, isError: playbackFailed } = useAssetPlayback(assetId, undefined, {
+    tams: true,
+  });
+  // A live-source asset resolves to its TAMS source, played as TAMS over what its
+  // descriptor names; anything else is a file.
+  const source = playback?.source;
   const { data: scrubThumbnailUrl } = useScrubThumbnailUrl(video ? assetId : undefined);
   const frameRate = video && asset ? resolveAssetFrameRate(asset)?.value : undefined;
 
-  const span = useMemo(
+  const assetSpan = useMemo(
     () => playbackSpan(art.cueSeconds, art.cueEndSeconds),
     [art.cueSeconds, art.cueEndSeconds]
   );
-  const guard = useMemo(() => (span ? createSpanGuard(span) : null), [span]);
 
   // The guard is fed from the player's events, which are read through refs inside the
   // hook; `controls` is captured the same way so an event can act on the player.
@@ -110,45 +119,81 @@ export function FeatureMediaPlayer({
     if (action.seek !== undefined) controls.seek(action.seek);
   }, []);
   const registryRef = useRef<MarkerBarRegistry | null>(null);
+  // The span guard is built after the player reports its media start (TAMS), so the
+  // events read the current one through a ref.
+  const guardRef = useRef<SpanGuard | null>(null);
 
-  const { containerRef, controls, timeStore, isReady, error, markerBarHost, controlBarHost } =
-    useOmakasePlayer({
-      url: playback?.url ?? '',
-      fileFormat: toOmakaseFileFormat(playback?.format),
-      frameRate,
-      playerId,
-      theme: video ? 'default' : 'audio',
-      themeConfig: video ? VIDEO_THEME : AUDIO_THEME,
-      thumbnailVttUrl: video ? scrubThumbnailUrl || undefined : undefined,
-      poster: video ? (posterUrl ?? undefined) : undefined,
-      autoPlay: false,
-      // The control bar's readout is the timecode; a second one over the picture only
-      // covers it.
-      floatingTime: false,
-      // Marker bars go before the media is released (see `useMarkerBars.release`).
-      onMediaWillRelease: () => {
-        registryRef.current?.dispose();
-        registryRef.current = null;
+  const {
+    containerRef,
+    controls,
+    timeStore,
+    isReady,
+    error,
+    markerBarHost,
+    controlBarHost,
+    tamsMediaStartTime,
+  } = useOmakasePlayer({
+    url: playback?.url ?? '',
+    fileFormat: source ? undefined : toOmakaseFileFormat(playback?.format),
+    tams: source?.load,
+    frameRate: source ? undefined : frameRate,
+    playerId,
+    theme: video ? 'default' : 'audio',
+    themeConfig: video ? VIDEO_THEME : AUDIO_THEME,
+    thumbnailVttUrl: video ? scrubThumbnailUrl || undefined : undefined,
+    poster: video ? (posterUrl ?? undefined) : undefined,
+    autoPlay: false,
+    // The control bar's readout is the timecode; a second one over the picture only
+    // covers it.
+    floatingTime: false,
+    // Marker bars go before the media is released (see `useMarkerBars.release`).
+    onMediaWillRelease: () => {
+      registryRef.current?.dispose();
+      registryRef.current = null;
+    },
+    events: {
+      onPlay: () => {
+        playingRef.current = true;
+        if (guardRef.current) apply(guardRef.current.onPlay(timeStore.getState().currentTime));
       },
-      events: {
-        onPlay: () => {
-          playingRef.current = true;
-          if (guard) apply(guard.onPlay(timeStore.getState().currentTime));
-        },
-        onPause: () => {
-          playingRef.current = false;
-        },
-        onEnded: () => {
-          playingRef.current = false;
-        },
-        onTimeUpdate: (time) => {
-          if (guard && playingRef.current) apply(guard.onProgress(time));
-        },
-        onSeek: (time) => {
-          if (guard) apply(guard.onSeeked(time, playingRef.current));
-        },
+      onPause: () => {
+        playingRef.current = false;
       },
-    });
+      onEnded: () => {
+        playingRef.current = false;
+      },
+      onTimeUpdate: (time) => {
+        if (guardRef.current && playingRef.current) apply(guardRef.current.onProgress(time));
+      },
+      onSeek: (time) => {
+        if (guardRef.current) apply(guardRef.current.onSeeked(time, playingRef.current));
+      },
+    },
+  });
+
+  // Asset time -> player time: 0 for a file; for a TAMS load the flow time of the asset's
+  // time 0 less the load's media start, `null` until the load reports it (or for good when
+  // there is no origin). The span and its cue wait for it.
+  const offset: number | null = source
+    ? source.originSeconds != null && tamsMediaStartTime != null
+      ? source.originSeconds - tamsMediaStartTime
+      : null
+    : 0;
+  const span = useMemo(
+    () =>
+      assetSpan && offset !== null
+        ? {
+            start: assetSpan.start + offset,
+            end: assetSpan.end === null ? null : assetSpan.end + offset,
+          }
+        : null,
+    [assetSpan, offset]
+  );
+  const guard = useMemo(() => (span ? createSpanGuard(span) : null), [span]);
+
+  useEffect(() => {
+    guardRef.current = guard;
+  }, [guard]);
   useEffect(() => {
     controlsRef.current = controls;
   }, [controls]);
@@ -205,7 +250,9 @@ export function FeatureMediaPlayer({
     registry.setMarkers(SPAN_BAR_ID, marker ? [marker] : []);
   }, [host, isReady, span, label, duration]);
 
-  const failed = Boolean(error) || playbackFailed;
+  // A resolve that succeeded but named nothing playable is a failure, not a blank player.
+  const noPlayableUrl = playback !== undefined && !playback.url;
+  const failed = Boolean(error) || playbackFailed || noPlayableUrl;
 
   return (
     <div

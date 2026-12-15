@@ -282,13 +282,36 @@ describe('CreateIntegrationDialog', () => {
         isOpen
         onClose={vi.fn()}
         defaultType="pipeline_node"
-        defaultAuthMethod="oauth2_authorization_code"
+        defaultAuthMethod="opaque"
       />,
       { wrapper: createWrapper() }
     );
 
     await user.click(screen.getByText('ACTIONS.CREATE'));
     expect(screen.getByText('VALIDATION.AUTH_METHOD_REQUIRED')).toBeInTheDocument();
+  });
+
+  it('asks a Box integration only for the client id, secret and webhook keys', () => {
+    render(
+      <CreateIntegrationDialog
+        isOpen
+        onClose={vi.fn()}
+        defaultType="storage_connector"
+        defaultProvider="box"
+        defaultAuthMethod="oauth2_authorization_code"
+      />,
+      { wrapper: createWrapper() }
+    );
+
+    expect(screen.getByText('FORM.CLIENT_ID')).toBeInTheDocument();
+    expect(screen.getByText('FORM.CLIENT_SECRET')).toBeInTheDocument();
+    expect(screen.getByText('FORM.WEBHOOK_KEY_PRIMARY')).toBeInTheDocument();
+    expect(screen.getByText('FORM.WEBHOOK_KEY_SECONDARY')).toBeInTheDocument();
+    expect(screen.getByDisplayValue(/\/integrations\/oauth\/callback$/)).toBeInTheDocument();
+    // Box's addresses and scopes are fixed by the service, not typed.
+    expect(screen.queryByText('FORM.TOKEN_URL')).not.toBeInTheDocument();
+    expect(screen.queryByText('FORM.AUTHORIZATION_URL')).not.toBeInTheDocument();
+    expect(screen.queryByText('FORM.SCOPES')).not.toBeInTheDocument();
   });
 
   it('links to the provider key page in a new tab with a safe rel', async () => {

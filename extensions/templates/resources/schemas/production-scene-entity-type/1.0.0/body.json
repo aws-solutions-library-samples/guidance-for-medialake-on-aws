@@ -1,0 +1,69 @@
+{
+  "namespace": "entity.production-scene",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Production Scene",
+  "description": "A scene as the production shoots it (OMC Production Scene).",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-ccca960a-6423-44f0-b342-5354f6566b46",
+      "name": "sceneNumber"
+    },
+    {
+      "fieldId": "fld-c9b8dca3-aa8d-4089-8d94-f90492e80dd3",
+      "name": "sceneHeader"
+    },
+    {
+      "fieldId": "fld-76b104f0-6cb5-4ab4-ae06-a6311fba91c8",
+      "name": "sceneName"
+    },
+    {
+      "fieldId": "fld-a32815b6-25e4-4e2a-a661-6eec68eae681",
+      "name": "sceneDescriptor"
+    },
+    {
+      "fieldId": "fld-6128a014-93d5-4e34-9db8-d208f52aae28",
+      "name": "isPickup"
+    },
+    {
+      "fieldId": "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+      "name": "description"
+    },
+    {
+      "fieldId": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds"
+    }
+  ],
+  "presentation": {
+    "icon": "camera",
+    "color": "sky",
+    "pluralDisplayName": "Production scenes",
+    "titleField": "name",
+    "subtitleField": "sceneHeader",
+    "listColumns": [
+      "sceneNumber",
+      "name",
+      "sceneHeader",
+      "isPickup"
+    ],
+    "facetOrder": [
+      "isPickup",
+      "sceneDescriptor"
+    ],
+    "ontologyRefs": [
+      "omc:ProductionScene"
+    ]
+  },
+  "keyPolicy": [
+    "slug"
+  ]
+}

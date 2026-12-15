@@ -218,7 +218,6 @@ class AssetCore(InternalModel):
     validation_errors: list[dict] = Field(default_factory=list)
 
     # Organisation
-    collections: list[str] = Field(default_factory=list)
     projects: list[str] = Field(default_factory=list)
     source_tags: dict[str, str] = Field(default_factory=dict)
     sensitivity: str | None = None

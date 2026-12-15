@@ -30,10 +30,12 @@ register_health_route(
 
 
 # Import route files to register routes with the app.
-# IMPORTANT: get_registry MUST be imported BEFORE get_permission_set
-# so the static /permissions/registry path is registered before the
+# IMPORTANT: get_registry and list_tenant_admins MUST be imported BEFORE
+# get_permission_set so the static /permissions/registry and
+# /permissions/tenant-admins paths are registered before the
 # /permissions/<ps_id> wildcard path.
 import routes.get_registry  # noqa: E402, F401, I001
+import routes.list_tenant_admins  # noqa: E402, F401
 import routes.create_permission_set  # noqa: E402, F401
 import routes.list_permission_sets  # noqa: E402, F401
 import routes.get_permission_set  # noqa: E402, F401

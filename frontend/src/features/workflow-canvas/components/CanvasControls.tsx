@@ -11,7 +11,7 @@ import {
   Rows3,
   Rows4,
 } from 'lucide-react';
-import { useReactFlow } from '@xyflow/react';
+import { useReactFlow, type FitViewOptions } from '@xyflow/react';
 import { useCanvasFitOptions } from '../hooks/useCanvasFitOptions';
 import { Tooltip } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
@@ -35,6 +35,12 @@ export interface CanvasControlsProps {
   onRedo?: () => void;
   undoDisabled?: boolean;
   redoDisabled?: boolean;
+  /**
+   * What the Fit button fits into. Defaults to the editor's insets; a surface
+   * with different chrome around the graph (the run view, with its step panel)
+   * passes its own, or Fit tucks nodes behind that chrome.
+   */
+  fitOptions?: FitViewOptions;
   /** Extra class names applied to the outer container (for positioning). */
   className?: string;
   /** Inline style overrides (for positioning). */
@@ -59,6 +65,7 @@ export const CanvasControls = memo(
     onRedo,
     undoDisabled = false,
     redoDisabled = false,
+    fitOptions,
     className,
     style,
   }: CanvasControlsProps) => {
@@ -69,7 +76,8 @@ export const CanvasControls = memo(
     const { toggleDensity } = useCanvasPreferencesActions();
     const compact = density === 'compact';
     const { zoomIn, zoomOut, fitView } = useReactFlow();
-    const fitViewOptions = useCanvasFitOptions();
+    const editorFitOptions = useCanvasFitOptions();
+    const fitViewOptions = fitOptions ?? editorFitOptions;
 
     const iconBtn =
       'w-6 h-6 flex items-center justify-center rounded text-text-secondary ' +

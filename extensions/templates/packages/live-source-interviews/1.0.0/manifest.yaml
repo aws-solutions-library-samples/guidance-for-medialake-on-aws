@@ -97,7 +97,7 @@
 # which cuts face crops on box height and yaw only: 1.0.0's sharpness floor, read from a
 # 30-frame grid cell, rejected every real broadcast face. No other resource changes.
 #
-# 2.6.0 adds face-based person tracking (person-faces Phase 2):
+# 2.6.0 adds face-based person tracking:
 # live-hour-interviews-incremental ^1.7.0 detects, tracks and clusters the hour's faces in a
 # transient collection the entities domain opens and registers, writes the hour's
 # appearances.people lane by range, and counts a face as evidence for a speaker under the

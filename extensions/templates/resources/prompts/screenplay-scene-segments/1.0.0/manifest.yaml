@@ -1,0 +1,28 @@
+# Standalone resource: Screenplay Scene Segments (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The prompt `script-alignment-vision-pipeline` binds. It binds it by SLUG
+# (`"promptId": "screenplay-scene-segments"`), which the Prompts Service resolves alongside
+# ids, so the pipeline imports standalone without a package-level `{{ref:...}}`.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: screenplay-scene-segments
+  name: Screenplay Scene Segments
+  kind: prompt
+  description: >-
+    TwelveLabs Pegasus video-segmentation prompt that splits a cut into its scenes, with the
+    setting, interior or exterior and light of each, to place scenes dialogue cannot.
+  category: video-analysis
+  tags: [video, pegasus, twelvelabs, segmentation, timecode, screenplay, scenes, prompt]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/screenplay-scene-segments/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

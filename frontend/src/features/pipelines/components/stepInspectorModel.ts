@@ -6,7 +6,7 @@
  * without mounting anything.
  */
 
-import { maskSecrets } from './NodeIoInspector';
+import { formatBytes, formatStructured } from '@/shared/components/structured';
 import type { StepDocument } from '../api/executions';
 import type { MediaKind } from '../types';
 
@@ -24,14 +24,44 @@ const ROLE_KEY: Record<string, string> = {
   artifact: 'ARTIFACT',
 };
 
+/** One file of the Files tab, with the id a deep link names it by. */
+export interface InspectorFile {
+  /** `doc:artifact:<index>` — the same id the file had when it was its own tab. */
+  id: string;
+  document: StepDocument;
+}
+
 export type InspectorTab =
+  | { id: 'overview'; kind: 'overview' }
   | { id: 'logs'; kind: 'logs' }
   | { id: 'upstream'; kind: 'upstream' }
+  | { id: 'files'; kind: 'files'; files: InspectorFile[] }
   | { id: string; kind: 'document'; document: StepDocument };
+
+/** The role of a document a step can produce any number of. */
+const FILE_ROLE = 'artifact';
+
+/** The one tab every produced file lives under. */
+export const FILES_TAB_ID = 'files';
+
+/** The host's summary of the step, when it supplies one. */
+export const OVERVIEW_TAB_ID = 'overview';
 
 /** Stable tab id for a document — role plus index, so N artifacts coexist. */
 export function documentTabId(document: StepDocument, index: number): string {
   return `doc:${document.role}:${index}`;
+}
+
+/** True when a tab id names one produced file rather than a tab of its own. */
+export function isFileId(id: string | undefined): boolean {
+  return id !== undefined && id.startsWith(`doc:${FILE_ROLE}:`);
+}
+
+/** A file's display name: its label, else the last segment of where it is stored. */
+export function fileName(document: StepDocument): string {
+  if (document.label) return document.label;
+  const segment = document.uri.split(/[?#]/)[0].split('/').pop();
+  return segment || document.uri;
 }
 
 /**
@@ -51,21 +81,42 @@ export function documentLabelKey(role: string): string | null {
  * "why", which is the follow-up question. The logs tab is omitted entirely
  * without `pipelines:read_logs` — showing a tab that always 403s teaches an
  * operator to distrust the UI.
+ *
+ * Every produced file (`artifact`) goes under ONE Files tab. The singular roles
+ * (output, config, calls, …) appear at most once per step, so a tab each is
+ * fine; a step can produce dozens of files — a proxy, a carrier, every extracted
+ * frame — and a tab each wrapped the strip over several rows and pushed Logs
+ * behind all of them. Ids keep the document's position in the server's list, so
+ * a link made before this change (`doc:output:0`, `doc:artifact:5`) still lands.
  */
 export function buildTabs({
   documents,
   upstreamCount,
   canReadLogs,
+  hasOverview = false,
 }: {
   documents: StepDocument[];
   upstreamCount: number;
   canReadLogs: boolean;
+  /**
+   * The host supplied a summary of the step (when it ran, which attempt) to sit
+   * in the same strip as its evidence. It goes first: it is what the step IS,
+   * before what it produced.
+   */
+  hasOverview?: boolean;
 }): InspectorTab[] {
-  const tabs: InspectorTab[] = documents.map((document, index) => ({
-    id: documentTabId(document, index),
-    kind: 'document' as const,
-    document,
-  }));
+  const tabs: InspectorTab[] = [];
+  if (hasOverview) tabs.push({ id: OVERVIEW_TAB_ID, kind: 'overview' });
+  const files: InspectorFile[] = [];
+  documents.forEach((document, index) => {
+    const id = documentTabId(document, index);
+    if (document.role === FILE_ROLE) files.push({ id, document });
+    else tabs.push({ id, kind: 'document', document });
+  });
+
+  if (files.length > 0) {
+    tabs.push({ id: FILES_TAB_ID, kind: 'files', files });
+  }
 
   if (canReadLogs) {
     tabs.push({ id: 'logs', kind: 'logs' });
@@ -88,42 +139,30 @@ export function resolveActiveTab(
   requested: string | undefined
 ): string | undefined {
   if (requested && tabs.some((tab) => tab.id === requested)) return requested;
-  return tabs[0]?.id;
+  // A link to one file opens the Files tab; which file is `resolveActiveFile`.
+  if (isFileId(requested) && tabs.some((tab) => tab.id === FILES_TAB_ID)) return FILES_TAB_ID;
+  // Opens on the step's evidence, not on the summary: the overview is a tab to
+  // go to, and the first thing a reader wants is what the step produced.
+  return (tabs.find((tab) => tab.kind !== 'overview') ?? tabs[0])?.id;
+}
+
+/**
+ * Which file the Files tab shows: the one a link named when this step has it,
+ * otherwise the first. Never nothing — an empty preview under a list of files
+ * reads as "these files are broken".
+ */
+export function resolveActiveFile(
+  files: InspectorFile[],
+  requested: string | undefined
+): InspectorFile | undefined {
+  return files.find((file) => file.id === requested) ?? files[0];
 }
 
 // Document formatting
 
-/** Human-readable size. Bytes stay bytes — "0.0 KB" hides a real empty file. */
-export function formatBytes(bytes: number | null | undefined): string | null {
-  if (bytes == null || bytes < 0) return null;
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
-}
-
-/**
- * Pretty-print an inline structured payload.
- *
- * Secret-looking keys are masked even though the backend already writes secrets
- * as `secret://NAME` references — a node that puts a credential somewhere the
- * middleware did not resolve must still never reach the DOM.
- */
-export function formatStructured(value: unknown): string {
-  try {
-    return JSON.stringify(maskSecrets(value), null, 2);
-  } catch {
-    // Circular or otherwise unserializable. `String(value)` would print
-    // "[object Object]", which reads like the node's real output — so say what
-    // actually happened instead.
-    return '<unrenderable payload>';
-  }
-}
+// `formatBytes` and `formatStructured` live in the shared structured module; they are
+// re-exported so the inspector's renderers and tests keep one import site.
+export { formatBytes, formatStructured };
 
 /**
  * Extension → media kind. Mirrors the extension-fallback half of the backend

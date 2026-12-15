@@ -41,7 +41,7 @@
   - Each model subnet's route table holds only the VPC-local route and the S3 prefix list
     through the S3 gateway endpoint (`<s3-gateway-endpoint-id>`), with no NAT or internet route.
   - That endpoint's policy allows S3 object and multipart actions only on the
-    `modelctl-artifacts`, `pipeline-data` and `derived` buckets.
+    `modelctl-artifacts`, `runtime-data` and `derived` buckets.
   - The container runs with the offline environment (`HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`, `HF_DATASETS_OFFLINE`)
     and loads weights only from the staged bundle (`MEDIALAKE_BUNDLE_DIGEST`).
 

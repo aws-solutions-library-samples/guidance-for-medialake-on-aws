@@ -36,7 +36,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `priority` | Priority | `select` | config |  |  | Review priority (e.g. low, normal, high, urgent). Defaults to the review type's default priority. |
 | `instructions` | Instructions | `text` | config |  |  | Free-text guidance surfaced to the reviewer. |
 | `timeoutHours` | Timeout (hours) | `number` | config |  |  | Hours until the primary review timeout fires. Used to derive dueAt when an explicit dueAt is not supplied; the Review Service schedules the timeout and SLA-breach checks from it. |
-| `timeoutAction` | Timeout Action | `select` | config |  |  | Action applied when the primary timeout fires: auto_approve, auto_reject, or fail (fails the workflow step). Phase 1 values. |
+| `timeoutAction` | Timeout Action | `select` | config |  |  | Action applied when the primary timeout fires: auto_approve, auto_reject, or fail (fails the workflow step). Current values. |
 | `waitForCompletion` | Wait for Completion | `boolean` | config | `true` |  | When true (default), the run pauses until the review is decided or times out and continues through Approved, Rejected, Changes requested or Timed out. A decision with no wired output ends the run successfully at the review. When false, the review is created and the run continues at once through Review created. |
 
 ## Versions

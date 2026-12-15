@@ -24,6 +24,7 @@ from shared_utilities.models import BaseRequest
 __all__ = [
     "RelationshipSpecRequest",
     "EndpointConstraintRequest",
+    "EndpointPairRequest",
     "GranularityRequest",
     "GRANULARITY_ROLE_ATTRS",
     "granularity_policy_wire",
@@ -38,6 +39,16 @@ __all__ = [
 _PresentationStr = Annotated[str, StringConstraints(min_length=1, max_length=256)]
 _PointerStr = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 _MAX_LIST_ENTRIES = 32
+#: A CURIE naming the external ontology term a type corresponds to —
+#: ``omc:NarrativeLocation``, ``ec:Location``. Prefix lower-case, local name a
+#: plain identifier: no IRIs, no whitespace, nothing a chip cannot render.
+_OntologyRefStr = Annotated[
+    str,
+    StringConstraints(
+        min_length=3, max_length=128, pattern=r"^[a-z][a-z0-9]*:[A-Za-z][A-Za-z0-9]*$"
+    ),
+]
+_MAX_ONTOLOGY_REFS = 8
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +67,18 @@ class EndpointConstraintRequest(BaseRequest):
     fields: dict[str, list[str]] = Field(default_factory=dict)
 
 
+class EndpointPairRequest(BaseRequest):
+    """One legal ``(source, target)`` type pairing, plus the edge values it determines.
+
+    ``edgeValues`` maps an edge field to the value every link of this pairing carries,
+    e.g. ``{"depictionType": "depiction"}``. See ``domain.models.EndpointPair``.
+    """
+
+    source: str = Field(min_length=1, max_length=128)
+    target: str = Field(min_length=1, max_length=128)
+    edge_values: dict[str, str] = Field(default_factory=dict)
+
+
 class RelationshipSpecRequest(BaseRequest):
     """Relationship-type contract supplied on create/version (scope=relationship).
 
@@ -72,6 +95,8 @@ class RelationshipSpecRequest(BaseRequest):
     # Hierarchy-contract classification (target-is-parent — see the domain
     # RelationshipSpec docstring). Wire key ``hierarchy`` (no casing change).
     hierarchy: bool = Field(default=False)
+    #: Legal type pairings; empty keeps the source × target cross product.
+    endpoint_pairs: list[EndpointPairRequest] = Field(default_factory=list, max_length=32)
 
 
 class GranularityRequest(BaseRequest):
@@ -179,11 +204,15 @@ class BlockPresentationRequest(BaseRequest):
     color: _PresentationStr | None = Field(default=None)
     levels: list[dict[str, Any]] = Field(default_factory=list)
     color_by: _PointerStr | None = Field(default=None)
+    ontology_refs: list[_OntologyRefStr] = Field(
+        default_factory=list, max_length=_MAX_ONTOLOGY_REFS
+    )
 
     # Entity/collection type defaults
     plural_display_name: _PresentationStr | None = Field(default=None)
     title_field: _PointerStr | None = Field(default=None)
     subtitle_field: _PointerStr | None = Field(default=None)
     thumbnail_field: _PointerStr | None = Field(default=None)
+    geo_field: _PointerStr | None = Field(default=None)
     list_columns: list[_PointerStr] = Field(default_factory=list, max_length=_MAX_LIST_ENTRIES)
     facet_order: list[_PointerStr] = Field(default_factory=list, max_length=_MAX_LIST_ENTRIES)

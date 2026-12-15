@@ -100,7 +100,9 @@
       "TYPE_ASSET_SHARED": "Ressource partagée avec vous",
       "TYPE_ENTITY_VIEW_SUPERSEDED": "Votre vue publiée a été remplacée",
       "TYPE_SYSTEM_ANNOUNCEMENT": "Annonces système",
-      "TYPE_DOWNLOAD_RESTORE_STARTED": "Fichiers archivés en cours de restauration pour un téléchargement"
+      "TYPE_DOWNLOAD_RESTORE_STARTED": "Fichiers archivés en cours de restauration pour un téléchargement",
+      "TYPE_COLLECTION_GRANTED": "Vous avez reçu l'accès à une collection",
+      "TYPE_INTEGRATION_AUTHORIZATION_LOST": "Une intégration doit être reconnectée"
     }
   },
   "COUNTS": {

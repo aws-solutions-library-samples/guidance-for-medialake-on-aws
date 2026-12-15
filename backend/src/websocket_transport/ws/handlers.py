@@ -80,7 +80,12 @@ def connect(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
 
     logger.info("WebSocket connect", connection_id=connection_id, user_id=user_id)
     metrics.add_metric(name="WebSocketConnections", unit=MetricUnit.Count, value=1)
-    _repo().store_connection(connection_id=connection_id, user_id=user_id, tenant_id=tenant_id)
+    _repo().store_connection(
+        connection_id=connection_id,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        teams=str(authorizer.get("teams") or ""),
+    )
     return {"statusCode": 200}
 
 

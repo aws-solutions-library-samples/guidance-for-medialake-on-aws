@@ -134,6 +134,21 @@ class TestConnectorWorkerCeiling:
         assert "integrations:read" not in capabilities
         assert "integrations:list" not in capabilities
 
+    def test_a_copying_connector_reports_source_facts_without_delete(self) -> None:
+        """A connector that copies a file from another system reports it through the
+        narrow route and never holds the asset's delete or update."""
+        capabilities = set(_registry()["connector-worker"])
+        assert "assets.source-facts:write" in capabilities
+        assert "assets:delete" not in capabilities
+
+    def test_a_worker_that_runs_its_own_sync_reports_it(self) -> None:
+        """The worker engine: the connector's worker reports its sync's progress,
+        failures and end, and never starts or cancels a sync itself."""
+        capabilities = set(_registry()["connector-worker"])
+        assert "connectors.sync:write" in capabilities
+        assert "connectors:sync" not in capabilities
+        assert "connectors:update" not in capabilities
+
     def test_a_live_source_worker_can_write_its_media_timeline(self) -> None:
         """TAMS 1.0.0 observe: register (assets:create), look up (assets:read),
         resolve its integration, and PUT /assets/{id}/media-timeline."""
@@ -171,6 +186,8 @@ class TestMediaServiceCeiling:
         assert table[("POST", "integrations/*/resolve")] in _registry()["media-service"]
         assert table[("PUT", "assets/*/media-timeline")] in _registry()["connector-worker"]
         assert table[("PUT", "assets/*/source-renditions")] in _registry()["connector-worker"]
+        assert table[("PUT", "assets/*/source-facts")] in _registry()["connector-worker"]
+        assert table[("POST", "connectors/*/sync/*/report")] in _registry()["connector-worker"]
         # A live-source node reaches both through their one alternative capability.
         for route in ("assets/*/media-timeline", "assets/*/source-renditions"):
             assert set(module.ROUTE_ALTERNATIVE_PERMISSIONS[("PUT", route)]) <= set(
@@ -198,6 +215,8 @@ class TestLiveSourceNodeCeiling:
         capabilities = set(_registry()["live-source-node"])
         assert "assets:update" not in capabilities
         assert "assets.source-renditions:write" not in capabilities
+        assert "assets.source-facts:write" not in capabilities
+        assert "connectors.sync:write" not in capabilities
         assert not any(c.startswith("integrations:") for c in capabilities)
 
 
@@ -294,6 +313,49 @@ class TestPipelinesApiCeiling:
         )
 
 
+class TestNotificationsServiceCeiling:
+    """The notification bridges call two read routes as ``NotificationsService``: a
+    team's members (comment mentions) and the tenant's administrators (integration
+    reconnect notices). The ceiling carries what those routes demand, read from the
+    route table itself so the two cannot drift apart."""
+
+    @staticmethod
+    def _route_table() -> dict:
+        import importlib.util
+
+        route_file = (
+            Path(__file__).resolve().parents[2]
+            / "backend/src/auth/custom_authorizer/route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("route_permissions", route_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return next(
+            v for k, v in vars(module).items() if isinstance(v, dict) and ("GET", "nodes") in v
+        )
+
+    def test_it_can_read_team_members_and_tenant_administrators(self) -> None:
+        table = self._route_table()
+        required = {
+            table[("GET", "teams/*/members")],
+            table[("GET", "permissions/tenant-admins")],
+        }
+        assert required <= set(_registry()["notifications-service"])
+
+    def test_it_holds_nothing_else(self) -> None:
+        assert sorted(_registry()["notifications-service"]) == [
+            "permissions:list",
+            "teams.members:list",
+        ]
+
+    def test_the_administrators_route_is_not_the_per_set_read(self) -> None:
+        """``GET /permissions/tenant-admins`` must resolve to its own entry, not fall
+        through to ``permissions/*`` (``permissions:read``, which no service holds)."""
+        table = self._route_table()
+        assert table[("GET", "permissions/tenant-admins")] == "permissions:list"
+        assert table[("GET", "permissions/*")] == "permissions:read"
+
+
 class TestSelfServiceIdentities:
     """The /me tenant routes moved to the Users Lambda, so their ceiling did too."""
 
@@ -350,3 +412,83 @@ class TestThePermissionsServiceCeiling:
 
     def test_it_can_read_schemas_and_nothing_else(self) -> None:
         assert _registry()["permission-service"] == ["schemas:read"]
+
+
+class TestCollectionsServiceCeiling:
+    """Collections registers a rule's saved match with Search, reads the principal picker, reads
+    the Schema block a type binds and the media type of assets a type's rules check."""
+
+    def test_it_holds_exactly_its_set(self) -> None:
+        assert set(_registry()["collections-service"]) == {
+            "users:list",
+            "teams:list",
+            "teams:read",
+            "search.saved-matches:write",
+            "schemas:read",
+            "assets:read",
+            "entities:read",
+            "tenants.settings:read",
+            "pipelines:execute",
+        }
+
+    def test_it_reads_tenant_settings_and_not_the_platform_tenant_plane(self) -> None:
+        assert not any(a.startswith("platform.tenants") for a in _registry()["collections-service"])
+
+    def test_the_schema_and_asset_reads_require_a_capability_it_holds(self) -> None:
+        import importlib.util
+
+        route_file = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/auth/custom_authorizer/route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("_rp_collections_reads", route_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for route in (
+            ("GET", "schemas/blocks/by-namespace/*"),
+            ("GET", "schemas/blocks/*/versions/*/artifact"),
+            ("POST", "assets/resolve"),
+            ("POST", "entities/batch-get"),
+        ):
+            assert module.ROUTE_PERMISSIONS[route] in _registry()["collections-service"], route
+
+    def test_the_saved_match_routes_require_a_capability_it_holds(self) -> None:
+        import importlib.util
+
+        route_file = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/auth/custom_authorizer/route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("_rp_saved_matches", route_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for method in ("PUT", "DELETE"):
+            assert (
+                module.ROUTE_PERMISSIONS[(method, "search/saved-matches/*")]
+                in _registry()["collections-service"]
+            )
+
+    def test_no_other_service_holds_it(self) -> None:
+        for service, capabilities in _registry().items():
+            if service != "collections-service":
+                assert "search.saved-matches:write" not in capabilities, service
+
+    def test_the_pipeline_run_route_requires_a_capability_it_holds(self) -> None:
+        import importlib.util
+
+        route_file = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/auth/custom_authorizer/route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("_rp_pipeline_run", route_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        assert (
+            module.ROUTE_PERMISSIONS[("POST", "pipelines/*/executions")]
+            in _registry()["collections-service"]
+        )
+
+    def test_it_may_name_an_actor(self) -> None:
+        from constants import ServiceIdentity
+
+        assert "collections-service" in ServiceIdentity.ON_BEHALF_OF_SERVICES

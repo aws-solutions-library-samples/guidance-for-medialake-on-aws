@@ -78,10 +78,10 @@ _s3_client = boto3.client("s3")
 _sfn_client = boto3.client("stepfunctions")
 
 # --- Environment variables ---
-# AsyncJobInfra sets PIPELINE_DATA_BUCKET (the platform-wide convention); accept
+# AsyncJobInfra sets RUNTIME_DATA_BUCKET (the platform-wide convention); accept
 # the legacy DATA_BUCKET name too so the worker is wiring-agnostic.
 _PENDING_JOBS_TABLE = os.environ.get("PENDING_JOBS_TABLE", "")
-_DATA_BUCKET = os.environ.get("PIPELINE_DATA_BUCKET", "") or os.environ.get("DATA_BUCKET", "")
+_DATA_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "") or os.environ.get("DATA_BUCKET", "")
 
 # --- Retry configuration for pending job lookup ---
 _RETRY_DELAYS = [2, 4, 8]  # seconds: exponential backoff
@@ -340,7 +340,7 @@ def _build_success_output(
 
     # Carry the real producer output location forward. The producer (e.g.
     # MediaConvert) names the artifact after the input file and may write to a
-    # different bucket than the pipeline-data bucket, so the terminal event's
+    # different bucket than the runtime-data bucket, so the terminal event's
     # output paths are the source of truth for the finalize node — not a
     # convention-constructed key.
     output_paths = dict(job_metadata.get("output_paths", {}))

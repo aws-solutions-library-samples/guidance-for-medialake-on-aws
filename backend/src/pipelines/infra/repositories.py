@@ -1138,6 +1138,7 @@ def _execution_from_item(item: dict[str, Any]) -> Execution:
         tenant_id=item["tenant_id"],
         pipeline_id=item["pipeline_id"],
         pipeline_name=item.get("pipeline_name", ""),
+        pipeline_lineage_id=item.get("pipeline_lineage_id", ""),
         pipeline_version=item.get("pipeline_version"),
         status=ExecutionStatus(item.get("status", "running")),
         state_machine_arn=item.get("state_machine_arn", ""),
@@ -1165,6 +1166,7 @@ def _execution_from_item(item: dict[str, Any]) -> Execution:
         re_driven_from=item.get("re_driven_from"),
         run_group_id=item.get("run_group_id"),
         fan_out_group_id=item.get("fan_out_group_id"),
+        subject_name=item.get("subject_name"),
         # SPAWNED lineage: the trigger worker stamps the row
         # attribute as camelCase parentNodeRunId (the pinned contract name).
         parent_execution_id=item.get("parent_execution_id"),
@@ -1264,6 +1266,11 @@ def _execution_to_item(tenant_id: str, execution: Execution) -> dict[str, Any]:
     # Fan-out group (trigger-worker-owned; sparse).
     if execution.fan_out_group_id:
         item["fan_out_group_id"] = execution.fan_out_group_id
+    if execution.pipeline_lineage_id:
+        item["pipeline_lineage_id"] = execution.pipeline_lineage_id
+    # File the run worked on (trigger-worker-owned; sparse).
+    if execution.subject_name:
+        item["subject_name"] = execution.subject_name
     if execution.is_test:
         # ``is_test`` is only persisted when True to keep non-test rows compact
         # and to make sparse-index filtering trivial in the future.
@@ -1705,6 +1712,19 @@ class ExecutionRepository:
         if not item:
             return None
         return _execution_from_item(item)
+
+    def execution_exists(self, tenant_id: str, execution_id: str) -> bool:
+        """Whether this table holds a row for the run, however little it carries.
+
+        A strongly consistent key-only read. The row may be the trigger worker's
+        skeleton (no status yet), which :meth:`get_execution` is not meant to parse.
+        """
+        resp = self._table.get_item(
+            Key={"PK": self._pk(tenant_id), "SK": self._exec_sk(execution_id)},
+            ProjectionExpression="PK",
+            ConsistentRead=True,
+        )
+        return bool(resp.get("Item"))
 
     def update_execution(
         self,

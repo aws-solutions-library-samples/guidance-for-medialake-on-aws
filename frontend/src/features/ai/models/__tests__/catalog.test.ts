@@ -91,3 +91,32 @@ describe('catalogDetailParts', () => {
     expect(catalogDetailParts(makeModel({ maxDurationSeconds: 0 }), t)).toEqual([]);
   });
 });
+
+describe('pooled machine price', () => {
+  const tiers = {
+    'ml.p5.4xlarge': { perComputeSecond: 7.2 / 3600 },
+    'ml.p4de.24xlarge': { perComputeSecond: 36 / 3600 },
+  };
+
+  it('shows the range and each type when nothing is running', () => {
+    const parts = catalogDetailParts(
+      makeModel({ pricing: { perComputeSecond: 7.2 / 3600, tiers } }),
+      t
+    );
+    expect(parts[0]).toContain('PRICE_RANGE');
+    expect(parts[1]).toContain('ml.p4de.24xlarge');
+  });
+
+  it('names the serving type when its rate is above the cheapest', () => {
+    const parts = catalogDetailParts(
+      makeModel({ pricing: { perComputeSecond: 36 / 3600, tiers } }),
+      t
+    );
+    expect(parts[0]).toContain('PRICE_SERVING');
+    expect(parts[0]).toContain('ml.p4de.24xlarge');
+  });
+
+  it('adds nothing for a single machine type', () => {
+    expect(catalogDetailParts(makeModel({ pricing: { perComputeSecond: 0.01 } }), t)).toEqual([]);
+  });
+});

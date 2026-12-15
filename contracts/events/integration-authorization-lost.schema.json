@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/integration-authorization-lost.schema.json",
+  "title": "IntegrationAuthorizationLost",
+  "description": "An OAuth integration can no longer renew its token: the provider refused the refresh token for good (invalid_grant), or issued new tokens that could not be stored (token_storage_failed; the old refresh token is spent). The user who signed in must sign in again. Published once, by the integrations token refresh worker, when it marks the integration's authorization lost; the integration then leaves the refresh schedule until a sign-in succeeds. Carries no secret. A consumer shows 'reconnect' and alerts the connector's admins. Open-content.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "IntegrationAuthorizationLost" },
+    "source": { "const": "media-lake.integrations" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "integration_id", "provider", "reason", "occurred_at"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "description": "Producer-minted uuid. Dedup key for consumers." },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "integration_id": { "type": "string", "minLength": 1 },
+        "integration_name": { "type": "string", "description": "The integration's technical name." },
+        "provider": { "type": "string", "description": "The integration's provider, such as box. Empty for an integration with none." },
+        "reason": { "enum": ["invalid_grant", "token_storage_failed"], "description": "invalid_grant: the provider refused the refresh token. token_storage_failed: the provider issued new tokens but they could not be stored, and the old refresh token is spent." },
+        "account_login": { "type": "string", "description": "The provider account that had signed in (Box: its login). Not a secret." },
+        "occurred_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" }
+      }
+    }
+  }
+}

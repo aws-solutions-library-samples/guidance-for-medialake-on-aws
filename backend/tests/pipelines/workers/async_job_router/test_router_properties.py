@@ -63,7 +63,7 @@ tenant_id_strategy = st.builds(
 
 # Data bucket names
 data_bucket_strategy = st.builds(
-    lambda s: f"mlake-{s}-pipeline-data",
+    lambda s: f"mlake-{s}-runtime-data",
     st.text(alphabet=st.sampled_from("abcdefghijklmnopqrstuvwxyz"), min_size=3, max_size=10),
 )
 

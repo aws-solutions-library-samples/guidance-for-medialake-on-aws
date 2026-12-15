@@ -91,7 +91,7 @@ vi.mock('@/shared/components/ui/primitives', async (importOriginal) => {
 import { ApiError } from '@/shared/api';
 // The card resolves a person's id to a name through the shared directory
 // resolver; stub it so the test needs no QueryClient.
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({
     resolveUser: (id: string | null | undefined) =>
       id === 'u-alice' ? 'Alice Example' : (id ?? '—'),

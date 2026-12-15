@@ -9,7 +9,6 @@ import json
 import os
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote_plus
 
 import boto3
 from aws_lambda_powertools import Logger, Metrics, Tracer
@@ -22,6 +21,8 @@ from aws_lambda_powertools.utilities.batch import (
 from aws_lambda_powertools.utilities.batch.types import PartialItemFailureResponse
 from aws_lambda_powertools.utilities.data_classes.sqs_event import SQSRecord
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from botocore.exceptions import ClientError
+from infra import sync_job_state
 
 logger = Logger()
 tracer = Tracer()
@@ -33,6 +34,11 @@ SYNC_JOB_TABLE = os.environ.get("SYNC_JOB_TABLE", "")
 
 sqs = boto3.client("sqs")
 dynamodb_resource = boto3.resource("dynamodb")
+
+
+#: SQS answers a send to a deleted queue with this error code (the query protocol's
+#: spelling, and the JSON protocol's ``QueueDoesNotExist``).
+_QUEUE_GONE_CODES = frozenset({"AWS.SimpleQueueService.NonExistentQueue", "QueueDoesNotExist"})
 
 
 def _get_queue_url_from_message(message_body: dict) -> str | None:
@@ -56,6 +62,17 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
         )
         return {"status": "skipped", "reason": "no_target_queue"}
 
+    if SYNC_JOB_TABLE and not sync_job_state.is_live(
+        dynamodb_resource.Table(SYNC_JOB_TABLE), job_id
+    ):
+        # Cancelled, or erased with its connector: nothing to ingest for it any more.
+        logger.info(
+            "Dropping a relay message of a sync that is gone or cancelled",
+            extra={"connector_id": connector_id, "job_id": job_id},
+        )
+        metrics.add_metric(name="RelayDropped", unit=MetricUnit.Count, value=1)
+        return {"status": "dropped", "reason": "sync_gone"}
+
     # Build the S3 event-like message for the ingest Lambda
     obj = body.get("object", {})
     now = datetime.now(UTC).isoformat()
@@ -68,13 +85,10 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
     # Omit what we do not know — the Worker resolves the authoritative size from
     # HeadObject, and an absent key leaves ``S3Object.size`` as None rather than 0.
     #
-    # The key arrives DECODED (the processor already ran ``unquote_plus`` on the S3 Batch
-    # task's manifest key). A real S3 event carries it URL-encoded, and the Worker's
-    # ``S3Object.decode_key`` runs ``unquote_plus`` on every key it receives. Forwarding the
-    # decoded key decoded it twice, so every '+' in a synced key became a space and the
-    # object was cataloged under a key that does not exist. Encode it the way S3 does, so
-    # the ingestion queue carries one representation and the Worker decodes it once.
-    s3_object: dict[str, Any] = {"key": quote_plus(obj.get("key", ""), safe="/")}
+    # The key arrives decoded (the processor already ran ``unquote_plus`` on the S3 Batch
+    # task's manifest key). The Worker reads an EventBridge S3 event, whose
+    # ``detail.object.key`` is not URL-encoded, and does not decode it. Forward it as is.
+    s3_object: dict[str, Any] = {"key": obj.get("key", "")}
     if obj.get("size") is not None:
         s3_object["size"] = obj["size"]
     if obj.get("eTag"):
@@ -102,20 +116,32 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
         },
     }
 
-    sqs.send_message(
-        QueueUrl=target_queue_url,
-        MessageBody=json.dumps(simulated_event),
-        MessageAttributes={
-            "syncJobId": {
-                "StringValue": job_id,
-                "DataType": "String",
+    try:
+        sqs.send_message(
+            QueueUrl=target_queue_url,
+            MessageBody=json.dumps(simulated_event),
+            MessageAttributes={
+                "syncJobId": {
+                    "StringValue": job_id,
+                    "DataType": "String",
+                },
+                "source": {
+                    "StringValue": "sync-relay",
+                    "DataType": "String",
+                },
             },
-            "source": {
-                "StringValue": "sync-relay",
-                "DataType": "String",
-            },
-        },
-    )
+        )
+    except ClientError as err:
+        if err.response.get("Error", {}).get("Code") not in _QUEUE_GONE_CODES:
+            raise
+        # The connector's queues were torn down (a delete or a tenant erasure) while its
+        # sync was running. Retrying cannot help: drop the object, not an error.
+        logger.info(
+            "Connector queue is gone; dropping the relayed object",
+            extra={"connector_id": connector_id, "job_id": job_id, "queue_url": target_queue_url},
+        )
+        metrics.add_metric(name="RelayDropped", unit=MetricUnit.Count, value=1)
+        return {"status": "dropped", "reason": "queue_gone"}
 
     metrics.add_metric(name="MessagesRelayed", unit=MetricUnit.Count, value=1)
 

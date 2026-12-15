@@ -149,6 +149,17 @@ class ContentIndex:
     #: The erasure acknowledgement it publishes after deleting a tenant's indexes.
     ERASED_DETAIL_TYPE = "TenantDataErased"
 
+    #: The detail type of the owning domain's erasure ack, which releases index deletion.
+    OWNER_ACK_DETAIL_TYPE = "TenantDataErased"
+
+    #: Per family, ``(EventBridge source, ack domain)`` of the domain whose ack must precede
+    #: the deletion of the family's indexes. Mirrors ``shared_utilities.tenant_index.
+    #: ERASURE_OWNERS`` (a test pins the two). Vectors have no owner and erase at once.
+    ERASURE_OWNERS: dict[str, tuple[str, str]] = {
+        FAMILY_ASSETS: ("media-lake.assets", "assets"),
+        FAMILY_ENTITIES: ("media-lake.entities", "entities"),
+    }
+
     #: Detail types on ``media-lake.indexes`` that an indexer consuming the bus by source
     #: alone must not receive. Listed for the asset and entity indexers' rules.
     INDEXER_EXCLUDED_DETAIL_TYPES: tuple[str, ...] = (
@@ -194,7 +205,7 @@ class ContentIndex:
     # -----------------------------------------------------------------
 
     #: ``index.mapping.total_fields.limit`` of every family index.
-    TOTAL_FIELDS_LIMIT = 3000
+    TOTAL_FIELDS_LIMIT = 12000
 
     #: The fixed fields of a family's baseline (``contracts/indexes/{family}.baseline.json``)
     #: and the seeded system blocks' fields. What is left is the tenant's field budget.
@@ -206,7 +217,7 @@ class ContentIndex:
         """Fields a tenant's own blocks may add to one family's index (design 7.6)."""
         return cls.TOTAL_FIELDS_LIMIT - cls.BASELINE_RESERVE[family] - cls.SYSTEM_RESERVE[family]
 
-    #: 70% of ``total_fields``: 2,100 mapped fields.
+    #: 70% of ``total_fields``: 8,400 mapped fields.
     FIELD_CAPACITY_ALARM_FRACTION = 0.7
     FIELD_CAPACITY_ALARM_THRESHOLD = int(TOTAL_FIELDS_LIMIT * FIELD_CAPACITY_ALARM_FRACTION)
 

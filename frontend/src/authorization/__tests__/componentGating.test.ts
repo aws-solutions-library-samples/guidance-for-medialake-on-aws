@@ -18,7 +18,7 @@ import {
   Subjects,
   AssetStatus,
   WorkflowStatus,
-  CollectionVisibility,
+  CollectionAccessLevel,
 } from '../constants';
 import type { Role, Action } from '../constants';
 import type { MediaLakeUser, AssetInstance, CollectionInstance, WorkflowInstance } from '../types';
@@ -139,41 +139,18 @@ describe('Asset component gating', () => {
 describe('Collection component gating', () => {
   /**
    * Collection actions display only permitted actions.
-   * Instance-level checks use ownerId, tenantId, visibility, memberIds.
+   * Instance-level checks use the caller's level and canDelete from the API's myPermission.
    */
   describe('Collection actions per role persona', () => {
-    it('viewer: can read public collections, cannot create/update/delete', () => {
-      const publicCollection = createCollection({
-        visibility: CollectionVisibility.PUBLIC,
-        ownerId: 'other-user',
+    it('viewer: can read a collection, cannot create/update/delete', () => {
+      const collection = createCollection({
+        myLevel: CollectionAccessLevel.VIEWER,
+        canDelete: false,
       });
-      expect(canOnInstance(users.viewer, Actions.READ, publicCollection)).toBe(true);
-      expect(canOnInstance(users.viewer, Actions.CREATE, publicCollection)).toBe(false);
-      expect(canOnInstance(users.viewer, Actions.UPDATE, publicCollection)).toBe(false);
-      expect(canOnInstance(users.viewer, Actions.DELETE, publicCollection)).toBe(false);
-    });
-
-    it('viewer: can read own private collections but cannot modify them without a write scope', () => {
-      const ownPrivate = createCollection({
-        visibility: CollectionVisibility.PRIVATE,
-        ownerId: 'viewer-1',
-      });
-      expect(canOnInstance(users.viewer, Actions.READ, ownPrivate)).toBe(true);
-      // The viewer scope bundle grants no collection write actions.
-      expect(canOnInstance(users.viewer, Actions.UPDATE, ownPrivate)).toBe(false);
-      expect(canOnInstance(users.viewer, Actions.DELETE, ownPrivate)).toBe(false);
-    });
-
-    it('viewer: can read shared collections where they are a member', () => {
-      const sharedCollection = createCollection({
-        visibility: CollectionVisibility.SHARED,
-        ownerId: 'other-user',
-        memberIds: ['viewer-1'],
-      });
-      expect(canOnInstance(users.viewer, Actions.READ, sharedCollection)).toBe(true);
-      // Non-owner members cannot update/delete
-      expect(canOnInstance(users.viewer, Actions.UPDATE, sharedCollection)).toBe(false);
-      expect(canOnInstance(users.viewer, Actions.DELETE, sharedCollection)).toBe(false);
+      expect(canOnInstance(users.viewer, Actions.READ, collection)).toBe(true);
+      expect(canOnInstance(users.viewer, Actions.CREATE, collection)).toBe(false);
+      expect(canOnInstance(users.viewer, Actions.UPDATE, collection)).toBe(false);
+      expect(canOnInstance(users.viewer, Actions.DELETE, collection)).toBe(false);
     });
 
     it('editor: can create collections', () => {
@@ -181,30 +158,28 @@ describe('Collection component gating', () => {
       expect(ability.can(Actions.CREATE, Subjects.COLLECTION)).toBe(true);
     });
 
-    it('owner: can manage members of own collection', () => {
-      const ownCollection = createCollection({ ownerId: 'editor-1' });
-      expect(canOnInstance(users.editor, Actions.ADD_MEMBER, ownCollection)).toBe(true);
-      expect(canOnInstance(users.editor, Actions.REMOVE_MEMBER, ownCollection)).toBe(true);
-    });
-
-    it('member management is tenant-wide for users holding the scope', () => {
-      const otherCollection = createCollection({ ownerId: 'other-user' });
-      // Grants are tenant-wide: an editor with collections member scopes can
-      // manage members of any collection in their tenant, not just owned ones.
-      expect(canOnInstance(users.editor, Actions.ADD_MEMBER, otherCollection)).toBe(true);
-      expect(canOnInstance(users.editor, Actions.REMOVE_MEMBER, otherCollection)).toBe(true);
-    });
-
-    it('admin: can manage all collections in tenant', () => {
+    it('editor scope plus viewer level: the level wins and update is hidden', () => {
       const collection = createCollection({
-        ownerId: 'other-user',
-        visibility: CollectionVisibility.PUBLIC,
+        myLevel: CollectionAccessLevel.VIEWER,
+        canDelete: false,
       });
+      expect(canOnInstance(users.editor, Actions.UPDATE, collection)).toBe(false);
+    });
+
+    it('editor scope plus editor level: update shows, delete stays hidden without canDelete', () => {
+      const collection = createCollection({
+        myLevel: CollectionAccessLevel.EDITOR,
+        canDelete: false,
+      });
+      expect(canOnInstance(users.editor, Actions.UPDATE, collection)).toBe(true);
+      expect(canOnInstance(users.editor, Actions.DELETE, collection)).toBe(false);
+    });
+
+    it('admin: can manage a collection it owns', () => {
+      const collection = createCollection();
       expect(canOnInstance(users.admin, Actions.READ, collection)).toBe(true);
       expect(canOnInstance(users.admin, Actions.UPDATE, collection)).toBe(true);
       expect(canOnInstance(users.admin, Actions.DELETE, collection)).toBe(true);
-      expect(canOnInstance(users.admin, Actions.ADD_MEMBER, collection)).toBe(true);
-      expect(canOnInstance(users.admin, Actions.REMOVE_MEMBER, collection)).toBe(true);
     });
   });
 });
@@ -317,17 +292,8 @@ describe('Cross-tenant denial', () => {
   });
 
   it('denies all collection actions when tenantId does not match', () => {
-    const crossTenantCollection = createCollection({
-      tenantId: 'other-tenant',
-      ownerId: 'admin-1',
-    });
-    const actions: Action[] = [
-      Actions.READ,
-      Actions.UPDATE,
-      Actions.DELETE,
-      Actions.ADD_MEMBER,
-      Actions.REMOVE_MEMBER,
-    ];
+    const crossTenantCollection = createCollection({ tenantId: 'other-tenant' });
+    const actions: Action[] = [Actions.READ, Actions.UPDATE, Actions.DELETE];
     for (const action of actions) {
       expect(canOnInstance(users.admin, action, crossTenantCollection)).toBe(false);
     }
@@ -515,8 +481,6 @@ describe('Component action visibility matches ability', () => {
       Actions.READ,
       Actions.UPDATE,
       Actions.DELETE,
-      Actions.ADD_MEMBER,
-      Actions.REMOVE_MEMBER,
       Actions.ADD_ASSET,
       Actions.REMOVE_ASSET,
     ];
@@ -594,13 +558,15 @@ describe('Component action visibility matches ability', () => {
       fc.property(
         userArb,
         fc.constantFrom(
-          CollectionVisibility.PUBLIC,
-          CollectionVisibility.PRIVATE,
-          CollectionVisibility.SHARED
+          CollectionAccessLevel.VIEWER,
+          CollectionAccessLevel.CONTRIBUTOR,
+          CollectionAccessLevel.EDITOR,
+          CollectionAccessLevel.ADMIN,
+          CollectionAccessLevel.OWNER
         ),
-        fc.constantFrom('user-viewer', 'user-editor', 'other-user'),
-        (user, visibility, ownerId) => {
-          const collection = createCollection({ ownerId, visibility });
+        fc.boolean(),
+        (user, myLevel, canDelete) => {
+          const collection = createCollection({ myLevel, canDelete });
           const ability = createAbilityFor(user);
           const visible = getVisibleCollectionActions(user, collection);
 
@@ -613,8 +579,6 @@ describe('Component action visibility matches ability', () => {
             Actions.READ,
             Actions.UPDATE,
             Actions.DELETE,
-            Actions.ADD_MEMBER,
-            Actions.REMOVE_MEMBER,
             Actions.ADD_ASSET,
             Actions.REMOVE_ASSET,
           ];
@@ -674,7 +638,7 @@ describe('Component action visibility matches ability', () => {
     fc.assert(
       fc.property(userArb, (user) => {
         const asset = createAsset({ ownerId: 'other-user', status: AssetStatus.ACTIVE });
-        const collection = createCollection({ ownerId: 'other-user' });
+        const collection = createCollection();
         const workflow = createWorkflow({ ownerId: 'other-user', status: WorkflowStatus.ACTIVE });
 
         const ability = createAbilityFor(user);

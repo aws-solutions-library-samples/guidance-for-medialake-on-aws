@@ -447,7 +447,7 @@ def rename_asset(
     asset_id: str,
     user_id: str,
     *,
-    expected_rev: int,
+    expected_rev: int | None,
     title: str,
 ) -> TrashResult:
     """Change the asset's title. Allowed only while the asset is active; bumps ``rev``.

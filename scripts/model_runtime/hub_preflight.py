@@ -34,7 +34,8 @@ import json
 import os
 import sys
 import urllib.error
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
@@ -182,6 +183,17 @@ def _file_url(repo: str, revision: str, path: str) -> str:
     return f"{HUB}/{quote(owner, safe='')}/{quote(name, safe='')}/resolve/{revision}/{quote(path)}"
 
 
+@dataclass(frozen=True)
+class CompanionSpec:
+    """A catalog entry's companion repository and the decisions reviewed for it."""
+
+    repo: str
+    revision: str
+    mount: str
+    license_override: hv.LicenseOverride | None = None
+    scan_review: hv.ScanReview | None = None
+
+
 def vet_only(
     *,
     repo: str,
@@ -191,10 +203,88 @@ def vet_only(
     license_override: hv.LicenseOverride | None = None,
     scan_review: hv.ScanReview | None = None,
     open_url: Open | None = None,
+    companions: Sequence[CompanionSpec] = (),
+    only_files: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Vet one repository at one commit and return the redacted result."""
-    hv.check_repo_id(repo, revision)  # before any request, so nothing raw reaches a URL
+    """Vet one repository at one commit and return the redacted result.
+
+    ``only_files`` are the files the catalog entry names (a profile with alternative weight files
+    stages the one among them).
+
+    Each companion is vetted as its own repository first (its weights then count towards the
+    base's fit). The result is the base's, plus ``companions``: one ``{repo, revision, mount,
+    license, files, weightBytes}`` per companion. A refused companion refuses the whole entry.
+    """
     open_url = open_url or default_open(token)
+    vetted: list[tuple[CompanionSpec, dict[str, Any]]] = []
+    for c in companions:
+        result = _vet_repo(
+            repo=c.repo,
+            revision=c.revision,
+            profile=f"companion:{c.mount}",
+            mount=c.mount,
+            token=token,
+            license_override=c.license_override,
+            scan_review=c.scan_review,
+            open_url=open_url,
+        )
+        vetted.append((c, result))
+    out = _vet_repo(
+        repo=repo,
+        revision=revision,
+        profile=profile,
+        token=token,
+        license_override=license_override,
+        scan_review=scan_review,
+        open_url=open_url,
+        extra_weight_bytes=sum(int(r.get("weightBytes") or 0) for _, r in vetted),
+        only_files=only_files,
+    )
+    if vetted:
+        out["companions"] = [
+            {
+                "repo": c.repo,
+                "revision": c.revision,
+                "mount": c.mount,
+                "license": r.get("license"),
+                "files": r.get("files") or [],
+                "weightBytes": int(r.get("weightBytes") or 0),
+            }
+            for c, r in vetted
+        ]
+        for c, r in vetted:
+            for refusal in r.get("refusals") or []:
+                out.setdefault("refusals", []).append(
+                    {**refusal, "message": f"{c.repo}: {refusal.get('message')}"}
+                )
+        if any(not r.get("passed") for _, r in vetted):
+            out["passed"] = False
+    return out
+
+
+def _vet_repo(
+    *,
+    repo: str,
+    revision: str,
+    profile: str,
+    token: str | None,
+    license_override: hv.LicenseOverride | None,
+    scan_review: hv.ScanReview | None,
+    open_url: Open,
+    mount: str | None = None,
+    extra_weight_bytes: int = 0,
+    only_files: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """One repository: a model (``profile``) or a companion (``mount``)."""
+    hv.check_repo_id(repo, revision)  # before any request, so nothing raw reaches a URL
+
+    def vet(**kw: Any) -> hv.Vetting:
+        if mount is not None:
+            return hv.vet_companion(mount=mount, **kw)
+        return hv.vet_hub_model(
+            profile=profile, extra_weight_bytes=extra_weight_bytes, only_files=only_files, **kw
+        )
+
     try:
         api = _read_json(open_url, HUB + hv.api_path(repo, revision))
     except urllib.error.HTTPError as exc:
@@ -206,10 +296,9 @@ def vet_only(
         return _result(
             repo, revision, profile, refusals=[refusal], token_used=bool(token)
         )
-    first = hv.vet_hub_model(
+    first = vet(
         repo=repo,
         revision=revision,
-        profile=profile,
         api=api,
         has_import_token=bool(token),
         license_override=license_override,
@@ -253,10 +342,9 @@ def vet_only(
                 continue
             if f.path.endswith(".json"):
                 contents[f.path] = b"".join(chunks)
-    final = hv.vet_hub_model(
+    final = vet(
         repo=repo,
         revision=revision,
-        profile=profile,
         api=api,
         contents=contents,
         has_import_token=bool(token),
@@ -304,6 +392,27 @@ def _result(
 
 
 # ── entry point ───────────────────────────────────────────────────────────
+
+
+def _companion_spec(c: Mapping[str, Any]) -> CompanionSpec:
+    """A companion from the entry's decisions JSON (``service.create_preflight`` writes it)."""
+    override = None
+    o = c.get("license_override")
+    if isinstance(o, dict):
+        override = hv.LicenseOverride(
+            o["license_name"], c["spdx"], o["decision"], o["reviewer"], o["mr"]
+        )
+    review = None
+    r = c.get("scan_review")
+    if isinstance(r, dict):
+        review = hv.ScanReview(r["decision"], r["reviewer"], r["mr"])
+    return CompanionSpec(
+        repo=c["repo"],
+        revision=c["revision"],
+        mount=c["mount"],
+        license_override=override,
+        scan_review=review,
+    )
 
 
 def result_key(run_id: str) -> str:
@@ -358,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
             # override and, under ``scan_review``, an accepted incomplete Hub scan.
             override = None
             scan_review = None
+            companions: list[CompanionSpec] = []
+            only_files: list[str] | None = None
             if args.license_override:
                 o = json.loads(args.license_override)
                 if "license_name" in o:
@@ -371,6 +482,9 @@ def main(argv: list[str] | None = None) -> int:
                 if isinstance(o.get("scan_review"), dict):
                     s = o["scan_review"]
                     scan_review = hv.ScanReview(s["decision"], s["reviewer"], s["mr"])
+                companions = [_companion_spec(c) for c in o.get("companions") or []]
+                if isinstance(o.get("files"), list):
+                    only_files = [str(f) for f in o["files"]]
             result = vet_only(
                 repo=args.repo,
                 revision=args.revision,
@@ -378,6 +492,8 @@ def main(argv: list[str] | None = None) -> int:
                 token=token,
                 license_override=override,
                 scan_review=scan_review,
+                companions=companions,
+                only_files=only_files,
             )
     except (PreflightFailure, hv.Refusal) as exc:
         code = getattr(exc, "code", "BUILD_FAILED")

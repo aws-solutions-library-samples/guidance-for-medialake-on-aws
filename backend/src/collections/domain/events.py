@@ -1,257 +1,441 @@
-"""Collections domain events — pure Python, no AWS imports.
+"""Collections event builders — pure Python, no AWS imports.
 
-Detail-type names come from ``shared_utilities.event_constants.EventTypes`` and
-are registered there (the canonical registry). ``source`` is always
-``media-lake.collections``.
+One function per event in ``contracts/events/collection-*.schema.json``. Each returns a
+:class:`DomainEvent` whose ``detail`` is the schema's ``detail`` object. The relay's classifier
+(:mod:`domain.stream_events`) decides *which* events a table-stream record produces and calls
+these to build them; nothing else in the service builds an event, because a service write
+never publishes (design: Events).
 
-Events carry identifiers and pointers — never bulk metadata values.
+**Stable ids.** ``event_id`` comes from :func:`stable_event_id`: a hash of the row key, the
+row's version and the event type (plus a qualifier when one change makes several events of the
+same type, such as one item or one grantee). A stream record delivered twice therefore yields
+the same id, and consumers deduplicate on it.
+
+**Timestamps** are the stream record's creation time, never the wall clock, so a redelivered
+event is identical to the first.
 """
 
-from dataclasses import dataclass, field
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
-_SOURCE = "media-lake.collections"
+from domain.models import SOFT_DELETE_RETENTION_DAYS
+
+from shared_utilities.event_constants import EventSources, EventTypes
+
+EVENT_SOURCE = EventSources.COLLECTIONS
+
+COLLECTION_CREATED = EventTypes.COLLECTION_CREATED
+COLLECTION_UPDATED = EventTypes.COLLECTION_UPDATED
+COLLECTION_MOVED = EventTypes.COLLECTION_MOVED
+COLLECTION_DELETED = EventTypes.COLLECTION_DELETED
+COLLECTION_RECOVERED = EventTypes.COLLECTION_RECOVERED
+COLLECTION_PURGED = EventTypes.COLLECTION_PURGED
+COLLECTION_ACCESS_CHANGED = EventTypes.COLLECTION_ACCESS_CHANGED
+COLLECTION_GRANTED = EventTypes.COLLECTION_GRANTED
+COLLECTION_GRANT_REVOKED = EventTypes.COLLECTION_GRANT_REVOKED
+COLLECTION_OWNER_CHANGED = EventTypes.COLLECTION_OWNER_CHANGED
+COLLECTION_ITEM_ADDED = EventTypes.COLLECTION_ITEM_ADDED
+COLLECTION_ITEM_REMOVED = EventTypes.COLLECTION_ITEM_REMOVED
+COLLECTION_RULE_STATE_CHANGED = EventTypes.COLLECTION_RULE_STATE_CHANGED
+
+#: Status carried by ``CollectionAccessChanged`` once a collection's row is gone.
+STATUS_PURGED = "purged"
 
 
-@dataclass
-class CollectionCreated:
-    """A collection was created."""
+@dataclass(frozen=True)
+class DomainEvent:
+    """One event ready for the bus: its detail-type and the schema's ``detail`` object."""
 
-    collection_id: str = ""
-    tenant_id: str = ""
-    name: str = ""
-    collection_type_id: str = ""
-    owner_id: str | None = None
-    owner_team_id: str | None = None
-    parent_collection_id: str | None = None
-    membership_type: str = ""
-    creation_source: str = "manual"
-    performed_by: str = ""
-    performed_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionCreated", init=False)
+    detail_type: str
+    detail: dict[str, Any]
+
+    @property
+    def source(self) -> str:
+        return EVENT_SOURCE
+
+    @property
+    def event_id(self) -> str:
+        return self.detail["event_id"]
 
 
-@dataclass
-class CollectionUpdated:
-    """Collection metadata changed. ``changes`` maps field → {old,new}."""
+@dataclass(frozen=True)
+class Stamp:
+    """What every event of one stream record shares."""
 
-    collection_id: str = ""
-    tenant_id: str = ""
-    changes: dict[str, Any] = field(default_factory=dict)
-    version: int = 0
-    performed_by: str = ""
-    performed_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionUpdated", init=False)
+    tenant_id: str
+    collection_id: str
+    #: ISO-8601 UTC time of the stream record.
+    timestamp: str
+    #: Identity of the row (its ``PK`` and ``SK``), the first input of every event id.
+    row_key: str
 
 
-@dataclass
-class CollectionDeleted:
-    """A collection was soft-deleted (recoverable until ``recoverable_until``)."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    name: str = ""
-    collection_type_id: str = ""
-    owner_id: str | None = None
-    owner_team_id: str | None = None
-    asset_count: int = 0
-    deletion_type: str = "soft"
-    recoverable_until: str | None = None
-    performed_by: str = ""
-    performed_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionDeleted", init=False)
+def stable_event_id(row_key: str, version: int | str, detail_type: str, qualifier: str = "") -> str:
+    """The same id for the same change of the same row, however often it is delivered."""
+    digest = hashlib.sha256(
+        "\x1f".join((row_key, str(version), detail_type, qualifier)).encode()
+    ).hexdigest()
+    return f"evt-{digest[:32]}"
 
 
-@dataclass
-class CollectionRecovered:
-    """A soft-deleted collection was restored within the retention window."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    performed_by: str = ""
-    performed_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionRecovered", init=False)
-
-
-@dataclass
-class CollectionMoved:
-    """A collection was re-parented.
-
-    The subtree's denormalized ``ancestor_ids`` are re-indexed asynchronously by
-    a worker consuming this event (the move API only repoints the moved node).
-    """
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    old_parent_collection_id: str | None = None
-    new_parent_collection_id: str | None = None
-    performed_by: str = ""
-    performed_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionMoved", init=False)
+def _base(
+    stamp: Stamp,
+    detail_type: str,
+    key_version: int | str,
+    qualifier: str = "",
+    **fields: Any,
+) -> dict[str, Any]:
+    detail: dict[str, Any] = {
+        "event_id": stable_event_id(stamp.row_key, key_version, detail_type, qualifier),
+        "tenant_id": stamp.tenant_id,
+        "timestamp": stamp.timestamp,
+        "collection_id": stamp.collection_id,
+    }
+    detail.update({k: v for k, v in fields.items() if v is not None})
+    return detail
 
 
-@dataclass
-class CollectionOwnershipTransferred:
-    """Ownership moved between teams (or user → team)."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    source_team_id: str | None = None
-    target_team_id: str | None = None
-    performed_by: str = ""
-    performed_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionOwnershipTransferred", init=False)
+def _owner(owner: dict[str, Any]) -> dict[str, str]:
+    return {"kind": owner["kind"], "id": owner["id"]}
 
 
-@dataclass
-class CollectionItemAdded:
-    """An item (a whole asset or an asset segment) became a member of a collection.
-
-    ``ref`` is the platform reference; ``ref_key`` its canonical key; ``asset_id`` the
-    OWNING asset, kept flat so consumers that index by asset (search, per-asset
-    history) need no join.
-    """
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    ref: dict = field(default_factory=dict)
-    ref_key: str = ""
-    asset_id: str = ""
-    added_by: str = ""
-    added_via: str = "manual"
-    new_item_count: int = 0
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionItemAdded", init=False)
+def purge_at(deleted_at: str) -> str:
+    """When a collection deleted at ``deleted_at`` is purged."""
+    moment = datetime.fromisoformat(deleted_at.replace("Z", "+00:00"))
+    return (moment + timedelta(days=SOFT_DELETE_RETENTION_DAYS)).isoformat().replace("+00:00", "Z")
 
 
-@dataclass
-class CollectionItemsRemoved:
-    """One or more items stopped being members of a collection.
-
-    One event per collection per operation (not per item): the purge-cleanup worker
-    may remove every segment of an asset from a collection at once, and the count it
-    reports is the collection's after the whole removal.
-    """
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    ref_keys: list[str] = field(default_factory=list)
-    asset_ids: list[str] = field(default_factory=list)
-    removed_by: str = ""
-    removed_via: str = "manual"
-    new_item_count: int = 0
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionItemsRemoved", init=False)
+# --- Collection events ----------------------------------------------------------------
 
 
-@dataclass
-class CollectionShared:
-    """A collection was shared with a user or team (member added/updated)."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    principal_type: str = "user"
-    principal_id: str = ""
-    permission: str = "viewer"
-    shared_by: str = ""
-    shared_at: str = ""
-    expires_at: str | None = None
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionShared", init=False)
-
-
-@dataclass
-class ShareRevoked:
-    """A user's or team's access to a collection was revoked."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    principal_type: str = "user"
-    principal_id: str = ""
-    revoked_by: str = ""
-    revoked_at: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="ShareRevoked", init=False)
+def collection_created(
+    stamp: Stamp,
+    *,
+    version: int,
+    owner: dict[str, Any],
+    parent_id: str | None,
+    type_id: str | None,
+    performed_by: str | None,
+) -> DomainEvent:
+    detail = _base(
+        stamp,
+        COLLECTION_CREATED,
+        version,
+        version=version,
+        owner=_owner(owner),
+        performed_by=performed_by,
+    )
+    detail["parent_id"] = parent_id
+    detail["type_id"] = type_id
+    return DomainEvent(detail_type=COLLECTION_CREATED, detail=detail)
 
 
-@dataclass
-class CollectionFavorited:
-    """A user favorited a collection."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    user_id: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionFavorited", init=False)
-
-
-@dataclass
-class CollectionUnfavorited:
-    """A user un-favorited a collection."""
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    user_id: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionUnfavorited", init=False)
-
-
-@dataclass
-class DynamicRuleEvaluated:
-    """A dynamic-rule evaluation pass finished for one collection.
-
-    Evaluation is bidirectional: it adds newly-matching assets and removes
-    assets that no longer match (honouring exclusions and manual pins).
-    """
-
-    collection_id: str = ""
-    tenant_id: str = ""
-    rule_id: str = ""
-    rule_name: str = ""
-    assets_added: int = 0
-    assets_removed: int = 0
-    total_matches: int = 0
-    evaluation_duration_ms: int = 0
-    triggered_by: str = "scheduler"
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="DynamicRuleEvaluated", init=False)
+def collection_updated(
+    stamp: Stamp,
+    *,
+    version: int,
+    owner: dict[str, Any],
+    type_id: str | None,
+    changed_fields: list[str],
+    performed_by: str | None,
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_UPDATED,
+        detail=_base(
+            stamp,
+            COLLECTION_UPDATED,
+            version,
+            version=version,
+            owner=_owner(owner),
+            type_id=type_id,
+            changed_fields=sorted(changed_fields),
+            performed_by=performed_by,
+        ),
+    )
 
 
-@dataclass
-class CollectionTypeCreated:
-    """A collection type was created."""
+def collection_moved(
+    stamp: Stamp,
+    *,
+    version: int,
+    old_parent_id: str | None,
+    new_parent_id: str | None,
+    path_version: int,
+    performed_by: str | None,
+) -> DomainEvent:
+    detail = _base(
+        stamp,
+        COLLECTION_MOVED,
+        version,
+        version=version,
+        pathVersion=max(1, path_version),
+        performed_by=performed_by,
+    )
+    # Both parents are required and null is a value ("was a root"), so they bypass the
+    # None-dropping of ``_base``.
+    detail["old_parent_id"] = old_parent_id
+    detail["new_parent_id"] = new_parent_id
+    return DomainEvent(detail_type=COLLECTION_MOVED, detail=detail)
 
-    tenant_id: str = ""
-    type_id: str = ""
-    name: str = ""
-    performed_by: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionTypeCreated", init=False)
+
+def collection_deleted(
+    stamp: Stamp, *, version: int, deleted_at: str, performed_by: str | None
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_DELETED,
+        detail=_base(
+            stamp,
+            COLLECTION_DELETED,
+            version,
+            version=version,
+            root_id=stamp.collection_id,
+            deleted_at=deleted_at,
+            purge_at=purge_at(deleted_at),
+            performed_by=performed_by,
+        ),
+    )
 
 
-@dataclass
-class CollectionTypeUpdated:
-    """A collection type was updated."""
+def collection_recovered(
+    stamp: Stamp, *, version: int, recovered_at: str, performed_by: str | None
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_RECOVERED,
+        detail=_base(
+            stamp,
+            COLLECTION_RECOVERED,
+            version,
+            version=version,
+            root_id=stamp.collection_id,
+            recovered_at=recovered_at,
+            performed_by=performed_by,
+        ),
+    )
 
-    tenant_id: str = ""
-    type_id: str = ""
-    performed_by: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionTypeUpdated", init=False)
+
+def collection_purged(stamp: Stamp, *, version: int, root_id: str) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_PURGED,
+        detail=_base(
+            stamp,
+            COLLECTION_PURGED,
+            version,
+            root_id=root_id,
+            purged_at=stamp.timestamp,
+        ),
+    )
 
 
-@dataclass
-class CollectionTypeDeleted:
-    """A collection type was deleted."""
+def wire_grants(grants: dict[str, Any]) -> dict[str, dict[str, dict[str, Any]]]:
+    """The access-event form of a row's grants: per grantee, the level and expiry only."""
+    wire: dict[str, dict[str, dict[str, Any]]] = {}
+    for kind in ("users", "teams", "tenant"):
+        wire[kind] = {}
+        for grantee_id, grant in (grants.get(kind) or {}).items():
+            entry: dict[str, Any] = {"level": grant["level"]}
+            if grant.get("expires_at"):
+                entry["expiresAt"] = grant["expires_at"]
+            wire[kind][grantee_id] = entry
+    return wire
 
-    tenant_id: str = ""
-    type_id: str = ""
-    performed_by: str = ""
-    source: str = field(default=_SOURCE, init=False)
-    detail_type: str = field(default="CollectionTypeDeleted", init=False)
+
+def collection_access_changed(
+    stamp: Stamp,
+    *,
+    version: int,
+    status: str,
+    owner: dict[str, Any],
+    parent_id: str | None,
+    path: list[str],
+    path_version: int,
+    inherit: bool,
+    grants: dict[str, Any],
+    path_rewrite_blocked: bool = False,
+) -> DomainEvent:
+    detail = _base(
+        stamp,
+        COLLECTION_ACCESS_CHANGED,
+        version,
+        version=version,
+        status=status,
+        owner=_owner(owner),
+        path=list(path),
+        pathVersion=path_version,
+        inherit=inherit,
+        grants=wire_grants(grants),
+    )
+    detail["parent_id"] = parent_id
+    if path_rewrite_blocked:
+        # Only ever ``true``: absent means the path is current. Consumers fail closed on it.
+        detail["pathRewriteBlocked"] = True
+    return DomainEvent(detail_type=COLLECTION_ACCESS_CHANGED, detail=detail)
+
+
+def collection_granted(
+    stamp: Stamp,
+    *,
+    version: int,
+    collection_name: str,
+    grantee_kind: str,
+    grantee_id: str,
+    level: str,
+    expires_at: str | None,
+    granted_by: str | None,
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_GRANTED,
+        detail=_base(
+            stamp,
+            COLLECTION_GRANTED,
+            version,
+            qualifier=f"{grantee_kind}:{grantee_id}",
+            version=version,
+            collection_name=collection_name,
+            grantee={"kind": grantee_kind, "id": grantee_id},
+            level=level,
+            expires_at=expires_at,
+            granted_by=granted_by,
+        ),
+    )
+
+
+def collection_grant_revoked(
+    stamp: Stamp,
+    *,
+    version: int,
+    collection_name: str,
+    grantee_kind: str,
+    grantee_id: str,
+    revoked_by: str | None,
+    reason: str,
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_GRANT_REVOKED,
+        detail=_base(
+            stamp,
+            COLLECTION_GRANT_REVOKED,
+            version,
+            qualifier=f"{grantee_kind}:{grantee_id}",
+            version=version,
+            collection_name=collection_name,
+            grantee={"kind": grantee_kind, "id": grantee_id},
+            revoked_by=revoked_by,
+            reason=reason,
+        ),
+    )
+
+
+def collection_owner_changed(
+    stamp: Stamp,
+    *,
+    version: int,
+    old_owner: dict[str, Any],
+    new_owner: dict[str, Any],
+    reason: str,
+    performed_by: str | None,
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_OWNER_CHANGED,
+        detail=_base(
+            stamp,
+            COLLECTION_OWNER_CHANGED,
+            version,
+            version=version,
+            old_owner=_owner(old_owner),
+            new_owner=_owner(new_owner),
+            reason=reason,
+            performed_by=performed_by,
+        ),
+    )
+
+
+# --- Item events ----------------------------------------------------------------------
+
+
+def collection_item_added(
+    stamp: Stamp,
+    *,
+    item_version: int,
+    ref: dict[str, Any],
+    ref_key: str,
+    kind: str,
+    asset_id: str | None,
+    added_via: str,
+    added_by: str | None,
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_ITEM_ADDED,
+        detail=_base(
+            stamp,
+            COLLECTION_ITEM_ADDED,
+            item_version,
+            ref=ref,
+            ref_key=ref_key,
+            kind=kind,
+            asset_id=asset_id,
+            itemVersion=item_version,
+            addedVia=added_via,
+            added_by=added_by,
+        ),
+    )
+
+
+def collection_item_removed(
+    stamp: Stamp,
+    *,
+    item_version: int,
+    ref: dict[str, Any],
+    ref_key: str,
+    kind: str,
+    asset_id: str | None,
+    removed_via: str,
+    removed_by: str | None,
+) -> DomainEvent:
+    return DomainEvent(
+        detail_type=COLLECTION_ITEM_REMOVED,
+        detail=_base(
+            stamp,
+            COLLECTION_ITEM_REMOVED,
+            item_version,
+            ref=ref,
+            ref_key=ref_key,
+            kind=kind,
+            asset_id=asset_id,
+            itemVersion=item_version,
+            removedVia=removed_via,
+            removed_by=removed_by,
+        ),
+    )
+
+
+# --- Rule events ----------------------------------------------------------------------
+
+
+def collection_rule_state_changed(
+    stamp: Stamp,
+    *,
+    sequence: str,
+    rule_id: str,
+    rule_version: int,
+    state: str,
+    backfill: dict[str, Any] | None,
+) -> DomainEvent:
+    """A rule row has no counter of its own that grows with every write, so its event id
+    also carries the stream record's sequence number (stable across redelivery)."""
+    return DomainEvent(
+        detail_type=COLLECTION_RULE_STATE_CHANGED,
+        detail=_base(
+            stamp,
+            COLLECTION_RULE_STATE_CHANGED,
+            rule_version,
+            qualifier=f"{state}:{sequence}",
+            rule_id=rule_id,
+            ruleVersion=rule_version,
+            state=state,
+            backfill=backfill or None,
+        ),
+    )

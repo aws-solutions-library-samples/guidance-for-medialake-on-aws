@@ -32,7 +32,6 @@ under `/config`. Do not edit it by hand. The permission each route requires is d
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
-| GET | `/config/collection-types` | List collection types. | none | 200; standard envelope |
 | GET | `/config/onboarding` | Return the platform system-setup onboarding state (any authenticated user). | none | 200; standard envelope |
 | PATCH | `/config/onboarding` | Update the system-setup onboarding state (platform admin only). | body: `UpdateSystemOnboardingRequest` | 200; standard envelope |
 | POST | `/config/onboarding/reset` | Reset the system-setup onboarding state to pending (platform admin only). | none | 200; standard envelope |
@@ -68,35 +67,6 @@ under `/config`. Do not edit it by hand. The permission each route requires is d
 | GET | `/config/theme-policy` | Get the calling tenant's theme policy (defaults when unset). | none | 200; standard envelope |
 | PUT | `/config/theme-policy` | Merge a partial update into the calling tenant's theme policy. | body: `UpdateThemePolicyRequest` | 200; standard envelope |
 | GET | `/config/theme-runtime` | Resolved theme context for the CALLING USER (self-scoped, non-admin). | none | 200; standard envelope |
-
-<details>
-<summary><code>GET /config/collection-types</code> — request/response example</summary>
-
-Source: `backend/src/config/api/routes/system_settings.py`
-
-**Request**
-
-```http
-GET /config/collection-types HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of items>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `items`.
-
-</details>
 
 <details>
 <summary><code>GET /config/onboarding</code> — request/response example</summary>

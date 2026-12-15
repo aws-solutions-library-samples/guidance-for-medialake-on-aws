@@ -1,133 +1,168 @@
-"""The index worker's document must match the OpenSearch mapping.
+"""The two Collections OpenSearch index definitions (design: Data model, OpenSearch).
 
-``COLLECTIONS_TEMPLATE_BODY`` is ``dynamic: False``, so any field the worker
-emits that the mapping does not declare is **silently dropped** — the document
-indexes "successfully" and the field is simply not queryable. That failure is
-invisible in both the worker's tests and the infra tests, because neither side
-knows about the other. This test is the seam.
+Pure definitions, no synthesis. The invariants:
+
+* Both mappings are **strict**, so a field they do not declare fails its bulk item
+  instead of being silently dropped from queries.
+* The index names and template patterns **do not overlap**. One template applying
+  its mapping to the other domain's index is the failure the design's "name must not
+  match the existing ``collections-*`` template" rule exists to prevent.
+* The fields are the ones the design names.
 """
 
 from __future__ import annotations
 
-import importlib.util
-import sys
-import tomllib  # noqa: F401  (kept for parity with other infra-adjacent tests)
-from pathlib import Path
-from types import ModuleType
-from unittest.mock import MagicMock
+from fnmatch import fnmatchcase
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_WORKER = (
-    _REPO_ROOT / "backend" / "src" / "collections" / "workers" / "index_collections" / "handler.py"
+from constants import OpenSearch as OsConst
+
+COLLECTION_FIELDS = {
+    "tenantId",
+    "collectionId",
+    "name",
+    "description",
+    "owner",
+    "parentId",
+    "path",
+    "pathVersion",
+    "typeId",
+    "status",
+    "tags",
+    "createdAt",
+    "createdBy",
+    "updatedAt",
+    "updatedBy",
+    "deletedAt",
+    "version",
+}
+ITEM_FIELDS = {
+    "tenantId",
+    "collectionId",
+    "path",
+    "refKey",
+    "kind",
+    "refId",
+    "orderKey",
+    "inclusions",
+    "excluded",
+    "itemVersion",
+}
+
+#: Every index name or pattern another domain owns that sits next to ours.
+NEIGHBOURS = (
+    "collections-0001",  # the retired projection
+    "collections-template",
+    "connectors-0001",
+    "search-0001",
+    "chat-0001",
+    "reviews-0001",
+    "models-0001",
+    "entities-0001",
+    "assets_tenant_read",
 )
 
 
-def _load_worker() -> ModuleType:
-    """Load the index worker without importing the whole backend package tree."""
-    fake_opensearch = MagicMock()
-    fake_opensearch.get_client = lambda *a, **k: MagicMock()
-    sys.modules.setdefault("opensearch_client", fake_opensearch)
+class TestNamesDoNotOverlap:
+    def test_the_two_patterns_are_disjoint(self):
+        assert not fnmatchcase(OsConst.INDEX_COLLECTIONS, OsConst.COLLECTION_ITEMS_INDEX_PATTERN)
+        assert not fnmatchcase(OsConst.INDEX_COLLECTION_ITEMS, OsConst.COLLECTIONS_INDEX_PATTERN)
 
-    spec = importlib.util.spec_from_file_location("_collections_indexer", _WORKER)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["_collections_indexer"] = module
-    spec.loader.exec_module(module)
-    return module
+    def test_each_index_matches_its_own_pattern_only(self):
+        assert fnmatchcase(OsConst.INDEX_COLLECTIONS, OsConst.COLLECTIONS_INDEX_PATTERN)
+        assert fnmatchcase(OsConst.INDEX_COLLECTION_ITEMS, OsConst.COLLECTION_ITEMS_INDEX_PATTERN)
 
+    def test_the_collections_index_does_not_match_the_old_collections_pattern(self):
+        """A ``collections-*`` template would also apply to the new name."""
+        assert not fnmatchcase(OsConst.INDEX_COLLECTIONS, "collections-0*")
+        assert OsConst.COLLECTIONS_INDEX_PATTERN != "collections-*"
 
-@pytest.fixture(scope="module")
-def worker() -> ModuleType:
-    return _load_worker()
+    def test_no_template_pattern_is_the_retired_wildcard(self):
+        for body in (OsConst.COLLECTIONS_TEMPLATE_BODY, OsConst.COLLECTION_ITEMS_TEMPLATE_BODY):
+            assert "collections-*" not in body["index_patterns"]
 
+    @pytest.mark.parametrize("neighbour", NEIGHBOURS)
+    def test_neighbouring_indexes_match_neither_pattern(self, neighbour):
+        assert not fnmatchcase(neighbour, OsConst.COLLECTIONS_INDEX_PATTERN)
+        assert not fnmatchcase(neighbour, OsConst.COLLECTION_ITEMS_INDEX_PATTERN)
 
-@pytest.fixture(scope="module")
-def mapped_fields() -> set[str]:
-    from constants import OpenSearch as OsConst
+    def test_template_names_are_distinct(self):
+        assert OsConst.COLLECTIONS_INDEX_TEMPLATE != OsConst.COLLECTION_ITEMS_INDEX_TEMPLATE
 
-    return set(OsConst.COLLECTIONS_TEMPLATE_BODY["template"]["mappings"]["properties"])
+    def test_the_names_are_the_designed_ones(self):
+        assert OsConst.INDEX_COLLECTIONS == "collections-v2-0001"
+        assert OsConst.INDEX_COLLECTION_ITEMS == "collection-items-0001"
 
+    def test_the_collections_template_outranks_the_former_one(self):
+        """An environment deployed before the redesign still holds ``collections-template``.
 
-def _full_core_row() -> dict:
-    """A DynamoDB NewImage carrying every field the service can persist."""
-    return {
-        "tenant_id": {"S": "t-1"},
-        "collection_id": {"S": "c-1"},
-        "name": {"S": "Q4 Campaign"},
-        "description": {"S": "desc"},
-        "collection_type_id": {"S": "campaign"},
-        "owner_id": {"S": "u-1"},
-        "owner_team_id": {"NULL": True},
-        "parent_collection_id": {"S": "p-1"},
-        "ancestor_ids": {"L": [{"S": "root"}, {"S": "p-1"}]},
-        "cover_image_asset_id": {"S": "a-cover"},
-        "color": {"S": "#fff"},
-        "membership_type": {"S": "hybrid"},
-        "asset_count": {"N": "12"},
-        "sub_collection_count": {"N": "3"},
-        "schema_id": {"S": "campaign-v1"},
-        "metadata": {"M": {"budget": {"N": "500"}}},
-        "tags": {"L": [{"S": "q4"}]},
-        "status": {"S": "active"},
-        "created_at": {"S": "2026-01-01T00:00:00Z"},
-        "created_by": {"S": "u-1"},
-        "updated_at": {"S": "2026-01-02T00:00:00Z"},
-        "updated_by": {"S": "u-1"},
-        "version": {"N": "2"},
-        "shared_with_users": {"M": {"u-2": {"M": {"permission": {"S": "editor"}}}}},
-        "shared_with_teams": {"M": {"tm-1": {"M": {"permission": {"S": "viewer"}}}}},
-        "creation_context": {
-            "M": {
-                "source": {"S": "pipeline"},
-                "pipeline_id": {"S": "p"},
-                "execution_id": {"S": "e"},
-                "node_id": {"S": "n"},
-            }
-        },
-    }
+        Its pattern, ``collections-*``, matches ``collections-v2-*``, and it has the
+        default priority 0. OpenSearch refuses a second matching template of the same
+        priority, which failed the provisioner, so this one must sit above it.
+        """
+        assert fnmatchcase(OsConst.INDEX_COLLECTIONS, "collections-*")
+        assert OsConst.COLLECTIONS_TEMPLATE_BODY["priority"] > 0
 
 
-class TestIndexerMatchesMapping:
-    def test_every_emitted_field_is_mapped(self, worker, mapped_fields):
-        """A field the mapping does not declare is silently dropped at index time."""
-        document = worker._document(_full_core_row())
-        unmapped = sorted(set(document) - mapped_fields)
-        assert not unmapped, (
-            "the index worker emits fields the collections mapping does not "
-            f"declare, so they will be silently dropped: {unmapped}"
+class TestMappings:
+    def test_both_are_strict(self):
+        assert OsConst.COLLECTIONS_MAPPING["dynamic"] == "strict"
+        assert OsConst.COLLECTION_ITEMS_MAPPING["dynamic"] == "strict"
+
+    def test_collections_fields(self):
+        assert set(OsConst.COLLECTIONS_MAPPING["properties"]) == COLLECTION_FIELDS
+
+    def test_item_fields(self):
+        assert set(OsConst.COLLECTION_ITEMS_MAPPING["properties"]) == ITEM_FIELDS
+
+    def test_path_is_a_keyword_array_in_both(self):
+        """An array of keywords: a subtree is one ``term`` filter."""
+        assert OsConst.COLLECTIONS_MAPPING["properties"]["path"] == {"type": "keyword"}
+        assert OsConst.COLLECTION_ITEMS_MAPPING["properties"]["path"] == {"type": "keyword"}
+
+    def test_the_items_index_holds_no_access_data(self):
+        properties = set(OsConst.COLLECTION_ITEMS_MAPPING["properties"])
+        assert not {"readable_by", "grants", "owner", "sharedWith"} & properties
+
+    def test_the_acl_is_never_indexed_on_collections(self):
+        properties = set(OsConst.COLLECTIONS_MAPPING["properties"])
+        assert (
+            not {"readable_by", "grants", "sharedWith", "shared_with_users", "shared_with_teams"}
+            & properties
         )
 
-    def test_acl_maps_are_never_emitted(self, worker):
-        """The raw sharing maps are the ACL — they must not reach the index."""
-        document = worker._document(_full_core_row())
-        assert "shared_with_users" not in document
-        assert "shared_with_teams" not in document
+    def test_ids_and_filters_are_keywords(self):
+        properties = OsConst.COLLECTIONS_MAPPING["properties"]
+        for field in ("tenantId", "collectionId", "parentId", "typeId", "status", "tags"):
+            assert properties[field] == {"type": "keyword"}, field
+        items = OsConst.COLLECTION_ITEMS_MAPPING["properties"]
+        for field in ("tenantId", "collectionId", "refKey", "kind", "refId", "orderKey"):
+            assert items[field] == {"type": "keyword"}, field
+        assert items["excluded"] == {"type": "boolean"}
 
-    def test_shared_with_is_flattened_for_querying(self, worker):
-        document = worker._document(_full_core_row())
-        shared = {
-            (entry["principalType"], entry["principalId"], entry["permission"])
-            for entry in document["sharedWith"]
+    def test_versions_are_numeric_for_external_versioning(self):
+        assert OsConst.COLLECTIONS_MAPPING["properties"]["version"]["type"] == "long"
+        assert OsConst.COLLECTION_ITEMS_MAPPING["properties"]["itemVersion"]["type"] == "long"
+
+    def test_inclusions_are_stored_not_indexed(self):
+        """The keys (``manual``, ``rule:{id}``) are data, so the object is not mapped."""
+        assert OsConst.COLLECTION_ITEMS_MAPPING["properties"]["inclusions"] == {
+            "type": "object",
+            "enabled": False,
         }
-        assert shared == {("user", "u-2", "editor"), ("team", "tm-1", "viewer")}
 
-    def test_document_id_is_tenant_scoped(self, worker):
-        assert worker._document_id(_full_core_row()) == "t-1#c-1"
+    def test_name_is_searchable_and_sortable(self):
+        name = OsConst.COLLECTIONS_MAPPING["properties"]["name"]
+        assert name["type"] == "text"
+        assert name["fields"]["keyword"]["type"] == "keyword"
 
-    def test_numeric_fields_are_plain_numbers(self, worker):
-        """DynamoDB numbers arrive as strings; the index needs real numbers."""
-        document = worker._document(_full_core_row())
-        assert document["asset_count"] == 12
-        assert document["sub_collection_count"] == 3
-        assert isinstance(document["asset_count"], int)
 
-    def test_nested_metadata_is_converted(self, worker):
-        document = worker._document(_full_core_row())
-        assert document["metadata"] == {"budget": 500}
-
-    def test_creation_context_is_converted(self, worker):
-        document = worker._document(_full_core_row())
-        assert document["creation_context"]["source"] == "pipeline"
-        assert document["creation_context"]["pipeline_id"] == "p"
+class TestTemplates:
+    def test_template_bodies_carry_their_mapping_and_pattern(self):
+        coll = OsConst.COLLECTIONS_TEMPLATE_BODY
+        items = OsConst.COLLECTION_ITEMS_TEMPLATE_BODY
+        assert coll["index_patterns"] == [OsConst.COLLECTIONS_INDEX_PATTERN]
+        assert items["index_patterns"] == [OsConst.COLLECTION_ITEMS_INDEX_PATTERN]
+        assert coll["template"]["mappings"] is OsConst.COLLECTIONS_MAPPING
+        assert items["template"]["mappings"] is OsConst.COLLECTION_ITEMS_MAPPING

@@ -145,15 +145,7 @@ def _handle_timeout(payload: dict[str, Any], review: Review) -> None:
     from infra import sfn_callback
     from infra.scheduler import ReviewScheduler
 
-    action = review.timeout_action
-    new_status = _TIMEOUT_STATUS[action]
-    verb = _TIMEOUT_VERB[action]
     now_iso = _now_iso()
-
-    extra: dict[str, Any] = {"timed_out": True, "timeout_result": action.value}
-    if action in (TimeoutAction.AUTO_APPROVE, TimeoutAction.AUTO_REJECT):
-        extra["decided_by"] = _SYSTEM
-        extra["decision"] = verb
 
     repo = _repo_for(review.tenant_id)
     # The gateway's conditional write is the final fence: a review that already
@@ -166,6 +158,15 @@ def _handle_timeout(payload: dict[str, Any], review: Review) -> None:
     fired_ref = review.timeout_schedule_ref
     result = TransitionResult.VERSION_MOVED
     for _ in range(3):
+        # Recompute from the review being written: a retry reads a fresh row whose
+        # timeout_action may have been edited since the fire started.
+        action = review.timeout_action
+        new_status = _TIMEOUT_STATUS[action]
+        verb = _TIMEOUT_VERB[action]
+        extra: dict[str, Any] = {"timed_out": True, "timeout_result": action.value}
+        if action in (TimeoutAction.AUTO_APPROVE, TimeoutAction.AUTO_REJECT):
+            extra["decided_by"] = _SYSTEM
+            extra["decision"] = verb
         result = repo.transition(review, new_status=new_status, now_iso=now_iso, extra_attrs=extra)
         if result is not TransitionResult.VERSION_MOVED:
             break

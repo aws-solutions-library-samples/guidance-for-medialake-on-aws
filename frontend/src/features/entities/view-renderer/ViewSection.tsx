@@ -139,7 +139,11 @@ export function ViewSection({
   return (
     <section
       className={clsx(
-        'surface-backdrop surface-noise space-y-2 rounded-xl border p-4',
+        // `relative` is load-bearing, not decoration: the metadata card's two
+        // corner pills position against this bordered box so they straddle its
+        // edge. The surface classes happen to set it too; stating it here keeps
+        // the anchor if those ever change.
+        'relative surface-backdrop surface-noise space-y-2 rounded-xl border p-4',
         'bg-[var(--surface-bg)] border-[var(--surface-border)]'
       )}
       data-testid={`view-section-${section.id}`}

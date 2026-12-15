@@ -75,6 +75,7 @@ vi.mock('@/features/pipelines', () => ({
   useExecution: () => ({ data: { executionId: 'e1', status: 'succeeded' } }),
   useExecutionSnapshot: () => ({ data: SNAPSHOT, isLoading: false }),
   useExecutionTimeline: () => ({ data: [] }),
+  PipelineRunsDock: () => null,
   RedriveDialog: () => null,
   AbortDialog: () => null,
   isRunTerminal: () => true,
@@ -87,6 +88,13 @@ vi.mock('@/features/pipelines/api/playback', () => ({
   usePlaybackEvents: () => ({ data: undefined }),
   flattenPlaybackEvents: () => [],
 }));
+// Reads through the query client, which this suite does not mount.
+vi.mock('@/features/pipelines/api/executions', () => ({ useBranchesTaken: () => new Map() }));
+vi.mock('@/features/entities/api/assetTitles', () => ({ useAssetTitles: () => ({}) }));
+vi.mock('../api/adjacentRunsHook', () => ({
+  useAdjacentRuns: () => ({ located: true, olderUnknown: false, isLoading: false }),
+}));
+vi.mock('@/features/chat/dock', () => ({ useAgentDockVisible: () => false }));
 vi.mock('../components/CanvasControls', () => ({ CanvasControls: () => null }));
 vi.mock('../components/PlaybackClockBar', () => ({ PlaybackClockBar: () => null }));
 vi.mock('../components/ReplayNodeDetail', () => ({ ReplayNodeDetail: () => null }));

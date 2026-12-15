@@ -36,6 +36,7 @@ import {
 } from '../sectionSkeletons';
 import type { ViewRelationshipProfile, ViewSectionDefinition } from '../types';
 import {
+  counterpartSubtitle,
   EDGE_TAG_MAX_LENGTH,
   RELATIONSHIP_PREVIEW_DEFAULTS,
   SECTION_SORT_FIELDS,
@@ -368,6 +369,43 @@ describe('counterpartTypeSlugs', () => {
     expect(counterpartTypeSlugs('castOf', 'incoming', [relationshipType()])).toEqual([]);
     expect(counterpartTypeSlugs('performedIn', 'incoming', undefined)).toEqual([]);
     expect(counterpartTypeSlugs('', 'incoming', [relationshipType()])).toEqual([]);
+  });
+
+  /**
+   * A paired contract's raw endpoint list is the union across its pairs: `depicts`
+   * lists four targets, and a production set's empty "Stands in for" named all four —
+   * seen on dev11. Only the pairs that start (or end) at the page's type count, and the
+   * section's own `counterpartTypes` narrow further.
+   */
+  it('names only the far sides the page type pairs with, narrowed by the section', () => {
+    const depicts = relationshipType({
+      id: 'depicts',
+      sourceTypes: ['location', 'person', 'production-set'],
+      targetTypes: ['narrative-location', 'character', 'narrative-object'],
+      endpointPairs: [
+        { source: 'location', target: 'narrative-location', edgeValues: {} },
+        { source: 'production-set', target: 'narrative-location', edgeValues: {} },
+        { source: 'person', target: 'character', edgeValues: {} },
+      ],
+    });
+    expect(
+      counterpartTypeSlugs('depicts', 'outgoing', [depicts], { pageTypeId: 'production-set' })
+    ).toEqual(['narrative-location']);
+    expect(
+      counterpartTypeSlugs('depicts', 'incoming', [depicts], { pageTypeId: 'narrative-location' })
+    ).toEqual(['location', 'production-set']);
+    expect(
+      counterpartTypeSlugs('depicts', 'incoming', [depicts], {
+        pageTypeId: 'narrative-location',
+        declared: ['production-set'],
+      })
+    ).toEqual(['production-set']);
+    // No page type yet (still loading): the raw list, as before.
+    expect(counterpartTypeSlugs('depicts', 'outgoing', [depicts])).toEqual([
+      'narrative-location',
+      'character',
+      'narrative-object',
+    ]);
   });
 
   it('resolves the slugs through the caller label resolver', () => {
@@ -905,5 +943,30 @@ describe('counterpartCardModel', () => {
     expect(model.columns).toEqual([]);
     expect(model.verification).toBeNull();
     expect(model.title).toBe('Marisa Holt');
+  });
+});
+
+describe('counterpartSubtitle', () => {
+  it('drops a subtitle that only restates the analysis status the badge shows', () => {
+    // A story's subtitle field is `analysisStatus`, so the row read "Final" then "final".
+    expect(counterpartSubtitle({ subtitle: 'final', analysisStatus: 'final' })).toBeNull();
+    expect(counterpartSubtitle({ subtitle: ' Live ', analysisStatus: 'live' })).toBeNull();
+    expect(
+      counterpartSubtitle({ subtitle: 'final', metadata: { story: { analysisStatus: 'final' } } })
+    ).toBeNull();
+  });
+
+  it('keeps every other subtitle', () => {
+    expect(counterpartSubtitle({ subtitle: 'Senator', analysisStatus: 'final' })).toBe('Senator');
+    // No status on the counterpart: the word is just a word.
+    expect(counterpartSubtitle({ subtitle: 'final' })).toBe('final');
+    // A status that differs from the subtitle is not a restatement.
+    expect(counterpartSubtitle({ subtitle: 'final', analysisStatus: 'live' })).toBe('final');
+  });
+
+  it('answers null for a missing or empty subtitle', () => {
+    expect(counterpartSubtitle({ subtitle: null })).toBeNull();
+    expect(counterpartSubtitle({ subtitle: '' })).toBeNull();
+    expect(counterpartSubtitle({})).toBeNull();
   });
 });

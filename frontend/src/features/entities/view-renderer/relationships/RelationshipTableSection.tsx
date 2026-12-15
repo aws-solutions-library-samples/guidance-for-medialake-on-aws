@@ -25,8 +25,15 @@
  * the anchor — real `href`, real middle-click, real copy-link — and the rest of the
  * row is data beside it. The list and card renderers wrap the whole row/card
  * because there the anchor legally can.
+ *
+ * ## Linking
+ *
+ * The table PUBLISHES its hovered/focused row's counterpart on the section's
+ * `(relationshipType, direction)` link key, so a linked map raises that pin, and shades a
+ * row hovered elsewhere. `linking: false` takes it off the bus.
  */
 
+import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { humanizeFieldName } from '../../components/entity-metadata-model';
 import { AnalysisStatusBadge } from '../../components/AnalysisStatusBadge';
@@ -35,6 +42,8 @@ import { useRelationshipTypes } from '../../api';
 import type { ViewComponentProps } from '../componentContract';
 import { sectionPrimaryCount } from '../groupCounts';
 import { useEntityIdentityResolver } from '../identity';
+import { useSectionLink } from '../linking/LinkBusContext';
+import { sectionLinkKey } from '../linking/linkBus';
 import { SectionErrorState } from '../ViewSection';
 import {
   CounterpartLink,
@@ -45,8 +54,10 @@ import {
   RelationshipPending,
   RelationshipProvenance,
   RelationshipUnbound,
+  RelationshipUnpublished,
 } from './RelationshipChrome';
 import {
+  canUnlinkRows,
   counterpartTitle,
   counterpartTypeLabels,
   edgeColumns,
@@ -55,6 +66,7 @@ import {
 } from './relationshipSectionModel';
 import { useRelationshipSection } from './useRelationshipSection';
 import { InterviewRangeLink } from './InterviewRangeLink';
+import { UnlinkButton } from './UnlinkRelationship';
 import type { ContextSummaryActionSlot } from '../../api';
 import { slotsForSection } from '../actionSlots';
 import { useViewSurface } from '../ViewSurfaceContext';
@@ -73,6 +85,16 @@ export function RelationshipTableSection({
   const { t } = useI18n('entities');
   const previewSize = relationshipPreviewSize(section, 'table');
   const state = useRelationshipSection({ section, entityId, entity, summary, previewSize });
+  // On the link bus as a PUBLISHER: hovering or focusing a row raises the
+  // counterpart's pin on a linked map. `null` key = linking off, nothing published.
+  const link = useSectionLink(
+    sectionLinkKey(
+      section,
+      state.profile?.relationshipType,
+      state.direction,
+      state.isDirectionDecided
+    )
+  );
   const { data: relationshipTypes } = useRelationshipTypes();
   const resolveIdentity = useEntityIdentityResolver();
   const { launchWorkflow } = useViewSurface();
@@ -96,6 +118,14 @@ export function RelationshipTableSection({
   };
 
   if (state.profile === null) return <RelationshipUnbound sectionId={section.id} />;
+  if (state.isUnpublished) {
+    return (
+      <RelationshipUnpublished
+        sectionId={section.id}
+        relationshipType={state.profile.relationshipType}
+      />
+    );
+  }
 
   // Held until the direction is a decision, so the table cannot draw the wrong
   // half — and, more importantly, cannot draw the designed empty state for it.
@@ -104,6 +134,7 @@ export function RelationshipTableSection({
   const label = section.label || t('VIEW_RENDERER.UNTITLED_SECTION');
   const untitled = t('VIEW_RENDERER.UNTITLED_ENTITY');
   const columns = edgeColumns(state.profile, humanizeFieldName);
+  const unlinkable = canUnlinkRows(summary, state.direction, Boolean(state.profile.via));
 
   const count = (
     <RelationshipCount
@@ -134,13 +165,19 @@ export function RelationshipTableSection({
           // which is the exact negation of the condition that derived `incoming`.
           // On an incoming section the dialog's picker cannot offer this section's
           // own relationship type, so the button could not complete its task.
-          canLink={summary?.actions?.link === true && state.direction === 'outgoing'}
+          // A two-hop section cannot be linked into: its rows are the SECOND hop's links.
+          canLink={
+            summary?.actions?.link === true && state.direction === 'outgoing' && !state.profile.via
+          }
           counterpartTypes={counterpartTypeLabels(
             state.profile.relationshipType,
             state.direction,
             relationshipTypes,
             (slug) => resolveIdentity(slug).label,
-            state.profile.counterpartTypes
+            {
+              pageTypeId: entity?.entityTypeId || summary?.entityType || null,
+              declared: state.profile.counterpartTypes,
+            }
           )}
         />
       </div>
@@ -181,6 +218,11 @@ export function RelationshipTableSection({
                   <span className="sr-only">{t('VIEW_RENDERER.WORKFLOW.ROW_COLUMN')}</span>
                 </th>
               ) : null}
+              {unlinkable ? (
+                <th scope="col" className={HEAD_CELL}>
+                  <span className="sr-only">{t('RELATIONSHIPS.REMOVE')}</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -188,7 +230,15 @@ export function RelationshipTableSection({
               <tr
                 key={row.relationshipId}
                 data-testid={`relationship-table-row-${row.relationshipId}`}
-                className="border-b border-[var(--surface-border)] last:border-0 hover:bg-[var(--surface-bg-hover)]"
+                data-highlighted={link.hover === row.counterpart.entityId ? 'true' : 'false'}
+                onMouseEnter={() => link.publishHover(row.counterpart.entityId)}
+                onMouseLeave={() => link.publishHover(null)}
+                onFocus={() => link.publishHover(row.counterpart.entityId)}
+                onBlur={() => link.publishHover(null)}
+                className={clsx(
+                  'group/row border-b border-[var(--surface-border)] last:border-0 hover:bg-[var(--surface-bg-hover)]',
+                  link.hover === row.counterpart.entityId && 'bg-[var(--surface-bg-hover)]'
+                )}
               >
                 <td className={CELL}>
                   <CounterpartLink
@@ -198,7 +248,10 @@ export function RelationshipTableSection({
                     testId={`relationship-row-${row.relationshipId}`}
                     className="block max-w-[22ch] truncate font-semibold text-accent hover:underline"
                   >
-                    {counterpartTitle(row, untitled)}
+                    {/* The cell truncates at 22ch; the full title stays readable on hover. */}
+                    <span title={counterpartTitle(row, untitled)}>
+                      {counterpartTitle(row, untitled)}
+                    </span>
                   </CounterpartLink>
                   <AnalysisStatusBadge
                     info={readAnalysisStatus(row.counterpart)}
@@ -226,6 +279,15 @@ export function RelationshipTableSection({
                       onLaunch={(slot) => launchRowAction(slot, row)}
                       trigger="overflow"
                       testId={`relationship-row-actions-${row.relationshipId}`}
+                    />
+                  </td>
+                ) : null}
+                {unlinkable ? (
+                  <td className={`${CELL} text-right`}>
+                    <UnlinkButton
+                      entityId={entityId}
+                      relationshipId={row.relationshipId}
+                      name={counterpartTitle(row, untitled)}
                     />
                   </td>
                 ) : null}

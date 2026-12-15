@@ -147,3 +147,52 @@ def test_ws_authorizer_rejects_an_id_token(template):
     )
     with pytest.raises(Exception, match="Unauthorized"):
         mod["handler"]({"methodArn": _ARN, "queryStringParameters": {"token": "t"}}, None)
+
+
+def _run_authorizer(monkeypatch, claims):
+    """Execute the inline authorizer code with a stubbed token verifier."""
+    import sys
+    import types
+
+    jwt_stub = types.ModuleType("jwt")
+    jwt_stub.get_unverified_header = lambda _t: {}
+    jwt_stub.decode = lambda *_a, **_k: {}
+    jwt_stub.PyJWKClient = lambda *_a, **_k: object()
+    monkeypatch.setitem(sys.modules, "jwt", jwt_stub)
+    monkeypatch.setenv("COGNITO_USER_POOL_ID", "pool")
+    monkeypatch.setenv("COGNITO_REGION", "us-east-1")
+
+    namespace: dict = {}
+    exec(WebSocketApi._get_authorizer_code(None), namespace)  # noqa: S102 - the code under test
+    namespace["_verify"] = lambda _token: claims
+    return namespace["handler"](
+        {
+            "methodArn": "arn:aws:execute-api:us-east-1:123456789012:abc/dev/$connect",
+            "queryStringParameters": {"token": "t"},
+        },
+        None,
+    )
+
+
+def test_ws_authorizer_context_carries_the_verified_teams_claim(monkeypatch):
+    """The collections subscribe check needs the user's team ids for team access."""
+    policy = _run_authorizer(
+        monkeypatch,
+        {
+            "sub": "user-1",
+            "email": "user@example.com",
+            "custom:tenant_id": "tenant-1",
+            "custom:teams": "team-a,team-b",
+        },
+    )
+    assert policy["context"] == {
+        "userId": "user-1",
+        "email": "user@example.com",
+        "tenantId": "tenant-1",
+        "teams": "team-a,team-b",
+    }
+
+
+def test_ws_authorizer_context_teams_is_empty_when_the_token_has_none(monkeypatch):
+    policy = _run_authorizer(monkeypatch, {"sub": "user-1", "custom:tenant_id": "tenant-1"})
+    assert policy["context"]["teams"] == ""

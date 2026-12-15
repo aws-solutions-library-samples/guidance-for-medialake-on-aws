@@ -18,6 +18,9 @@ const h = vi.hoisted(() => ({
   state: { isReady: false, error: null as string | null, currentTime: 0 },
   controlBarProps: [] as Array<Record<string, unknown>>,
   playbackError: false,
+  playback: null as Record<string, unknown> | null,
+  playbackArgs: [] as unknown[][],
+  tamsMediaStartTime: null as number | null,
 }));
 
 vi.mock('@/i18n', () => ({
@@ -40,6 +43,7 @@ vi.mock('@/shared/player', async () => {
         error: h.state.error,
         markerBarHost: null,
         controlBarHost: null,
+        tamsMediaStartTime: h.tamsMediaStartTime,
       };
     },
   };
@@ -55,10 +59,15 @@ vi.mock('@/features/asset-detail/api/queries', () => ({
   useAsset: () => ({ data: { type: 'video', typeMetadata: { frameRate: 25 } } }),
 }));
 vi.mock('@/features/asset-detail/api/playback', () => ({
-  useAssetPlayback: () =>
-    h.playbackError
+  useAssetPlayback: (...args: unknown[]) => {
+    h.playbackArgs.push(args);
+    return h.playbackError
       ? { data: undefined, isError: true }
-      : { data: { url: 'https://cdn/a.mp4', format: 'mp4' }, isError: false },
+      : {
+          data: h.playback ?? { url: 'https://cdn/a.mp4', format: 'mp4' },
+          isError: false,
+        };
+  },
   useScrubThumbnailUrl: () => ({ data: '' }),
 }));
 vi.mock('@byomakase/omakase-player/dist/omakase-player.css', () => ({}));
@@ -94,6 +103,9 @@ beforeEach(() => {
   h.pause.mockReset();
   h.state = { isReady: false, error: null, currentTime: 0 };
   h.playbackError = false;
+  h.playback = null;
+  h.playbackArgs.length = 0;
+  h.tamsMediaStartTime = null;
 });
 afterEach(cleanup);
 
@@ -188,6 +200,47 @@ describe('FeatureMediaPlayer', () => {
     act(() => events.onTimeUpdate(1000));
     expect(h.pause).not.toHaveBeenCalled();
     expect(h.seek).not.toHaveBeenCalled();
+  });
+
+  describe('live-source (TAMS) asset', () => {
+    const tamsPlayback = {
+      url: 'https://api/media/tams/a-9/sources/s',
+      format: 'tams',
+      source: { load: { timerange: '[100:0_3700:0)' }, originSeconds: 100 },
+    };
+
+    it('asks for TAMS and loads the source as TAMS, not as a file', () => {
+      h.playback = tamsPlayback;
+      renderPlayer();
+      expect(h.playbackArgs[0]).toEqual(['a-9', undefined, { tams: true }]);
+      const options = lastOptions();
+      expect(options.tams).toEqual({ timerange: '[100:0_3700:0)' });
+      expect(options.fileFormat).toBeUndefined();
+      expect(options.frameRate).toBeUndefined();
+      expect(options.url).toBe('https://api/media/tams/a-9/sources/s');
+    });
+
+    it('cues the span in player time, once the load reports its media start', () => {
+      h.playback = tamsPlayback;
+      h.tamsMediaStartTime = 90;
+      h.state.isReady = true;
+      renderPlayer();
+      // 10 s into the asset = origin 100 - media start 90 = +10.
+      expect(h.seek).toHaveBeenCalledWith(20);
+    });
+
+    it('does not cue before the media start is known', () => {
+      h.playback = tamsPlayback;
+      h.state.isReady = true;
+      renderPlayer();
+      expect(h.seek).not.toHaveBeenCalled();
+    });
+
+    it('shows the failed message when the resolve names nothing playable', () => {
+      h.playback = { url: '', format: 'mpegts' };
+      renderPlayer();
+      expect(screen.getByTestId('entity-feature-player-error')).toBeInTheDocument();
+    });
   });
 
   it('shows an error in the frame, and no controls, when playback cannot be resolved', () => {

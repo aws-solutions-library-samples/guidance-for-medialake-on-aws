@@ -241,6 +241,8 @@ class TestPresentationBlockProjection:
             # empty list — "this type named no summary columns", which is a real answer
             # and distinct from having no Block at all.
             "listColumns": [],
+            # The geo display role; absent from the row.
+            "geoField": None,
         }
 
     @patch("routes.list_entity_types._repository")
@@ -340,6 +342,7 @@ class TestPresentationBlockProjection:
             "thumbnailField",
             "color",
             "listColumns",
+            "geoField",
         }
 
     @patch("routes.list_entity_types._repository")

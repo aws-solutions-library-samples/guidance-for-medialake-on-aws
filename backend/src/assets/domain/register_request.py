@@ -279,7 +279,6 @@ class RegisterAssetRequest(BaseRequest):
         # Same rules as any later edit; a ValueError here is a 422 field error.
         return normalize_base_fields({"tags": v})["tags"]
 
-    collections: list[str] = Field(default_factory=list)
     projects: list[str] = Field(default_factory=list)
     object_tags: dict = Field(default_factory=dict)  # medialake-asset-id / -derived-from / ...
     #: Explicit link to the representation this object is the next version of.

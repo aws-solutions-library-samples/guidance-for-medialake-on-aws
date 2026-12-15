@@ -55,7 +55,7 @@ def test_a_tams_connector_is_created_through_the_generic_path(tams) -> None:
 
     response = tams.module.create_connector()
 
-    assert response.status_code == 201, response.body
+    assert response.status_code == 202, response.body
     stored = tams.repository.create_connector.call_args.args[1]
     assert stored["connector_type"] == "tams"
     assert stored["config"] == {
@@ -66,7 +66,7 @@ def test_a_tams_connector_is_created_through_the_generic_path(tams) -> None:
         "ingestMode": "poll",
         "reconcileIntervalMinutes": 5,
     }
-    tams.provision.assert_called_once()
+    tams.dispatch.assert_called_once()
 
 
 def test_a_tams_store_is_fixed_at_create(tams) -> None:
@@ -329,7 +329,7 @@ def test_an_integration_of_another_provider_is_refused(tams) -> None:
     assert error["details"][0]["field"] == "integrationId"
     assert "'tams'" in error["message"] and "'openai'" in error["message"]
     tams.repository.create_connector.assert_not_called()
-    tams.provision.assert_not_called()
+    tams.dispatch.assert_not_called()
 
 
 def test_an_integration_with_another_auth_method_is_refused(tams) -> None:

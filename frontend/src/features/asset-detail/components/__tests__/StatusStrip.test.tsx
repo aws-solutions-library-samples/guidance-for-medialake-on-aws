@@ -15,7 +15,7 @@ vi.mock('@/i18n', () => ({
 }));
 vi.mock('@/features/collections/api', () => ({
   useCollections: () => ({
-    data: [{ collectionId: 'col-1', name: 'Marketing Campaign' }],
+    data: [{ id: 'col-1', name: 'Marketing Campaign' }],
   }),
 }));
 

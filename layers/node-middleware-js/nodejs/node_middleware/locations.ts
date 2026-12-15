@@ -4,15 +4,14 @@
  * The asset service takes a Location as `{rootId, key, versionId?, storageClass?}` and
  * derives the bucket and URI from the tenant's storage root; it never accepts a bucket
  * or a URI from a caller. A node writes to one of the platform's buckets, each a
- * reserved root: `managed:derived` (Derived, CloudFront-served), `managed:pipeline-data`
- * (the pipeline working bucket) and `managed:media-assets` (the upload bucket).
+ * reserved root: `managed:derived` (Derived, CloudFront-served) and `managed:pipeline-data`
+ * (the pipeline working bucket).
  *
  * Mirrors `medialake_node_core.locations` in the Python middleware.
  */
 
 export const MANAGED_DERIVED = "managed:derived";
 export const MANAGED_PIPELINE_DATA = "managed:pipeline-data";
-export const MANAGED_MEDIA_ASSETS = "managed:media-assets";
 
 export interface RootLocation {
     rootId: string;
@@ -48,12 +47,11 @@ export class StorageRoots {
         this.buckets = Object.fromEntries(Object.entries(buckets).filter(([, b]) => Boolean(b)));
     }
 
-    static fromEnvironment(opts: { derivedBucket?: string; dataBucket?: string; mediaAssetsBucket?: string } = {}): StorageRoots {
+    static fromEnvironment(opts: { derivedBucket?: string; dataBucket?: string } = {}): StorageRoots {
         return new StorageRoots({
             [MANAGED_DERIVED]: opts.derivedBucket || process.env.DERIVED_BUCKET || "",
             [MANAGED_PIPELINE_DATA]:
-                opts.dataBucket || process.env.PIPELINE_DATA_BUCKET || process.env.DATA_BUCKET || "",
-            [MANAGED_MEDIA_ASSETS]: opts.mediaAssetsBucket || process.env.MEDIA_ASSETS_BUCKET || "",
+                opts.dataBucket || process.env.RUNTIME_DATA_BUCKET || process.env.DATA_BUCKET || "",
         });
     }
 

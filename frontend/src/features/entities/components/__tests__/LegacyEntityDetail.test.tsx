@@ -11,6 +11,7 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockUseEntity = vi.fn();
@@ -85,8 +86,20 @@ vi.mock('@/i18n', () => ({
 }));
 
 vi.mock('@/shared/components/ui/primitives', () => ({
-  Button: ({ children, onPress }: { children: React.ReactNode; onPress?: () => void }) => (
-    <button onClick={onPress}>{children}</button>
+  // Forwards the test id: the Provenance & activity control is found by it, here and
+  // by `restorePanelFocus` in the app.
+  Button: ({
+    children,
+    onPress,
+    'data-testid': testId,
+  }: {
+    children: React.ReactNode;
+    onPress?: () => void;
+    'data-testid'?: string;
+  }) => (
+    <button onClick={onPress} data-testid={testId}>
+      {children}
+    </button>
   ),
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -274,6 +287,25 @@ describe('LegacyEntityDetail', () => {
   });
 
   /** The prop IS the change: the route no longer owns the id. */
+  it('offers Provenance & activity when the route can open it, to a reader with no write grant', async () => {
+    mockCan.mockReturnValue(false);
+    mockUseEntity.mockReturnValue({ data: ENTITY, isLoading: false, isError: false });
+    const onOpenActivity = vi.fn();
+    render(<LegacyEntityDetail entityId="ent-1" onOpenActivity={onOpenActivity} />);
+
+    // The id the designed pages use, so closing the panel can hand focus back here.
+    const control = screen.getByTestId('header-action-activity');
+    expect(control).toHaveTextContent('VIEW_RENDERER.PROVENANCE_AND_ACTIVITY');
+    await userEvent.click(control);
+    expect(onOpenActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no Provenance & activity control when nothing can open the panel', () => {
+    mockUseEntity.mockReturnValue({ data: ENTITY, isLoading: false, isError: false });
+    render(<LegacyEntityDetail entityId="ent-1" />);
+    expect(screen.queryByTestId('header-action-activity')).not.toBeInTheDocument();
+  });
+
   it('takes the entity id from its prop, not from route params', () => {
     mockUseEntity.mockReturnValue({ data: ENTITY, isLoading: false, isError: false });
     render(<LegacyEntityDetail entityId="ent-other" />);

@@ -217,6 +217,19 @@ class AuthorizationStack(Stack):
                                     "element": {"type": "Entity", "name": "MediaLake::Group"},
                                     "required": False,
                                 },
+                                # The caller's effective level on this collection
+                                # (none, viewer, contributor, editor, admin, owner),
+                                # computed by the authorizer from Auth's projection.
+                                # The only collection attribute the authorizer sends;
+                                # the owner and share attributes above stay declared
+                                # for the generic owner and share policies and are no
+                                # longer populated for collections.
+                                "access_level": {"type": "String", "required": False},
+                                # True when the route names no collection instance (list,
+                                # create, ``favorites`` and the other literal sub-paths), so
+                                # there is no level to compute. Lets the no-access forbid
+                                # tell "no instance" from "an instance with no level".
+                                "route_scoped": {"type": "Boolean", "required": False},
                             },
                         }
                     },
@@ -568,7 +581,8 @@ class AuthorizationStack(Stack):
         matches overrides any ``permit``. With exactly ONE ``forbid`` (tenant
         isolation), the net result is the permit-only / default-deny model:
         if the tenant forbid fires -> DENY; else if ANY permit fires -> ALLOW;
-        else -> DENY. No user-authored deny policies exist in v2.
+        else -> DENY. No user-authored deny policies exist in v2. The second forbid is the
+        Collection no-access forbid (a collection instance the caller has no level on).
 
         The Cedar/AVP tier implements the *in-tenant grant* (ABAC) stage of the
         composition. The *coarse capability RBAC* stage (does the principal hold
@@ -578,7 +592,8 @@ class AuthorizationStack(Stack):
         the capability".
 
         The 5-policy set:
-        1. Tenant Isolation (CRITICAL, the ONLY forbid) - deny cross-tenant access.
+        1. Tenant Isolation (CRITICAL) - deny cross-tenant access. 1b: Collection no-access
+           - deny a collection instance on which the caller's level is none or absent.
         2. Owner Full Access - resource owners have full access (fires only when a
            real ``owner`` attribute is supplied; owner-at-decision
            -time resolution — until then the edge omits ``owner`` and this stays
@@ -610,6 +625,31 @@ when {
 };
 """.strip(),
                     description="Critical: Deny all cross-tenant access",
+                )
+            ),
+        )
+
+        # Policy 1b: Collection no-access (the SECOND forbid, deliberately narrow).
+        # The authorizer computes the caller's level on a collection instance from Auth's
+        # projection. A level of ``none``, or no level at all on an instance route, denies
+        # every action: record-level access must not depend on each service remembering to
+        # check. A route that names no instance (list, create, literal sub-paths) is marked
+        # ``route_scoped`` by the authorizer and is left to its coarse capability. The forbid
+        # only ever narrows, and only for the Collection type.
+        avp.CfnPolicy(
+            self,
+            "CollectionNoAccessForbidPolicy",
+            policy_store_id=self._policy_store.attr_policy_store_id,
+            definition=avp.CfnPolicy.PolicyDefinitionProperty(
+                static=avp.CfnPolicy.StaticPolicyDefinitionProperty(
+                    statement="""
+forbid(principal, action, resource is MediaLake::Collection)
+when {
+  !(resource has route_scoped && resource.route_scoped) &&
+  !(resource has access_level && resource.access_level != "none")
+};
+""".strip(),
+                    description="Deny any action on a collection the caller has no level on",
                 )
             ),
         )

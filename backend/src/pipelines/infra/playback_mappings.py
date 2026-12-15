@@ -46,7 +46,7 @@ EVENTS_ISM_POLICY = "ml-pipeline-execution-events-v1"
 EVENTS_PATTERN = "ml-pipeline-execution-events-*"
 
 #: S3 journal object layout. The journal lives in its OWN bucket with
-#: an independent lifecycle — never the pipeline-data bucket (whose 90-day
+#: an independent lifecycle — never the runtime-data bucket (whose 90-day
 #: object expiry would silently eat the authoritative archive).
 JOURNAL_EVENTS_PREFIX = "playback-events/"
 JOURNAL_MANIFESTS_PREFIX = "playback-event-manifests/"
@@ -63,6 +63,8 @@ STATE_MAPPING: dict[str, Any] = {
             "tenant_id": {"type": "keyword"},
             "execution_id": {"type": "keyword"},
             "pipeline_id": {"type": "keyword"},
+            # What the pipeline is across re-installs; the pipeline filter's axis.
+            "pipeline_lineage_id": {"type": "keyword"},
             "pipeline_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
             "pipeline_version": {"type": "integer"},
             "sfn_version_arn": {"type": "keyword"},
@@ -97,6 +99,13 @@ STATE_MAPPING: dict[str, Any] = {
             "run_group_id": {"type": "keyword"},
             # The Publish Event per Item step whose announcement started the run.
             "fan_out_group_id": {"type": "keyword"},
+            # Name of the file the run worked on. `text` for the free-text search,
+            # `.keyword` for the substring match a file name needs ("hap" finds
+            # "hap.mov", which the standard analyzer keeps as one token).
+            "subject_name": {
+                "type": "text",
+                "fields": {"keyword": {"type": "keyword", "ignore_above": 1024}},
+            },
             "initiated_by": {"type": "keyword"},
             # Timing (precise provenance where available)
             "trigger_recorded_at": {"type": "date"},
@@ -122,6 +131,8 @@ STATE_MAPPING: dict[str, Any] = {
                     "missing_event_count": {"type": "integer"},
                     "missing_sources": {"type": "keyword"},
                     "payload_inspection": {"type": "keyword"},
+                    # Count of non-complete verdicts; the sweep retires a run at the cap.
+                    "verify_attempts": {"type": "integer"},
                 }
             },
         },

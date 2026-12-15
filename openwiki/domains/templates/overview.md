@@ -249,6 +249,7 @@ permissions a user token holds. The route table maps each route to a permission;
 - [Imports](imports.md)
 - [Installations](installations.md)
 - [Hydration](hydration.md)
+- [OMC Narrative Package](omc-narrative-package.md)
 - [Events](events.md)
 - [Architecture](architecture.md)
 - [API](api.md)

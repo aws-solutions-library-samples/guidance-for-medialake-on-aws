@@ -13,7 +13,9 @@ import base64
 import binascii
 import hashlib
 import hmac
+import re
 from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 
 __all__ = [
@@ -26,6 +28,7 @@ __all__ = [
     "decode_standard_secret",
     "encode_digest",
     "hmac_sha256",
+    "parse_rfc3339",
     "sign_standard_webhook",
     "verify_standard_webhook",
 ]
@@ -77,22 +80,52 @@ def encode_digest(digest: bytes, encoding: Encoding | str) -> str:
     return base64.b64encode(digest).decode("ascii")
 
 
+#: RFC 3339 ``date-time`` as senders write it in a header (Box: ``2016-07-11T10:10:33-07:00``).
+_RFC3339 = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?"
+    r"(?:([Zz])|([+-])(\d{2}):?(\d{2}))$"
+)
+
+
+def parse_rfc3339(value: str) -> int:
+    """Epoch seconds of an RFC 3339 timestamp (fraction dropped).
+
+    Raises:
+        ValueError: when it is not a valid RFC 3339 ``date-time`` with a zone.
+    """
+    match = _RFC3339.match(value.strip()) if len(value) <= 64 else None
+    if match is None:
+        raise ValueError("not an RFC 3339 timestamp")
+    year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+    offset = timedelta(0)
+    if match.group(8):
+        offset = timedelta(hours=int(match.group(9)), minutes=int(match.group(10)))
+        if match.group(8) == "-":
+            offset = -offset
+    moment = datetime(year, month, day, hour, minute, second, tzinfo=timezone(offset))
+    return int(moment.timestamp())
+
+
 def check_timestamp(
     timestamp: str | int,
     *,
     now: int,
     tolerance_seconds: int = DEFAULT_TOLERANCE_SECONDS,
+    rfc3339: bool = False,
 ) -> int:
     """Return the timestamp as epoch seconds if it is within tolerance of ``now``.
 
+    ``rfc3339`` reads an RFC 3339 ``date-time`` instead of integer epoch seconds.
+
     Raises:
-        SignatureError: ``timestamp_invalid`` when it is not an integer,
-            ``timestamp_out_of_tolerance`` when it is too old or too far in the future.
+        SignatureError: ``timestamp_invalid`` when it is not an integer (or, with
+            ``rfc3339``, not an RFC 3339 timestamp), ``timestamp_out_of_tolerance`` when
+            it is too old or too far in the future.
     """
     try:
-        value = int(str(timestamp).strip())
-    except (TypeError, ValueError):
-        raise SignatureError("timestamp_invalid", "timestamp is not an integer") from None
+        value = parse_rfc3339(str(timestamp)) if rfc3339 else int(str(timestamp).strip())
+    except (TypeError, ValueError, OverflowError):
+        raise SignatureError("timestamp_invalid", "timestamp is not valid") from None
     if abs(now - value) > tolerance_seconds:
         raise SignatureError(
             "timestamp_out_of_tolerance",

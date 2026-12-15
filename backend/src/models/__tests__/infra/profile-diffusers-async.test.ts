@@ -101,6 +101,44 @@ describe('buildDiffusersRequest', () => {
         expect(body.options).toEqual({});
     });
 
+    it('carries a ControlNet control image, mode and scale', () => {
+        const body = buildDiffusersRequest({
+            ...BASE,
+            controlImageUri: 's3://b/hf/async-input/controls/job-1',
+            request: { prompt: 'p', options: { controlMode: 1, controlnetConditioningScale: 0.6 } },
+        });
+        expect(body.input.controlImageUri).toBe('s3://b/hf/async-input/controls/job-1');
+        expect(body.options).toEqual({ controlMode: 1, controlnetConditioningScale: 0.6 });
+    });
+
+    it('refuses control options without a control image, and a control image with a source', () => {
+        expect(() =>
+            buildDiffusersRequest({ ...BASE, request: { prompt: 'p', options: { controlMode: 1 } } }),
+        ).toThrow(DiffusersContractError);
+        expect(() =>
+            buildDiffusersRequest({
+                ...BASE,
+                imageUri: 's3://b/a',
+                controlImageUri: 's3://b/c',
+                request: { prompt: 'p' },
+            }),
+        ).toThrow(DiffusersContractError);
+        expect(() =>
+            buildDiffusersRequest({
+                ...BASE,
+                controlImageUri: 'https://x/c.png',
+                request: { prompt: 'p' },
+            }),
+        ).toThrow(DiffusersContractError);
+        expect(() =>
+            buildDiffusersRequest({
+                ...BASE,
+                controlImageUri: 's3://b/c',
+                request: { prompt: 'p', options: { controlnetConditioningScale: 3 } },
+            }),
+        ).toThrow(DiffusersContractError);
+    });
+
     it.each([
         [{ prompt: '' }, 'prompt is required'],
         [{ prompt: 'x'.repeat(4001) }, 'at most 4000'],
@@ -171,6 +209,22 @@ describe('parseDiffusersResult', () => {
             steps: 4,
             computeSeconds: 3.2,
         });
+    });
+
+    it('carries the hardware block the container reports, and drops a malformed one', () => {
+        const hardware = {
+            gpuName: 'NVIDIA L4',
+            gpuCount: 1,
+            gpuMemoryBytes: 23_000_000_000,
+            hostMemoryBytes: 32_000_000_000,
+        };
+        expect(parseDiffusersResult(result({ hardware }), BASE.resultPrefix).hardware).toEqual(
+            hardware,
+        );
+        expect(
+            parseDiffusersResult(result({ hardware: { gpuCount: 'x' } }), BASE.resultPrefix),
+        ).not.toHaveProperty('hardware');
+        expect(parseDiffusersResult(result(), BASE.resultPrefix)).not.toHaveProperty('hardware');
     });
 
     it.each([

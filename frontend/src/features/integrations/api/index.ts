@@ -5,7 +5,7 @@
  * Uses the unified API client and resource hooks factory.
  */
 
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   createResourceHooks,
   createQueryKeys,
@@ -15,6 +15,7 @@ import {
   type ApiItemsResponse,
   type CursorPagination,
 } from '@/shared/api';
+import { oauthRedirectUri } from '../oauth';
 import type {
   Integration,
   IntegrationFilters,
@@ -83,6 +84,54 @@ export const useRotateCredentials = createFlexibleActionMutation<
     [...integrationKeys.lists()],
   ],
 });
+
+// OAuth sign-in
+
+/** Where to send the browser to sign in to the provider. */
+export interface OAuthSignInStart {
+  authorizeUrl: string;
+  expiresAt: string;
+}
+
+/** The provider account that signed in. */
+export interface OAuthSignInResult {
+  integrationId: string;
+  account: { id: string; login: string } | null;
+  tokenExpiresAt: string;
+}
+
+/**
+ * Start a sign-in for an integration.
+ * POST integrations/:id/oauth/authorize  (body: { redirectUri })
+ */
+export function useStartOAuthSignIn() {
+  return useMutation({
+    mutationFn: async ({ id }: { id: string }) =>
+      (
+        await api.post<ApiResponse<OAuthSignInStart>>(`integrations/${id}/oauth/authorize`, {
+          redirectUri: oauthRedirectUri(),
+        })
+      ).data,
+  });
+}
+
+/**
+ * Finish a sign-in with the one-time code and state the provider sent back.
+ * POST integrations/oauth/complete  (body: { code, state })
+ */
+export function useCompleteOAuthSignIn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ code, state }: { code: string; state: string }) =>
+      (
+        await api.post<ApiResponse<OAuthSignInResult>>('integrations/oauth/complete', {
+          code,
+          state,
+        })
+      ).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...integrationKeys.all] }),
+  });
+}
 
 // Audit Log Hook
 

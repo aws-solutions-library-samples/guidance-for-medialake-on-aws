@@ -30,11 +30,11 @@ sources:
   resource: ../../../infra/custom_resources/seed_permission_sets/handler.py
 provenance:
   extracted:
-  - '15 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '16 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '7 event class(es) defined in domain/events.py; 7 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, private_publish_helper, publish_event(variable).'
   - 'DynamoDB table_name values declared in the service stack: users_table_name.'
-  - '2 worker directory/directories with handler.py.'
+  - '3 worker directory/directories with handler.py.'
   inferred:
   - The components, triggers and stores of the Permissions service.
 ---
@@ -78,8 +78,8 @@ triggers an API deployment.
 The Permissions API function (`backend/src/permissions/api/`) serves every route under
 `/permissions`, including the health route. It has no provisioned concurrency. The `domain` and
 `infra` packages come from the `domain-permissions` layer and are excluded from the function's own
-code. Route modules register after the health route and `GET /permissions/registry`, so the static
-paths win over `/permissions/{psId}`.
+code. Route modules register after the health route, `GET /permissions/registry` and
+`GET /permissions/tenant-admins`, so the static paths win over `/permissions/{psId}`.
 
 ## Workers
 
@@ -130,9 +130,9 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (15 routes, verified from decorators)
+## HTTP API (16 routes, verified from decorators)
 
-- **GET** (7): `/permissions`, `/permissions/<ps_id>`, `/permissions/<ps_id>/effective`, `/permissions/<ps_id>/teams`, `/permissions/<ps_id>/users`, `/permissions/registry`, `/permissions/teams/<team_id>/sets`
+- **GET** (8): `/permissions`, `/permissions/<ps_id>`, `/permissions/<ps_id>/effective`, `/permissions/<ps_id>/teams`, `/permissions/<ps_id>/users`, `/permissions/registry`, `/permissions/teams/<team_id>/sets`, `/permissions/tenant-admins`
 - **POST** (3): `/permissions`, `/permissions/<ps_id>/teams`, `/permissions/<ps_id>/users`
 - **PUT** (1): `/permissions/<ps_id>/restore`
 - **PATCH** (1): `/permissions/<ps_id>`
@@ -146,9 +146,13 @@ Confirmed emitted via direct `publish_event(Class(...))` (7): `PermissionSetCrea
 
 > Emission also uses indirection (private_publish_helper, publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 
-## Worker directories with handler.py (2)
+## Consumed events (registry)
 
-`provision_tenant`, `resolve_team_permissions`
+`contracts/consumers.json` registers this domain as consuming: `tenant-deletion-requested`. Corroborate with the domain CDK rule before treating as live.
+
+## Worker directories with handler.py (3)
+
+`provision_tenant`, `resolve_team_permissions`, `tenant_erasure`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 

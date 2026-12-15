@@ -95,6 +95,7 @@ def _service(principal_id: str, tenant_id: str = TENANT, strategy: str = "iam") 
 AGENTS_API = _service("agents-api")
 INTERCEPTOR = _service("agents-interceptor")
 STRANGER = _service("connector-worker")
+COLLECTIONS = _service("collections-service")
 
 
 def _team(**kw) -> TeamMetadata:
@@ -330,6 +331,40 @@ class TestOnlyAgentsServiceMayCallBR21:
                     f"/teams/{TEAM}/member-ids",
                     authorizer=INTERCEPTOR,
                     query={"tenantId": TENANT},
+                )
+            )
+
+    def test_collections_service_may_call_admin_check_only(self):
+        """Collections resolves a caller's team role with admin-check and nothing else."""
+        guard = _guard_module()
+        from shared_utilities.exceptions import ForbiddenError
+
+        ctx = guard.build_service_context(
+            _event(
+                "GET",
+                f"/teams/{TEAM}/admin-check",
+                authorizer=COLLECTIONS,
+                query={"tenantId": TENANT, "userId": "u1"},
+            )
+        )
+        assert ctx.principal_id == "collections-service"
+        for method, path, query, body in (
+            ("GET", f"/teams/{TEAM}/member-ids", {"tenantId": TENANT}, None),
+            ("POST", "/teams/keep-existing", None, {"tenantId": TENANT, "teamIds": [TEAM]}),
+            ("POST", f"/teams/{TEAM}/admin-check", {"tenantId": TENANT}, None),
+        ):
+            with pytest.raises(ForbiddenError):
+                guard.build_service_context(
+                    _event(method, path, authorizer=COLLECTIONS, query=query, body=body)
+                )
+        # A tenant that differs from the signed one is still refused.
+        with pytest.raises(ForbiddenError):
+            guard.build_service_context(
+                _event(
+                    "GET",
+                    f"/teams/{TEAM}/admin-check",
+                    authorizer=COLLECTIONS,
+                    query={"tenantId": "other", "userId": "u1"},
                 )
             )
 

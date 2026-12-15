@@ -67,18 +67,14 @@ vi.mock('@/shared/components/cards/actions/useCollectionCardActions', () => ({
   useCollectionCardActions: () => ({ getActions: () => [], dialogs: null }),
 }));
 
+import { makeCardData } from '@/features/collections/__tests__/fixtures';
 import { CollectionShowcase } from '../CollectionShowcase';
 
 const collection = (id: string, over: Partial<CollectionCardData> = {}): CollectionCardData => ({
-  id,
-  name: `Collection ${id}`,
-  assetCount: 3,
-  subCollectionCount: 0,
-  isShared: false,
-  isFavorite: false,
-  owner: { id: 'u-1', name: 'Ana' },
-  createdAt: '2026-01-01T00:00:00Z',
-  updatedAt: '2026-01-02T00:00:00Z',
+  ...makeCardData(
+    { id, name: `Collection ${id}`, shareCount: 0 },
+    { ownerName: 'Ana', isFavorite: false }
+  ),
   ...over,
 });
 

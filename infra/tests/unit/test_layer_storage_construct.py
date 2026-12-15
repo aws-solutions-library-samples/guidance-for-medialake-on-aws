@@ -1,6 +1,6 @@
 """Unit tests for LayerStorageConstruct.
 
-Tests S3 bucket configuration, DynamoDB table schema, and SSM parameter creation.
+Tests the DynamoDB table schema, SSM parameter creation and artifacts bucket resolution.
 """
 
 import pytest
@@ -44,63 +44,19 @@ def layer_storage(stack):
         environment=TEST_ENVIRONMENT,
         resource_prefix=TEST_RESOURCE_PREFIX,
         removal_policy=RemovalPolicy.DESTROY,
-        artifact_retention_days=90,
-        intelligent_tiering_days=30,
     )
     return LayerStorageConstruct(stack, "LayerStorage", props)
 
 
-class TestS3BucketConfiguration:
-    """Tests for S3 bucket configuration."""
+class TestArtifactsBucket:
+    """The construct owns no bucket; it resolves CoreStack's shared ``artifacts`` bucket."""
 
-    def test_bucket_has_versioning_enabled(self, stack, layer_storage):
-        """S3 bucket has versioning enabled."""
+    def test_creates_no_bucket(self, stack, layer_storage):
         template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "VersioningConfiguration": {"Status": "Enabled"},
-            },
-        )
+        template.resource_count_is("AWS::S3::Bucket", 0)
 
-    def test_bucket_blocks_public_access(self, stack, layer_storage):
-        """S3 bucket blocks all public access."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "PublicAccessBlockConfiguration": {
-                    "BlockPublicAcls": True,
-                    "BlockPublicPolicy": True,
-                    "IgnorePublicAcls": True,
-                    "RestrictPublicBuckets": True,
-                },
-            },
-        )
-
-    def test_bucket_has_encryption(self, stack, layer_storage):
-        """S3 bucket has encryption enabled."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "BucketEncryption": {
-                    "ServerSideEncryptionConfiguration": assertions.Match.any_value(),
-                },
-            },
-        )
-
-    def test_bucket_has_lifecycle_rules(self, stack, layer_storage):
-        """S3 bucket has lifecycle rules configured."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "LifecycleConfiguration": {
-                    "Rules": assertions.Match.any_value(),
-                },
-            },
-        )
+    def test_resolves_the_shared_artifacts_bucket_by_name(self, stack, layer_storage):
+        assert layer_storage.artifact_bucket.bucket_name == ("ml2-dev-artifacts-1234567-us-east-1")
 
 
 class TestDynamoDBTableSchema:
@@ -188,28 +144,6 @@ class TestDynamoDBTableSchema:
 class TestSSMParameters:
     """Tests for SSM parameter creation."""
 
-    def test_creates_bucket_name_parameter(self, stack, layer_storage):
-        """Creates SSM parameter for bucket name."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/layers/bucket-name",
-                "Type": "String",
-            },
-        )
-
-    def test_creates_bucket_arn_parameter(self, stack, layer_storage):
-        """Creates SSM parameter for bucket ARN."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/layers/bucket-arn",
-                "Type": "String",
-            },
-        )
-
     def test_creates_table_name_parameter(self, stack, layer_storage):
         """Creates SSM parameter for table name."""
         template = assertions.Template.from_stack(stack)
@@ -237,7 +171,7 @@ class TestConstructProperties:
     """Tests for construct properties."""
 
     def test_artifact_bucket_property(self, layer_storage):
-        """artifact_bucket property returns bucket."""
+        """artifact_bucket property returns the shared bucket."""
         assert layer_storage.artifact_bucket is not None
 
     def test_layer_table_property(self, layer_storage):

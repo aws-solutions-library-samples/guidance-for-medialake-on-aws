@@ -5,7 +5,7 @@
   identity, then the location's model location role assumed from that session;
 * the home ``modelctl-status`` bus policy, which the worker alone writes;
 * the agent and gateway code, zipped deterministically from the bundle's ``location_code/`` and
-  published content-addressed into home's ``layer-artifacts`` bucket (``CODE_ARTIFACT_BUCKET``),
+  published content-addressed into home's ``artifacts`` bucket (``CODE_ARTIFACT_BUCKET``),
   from which the satellite manager copies it into each satellite's artifact bucket.
 """
 

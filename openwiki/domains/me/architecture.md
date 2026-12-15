@@ -30,7 +30,7 @@ sources:
 provenance:
   extracted:
   - '16 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '5 event class(es) defined in domain/events.py; 5 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '5 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class.'
   - '1 worker directory/directories with handler.py.'
   inferred:
@@ -123,7 +123,7 @@ Every section from here to the end of the page is derived from the code by
 
 Defined in `domain/events.py` (5): `SettingsUpdated`, `FavoriteAdded`, `FavoriteRemoved`, `RecentAssetsCleared`, `TenantDataErased`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (5): `FavoriteAdded`, `FavoriteRemoved`, `RecentAssetsCleared`, `SettingsUpdated`, `TenantDataErased`.
+Confirmed emitted via direct `publish_event(Class(...))` (4): `FavoriteAdded`, `FavoriteRemoved`, `RecentAssetsCleared`, `SettingsUpdated`.
 
 ## Worker directories with handler.py (1)
 

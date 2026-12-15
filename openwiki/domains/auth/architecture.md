@@ -21,6 +21,9 @@ sources:
 - id: api-stack
   title: infra/stacks/api_stack.py
   resource: ../../../infra/stacks/api_stack.py
+- id: collection-access-handler
+  title: backend/src/auth/workers/collection_access/handler.py
+  resource: ../../../backend/src/auth/workers/collection_access/handler.py
 - id: auth-api-handler
   title: backend/src/auth/api/handler.py
   resource: ../../../backend/src/auth/api/handler.py
@@ -50,12 +53,16 @@ flowchart LR
     az --> rate[(rate-limits)]
     az --> avp[Verified Permissions policy store]
     az --> bus{{Event bus}}
-    az --> src[(Users, permissions, config, agents, assets, pipelines, collections, upload aliases)]
+    az --> src[(Users, permissions, config, agents, assets, pipelines, upload aliases)]
     gw --> mgmt[AuthApiKeysFn]
     mgmt --> keys
     mgmt --> sec[HMAC secret]
     mgmt --> bus
     az --> sec
+    bus -- CollectionAccessChanged --> q[[Projection queue and DLQ]]
+    q --> proj[auth-collection-access]
+    proj -- only writer --> projtbl[(authz-projection)]
+    az -- GetItem, BatchGetItem --> projtbl
     cf[CloudFront] --> gw
     gw -- no authorizer --> reset[PasswordResetFn]
     reset --> pool[Cognito user pool]
@@ -70,17 +77,19 @@ flowchart LR
     seed[Service registry seeding] --> authtbl
 ```
 
-The diagram shows the six functions of the service, the three tables and two secrets they use, and
-the API Gateway paths that reach them.
+The diagram shows the seven functions of the service, the four tables and two secrets they use, and
+the API Gateway paths that reach them. The authorizer reads a collection's row and its ancestors'
+rows from the projection and holds no access to the Collections table.
 
 The user pool, its clients, its triggers and its WAF are deployed by `AuthStack`. The
-authorizer, the `auth`, `api-keys` and `rate-limits` tables and the service registry seeding are
-deployed by `ApiStack`. The policy store and its policies are deployed by `AuthorizationStack`. The
-API-key function and the password-reset function are deployed by `AuthApiServiceStack`.
+authorizer, the `auth`, `api-keys`, `rate-limits` and `authz-projection` tables and the service
+registry seeding are deployed by `ApiStack`. The policy store and its policies are deployed by `AuthorizationStack`. The
+API-key function, the password-reset function and the projection consumer are deployed by
+`AuthApiServiceStack`.
 
 `ApiStack` reads the HMAC secret ARN and the web client id from SSM, so it takes no direct
 dependency on `AuthStack`. `AuthApiServiceStack`
-also reads the `api-keys` table by its deterministic name and attaches its routes to the shared
+also reads the `api-keys` and `authz-projection` tables by their deterministic names and attaches its routes to the shared
 REST API and authorizer through SSM.
 
 ## Functions
@@ -89,6 +98,8 @@ REST API and authorizer through SSM.
 |---|---|---|---|
 | `custom-authorizer` | `backend/src/auth/custom_authorizer` | API Gateway REQUEST authorizer on the shared REST API. Identity source: `Authorization` header, HTTP method and path. Result cache 0 seconds. | 512 MB, 35 seconds. Layer of dependencies. Provisioned concurrency on the `live` alias. No reserved concurrency by default. |
 | `AuthApiKeysFn` | `backend/src/auth/api` | API Gateway routes under `/auth`, behind the authorizer. | No provisioned concurrency. Read and write on `api-keys` and its indexes, `GetSecretValue` on the HMAC secret. |
+| `auth-collection-access` | `backend/src/auth/workers/collection_access` | An SQS queue fed by an EventBridge rule on `CollectionAccessChanged` (source `media-lake.collections`). Batch of 10, at most 10 concurrent invocations, partial batch failures. | `PutItem` on `authz-projection` and nothing else on it: the only writer of the table. Failed and malformed events go to the queue's dead-letter queue. |
+| `auth-projection-erasure` | `backend/src/auth/workers/tenant_erasure` | An SQS queue fed by an EventBridge rule on `TenantDeletionRequested` (source `media-lake.tenants`). One tenant per invocation, at most 2 concurrent, up to 20 deliveries before the dead-letter queue, partial batch failures. | `Query` on the `authz-projection` table's `TenantIndex` only, `BatchWriteItem` and `DeleteItem` on the table, and `PutEvents` for its acknowledgement: the only deleter of the table. |
 | `PasswordResetFn` | `backend/src/auth/password_reset` | `POST` `/password-reset/request` and `/confirm`, with no authorizer. | `DescribeUserPool` on the pool and `GetSecretValue` on the origin-verify secret. |
 | `pre-token-gen` | `backend/src/auth/pre_token_gen` | Cognito pre-token-generation trigger, version 2. | 1,769 MB, 35 seconds. Read-only on the Users, Permissions, config and Teams tables. |
 | `custom-message` | `backend/src/auth/custom_message` | Cognito custom-message trigger. | Python 3.11, 30 seconds. `ssm:GetParameter` on the CloudFront domain parameter. |
@@ -102,9 +113,10 @@ REST API and authorizer through SSM.
 | `auth` table | `ApiStack` | Service identities, caller proofs, role tags, attribute and decision caches. See [overview](overview.md#data-model). |
 | `api-keys` table | `ApiStack` | API-key records, with the indexes `HashIndex` and `TenantIndex`. |
 | `rate-limits` table | `ApiStack` | Request counters. Created whether or not metering is enabled. |
+| `authz-projection` table | `ApiStack` | Auth's copy of other domains' access facts: one version-stamped row per access-controlled resource. See [overview](overview.md#data-model) and [events](events.md#consumed-events). |
 | HMAC secret | `AuthStack` | The key for API-key hashes. Retained when the stack is deleted. |
 | Agent client secrets | `AuthStack` | One secret for each machine client. |
-| Policy store | `AuthorizationStack` | The Cedar schema and the eight policies. |
+| Policy store | `AuthorizationStack` | The Cedar schema and the nine policies (two forbids, seven permits). |
 
 ## Related
 

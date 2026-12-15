@@ -16,22 +16,11 @@
  * have no cover: a grid of solid slabs shouts louder than the names, which are the
  * thing being read. So the token is mixed down until the band recedes.
  *
- * An accent colour, when set, takes precedence — without covers it is the only
- * thing that makes a wall of folders scannable.
- *
  * `color-mix` keeps this theme-safe: the token still resolves per theme rather than
  * being replaced by a hardcoded colour that would break every custom theme.
  */
-export function bandBackground(color: string | undefined): string {
-  // 8-digit hex keeps an accent a pure style value — no colour library, no parsing.
-  if (color && /^#[0-9a-f]{6}$/i.test(color)) return `${color}24`;
-  if (color) return color;
+export function bandBackground(): string {
   return 'color-mix(in srgb, var(--card-media-placeholder) 45%, transparent)';
-}
-
-/** A collection is rule-populated, so it cannot be curated by hand. */
-export function isSmartCollection(membershipType: string | undefined): boolean {
-  return membershipType === 'dynamic' || membershipType === 'hybrid';
 }
 
 /** Shared classes for the small status/count chips overlaid on a cover band. */

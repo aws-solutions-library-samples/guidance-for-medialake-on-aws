@@ -14,6 +14,7 @@ script's text looks like.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -34,7 +35,22 @@ pytestmark = pytest.mark.skipif(
 _BASH = "/bin/bash" if Path("/bin/bash").exists() else "bash"
 
 
-def _run(script: Path, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+#: The CI variables the script reads to pick its base. Stripped from every run unless a
+#: test sets them, so the suite means the same on a laptop and inside a GitLab job.
+_CI_VARS = (
+    "CI",
+    "CI_PIPELINE_SOURCE",
+    "CI_MERGE_REQUEST_DIFF_BASE_SHA",
+    "CI_COMMIT_REF_NAME",
+    "CONTRACTS_BASE_REF",
+)
+
+
+def _run(
+    script: Path, *args: str, cwd: Path | None = None, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess:
+    run_env = {k: v for k, v in os.environ.items() if k not in _CI_VARS}
+    run_env.update(env or {})
     return subprocess.run(
         [_BASH, str(script), *args],
         cwd=cwd,
@@ -42,6 +58,7 @@ def _run(script: Path, *args: str, cwd: Path | None = None) -> subprocess.Comple
         text=True,
         timeout=120,
         check=False,
+        env=run_env,
     )
 
 
@@ -159,3 +176,97 @@ def test_a_manifest_with_no_watch_list_is_refused(scratch: Path) -> None:
     result = _run(scratch / "contracts/scripts/validate-consumers.sh", "--print-watch")
     assert result.returncode == 2
     assert "non-empty" in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# Which base CI uses: every pipeline that gates a promotion runs what it will
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = CONTRACTS_DIR.parent
+
+
+def _head(repo: Path) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _commit(repo: Path, rel: str, message: str) -> None:
+    (repo / rel).write_text((repo / rel).read_text() + message + "\n")
+    _git(repo, "commit", "-q", "-am", message)
+
+
+def _ran_with(repo: Path, *args: str, env: dict[str, str]) -> bool:
+    result = _run(repo / "contracts/scripts/validate-consumers.sh", *args, cwd=repo, env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    marker = repo / "ran.marker"
+    ran = marker.exists()
+    marker.unlink(missing_ok=True)
+    return ran
+
+
+def test_a_main_pipeline_runs_every_consumer_even_with_nothing_changed(scratch: Path) -> None:
+    """Main's own pipeline diffed main against itself and never ran a consumer."""
+    _git(scratch, "update-ref", "refs/remotes/origin/main", "HEAD")
+    env = {"CI": "true", "CI_PIPELINE_SOURCE": "push", "CI_COMMIT_REF_NAME": "main"}
+    assert _ran_with(scratch, env=env)
+
+
+def test_an_mr_pipeline_counts_a_contract_change_in_an_earlier_commit(scratch: Path) -> None:
+    """The HEAD~1 fallback saw the MR's last commit only; the diff base sees the whole MR."""
+    base = _head(scratch)
+    _commit(scratch, "contracts/events/a.json", "contract change")
+    _commit(scratch, "other.txt", "unrelated last commit")
+    env = {
+        "CI": "true",
+        "CI_PIPELINE_SOURCE": "merge_request_event",
+        "CI_MERGE_REQUEST_DIFF_BASE_SHA": base,
+    }
+    assert _ran_with(scratch, env=env)
+
+
+def test_an_mr_pipeline_with_no_contract_change_runs_nothing(scratch: Path) -> None:
+    base = _head(scratch)
+    _commit(scratch, "other.txt", "unrelated")
+    env = {
+        "CI": "true",
+        "CI_PIPELINE_SOURCE": "merge_request_event",
+        "CI_MERGE_REQUEST_DIFF_BASE_SHA": base,
+    }
+    assert not _ran_with(scratch, env=env)
+
+
+def test_a_base_this_clone_cannot_resolve_runs_every_consumer(scratch: Path) -> None:
+    """A shallow clone that lacks the base must fail safe, not diff one commit."""
+    _commit(scratch, "other.txt", "unrelated")
+    assert _ran_with(scratch, "--base", "0" * 40, env={})
+
+
+def test_an_explicit_base_wins_over_the_ci_choice(scratch: Path) -> None:
+    env = {"CI": "true", "CI_PIPELINE_SOURCE": "push", "CI_COMMIT_REF_NAME": "main"}
+    assert not _ran_with(scratch, "--base", "HEAD", env=env)
+
+
+@pytest.mark.skipif(
+    not (REPO_ROOT / ".git").exists(), reason="needs the repository's own git checkout"
+)
+def test_every_connector_contract_copy_is_watched() -> None:
+    """A stale copy under a connector's tests/contract must run the drift checks."""
+    copies = sorted(
+        str(p.relative_to(REPO_ROOT))
+        for p in (REPO_ROOT / "extensions" / "connectors").glob("*/*/tests/contract/**/*")
+        if p.is_file()
+    )
+    assert copies, "no connector carries tests/contract copies"
+    pathspecs = _run(SCRIPT, "--print-watch").stdout.splitlines()
+    watched = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "--", *pathspecs],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+    missing = sorted(set(copies) - set(watched))
+    assert not missing, f"connector contract copies outside the watch list: {missing}"

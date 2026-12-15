@@ -31,6 +31,7 @@ import { WidgetContentGrid } from '../WidgetContentGrid';
 import type { BaseWidgetProps } from '../../types';
 import { useI18n } from '@/i18n';
 import { useNavigate } from '@tanstack/react-router';
+import { COLLECTION_DETAIL_ROUTE } from '@/features/collections/paths';
 import { formatDate } from '@/shared/utils';
 import { Button, Skeleton } from '@/shared/components/ui/primitives';
 
@@ -98,8 +99,8 @@ export function FavoritesWidget({ widgetId }: BaseWidgetProps) {
   const { byItemId } = useFavoriteEnrichment(favorites);
 
   const handleFavoriteClick = (favorite: Favorite) => {
-    // Assets open their detail surface directly; other favorite types have no
-    // per-item detail route yet, so land on the relevant section.
+    // Assets open their detail surface directly; collections open their own page;
+    // the other favorite types have no per-item detail route yet, so land on the section.
     switch (favorite.itemType) {
       case 'asset':
         void navigate({
@@ -109,7 +110,10 @@ export function FavoritesWidget({ widgetId }: BaseWidgetProps) {
         });
         break;
       case 'collection':
-        void navigate({ to: '/collections' });
+        void navigate({
+          to: COLLECTION_DETAIL_ROUTE,
+          params: { collectionId: favorite.itemId },
+        });
         break;
       case 'workflow':
         void navigate({ to: '/workflows' });

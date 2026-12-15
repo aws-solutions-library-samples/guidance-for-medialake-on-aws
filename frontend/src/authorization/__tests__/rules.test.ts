@@ -7,9 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
 import { createAbilityFor } from '../ability';
-import { Actions, Subjects, CollectionVisibility, Roles } from '../constants';
+import { Actions, Subjects, Roles } from '../constants';
+import { asSubject } from '../hooks/useCollectionPermissions';
 import {
-  createUser,
   createPersona,
   createAsset,
   createCollection,
@@ -122,58 +122,93 @@ describe('Asset Rules', () => {
 });
 
 describe('Collection Rules', () => {
-  describe('Visibility-based access', () => {
-    it('all users can read public collections', () => {
-      const ability = createAbilityFor(users.viewer);
-      expect(ability.can(Actions.READ, collections.public)).toBe(true);
-    });
+  // The editor persona holds every collection scope, so what a test sees is the instance
+  // restriction (myPermission), not a missing grant.
+  const editor = () => createAbilityFor(createPersona(Roles.EDITOR, { userId: 'user-1' }));
 
-    it('users can read their own private collections', () => {
-      const owner = createUser({ userId: 'user-1' });
-      const privateCollection = createCollection({
-        ownerId: 'user-1',
-        visibility: CollectionVisibility.PRIVATE,
-      });
-      const ability = createAbilityFor(owner);
-      expect(ability.can(Actions.READ, privateCollection)).toBe(true);
-    });
-
-    it('users cannot read others private collections', () => {
+  describe('Reading', () => {
+    it('any level that the API returned can be read', () => {
       const ability = createAbilityFor(users.viewer);
-      expect(ability.can(Actions.READ, collections.private)).toBe(false);
+      expect(ability.can(Actions.READ, collections.asViewer)).toBe(true);
     });
   });
 
-  describe('Membership access', () => {
-    it('members can read shared collections', () => {
-      // viewer-1 is in the memberIds of collections.shared
-      const ability = createAbilityFor(users.viewer);
-      expect(ability.can(Actions.READ, collections.shared)).toBe(true);
+  describe('Update follows the level, not a visibility field', () => {
+    it('a viewer or contributor cannot update, even with a collections:update scope', () => {
+      const ability = editor();
+      expect(ability.can(Actions.UPDATE, collections.asViewer)).toBe(false);
+      expect(ability.can(Actions.UPDATE, collections.asContributor)).toBe(false);
     });
 
-    it('members cannot add assets to shared collections without a write scope', () => {
-      // Membership grants read access via visibility, but mutating a collection
-      // (adding items) requires an explicit collections.items/add scope.
-      const ability = createAbilityFor(users.viewer);
-      expect(ability.can(Actions.ADD_ASSET, collections.shared)).toBe(false);
+    it('an editor, admin or owner can update', () => {
+      const ability = editor();
+      expect(ability.can(Actions.UPDATE, collections.asEditor)).toBe(true);
+      expect(ability.can(Actions.UPDATE, collections.asAdmin)).toBe(true);
+      expect(ability.can(Actions.UPDATE, collections.owned)).toBe(true);
+    });
+
+    it('fails closed when the instance carries no level', () => {
+      const ability = editor();
+      const unknown = { ...createCollection(), myLevel: undefined } as never;
+      expect(ability.can(Actions.UPDATE, unknown)).toBe(false);
     });
   });
 
-  describe('Owner permissions', () => {
-    it('users with collection-write scope can update collections in their tenant', () => {
-      const owner = createPersona(Roles.EDITOR, { userId: 'user-1' });
-      const ownCollection = createCollection({ ownerId: 'user-1' });
-      const ability = createAbilityFor(owner);
-      expect(ability.can(Actions.UPDATE, ownCollection)).toBe(true);
-      expect(ability.can(Actions.DELETE, ownCollection)).toBe(true);
+  describe('Delete follows canDelete, never the level', () => {
+    it('an admin level without canDelete cannot delete', () => {
+      expect(editor().can(Actions.DELETE, collections.asAdmin)).toBe(false);
     });
 
-    it('users with member-management scope can manage collection members', () => {
-      const owner = createPersona(Roles.EDITOR, { userId: 'user-1' });
-      const ownCollection = createCollection({ ownerId: 'user-1' });
-      const ability = createAbilityFor(owner);
-      expect(ability.can(Actions.ADD_MEMBER, ownCollection)).toBe(true);
-      expect(ability.can(Actions.REMOVE_MEMBER, ownCollection)).toBe(true);
+    it('an owner with canDelete can', () => {
+      expect(editor().can(Actions.DELETE, collections.owned)).toBe(true);
+    });
+  });
+
+  describe('Sub-resources', () => {
+    const as = (collection: typeof collections.owned, subject: Parameters<typeof asSubject>[1]) =>
+      asSubject(collection, subject) as never;
+
+    it('a viewer cannot add or remove items; a contributor can', () => {
+      const ability = editor();
+      expect(ability.can(Actions.ADD, as(collections.asViewer, Subjects.COLLECTION_ITEM))).toBe(
+        false
+      );
+      expect(
+        ability.can(Actions.ADD, as(collections.asContributor, Subjects.COLLECTION_ITEM))
+      ).toBe(true);
+      expect(
+        ability.can(Actions.REMOVE, as(collections.asContributor, Subjects.COLLECTION_ITEM))
+      ).toBe(true);
+    });
+
+    it('a contributor cannot write rules; an editor can', () => {
+      const ability = editor();
+      expect(
+        ability.can(Actions.WRITE, as(collections.asContributor, Subjects.COLLECTION_RULE))
+      ).toBe(false);
+      expect(ability.can(Actions.WRITE, as(collections.asEditor, Subjects.COLLECTION_RULE))).toBe(
+        true
+      );
+    });
+
+    it('an editor cannot manage grants; an admin can', () => {
+      const ability = editor();
+      expect(ability.can(Actions.ADD, as(collections.asEditor, Subjects.COLLECTION_GRANT))).toBe(
+        false
+      );
+      expect(ability.can(Actions.ADD, as(collections.asAdmin, Subjects.COLLECTION_GRANT))).toBe(
+        true
+      );
+      expect(ability.can(Actions.REMOVE, as(collections.asAdmin, Subjects.COLLECTION_GRANT))).toBe(
+        true
+      );
+    });
+
+    it('a viewer persona without grant scopes cannot manage grants at any level', () => {
+      const ability = createAbilityFor(users.viewer);
+      expect(ability.can(Actions.ADD, as(collections.owned, Subjects.COLLECTION_GRANT))).toBe(
+        false
+      );
     });
   });
 });

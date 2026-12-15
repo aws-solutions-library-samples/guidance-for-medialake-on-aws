@@ -222,6 +222,94 @@ def test_files_that_differ_from_the_reviewed_entry_fail_the_preflight(table) -> 
     assert stored.status == PreflightStatus.FAILED and stored.error_code == "HASH_MISMATCH"
 
 
+def _entry_with_companion():
+    from models.runtime.hf_catalog import ImportModel  # noqa: PLC0415
+
+    data = _entry().model_dump(mode="json", exclude_none=True)
+    data["companions"] = [
+        {
+            "repo": "InstantX/FLUX.1-dev-Controlnet-Union",
+            "revision": "4f32d6f2b220f8873d49bb8acc073e1df180c994",
+            "mount": "controlnet",
+            "license": data["license"],
+            "files": [
+                {
+                    "file": "diffusion_pytorch_model.safetensors",
+                    "sha256": "2" * 64,
+                    "size": 6_603_953_920,
+                    "lfs": True,
+                }
+            ],
+        }
+    ]
+    return ImportModel.model_validate(data)
+
+
+def _companion_result(**over: Any) -> dict[str, Any]:
+    c = _entry_with_companion().companions[0]
+    entry = {
+        "repo": c.repo,
+        "revision": c.revision,
+        "mount": c.mount,
+        "license": c.license,
+        "weightBytes": 6_603_953_920,
+        "files": [f.model_dump(mode="json", exclude_none=True) for f in c.files],
+        "extra": "dropped",
+    }
+    entry.update(over)
+    return _vet_result(companions=[entry])
+
+
+def _finalize_with_companion(table, result: dict[str, Any]):
+    p = _running(table)
+    fin = _fin(table, _with_result(result))
+    fin.catalog = lambda repo, variant: _entry_with_companion()
+    fin.vet({"preflightId": p.preflight_id, "runId": RUN, "buildId": "b1"})
+    return table.get_preflight(p.preflight_id)
+
+
+def test_a_vetted_companion_is_recorded_redacted(table) -> None:
+    stored = _finalize_with_companion(table, _companion_result())
+    assert stored.status == PreflightStatus.PASSED
+    (c,) = stored.result["companions"]
+    assert c["mount"] == "controlnet" and "extra" not in c
+    assert c["files"][0]["file"] == "diffusion_pytorch_model.safetensors"
+
+
+_OTHER_HASH = [
+    {
+        "file": "diffusion_pytorch_model.safetensors",
+        "sha256": "0" * 64,
+        "size": 6_603_953_920,
+        "lfs": True,
+    }
+]
+
+
+@pytest.mark.parametrize(
+    ("result", "code"),
+    [
+        (_vet_result(), "PREFLIGHT_MISMATCH"),
+        (_companion_result(revision="f" * 40), "PREFLIGHT_MISMATCH"),
+        (_companion_result(files=[]), "HASH_MISMATCH"),
+        (_companion_result(files=_OTHER_HASH), "HASH_MISMATCH"),
+    ],
+    ids=["missing", "other-commit", "no-files", "other-hash"],
+)
+def test_a_companion_that_differs_from_the_reviewed_entry_fails(table, result, code) -> None:
+    stored = _finalize_with_companion(table, result)
+    assert stored.status == PreflightStatus.FAILED and stored.error_code == code
+
+
+def test_a_companion_the_entry_does_not_review_fails_the_preflight(table) -> None:
+    p = _running(table)
+    _fin(table, _with_result(_companion_result())).vet(
+        {"preflightId": p.preflight_id, "runId": RUN, "buildId": "b1"}
+    )
+    stored = table.get_preflight(p.preflight_id)
+    assert stored.status == PreflightStatus.FAILED and stored.error_code == "PREFLIGHT_MISMATCH"
+
+
 def test_an_admin_import_is_not_compared_with_a_catalog_entry(table) -> None:
     p = _running(table, admin=True)
     result = _vet_result()

@@ -20,7 +20,7 @@ const queuesMock = vi.fn();
 vi.mock('../../../api', () => ({
   useReviewQueues: () => queuesMock(),
 }));
-vi.mock('../../../hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({
     resolveUser: (id: string) => `user:${id}`,
     resolveTeam: (id: string) => `team:${id}`,

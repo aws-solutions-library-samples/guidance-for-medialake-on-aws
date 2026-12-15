@@ -16,8 +16,10 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from aws_cdk import CfnOutput, Fn, RemovalPolicy, Stack
+from aws_cdk import CfnOutput, Duration, Fn, RemovalPolicy, Stack
 from aws_cdk import aws_apigateway as apigateway
+from aws_cdk import aws_cloudwatch as cloudwatch
+from aws_cdk import aws_cloudwatch_actions as cloudwatch_actions
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
@@ -46,6 +48,17 @@ from constructs.core import (
 from constructs.data.eventsv2 import event_bus_env
 from constructs.edge.api_deployment import ApiDeploymentProvider, ApiDeploymentTrigger
 from constructs.edge.rest_api import BaseApiGateway, BaseApiGatewayProps
+
+#: The metric the authorizer and the WebSocket subscribe check emit (EMF) each time a decision
+#: is made from the Collections table because the projection has no row yet.
+FALLBACK_METRIC_NAMESPACE = "MediaLake/Authorizer"
+FALLBACK_METRIC_NAME = "CollectionAccessProjectionFallback"
+#: Alarm: more than 5 uses in a minute, in 2 of the last 3 minutes. One create followed by a
+#: burst of adds inside the usual second of lag stays under it or lasts one minute; two
+#: minutes in three means the projection is behind or broken.
+FALLBACK_ALARM_THRESHOLD = 5
+FALLBACK_ALARM_EVALUATION_PERIODS = 3
+FALLBACK_ALARM_DATAPOINTS = 2
 
 
 @dataclass
@@ -134,6 +147,7 @@ class ApiStack(Stack):
 
         # Initialize authorizer state
         self._auth_table: dynamodb.Table | None = None
+        self._authz_projection_table: dynamodb.Table | None = None
         self._api_keys_table: dynamodb.Table | None = None
         self._custom_authorizer_lambda: lambda_.Function | None = None
         self._custom_authorizer: apigateway.CfnAuthorizer | None = None
@@ -288,6 +302,37 @@ class ApiStack(Stack):
             ),
         )
 
+        # A collection's projection row arrives about a second after its create; the
+        # authorizer and the subscribe check read the Collections table until it does.
+        # A few of those a minute is normal. Many, minute after minute, means the
+        # projection is behind or broken.
+        cloudwatch.Alarm(
+            self,
+            "CollectionAccessProjectionFallbackAlarm",
+            alarm_name=(
+                f"{props.resource_prefix}-{props.environment}-collection-access-projection-fallback"
+            ),
+            alarm_description=(
+                "Access decisions are being made from the Collections table because "
+                "Auth's projection has no row for the collection (more than "
+                f"{FALLBACK_ALARM_THRESHOLD} a minute, in {FALLBACK_ALARM_DATAPOINTS} of "
+                f"{FALLBACK_ALARM_EVALUATION_PERIODS} minutes). The projection is behind "
+                "or failing: check the auth-collection-access consumer, its queue and "
+                "dead-letter queue, and the ProjectionLagMs metric."
+            ),
+            metric=cloudwatch.Metric(
+                namespace=FALLBACK_METRIC_NAMESPACE,
+                metric_name=FALLBACK_METRIC_NAME,
+                statistic="Sum",
+                period=Duration.minutes(1),
+            ),
+            threshold=FALLBACK_ALARM_THRESHOLD,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+            evaluation_periods=FALLBACK_ALARM_EVALUATION_PERIODS,
+            datapoints_to_alarm=FALLBACK_ALARM_DATAPOINTS,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        ).add_alarm_action(cloudwatch_actions.SnsAction(alarm_topic))
+
     def _publish_authorizer_params(self) -> None:
         """Publish authorizer configuration to SSM for service stacks."""
         if self._custom_authorizer:
@@ -426,7 +471,7 @@ class ApiStack(Stack):
             #
             # Same principle as nodes-api below: this is what keeps principal
             # SELECTION unprivileged. Sharing is gated on
-            # ``collections.members:add``, which says nothing about the authority to
+            # ``collections.grants:add``, which says nothing about the authority to
             # enumerate a tenant, so requiring the caller to hold ``users:list``
             # would leave a legitimate owner able to share and unable to see anyone
             # to share with. The service makes the read on their behalf and returns
@@ -435,7 +480,42 @@ class ApiStack(Stack):
             # List capabilities ONLY — no ``users:read``/``teams:read``. The picker
             # never fetches an individual principal, and the detail routes return
             # far more than a name.
-            "collections-service": ["users:list", "teams:list"],
+            #
+            # Plus ``search.saved-matches:write``: a collection rule is a Search saved
+            # match, registered and removed with PUT and DELETE
+            # /search/saved-matches/{ownerRef}. The one write the Collections stack makes on
+            # Search, and no human role holds it.
+            #
+            # Plus ``teams:read``: the one route it buys is GET /teams/{id}/admin-check,
+            # which Collections calls to learn the caller's role in the teams they belong to
+            # (a team admin may delete and transfer a team's collections). The Teams service
+            # guard scopes this identity to that route alone, so the capability opens no other
+            # Teams route to it in practice.
+            #
+            # Plus ``schemas:read``: a collection's metadata is validated against the Schema block
+            # its type binds, read with GET /schemas/blocks/by-namespace/{ns} and
+            # .../{blockId}/versions/{major}/artifact. And ``assets:read``: a cover's asset is
+            # checked, and a type's item rules (allowed media types) read each added asset's type,
+            # with POST /assets/resolve, which also confirms that an added asset exists. All reads; the service makes them on its own identity
+            # because the rule is the type's, not something the caller may skip by lacking them.
+            "collections-service": [
+                "users:list",
+                "teams:list",
+                "teams:read",
+                "search.saved-matches:write",
+                "schemas:read",
+                "assets:read",
+                # An item's entity is checked before it is added (POST /entities/batch-get,
+                # up to 100 ids a call). A read, made on the service's own identity so the check
+                # holds whatever the caller may read.
+                "entities:read",
+                # The tenant's collection settings (GET /tenants/{id}/settings): the tenant-wide
+                # grants switch and the collection quota. Narrower than ``platform.tenants:read``.
+                "tenants.settings:read",
+                # A type's pipeline action runs as the caller: POST /pipelines/{id}/executions
+                # with X-On-Behalf-Of-User, so the effective set is this ceiling ∩ the caller's.
+                "pipelines:execute",
+            ],
             # AssetsService → GET /users, GET /teams (the comment composer's
             # @mention picker, via GET /assets/comments/mentionable, plus the
             # server-side resolution of comment author display names).
@@ -466,7 +546,12 @@ class ApiStack(Stack):
             # Members-list capability ONLY: the bridge needs the member ids and
             # nothing else — not team metadata, not user detail. NotificationsStack
             # also gives the bridge ``PLATFORM_API_BASE_URL`` so it can make the call.
-            "notifications-service": ["teams.members:list"],
+            #
+            # Also ``permissions:list``, for GET /permissions/tenant-admins: the
+            # integration-authorization bridge addresses a notice to the tenant's
+            # administrators and must not read the Users, Permissions or Teams tables
+            # to find them. That route answers with user ids only.
+            "notifications-service": ["teams.members:list", "permissions:list"],
             # PipelinesService → GET /nodes/* (catalog-driven deploy: the
             # pipelines-api + deploy worker resolve node truth from the live Nodes
             # catalog over SigV4). Scoped to the read capability the nodes routes
@@ -576,6 +661,16 @@ class ApiStack(Stack):
                 # that is not the asset's own connector. (TAMS 1.0.0's worker does
                 # not call it; its live-source nodes do, below.)
                 "assets.source-renditions:write",
+                # A connector that copied a file from another system reports what the
+                # source knows about it (name, path, owner, dates, removed or
+                # restored): PUT /assets/{id}/source-facts. Refused for any Worker
+                # that is not the connector recorded as the asset's source.
+                "assets.source-facts:write",
+                # A connector whose own worker runs its sync (worker engine) reports
+                # the sync's progress, failures and end:
+                # POST /connectors/{id}/sync/{syncId}/report. Refused for any Worker
+                # that is not the connector's own.
+                "connectors.sync:write",
             ],
             # The TAMS pipeline nodes acting for a connector (live-source-renditions): a pipeline role whose body holds a node declaring
             # ``service_identity: live-source-node`` is bound to this id in its own
@@ -715,6 +810,9 @@ class ApiStack(Stack):
             #     (POST /entities/*/relationships,
             #      POST /entities/assets/*/relationships)            → entities:link
             #     (asset↔asset edge POST /assets/*/relationships rides assets:update)
+            #   - edl-parse: identifier lookups (POST /assets/identifiers/lookup)
+            #     → assets:read; the cut's DERIVED_FROM set
+            #     (PUT /assets/*/relationship-sets)                 → assets:update
             #   - external-sfn-step resolves its registered SFN target via GET
             #     /integrations/sfn-targets/{id}            → integrations:read
             #   - store-embeddings resolves the tenant's vector ROUTE
@@ -1060,7 +1158,9 @@ class ApiStack(Stack):
             # before the write is stamped origin agent (shared_utilities.agent_runs).
             # ``connectors:read``: GET /connectors/{id}/storage-root. A Location naming a
             # connector root the assets projection does not hold yet is repaired from
-            # the connectors API before it is refused.
+            # the connectors API before it is refused. And GET
+            # /connectors/{id}/copy-targets: a copy's tags record an asset's source only
+            # under the copier's registered path.
             "asset-service": [
                 "schemas:read",
                 "pipelines:read",
@@ -1168,7 +1268,24 @@ class ApiStack(Stack):
             # Note the rerank stage this enables ships DISABLED on every seeded profile
             # — turning it on is a profile edit. The ceiling is wired in advance
             # precisely so that edit does not also need a deploy.
-            "search-service": ["models:invoke", "models:read", "platform.indexes:read"],
+            #
+            # Plus `collections:read` for the `collectionId` filter's readability check:
+            # `GET /collections/{id}` on behalf of the searching user
+            # (`search/infra/collection_access_gateway.py`), so the effective set is this
+            # ceiling intersected with the caller's own `collections:read`.
+            #
+            # Plus `collections:admin`, which no Search code path exercises as a route: it
+            # is the ceiling the relayed `X-On-Behalf-Of-Admin` flag is honored within, so a
+            # tenant admin who reaches a collection only as admin can filter by it. The
+            # authorizer adds it to the effective set only when Search relays that the user is a
+            # tenant admin (a signed header); Search only ever sends GET.
+            "search-service": [
+                "models:invoke",
+                "models:read",
+                "platform.indexes:read",
+                "collections:read",
+                "collections:admin",
+            ],
             # IndexService content-index reconciler → GET /schemas/mappings (the block
             # mappings it applies to each tenant's content indexes). Read-only and the one route.
             "index-service": ["schemas:read"],
@@ -1325,6 +1442,7 @@ class ApiStack(Stack):
             DynamoDBTable,
             DynamoDBTableProps,
             GSIConfig,
+            ProjectionType,
         )
 
         prefix = self._props.resource_prefix
@@ -1338,6 +1456,38 @@ class ApiStack(Stack):
                 resource_prefix=self._props.resource_prefix,
                 time_to_live_attribute="ttl",
                 removal_policy=self._props.removal_policy,
+            ),
+        ).table
+
+        # Auth's projection of other domains' access facts (resource rows). Written only
+        # by the projection consumer in AuthApiServiceStack, which imports this table by
+        # its deterministic name; the authorizer and the WebSocket subscribe check get
+        # GetItem/BatchGetItem and nothing else. Durable, so no TTL and PITR stays on:
+        # the rows are rebuilt only by re-emitting events, and a purged resource's
+        # tombstone must never expire. Its own table rather than the ``auth`` cache
+        # table, whose TTL could delete a row and whose IAM is read-write for the
+        # authorizer.
+        self._authz_projection_table = DynamoDBTable(
+            self,
+            "AuthzProjectionTable",
+            props=DynamoDBTableProps(
+                table_name=DynamoDB.AUTHZ_PROJECTION_TABLE,
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                removal_policy=self._props.removal_policy,
+                global_secondary_indexes=[
+                    # TenantIndex: every row of one tenant. The partition key has the
+                    # tenant mid-string, so without this a tenant's rows could only be
+                    # found by a scan. Keys only: the Auth tenant-erasure worker reads it
+                    # and the authorizer and the WebSocket check never do. Rows carry
+                    # ``tenant_id`` (the projection writer refuses one without).
+                    GSIConfig(
+                        index_name=DynamoDB.AUTHZ_PROJECTION_TENANT_INDEX,
+                        partition_key_name="tenant_id",
+                        sort_key_name="PK",
+                        projection_type=ProjectionType.KEYS_ONLY,
+                    )
+                ],
             ),
         ).table
 
@@ -1451,20 +1601,17 @@ class ApiStack(Stack):
         upload_aliases_table_name = ResourceNames.table_name(
             DynamoDB.UPLOAD_ALIASES_TABLE, self._props.environment, prefix
         )
-        # The resolver point-reads a collection's core row to
-        # arm the owner / owning-team / shared-with policies. ``resource_attributes``
-        # declares COLLECTIONS_TABLE_NAME for the ``collections`` and ``collection``
-        # scopes; without it every collection-scoped request is denied with
-        # ``resource attribute unresolved (resource-table-unconfigured)``.
-        collections_table_name = ResourceNames.table_name(
-            CollectionsService.COLLECTIONS_TABLE, self._props.environment, prefix
-        )
         # Gateway delegated calls: the run lookup (agents table,
         # GSI3) and the tenant CONFIG row (config table). Deterministic names.
         agents_table_name = ResourceNames.table_name(
             DynamoDB.AGENTS_TABLE, self._props.environment, prefix
         )
         config_table_name = ResourceNames.table_name("config", self._props.environment, prefix)
+        # Collections' table, imported by its deterministic name like the tables above. Read
+        # only for the access-decision fallback (see ``collection_authz``).
+        collections_table_name = ResourceNames.table_name(
+            CollectionsService.COLLECTIONS_TABLE, self._props.environment, prefix
+        )
         gateway_client_id = ssm.StringParameter.value_for_string_parameter(
             self, SSMPaths.agents_client_id(prefix, self._props.environment, "gateway")
         )
@@ -1515,7 +1662,15 @@ class ApiStack(Stack):
             # revised); the authorizer clamps it to 60 s.
             "GRANTS_MEMO_TTL_SECONDS": str(ApiGateway.AUTHORIZER_GRANTS_MEMO_TTL_SECONDS),
             "USERS_TABLE_NAME": users_table_name,
-            "COLLECTIONS_TABLE_NAME": collections_table_name,
+            # A collection's access level is computed from Auth's own projection (the
+            # collection's row and its ancestors). The authorizer holds no read on the
+            # Collections table; without this name every collection-scoped request is
+            # denied with ``resource attribute unresolved (resource-table-unconfigured)``.
+            "AUTHZ_PROJECTION_TABLE_NAME": self._authz_projection_table.table_name,
+            # The one other table the access decision may read: the collection's own row,
+            # one ``GetItem``, only while the projection has no row for a collection that
+            # was just created.
+            CollectionsService.TABLE_ENV_VAR: collections_table_name,
             "ENABLE_CACHING": "true",
             # Signed service identity: a verified
             # caller role must belong to THIS deployment (its media_lake_resource_prefix
@@ -1620,6 +1775,28 @@ class ApiStack(Stack):
 
         self._auth_table.grant_read_write_data(authorizer_lambda.function)
         self._api_keys_table.grant_read_data(authorizer_lambda.function)
+        # Read-only on the projection, and only the two reads the access check makes
+        # (the resource row, then its path in one batch). No Query, no Scan, no write:
+        # the consumer role is the only writer. The authorizer code is switched to read
+        # it (``collection_authz``) for a collection's access level.
+        # The table ARN alone: ``Table.grant`` would add ``/index/*`` too, and the authorizer
+        # reads no index (the tenant index is the erasure worker's).
+        iam.Grant.add_to_principal(
+            grantee=authorizer_lambda.function,
+            actions=["dynamodb:GetItem", "dynamodb:BatchGetItem"],
+            resource_arns=[self._authz_projection_table.table_arn],
+        )
+
+        # The fallback read for a collection whose projection row has not arrived yet: one
+        # strongly consistent ``GetItem`` on the Collections table. No Query, no Scan, no
+        # index, no write. (``kms:Decrypt`` on the core key is granted below.)
+        iam.Grant.add_to_principal(
+            grantee=authorizer_lambda.function,
+            actions=["dynamodb:GetItem"],
+            resource_arns=[
+                f"arn:aws:dynamodb:{self.region}:{self.account}:table/{collections_table_name}"
+            ],
+        )
 
         # Atomic conditional ADD is the only rate-table operation the authorizer
         # needs. Avoid grant_read_write_data(), which would also permit reads,
@@ -1684,9 +1861,6 @@ class ApiStack(Stack):
                 resources=[
                     f"arn:aws:dynamodb:{self.region}:{self.account}:table/{assets_table_name}",
                     f"arn:aws:dynamodb:{self.region}:{self.account}:table/{pipelines_table_name}",
-                    # Collections core row (PK=TENANT#..#COLLECTION#.., SK=META#CORE).
-                    # Base table only -- the resolver keys directly, no index.
-                    f"arn:aws:dynamodb:{self.region}:{self.account}:table/{collections_table_name}",
                     # Declared-entity ALLOWLIST point reads (Connector/UploadAlias
                     # upload targets) — GetItem only, tenant-in-key, never an index.
                     f"arn:aws:dynamodb:{self.region}:{self.account}:table/{upload_aliases_table_name}",

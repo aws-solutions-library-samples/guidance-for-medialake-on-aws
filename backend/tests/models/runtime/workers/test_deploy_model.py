@@ -499,22 +499,22 @@ def test_a_partial_delete_is_cleanup_pending_keeps_the_deploykey_and_reconcile_r
     got = world.deployment(d)
     assert got.status == DS.CLEANUP_PENDING
     assert got.error_code == ErrorCode.CLEANUP_UNVERIFIED.value
-    assert got.deadline_at == b.NOW + timedelta(hours=1)
+    assert got.deadline_at == b.NOW + timedelta(minutes=5)
     key = world.table.get_deploy_key(m.installation_id, "home", b.PROFILE, "fake-local")
     assert key is not None and key.deployment_id == d.deployment_id
 
-    world.clock.advance(minutes=30)
+    world.clock.advance(minutes=3)
     world.reconciler.run()
-    assert world.deployment(d).deadline_at == b.NOW + timedelta(hours=1)  # not due yet
+    assert world.deployment(d).deadline_at == b.NOW + timedelta(minutes=5)  # not due yet
 
-    world.clock.advance(minutes=31)
-    world.reconciler.run()  # still failing: every 6 h from now on
+    world.clock.advance(minutes=3)
+    world.reconciler.run()  # still failing: every 15 min from now on
     got = world.deployment(d)
     assert got.status == DS.CLEANUP_PENDING
-    assert got.deadline_at == world.clock.now + timedelta(hours=6)
+    assert got.deadline_at == world.clock.now + timedelta(minutes=15)
 
     world.driver.cloud.fail_delete.clear()
-    world.clock.advance(hours=6)
+    world.clock.advance(minutes=15)
     world.reconciler.run()
     assert world.deployment(d).status == DS.REMOVED
     assert world.table.get_deploy_key(m.installation_id, "home", b.PROFILE, "fake-local") is None
@@ -620,3 +620,68 @@ def test_observe_removes_a_draining_deployment_once_its_bound_passes(
         == "removed"
     )
     assert world.table.read_model(m.installation_id).model.aggregate_status == ModelStatus.REMOVED
+
+
+def test_an_endpoint_event_retries_a_cleanup_pending_removal_before_its_deadline(
+    world: World,
+) -> None:
+    """The endpoint was deleted or failed while the install waited on it: finish now."""
+    m, d, _ = ready(world)
+    world.driver.cloud.fail_delete.add(d.physical_names["endpoint"])
+    world.dispatcher.handle_command(cmd("remove", m.installation_id, deploymentId=d.deployment_id))
+    assert world.deployment(d).status == DS.CLEANUP_PENDING
+    world.driver.cloud.fail_delete.clear()
+    world.clock.advance(minutes=1)  # well before the retry deadline
+    assert (
+        world.dispatcher.observe_deployment(m.installation_id, d.deployment_id, actor=ACTOR_DEPLOY)
+        == "removed"
+    )
+
+
+def test_reconcile_removes_an_idle_draining_deployment_before_its_bound(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m, d, _ = ready(world)
+    real_drain = world.driver.drain
+
+    def drain_with_bound(record):
+        result = real_drain(record)
+        return SimpleNamespace(**vars(result), in_flight_bound_seconds=3600)
+
+    idle = {"now": False}
+    monkeypatch.setattr(world.driver, "drain", drain_with_bound)
+    monkeypatch.setattr(world.driver, "in_flight_idle", lambda record: idle["now"], raising=False)
+    world.dispatcher.handle_command(cmd("uninstall", m.installation_id))
+    world.reconciler.run()
+    assert world.deployment(d).status == DS.DRAINING
+    idle["now"] = True
+    world.clock.advance(minutes=2)
+    world.reconciler.run()
+    assert world.deployment(d).status == DS.REMOVED
+
+
+def test_observe_removes_a_draining_deployment_as_soon_as_the_driver_reports_idle(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A request the container failed no longer counts: the drain ends before its bound."""
+    m, d, _ = ready(world)
+    real_drain = world.driver.drain
+
+    def drain_with_bound(record):
+        result = real_drain(record)
+        return SimpleNamespace(**vars(result), in_flight_bound_seconds=3600)
+
+    idle = {"now": False}
+    monkeypatch.setattr(world.driver, "drain", drain_with_bound)
+    monkeypatch.setattr(world.driver, "in_flight_idle", lambda record: idle["now"], raising=False)
+    out = world.dispatcher.handle_command(cmd("uninstall", m.installation_id))
+    assert out.deployments == {d.deployment_id: "draining"}
+    assert (
+        world.dispatcher.observe_deployment(m.installation_id, d.deployment_id, actor=ACTOR_DEPLOY)
+        == "draining"
+    )
+    idle["now"] = True
+    assert (
+        world.dispatcher.observe_deployment(m.installation_id, d.deployment_id, actor=ACTOR_DEPLOY)
+        == "removed"
+    )

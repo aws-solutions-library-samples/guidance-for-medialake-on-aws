@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Run on a cut with its CMX3600 EDL's asset id: links the cut to every source clip the list uses (DERIVED_FROM), each link carrying the events that use that clip.

@@ -1,0 +1,139 @@
+{
+  "api": {
+    "cardData": {
+      "base_model": "black-forest-labs/FLUX.1-dev",
+      "language": [
+        "en"
+      ],
+      "library_name": "diffusers",
+      "license": "other",
+      "license_link": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+      "license_name": "flux-1-dev-non-commercial-license",
+      "pipeline_tag": "text-to-image",
+      "tags": [
+        "Text-to-Image",
+        "ControlNet",
+        "Diffusers",
+        "Flux.1-dev",
+        "image-generation",
+        "Stable Diffusion"
+      ]
+    },
+    "config": {},
+    "gated": false,
+    "id": "Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0",
+    "library_name": "diffusers",
+    "pipeline_tag": "text-to-image",
+    "private": false,
+    "securityRepoStatus": {
+      "filesWithIssues": [],
+      "scansDone": false
+    },
+    "sha": "5d700aaad96c5ddcdf8a38ef9b22a82aac2c38e5",
+    "siblings": [
+      {
+        "blobId": "2772cee4bb60c3b4e0703a74eebb6ae2c9d89958",
+        "rfilename": ".gitattributes",
+        "size": 1785
+      },
+      {
+        "blobId": "02bf3968a4148df60caf290e9af3b6b408344bd0",
+        "rfilename": "README.md",
+        "size": 7480
+      },
+      {
+        "blobId": "8b81e65a27135e6a42b0912baf72cff58a87e0ac",
+        "rfilename": "conds/canny.png",
+        "size": 20582
+      },
+      {
+        "blobId": "6eaa501c746ccff5c83104315826ed48f510e49c",
+        "rfilename": "config.json",
+        "size": 385
+      },
+      {
+        "blobId": "c47534aedb93fcbae82481aaabee929dba695c1e",
+        "rfilename": "controlnet_flux.py",
+        "size": 23000
+      },
+      {
+        "blobId": "f8bc1472d0f7a24d78ef403aacc553f7d729883d",
+        "lfs": {
+          "pointerSize": 135,
+          "sha256": "9d03f63f36206bab2f36aed5cfedc8693c2881397534e9d5f9ae9a0a41362517",
+          "size": 4281779224
+        },
+        "rfilename": "diffusion_pytorch_model.safetensors",
+        "size": 4281779224
+      },
+      {
+        "blobId": "0c99170c8dc7f56b06a931430a60dbf2a563a43b",
+        "lfs": {
+          "pointerSize": 131,
+          "sha256": "a95f43205126879e25c80c494be973a92b66694fc6a3fcc8b814d8864ce42fdb",
+          "size": 438168
+        },
+        "rfilename": "images/canny.png",
+        "size": 438168
+      },
+      {
+        "blobId": "2161641bb08cf75ebacfa5945023170b5ee654f2",
+        "lfs": {
+          "pointerSize": 131,
+          "sha256": "97141ba67fa8033da9b3dd869118b07a7d985492c02bc0f9120b3058c32d3d49",
+          "size": 729188
+        },
+        "rfilename": "images/depth.png",
+        "size": 729188
+      },
+      {
+        "blobId": "603bc306ca87c6803d2bdfbde9d4c0a98c6f3f15",
+        "lfs": {
+          "pointerSize": 131,
+          "sha256": "b736a9ab6dbf537cda26dbf4fc42ef4aed1b494e0162dd921bb98e923b752801",
+          "size": 904531
+        },
+        "rfilename": "images/gray.png",
+        "size": 904531
+      },
+      {
+        "blobId": "3570e3e7c1ea17c060d67e07d868a6cb6369b388",
+        "lfs": {
+          "pointerSize": 131,
+          "sha256": "32c34a4892a35a1e2775881b9acac39515326ee17ab3e25abaccef1586dfbc48",
+          "size": 538208
+        },
+        "rfilename": "images/pose.png",
+        "size": 538208
+      },
+      {
+        "blobId": "4aeb3e1757bf4697cf883899d2575f0e59f100d1",
+        "lfs": {
+          "pointerSize": 131,
+          "sha256": "672dc58d32c0e6081874ac33746aa1bff6611bb310e43d53aaa643060f0c65a7",
+          "size": 733276
+        },
+        "rfilename": "images/softedge.png",
+        "size": 733276
+      },
+      {
+        "blobId": "8c21a4355ede3683326eff737c3ea993455601b2",
+        "rfilename": "pipeline_flux_controlnet.py",
+        "size": 58079
+      }
+    ]
+  },
+  "api_version": "medialake.hub-snapshot/v1",
+  "files": {
+    "config.json": {
+      "content": "{\n  \"_class_name\": \"FluxControlNetModel\",\n  \"_diffusers_version\": \"0.31.0.dev0\",\n  \"attention_head_dim\": 128,\n  \"axes_dims_rope\": [\n    16,\n    56,\n    56\n  ],\n  \"guidance_embeds\": true,\n  \"in_channels\": 64,\n  \"joint_attention_dim\": 4096,\n  \"num_attention_heads\": 24,\n  \"num_layers\": 6,\n  \"num_mode\": null,\n  \"num_single_layers\": 0,\n  \"patch_size\": 1,\n  \"pooled_projection_dim\": 768\n}\n",
+      "git_sha1": "6eaa501c746ccff5c83104315826ed48f510e49c",
+      "sha256": "b59810e164665678de128a3a38642e5a8b702743b2a2a261dbe25511bd6d2097"
+    }
+  },
+  "recorded_at": "2026-12-10",
+  "request": {
+    "repo": "Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0",
+    "revision": "5d700aaad96c5ddcdf8a38ef9b22a82aac2c38e5"
+  }
+}

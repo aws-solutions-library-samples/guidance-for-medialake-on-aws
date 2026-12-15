@@ -53,6 +53,7 @@ def _presentation_from_item(item: dict) -> EntityTypePresentation | None:
         thumbnail_field=item.get("thumbnail_field") or None,
         color=item.get("color") or None,
         list_columns=tuple(list_columns),
+        geo_field=item.get("geo_field") or None,
     )
     return None if presentation.is_empty() else presentation
 
@@ -73,11 +74,21 @@ def _type_from_item(item: dict) -> EntityType:
         status=item.get("status") or STATUS_ACTIVE,
         source_schema_id=item.get("source_schema_id"),
         presentation=_presentation_from_item(item),
+        ontology_refs=tuple(
+            str(ref) for ref in (item.get("ontology_refs") or []) if isinstance(ref, str) and ref
+        ),
     )
 
 
 def entity_type_catalog(tenant_id: str) -> list[EntityType]:
-    """SYSTEM types plus the tenant's own, merged (system wins, deprecated dropped)."""
+    """The tenant's entity-type catalog: SYSTEM types merged with its own.
+
+    Both come purely from projected rows (no hardcoded defaults): the reserved
+    ``SYSTEM`` partition (platform types, e.g. ``person``) plus the tenant's own
+    partition. ``merge_entity_types`` dedupes (system wins), drops deprecated
+    tenant types, and sorts system-first. Shared with the OMC import, which must
+    know which types the tenant publishes before it mints anything.
+    """
     rows = _repository.list_entity_types(SYSTEM_TENANT_ID)
     # Avoid double-reading if the caller somehow operates as the SYSTEM tenant.
     if tenant_id != SYSTEM_TENANT_ID:
@@ -90,13 +101,7 @@ def entity_type_catalog(tenant_id: str) -> list[EntityType]:
 @app.get("/entities/types")
 @tracer.capture_method
 def list_entity_types():
-    """Return the entity-type catalog: SYSTEM types + the caller's tenant types.
-
-    Both come purely from projected rows (no hardcoded defaults): the reserved
-    ``SYSTEM`` partition (platform types, e.g. ``person``) plus the caller's
-    own tenant partition. ``merge_entity_types`` dedupes (system wins), drops
-    deprecated tenant types, and sorts system-first.
-    """
+    """Return the entity-type catalog: SYSTEM types + the caller's tenant types."""
     ctx = get_current_context()
     catalog = entity_type_catalog(ctx.tenant_id)
     mapped = [EntityTypeResponse.from_domain(t).model_dump(by_alias=True) for t in catalog]

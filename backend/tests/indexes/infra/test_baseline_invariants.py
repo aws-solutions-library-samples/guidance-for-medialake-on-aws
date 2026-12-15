@@ -66,7 +66,7 @@ def test_representations_are_nested_so_one_track_answers_one_probe():
 
 def test_a_bare_keyword_and_a_text_field_differ_which_no_rule_can_derive():
     props = _props("assets", "asset")
-    assert props["collections"]["type"] == "keyword" and "fields" not in props["collections"]
+    assert props["collection_ids"]["type"] == "keyword" and "fields" not in props["collection_ids"]
     assert props["tags"]["type"] == "text"
     assert props["tags"]["fields"]["keyword"]["type"] == "keyword"
 

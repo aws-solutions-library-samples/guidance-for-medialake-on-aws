@@ -50,7 +50,7 @@ import { useSearchFeature } from '../index';
 
 type State = Parameters<typeof useSearchFeature>[0];
 const state = (over: Partial<State>): State => ({
-  q: 'phase2',
+  q: 'harbour',
   semantic: false,
   f: undefined,
   r: undefined,

@@ -252,7 +252,7 @@
    "name": "execution_mode",
    "type": "select",
    "label": "Execution Mode",
-   "description": "Phase 1 runs the Map inline inside this workflow. Distributed Map is a later phase and is rejected today.",
+   "description": "Runs the Map inline inside this workflow. Distributed Map is a later phase and is rejected today.",
    "default": "inline",
    "options": [
     {

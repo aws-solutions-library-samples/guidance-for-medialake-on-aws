@@ -38,7 +38,13 @@ vi.mock('@/authorization', () => ({
   RequirePermission: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TreePanel } from '@/features/navigation-tree/TreePanel';
+
+// The panel hosts the collections tree, which keeps itself current through a query.
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
 
 beforeEach(() => {
   m.treeProps = {};
@@ -52,7 +58,7 @@ describe('TreePanel geometry', () => {
     // cannot scroll away. Every earlier version of this used one of those mechanisms and
     // each had its own failure — sticky did nothing under a `<main>` that never scrolls, and
     // measured positioning made the panel visibly jump after load as the page settled.
-    render(<TreePanel onSelect={vi.fn()} />);
+    render(<TreePanel onSelect={vi.fn()} />, { wrapper });
     const panel = screen.getByTestId('collections-tree-panel');
     expect(panel.className).toContain('h-full');
     expect(panel.style.position).toBe('');
@@ -62,13 +68,13 @@ describe('TreePanel geometry', () => {
 
   it('registers no scroll listener, because nothing it depends on scrolls', () => {
     const spy = vi.spyOn(window, 'addEventListener');
-    render(<TreePanel onSelect={vi.fn()} />);
+    render(<TreePanel onSelect={vi.fn()} />, { wrapper });
     expect(spy.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(0);
     spy.mockRestore();
   });
 
   it('gives the tree the panel height instead of a second scroll region', () => {
-    render(<TreePanel onSelect={vi.fn()} />);
+    render(<TreePanel onSelect={vi.fn()} />, { wrapper });
     expect(m.treeProps.fillHeight).toBe(true);
     const body = screen.getByTestId('navigation-tree').parentElement;
     expect(body?.className).not.toContain('overflow-y-auto');
@@ -79,14 +85,14 @@ describe('TreePanel geometry', () => {
   it('collapses to a single reopen control', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const user = userEvent.setup();
-    render(<TreePanel onSelect={vi.fn()} />);
+    render(<TreePanel onSelect={vi.fn()} />, { wrapper });
     await user.click(screen.getByTestId('tree-collapse-panel'));
     expect(screen.queryByTestId('collections-tree-panel')).not.toBeInTheDocument();
     expect(screen.getByTestId('tree-expand-panel')).toBeInTheDocument();
   });
 
   it('offers create only when the page owns a create action', () => {
-    const { rerender } = render(<TreePanel onSelect={vi.fn()} />);
+    const { rerender } = render(<TreePanel onSelect={vi.fn()} />, { wrapper });
     expect(screen.queryByTestId('tree-create-root')).not.toBeInTheDocument();
     rerender(<TreePanel onSelect={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.getByTestId('tree-create-root')).toBeInTheDocument();
@@ -120,10 +126,11 @@ describe('sort field mapping', () => {
           fetchNextPage: vi.fn(),
         };
       },
-      useCollectionCovers: (c: unknown[]) => ({ collections: c ?? [] }),
-    }));
-    vi.doMock('@/features/collections/hooks/useCollectionOwners', () => ({
-      useCollectionOwners: (c: unknown[]) => c ?? [],
+      toCollectionCardData: (c: unknown) => c,
+      useFavoriteCollectionIds: () => new Set<string>(),
+      useCollectionCoverImages: () => ({}),
+      useOwnerNames: () => () => undefined,
+      useCollectionsTenantLive: () => ({}),
     }));
     vi.doMock('@/features/navigation-tree', () => ({ TreePanel: () => null }));
     vi.doMock('@/shared/components/collections/CollectionShowcase', () => ({
@@ -139,16 +146,17 @@ describe('sort field mapping', () => {
 
     m.sortField = 'relevance';
     render(<Page />);
-    expect(m.filters[m.filters.length - 1]?.sortBy).toBe('updatedAt');
+    expect(m.filters[m.filters.length - 1]?.sort).toBe('-updatedAt');
 
+    // The route has no asset-count sort any more: it falls back rather than 400.
     m.filters = [];
     m.sortField = 'assetCount';
     render(<Page />);
-    expect(m.filters[m.filters.length - 1]?.sortBy).toBe('assetCount');
+    expect(m.filters[m.filters.length - 1]?.sort).toBe('-updatedAt');
 
     m.filters = [];
     m.sortField = 'dateCreated';
     render(<Page />);
-    expect(m.filters[m.filters.length - 1]?.sortBy).toBe('createdAt');
+    expect(m.filters[m.filters.length - 1]?.sort).toBe('-createdAt');
   });
 });

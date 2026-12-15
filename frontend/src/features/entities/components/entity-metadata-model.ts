@@ -17,6 +17,19 @@ export function formatMetadataValue(value: unknown): string {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  // An empty list is no value — "[]" is syntax, and the row should read like any unset
+  // field (a person or object with no aliases).
+  if (Array.isArray(value) && value.length === 0) return '—';
+  // A list of plain values (aliases, tags, keywords) reads as a list, not as JSON: the
+  // brackets and quotes are syntax, not content. Anything nested still falls through to
+  // JSON, which is the only honest rendering of a structure.
+  if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => ['string', 'number', 'boolean'].includes(typeof item))
+  ) {
+    return value.map(String).join(', ');
+  }
   try {
     return JSON.stringify(value);
   } catch {

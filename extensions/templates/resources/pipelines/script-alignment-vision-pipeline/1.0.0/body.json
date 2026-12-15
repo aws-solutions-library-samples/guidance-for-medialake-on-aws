@@ -1,0 +1,256 @@
+{
+  "description": "Places a screenplay's scenes on a cut, the silent ones too: parses the script named in the run form (writing its narrative graph), segments the cut into scenes with TwelveLabs Pegasus (on Amazon Bedrock unless the pegasus_model variable names another destination), places each scene from its dialogue and the scenes with none from the picture inside the gaps the dialogue bounds, snaps the boundaries to its shots, and publishes the structure.scenes lane.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "accepts": [
+          "video"
+        ],
+        "fan_out_modes": [
+          "per_asset"
+        ],
+        "trigger_form": [
+          {
+            "name": "scriptAssetId",
+            "type": "text",
+            "label": "Screenplay asset id",
+            "required": true,
+            "description": "The Fountain or Final Draft script this cut is of."
+          },
+          {
+            "name": "productionEntityId",
+            "type": "text",
+            "label": "Feature or episode entity id",
+            "required": false,
+            "description": "Optional. The script's scenes are linked to it, and every draft of the production lands on the same scenes."
+          }
+        ],
+        "payload": {},
+        "label": "Align Screenplay to Cut with Vision"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_parse",
+      "nodeType": "screenplay-parse",
+      "alias": "screenplay_parse",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 200
+      },
+      "configuration": {
+        "asset_id": "{{nodes.manual_trigger.output.params.scriptAssetId}}",
+        "production_entity_id": "{{nodes.manual_trigger.output.params.productionEntityId}}",
+        "import_mode": "write",
+        "label": "Parse Screenplay"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze_submit",
+      "nodeType": "analyze-video",
+      "alias": "analyze_video",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 600,
+        "y": 80
+      },
+      "configuration": {
+        "model": "${pegasus_model}",
+        "prompt": {
+          "promptId": "screenplay-scene-segments",
+          "alias": "latest"
+        },
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "async": true,
+        "purpose": "proxy/viewing",
+        "temperature": 0,
+        "maxTokens": 98304,
+        "minSegmentDurationSec": 3,
+        "payloadMapping": {},
+        "labelField": "place",
+        "failOnMissing": true,
+        "label": "Segment the Cut into Scenes (submit)"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_analysis",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 900,
+        "y": 80
+      },
+      "configuration": {
+        "timeout_seconds": 10800,
+        "dry_run": false,
+        "label": "Wait For Pegasus Task"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze_collect",
+      "nodeType": "analyze-video",
+      "alias": "analyze_collect",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 80
+      },
+      "configuration": {
+        "model": "${pegasus_model}",
+        "prompt": {
+          "promptId": "screenplay-scene-segments",
+          "alias": "latest"
+        },
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "async": true,
+        "purpose": "proxy/viewing",
+        "temperature": 0,
+        "maxTokens": 98304,
+        "minSegmentDurationSec": 3,
+        "payloadMapping": {},
+        "labelField": "place",
+        "failOnMissing": true,
+        "label": "Read the Picture's Scenes"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_align",
+      "nodeType": "script-align",
+      "alias": "script_align",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1500,
+        "y": 200
+      },
+      "configuration": {
+        "asset_id": "{{nodes.manual_trigger.output.asset_id}}",
+        "snap_tolerance_ms": "${snap_tolerance_ms}",
+        "vision_segments": "{{nodes.analyze_collect.output.segments}}",
+        "label": "Align Script to Cut"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_scenes",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_scenes",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1800,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "structure.scenes",
+        "itemsSourceUri": "{{nodes.script_align.output.scenes.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "producerLabel": "script-align",
+        "label": "Publish Scene Lane"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_parse",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_parse",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_parse_submit",
+      "source": "n_parse",
+      "sourceHandle": "screenplay",
+      "target": "n_analyze_submit",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_analyze_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_collect",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_analyze_collect",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_parse_align",
+      "source": "n_parse",
+      "sourceHandle": "screenplay",
+      "target": "n_align",
+      "targetHandle": "screenplay",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_align",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_align",
+      "targetHandle": "vision",
+      "dataType": "data",
+      "isPrimary": false
+    },
+    {
+      "id": "e_align_write",
+      "source": "n_align",
+      "sourceHandle": "scenes",
+      "target": "n_write_scenes",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 14400,
+    "maxConcurrentExecutions": 5
+  },
+  "variables": null
+}

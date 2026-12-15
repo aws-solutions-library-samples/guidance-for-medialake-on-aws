@@ -8,6 +8,8 @@
  * the contrast/reduced-motion gate (7.7).
  */
 
+import type { NodeStatus } from '../types';
+
 export type CanvasMode = 'edit' | 'replay' | 'live';
 
 export interface CanvasChromeState {
@@ -95,6 +97,83 @@ const NODE_STYLE: Record<CanvasNodeStatus, NodeStyle> = {
 
 export function nodeStyle(status: CanvasNodeStatus): NodeStyle {
   return NODE_STYLE[status] ?? NODE_STYLE.pending;
+}
+
+/**
+ * A recorded step status → the status the canvas node draws.
+ *
+ * `aborted` and `timed_out` keep their own states. They used to fold into
+ * `error`, which painted a branch Step Functions merely stopped (because a
+ * sibling failed) the same red as the branch that failed. `reused` stays
+ * `success`: the node carries a separate "Reused" tag for it.
+ */
+export function toCanvasNodeStatus(stepStatus: string | undefined): NodeStatus {
+  switch (stepStatus) {
+    case 'running':
+      return 'running';
+    case 'succeeded':
+    case 'reused':
+      return 'success';
+    case 'failed':
+      return 'error';
+    case 'timed_out':
+      return 'timed_out';
+    case 'aborted':
+      return 'aborted';
+    case 'skipped':
+      return 'skipped';
+    default:
+      return 'idle'; // pending / unknown → neutral
+  }
+}
+
+/** Step statuses that mean "this step is where something went wrong". */
+const ROOT_FAILURE_STATUSES = new Set(['failed', 'timed_out']);
+
+/**
+ * The step a failed run actually failed at, or `undefined` when no step failed.
+ *
+ * A failed Parallel leaves one failed step and any number of stopped siblings,
+ * and the reader's first question is which one to open. Prefers the state the
+ * execution record names; falls back to the failed step that ended first, since
+ * anything that failed later did so in a run that was already going down. Wave
+ * containers are never the answer — a wave is `failed` only because a member is.
+ */
+export function rootFailureStepName(
+  steps: Array<{ stepName: string; status?: string; endTime?: string; isWave?: boolean }>,
+  failedStateName?: string | null
+): string | undefined {
+  const failed = steps.filter(
+    (step) => !step.isWave && step.status !== undefined && ROOT_FAILURE_STATUSES.has(step.status)
+  );
+  if (failed.length === 0) return undefined;
+  if (failedStateName) {
+    const named = failed.find((step) => step.stepName === failedStateName);
+    if (named) return named.stepName;
+  }
+  const endedAt = (step: { endTime?: string }) => {
+    const ms = Date.parse(step.endTime ?? '');
+    return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms;
+  };
+  return failed.reduce((first, step) => (endedAt(step) < endedAt(first) ? step : first)).stepName;
+}
+
+/** How a wave's members ended, counting only the outcomes worth a label. */
+export interface WaveStatusCounts {
+  failed: number;
+  timedOut: number;
+  aborted: number;
+}
+
+/** Count failed / timed-out / stopped members from their canvas node statuses. */
+export function waveStatusCounts(memberStatuses: Array<string | undefined>): WaveStatusCounts {
+  const counts: WaveStatusCounts = { failed: 0, timedOut: 0, aborted: 0 };
+  for (const status of memberStatuses) {
+    if (status === 'error') counts.failed += 1;
+    else if (status === 'timed_out') counts.timedOut += 1;
+    else if (status === 'aborted') counts.aborted += 1;
+  }
+  return counts;
 }
 
 /** Off-path (unchosen Choice branch / not-on-taken-path) — a treatment, not a
@@ -207,6 +286,8 @@ export interface WaveGroupBox {
   waveName: string;
   waveNumber: string | null;
   status?: string;
+  /** Ids of the member nodes this box wraps, so their statuses can be rolled up. */
+  memberIds: string[];
   position: { x: number; y: number };
   width: number;
   height: number;
@@ -245,6 +326,7 @@ export function buildWaveGroupBoxes(
       waveName: entry.stepName,
       waveNumber: waveNumberFromName(entry.stepName),
       status: entry.status,
+      memberIds: members.map((n) => n.id),
       position: { x: minX, y: minY },
       width: maxX - minX,
       height: maxY - minY,

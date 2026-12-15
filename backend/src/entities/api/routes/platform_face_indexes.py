@@ -47,6 +47,7 @@ from domain.face_collection import (
     CollectionIdError,
     sanitize_index_slug,
 )
+from domain.identity import NARRATIVE_ENTITY_TYPES
 from handler import app, logger, tracer
 from infra import face_index_provisioner as provisioner
 from infra.identity_repository import (
@@ -368,6 +369,16 @@ def _validate_entity_types(tenant_id: str, type_ids: list[str]) -> None:
             "custom face index: kind is mutable and the home index is sticky. People "
             "reach a custom index through an explicit face-resolve target. "
             "[FACE_INDEX_TYPE_NOT_ROUTABLE]"
+        )
+    # A narrative type carries no faces at all — every face route refuses it — so a
+    # route for one is configuration nothing can use, and an admin would read it as a
+    # promise that enrolment works.
+    narrative = sorted(t for t in type_ids if t in NARRATIVE_ENTITY_TYPES)
+    if narrative:
+        raise UnprocessableEntityError(
+            f"entity type(s) {narrative} are narrative types (a role or a place in a "
+            "story) and carry no faces, so there is nothing to route. Faces belong to the "
+            "person who plays the role. [FACE_INDEX_TYPE_NOT_ROUTABLE]"
         )
     known = {
         str(item.get("entity_type_id") or "")

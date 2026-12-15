@@ -11,6 +11,7 @@
  * - families require a CardConfigProvider (throw without one)
  */
 
+import { makeCardData } from '@/features/collections/__tests__/fixtures';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, act, renderHook } from '@testing-library/react';
 import { HeartIcon } from 'lucide-react';
@@ -52,19 +53,18 @@ const asset: AssetCardData = {
   progress: 40,
 };
 
-const collection: CollectionCardData = {
-  id: 'c-1',
-  name: 'Travel Photos',
-  assetCount: 45,
-  totalAssetCount: 45,
-  subCollectionCount: 3,
-  isShared: true,
-  shareScope: 'team',
-  isFavorite: true,
-  owner: { id: 'u-1', name: 'Alice' },
-  createdAt: '2025-01-01',
-  updatedAt: '2025-06-15',
-};
+const collection: CollectionCardData = makeCardData(
+  {
+    counts: {
+      itemCount: 45,
+      subCollectionCount: 3,
+      subtreeItemCount: 45,
+      subtreeCollectionCount: 3,
+      asOf: null,
+    },
+  },
+  { ownerName: 'Alice' }
+);
 
 const entity: EntityCardData = {
   id: 'e-1',
@@ -233,22 +233,8 @@ describe('CollectionCard', () => {
     expect(screen.getByText('Travel Photos')).toBeInTheDocument();
   });
 
-  it('marks rule-populated collections, which behave differently from curated ones', () => {
-    withConfig(<CollectionCard data={{ ...collection, membershipType: 'dynamic' }} />, {
-      screenContext: 'collections',
-    });
-    expect(screen.getByTestId('smart-badge')).toBeInTheDocument();
-  });
-
-  it('does not mark a hand-curated collection as rule-populated', () => {
-    withConfig(<CollectionCard data={{ ...collection, membershipType: 'manual' }} />, {
-      screenContext: 'collections',
-    });
-    expect(screen.queryByTestId('smart-badge')).not.toBeInTheDocument();
-  });
-
   it('invites assets when the collection is empty', () => {
-    withConfig(<CollectionCard data={{ ...collection, assetCount: 0, totalAssetCount: 0 }} />, {
+    withConfig(<CollectionCard data={{ ...collection, itemCount: 0 }} />, {
       screenContext: 'collections',
     });
     expect(screen.getByTestId('collection-cover-empty')).toBeInTheDocument();
@@ -266,29 +252,11 @@ describe('CollectionCard', () => {
     // An empty collection with a deliberately chosen cover should not be
     // overridden by the "add assets" prompt.
     withConfig(
-      <CollectionCard
-        data={{ ...collection, assetCount: 0, totalAssetCount: 0, coverImage: 'https://x/c.jpg' }}
-      />,
+      <CollectionCard data={{ ...collection, itemCount: 0, coverImage: 'https://x/c.jpg' }} />,
       { screenContext: 'collections' }
     );
     expect(screen.getByTestId('cover-image')).toBeInTheDocument();
     expect(screen.queryByTestId('collection-cover-empty')).not.toBeInTheDocument();
-  });
-
-  it('tints the placeholder with the accent colour so a wall of folders is scannable', () => {
-    withConfig(<CollectionCard data={{ ...collection, color: '#ef4444' }} />, {
-      screenContext: 'collections',
-    });
-    expect(screen.getByTestId('cover-placeholder')).toHaveStyle({
-      backgroundColor: '#ef444424',
-    });
-  });
-
-  it('ignores a colour that is not a plain hex rather than emitting broken CSS', () => {
-    withConfig(<CollectionCard data={{ ...collection, color: 'rebeccapurple' }} />, {
-      screenContext: 'collections',
-    });
-    expect(screen.getByTestId('cover-placeholder')).toBeInTheDocument();
   });
 
   it('gives the cover a FIXED height, so card size cannot follow column width', () => {
@@ -298,13 +266,6 @@ describe('CollectionCard', () => {
     const media = screen.getByTestId('collection-card').querySelector('[data-slot="card-media"]');
     expect(media?.className).toMatch(/h-\[\d+px\]/);
     expect(media).not.toHaveStyle({ aspectRatio: '3 / 2' });
-  });
-
-  it('prefers the subtree rollup over the direct count when one is available', () => {
-    withConfig(<CollectionCard data={{ ...collection, assetCount: 45, totalAssetCount: 61 }} />, {
-      screenContext: 'collections',
-    });
-    expect(screen.getByTestId('asset-count-badge')).toHaveTextContent('61');
   });
 
   it('shows the sub-collection count only when there are sub-collections', () => {
@@ -332,18 +293,6 @@ describe('CompactCollectionCard', () => {
     expect(screen.getByTestId('compact-collection-label')).toHaveTextContent('Travel Photos');
   });
 
-  it('shares the collection visual language with the full card', () => {
-    // These drifted once: the collections page was redesigned and the Home page
-    // widgets were left on the old treatment, so from a user's point of view the
-    // redesign had not happened.
-    withConfig(<CompactCollectionCard data={{ ...collection, color: '#ef4444' }} />, {
-      screenContext: 'dashboard-widget',
-    });
-    expect(screen.getByTestId('compact-collection-cover-placeholder')).toHaveStyle({
-      backgroundColor: '#ef444424',
-    });
-  });
-
   it('uses a fixed band height so a widget column cannot stretch it', () => {
     withConfig(<CompactCollectionCard data={collection} />, {
       screenContext: 'dashboard-widget',
@@ -362,19 +311,17 @@ describe('CompactCollectionCard', () => {
   });
 
   it('hides the count at zero, where the empty band already says it', () => {
-    withConfig(
-      <CompactCollectionCard data={{ ...collection, assetCount: 0, totalAssetCount: 0 }} />,
-      { screenContext: 'dashboard-widget' }
-    );
+    withConfig(<CompactCollectionCard data={{ ...collection, itemCount: 0 }} />, {
+      screenContext: 'dashboard-widget',
+    });
     expect(screen.queryByTestId('compact-collection-asset-count')).not.toBeInTheDocument();
   });
 
-  it('marks shared and rule-populated collections', () => {
-    withConfig(<CompactCollectionCard data={{ ...collection, membershipType: 'dynamic' }} />, {
+  it('marks shared collections', () => {
+    withConfig(<CompactCollectionCard data={collection} />, {
       screenContext: 'dashboard-widget',
     });
     expect(screen.getByTestId('compact-collection-shared-indicator')).toBeInTheDocument();
-    expect(screen.getByTestId('compact-collection-smart-indicator')).toBeInTheDocument();
   });
 
   it('prefers a cover image over the placeholder', () => {

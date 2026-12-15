@@ -39,7 +39,7 @@ import {
 } from '@/shared/components/ui/primitives';
 import { PanelCollectionRow, PanelSectionToolbar } from '@/shared/components/panel';
 import { formatNumber } from '@/shared/utils';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { resolveEntityMarkerColor, resolveMarkerColor } from '@/config/marker-colors';
 import { useMarkerPalette } from '@/shared/player/useMarkerPalette';
 import {

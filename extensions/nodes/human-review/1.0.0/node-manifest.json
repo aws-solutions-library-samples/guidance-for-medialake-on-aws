@@ -151,7 +151,7 @@
       "name": "timeoutAction",
       "type": "select",
       "label": "Timeout Action",
-      "description": "Action applied when the primary timeout fires: auto_approve, auto_reject, or fail (fails the workflow step). Phase 1 values.",
+      "description": "Action applied when the primary timeout fires: auto_approve, auto_reject, or fail (fails the workflow step). Current values.",
       "options": [
         {
           "value": "auto_approve",

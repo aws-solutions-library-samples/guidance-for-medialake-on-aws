@@ -32,7 +32,7 @@ searches every chapter if your symptom is not listed.
 |---|---|
 | "No assets found" | [Assets](12-assets.md) — nothing registered yet, or nothing you may see. Load sample data to look around ([Getting started](11-getting-started.md)). |
 | "Search is not configured yet" | [Search](13-search.md) — an administrator must publish a search profile ([Workspace settings](22-workspace-settings.md)). |
-| "Nothing matches yet" on a smart collection | [Collections](14-collections.md) — check the rules, then **Evaluate now**. |
+| "Nothing matches yet" on a collection with rules | [Collections](14-collections.md) — check each rule's state and match count, then **Sync now**. |
 | "Your catalog is empty" in Templates | [Templates](19-templates.md) |
 | The Pipelines list is empty on a fresh deployment | [Orientation](01-orientation.md) |
 | No entity types to filter by | [Entities and schema](15-entities-and-schema.md) |

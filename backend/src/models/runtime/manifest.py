@@ -67,13 +67,52 @@ KIND = "ModelPackage"
 #: the infra model registries were deleted). Widening it is a legal
 #: determination, not a code change.
 ALLOWED_LICENSES: frozenset[str] = frozenset(
-    {"Apache-2.0", "MIT", "BSD-3-Clause", "CC-BY-4.0", "LicenseRef-SAM"}
+    {
+        "Apache-2.0",
+        "MIT",
+        "BSD-3-Clause",
+        "CC-BY-4.0",
+        "LicenseRef-SAM",
+        "LicenseRef-FLUX-Non-Commercial",
+        "LicenseRef-FLUX-1-dev-Non-Commercial",
+        "LicenseRef-LTX-2-Community",
+        "LicenseRef-MiniMax-H3-Community",
+    }
 )
-License = Literal["Apache-2.0", "MIT", "BSD-3-Clause", "CC-BY-4.0", "LicenseRef-SAM"]
+License = Literal[
+    "Apache-2.0",
+    "MIT",
+    "BSD-3-Clause",
+    "CC-BY-4.0",
+    "LicenseRef-SAM",
+    "LicenseRef-FLUX-Non-Commercial",
+    "LicenseRef-FLUX-1-dev-Non-Commercial",
+    "LicenseRef-LTX-2-Community",
+    "LicenseRef-MiniMax-H3-Community",
+]
 #: Licences approved for named repositories only, never for any other model. Meta's SAM
-#: License was approved for SAM 3 (2026-11-19); it is not an open licence, so a package
-#: from any other source naming it is refused.
-SCOPED_LICENSES: dict[str, frozenset[str]] = {"LicenseRef-SAM": frozenset({"facebook/sam3"})}
+#: License was approved for SAM 3 (2026-11-19) and the FLUX, LTX-2 and MiniMax H3 community licences for
+#: their named repositories. None is an open licence, so a package from any other source naming
+#: one is refused.
+SCOPED_LICENSES: dict[str, frozenset[str]] = {
+    "LicenseRef-SAM": frozenset({"facebook/sam3", "unsloth/sam3.1"}),
+    "LicenseRef-FLUX-Non-Commercial": frozenset(
+        {"black-forest-labs/FLUX.2-dev", "black-forest-labs/FLUX.2-klein-9B"}
+    ),
+    "LicenseRef-FLUX-1-dev-Non-Commercial": frozenset(
+        {
+            "black-forest-labs/FLUX.1-dev",
+            "InstantX/FLUX.1-dev-Controlnet-Union",
+            "Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0",
+        }
+    ),
+    "LicenseRef-LTX-2-Community": frozenset(
+        {"Lightricks/LTX-2", "Lightricks/LTX-2.5", "Lightricks/LTX-2.5-Diffusers"}
+    ),
+    "LicenseRef-MiniMax-H3-Community": frozenset(
+        {"MiniMaxAI/MiniMax-H3", "lightx2v/Minimax-h3-Turbo"}
+    ),
+}
 
 #: Keys a package can never carry: it references a trusted driver; it never
 #: brings driver code, a driver schema or a capability override.
@@ -85,7 +124,16 @@ PLATFORM_BINDING_OWNERS: dict[str, tuple[str, str]] = {
 }
 
 Capability = Literal[
-    "transcribe", "audio", "embed", "decide", "image", "video", "text", "vision", "segment"
+    "transcribe",
+    "audio",
+    "embed",
+    "decide",
+    "image",
+    "video",
+    "text",
+    "vision",
+    "segment",
+    "upscale",
 ]
 Architecture = Literal["amd64", "arm64"]
 
@@ -395,6 +443,20 @@ class SegmentationSpec(_Strict):
     max_instances: int = Field(gt=0, le=100)
 
 
+class UpscaleSpec(_Strict):
+    """The super-resolution contract of a SeedVR2 model (``seedvr-serving`` serves it).
+
+    ``video-upscale`` takes an MP4 and returns an MP4 at a larger size and the same frame
+    rate, with the input's audio when it has any; ``image-upscale`` takes an image and returns a PNG. ``max_frames`` is the longest
+    clip and ``max_scale`` the largest enlargement factor the container accepts.
+    """
+
+    family: Literal["seedvr2"]
+    tasks: list[Literal["video-upscale", "image-upscale"]] = Field(min_length=1)
+    max_frames: int = Field(gt=0, le=10_000)
+    max_scale: int = Field(gt=0, le=16)
+
+
 class LimitsSpec(_Strict):
     max_input_duration_seconds: int | None = Field(default=None, gt=0)
 
@@ -440,6 +502,7 @@ class PackageSpec(_Strict):
     vision: VisionSpec | None = None
     text: TextGenerationSpec | None = None
     segmentation: SegmentationSpec | None = None
+    upscale: UpscaleSpec | None = None
     limits: LimitsSpec | None = None
     billing: BillingSpec
     #: Closed first-party value reserving a deterministic name CDK knows.

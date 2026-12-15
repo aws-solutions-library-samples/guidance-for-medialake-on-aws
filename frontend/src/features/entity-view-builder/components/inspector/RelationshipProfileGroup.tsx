@@ -26,13 +26,21 @@
  * previously-legal preview above the new ceiling, so `setRelationshipProfile` reconciles the
  * pair on every patch. The form cannot reach the finding by any order of edits.
  *
- * ## `edgeFields` is free text, and that is a reported gap
+ * ## `edgeFields` picks from the contract's declared edge fields
  *
- * A relationship's edge metadata is resolved server-side from the relationship schema's
- * compiled artifact and no endpoint exposes it, so there is no vocabulary to offer.
- * `ENTITYVIEW-028` refuses a wrong name at save and anchors it to this control, which is
- * the honest loop available today — the relationship table renders one column per entry, so a
- * wrong one ships an always-empty column under a confident header.
+ * The relationship-type catalog carries each contract's field summary (`edgeFields`), so the rows are a picker over the fields the links actually
+ * carry — the SECOND hop's when `via` is set, because those are the edges the rows are.
+ * Before that no endpoint exposed a relationship's fields, the rows were free text, and
+ * the relationship table rendered one column per entry, so a mistyped name shipped an
+ * always-empty column under a confident header. A contract the catalog lists without a
+ * summary keeps the free-text rows, and `ENTITYVIEW-028` still refuses a wrong name at save.
+ *
+ * ## A map or a timeline reads a profile as a SOURCE
+ *
+ * Titled "Related entities" there, beside the bindings group's "Own fields": the profile
+ * plots a relationship's located counterparts (a map) or draws its edges as bars (a
+ * timeline). Those components read the edge fields, the sort and the page size — and no
+ * renderer, target fields or preview size, so those three are not offered.
  */
 
 import { useI18n } from '@/i18n';
@@ -44,9 +52,18 @@ import {
 } from '@/features/entities/view-renderer';
 import type { CapabilitiesDocument } from '@/shared/api/capabilities';
 import type { RelationshipTypeOption } from '@/features/entities/api';
-import { readsRelationshipProfile, storyRendererMismatch } from '../../model/componentCapabilities';
+import {
+  hasDualSources,
+  readsRelationshipProfile,
+  storyRendererMismatch,
+} from '../../model/componentCapabilities';
 import { DEFAULT_PAGE_SIZE } from '../../model/composition';
-import { counterpartTypes, fieldOptionsForTypes } from '../../model/fieldCatalog';
+import {
+  counterpartTypes,
+  edgeFieldOptionsFor,
+  fieldOptionsForTypes,
+  type FieldOption,
+} from '../../model/fieldCatalog';
 import { registryProvenance } from '../../model/provenance';
 import {
   ControlLabel,
@@ -90,6 +107,11 @@ export function RelationshipProfileGroup({
   const selected = relationshipTypes?.find((option) => option.id === profile?.relationshipType);
   const counterparts = counterpartTypes(selected, entityTypeId);
   const targetOptions = fieldOptionsForTypes(capabilities, counterparts);
+  // The contract whose EDGES the rows are: the second hop when `via` is set.
+  const rowContractId = profile?.via?.relationshipType ?? profile?.relationshipType;
+  const edgeOptions = edgeFieldOptionsFor(
+    relationshipTypes?.find((option) => option.id === rowContractId)
+  );
   const renderer = profile?.renderer;
   const rendererItems = [
     ...DISTINCT_RENDERERS.map((id) => ({
@@ -110,7 +132,16 @@ export function RelationshipProfileGroup({
   const effectivePageSize = profile?.pageSize ?? DEFAULT_PAGE_SIZE;
 
   return (
-    <Group title={t('VIEW_BUILDER.INSPECTOR.PROFILE_GROUP')}>
+    <Group
+      // On a map or a timeline the profile is the SECOND source beside the section's own
+      // fields, and is named for what it plots rather than for its contract key.
+      title={
+        hasDualSources(section.component)
+          ? t('VIEW_BUILDER.INSPECTOR.PROFILE_GROUP_RELATED')
+          : t('VIEW_BUILDER.INSPECTOR.PROFILE_GROUP')
+      }
+      testId="inspector-profile-group"
+    >
       {relationshipTypes === undefined ? (
         <Hint testId="inspector-profile-catalog-unknown">
           {t('VIEW_BUILDER.INSPECTOR.RELATIONSHIPS_UNKNOWN')}
@@ -147,6 +178,18 @@ export function RelationshipProfileGroup({
             </Hint>
           ) : null}
 
+          {/* A second hop is offered wherever rows are drawn from the profile — not on the
+              two components that draw one fixed first-hop shape (ENTITYVIEW-012 there). */}
+          {relationshipTypes !== undefined &&
+          section.component !== 'hierarchy-cards' &&
+          section.component !== 'sequence-strip' ? (
+            <ViaControls
+              section={section}
+              relationshipTypes={relationshipTypes}
+              onSetProfile={onSetProfile}
+            />
+          ) : null}
+
           {/* `hierarchy-cards` reads the TYPE only — it draws the ancestor chain off the
               summary — so offering it a renderer, sort or page size would be offering
               controls its component ignores. */}
@@ -154,6 +197,43 @@ export function RelationshipProfileGroup({
             <Hint testId="inspector-profile-hierarchy-note">
               {t('VIEW_BUILDER.INSPECTOR.PROFILE_HIERARCHY_NOTE')}
             </Hint>
+          ) : hasDualSources(section.component) ? (
+            /*
+              A map or a timeline reads the relationship as a SOURCE: the edge fields (the first closed-vocabulary one colours pins and bars),
+              the sort (pin numbering, lane order) and the page size (how many rows it
+              draws). It draws no list, so a renderer, target fields and a preview size
+              would be three controls nothing reads.
+            */
+            <>
+              <Hint testId="inspector-profile-source-note">
+                {section.component === 'map'
+                  ? t('VIEW_BUILDER.INSPECTOR.PROFILE_MAP_NOTE')
+                  : t('VIEW_BUILDER.INSPECTOR.PROFILE_TIMELINE_NOTE')}
+              </Hint>
+              <EdgeFieldRows
+                values={profile.edgeFields ?? []}
+                options={edgeOptions}
+                onChange={(next) => onSetProfile(section.id, { edgeFields: next })}
+                categoryHint
+              />
+              <SortControls
+                sectionId={section.id}
+                sort={profile.sort}
+                onSetProfile={onSetProfile}
+              />
+              <NumberField
+                label={t('VIEW_BUILDER.INSPECTOR.PAGE_SIZE_FIELD')}
+                value={profile.pageSize}
+                min={MIN_PAGE_SIZE}
+                max={MAX_PAGE_SIZE_CONTRACT}
+                onChange={(value) => onSetProfile(section.id, { pageSize: value })}
+                testId="inspector-profile-page-size"
+                provenanceValue={profile.pageSize}
+              />
+              <Hint testId="inspector-profile-page-note">
+                {t('VIEW_BUILDER.INSPECTOR.PROFILE_PAGE_NOTE', { page: effectivePageSize })}
+              </Hint>
+            </>
           ) : (
             <>
               <SelectField
@@ -184,48 +264,15 @@ export function RelationshipProfileGroup({
 
               <EdgeFieldRows
                 values={profile.edgeFields ?? []}
+                options={edgeOptions}
                 onChange={(next) => onSetProfile(section.id, { edgeFields: next })}
               />
 
-              <SelectField
-                label={t('VIEW_BUILDER.INSPECTOR.SORT_FIELD')}
-                items={SECTION_SORT_FIELDS.map((field) => ({
-                  id: field,
-                  label: t(`VIEW_BUILDER.INSPECTOR.SORT_${field.toUpperCase()}`),
-                }))}
-                value={profile.sort?.field ?? null}
-                onChange={(key) =>
-                  onSetProfile(section.id, {
-                    sort:
-                      key === null
-                        ? null
-                        : { field: key, direction: profile.sort?.direction ?? 'asc' },
-                  })
-                }
-                testId="inspector-profile-sort-field"
+              <SortControls
+                sectionId={section.id}
+                sort={profile.sort}
+                onSetProfile={onSetProfile}
               />
-              {profile.sort !== undefined ? (
-                <SelectField
-                  label={t('VIEW_BUILDER.INSPECTOR.SORT_DIRECTION_FIELD')}
-                  items={[
-                    { id: 'asc', label: t('VIEW_BUILDER.INSPECTOR.SORT_ASC') },
-                    { id: 'desc', label: t('VIEW_BUILDER.INSPECTOR.SORT_DESC') },
-                  ]}
-                  value={profile.sort.direction ?? 'asc'}
-                  onChange={(key) =>
-                    onSetProfile(section.id, {
-                      sort: {
-                        field: profile.sort!.field,
-                        direction: key === 'desc' ? 'desc' : 'asc',
-                      },
-                    })
-                  }
-                  testId="inspector-profile-sort-direction"
-                  /* No clear: `direction` has a contract default of `asc` and the block only
-                     exists when a field is chosen, so "no direction" is not a state. */
-                  clearable={false}
-                />
-              ) : null}
 
               <NumberField
                 label={t('VIEW_BUILDER.INSPECTOR.PAGE_SIZE_FIELD')}
@@ -282,15 +329,108 @@ function defaultPreviewSize(renderer: string | undefined): number {
   return RELATIONSHIP_PREVIEW_DEFAULTS.cards;
 }
 
-/** Free-text edge-metadata rows — see the module doc for why there is no picker. */
-function EdgeFieldRows({
-  values,
-  onChange,
+/**
+ * The second hop (`relationshipProfile.via`): a relationship type and an EXPLICIT direction.
+ *
+ * Direction is a select rather than a derivation because the first hop's counterpart may
+ * legally sit at either end of the second contract — nothing on the page can decide it.
+ * Choosing a type starts the hop reading outward; clearing the type removes the hop. The
+ * note says the consequence an author would otherwise discover in a finding: once a hop is
+ * set, the edge fields and counterpart types describe IT.
+ */
+function ViaControls({
+  section,
+  relationshipTypes,
+  onSetProfile,
 }: {
-  values: readonly string[];
-  onChange: (next: string[]) => void;
+  section: ViewSectionDefinition;
+  relationshipTypes: RelationshipTypeOption[];
+  onSetProfile: (sectionId: string, patch: Record<string, unknown>) => void;
 }) {
   const { t } = useI18n('entities');
+  const via = section.relationshipProfile?.via;
+  return (
+    <div className="space-y-1.5" data-testid="inspector-profile-via">
+      <SelectField
+        label={t('VIEW_BUILDER.INSPECTOR.VIA_RELATIONSHIP_FIELD')}
+        items={relationshipTypes.map((option) => ({
+          id: option.id,
+          label: option.displayName || option.id,
+        }))}
+        value={via?.relationshipType ?? null}
+        onChange={(key) =>
+          onSetProfile(section.id, {
+            via: key ? { relationshipType: key, direction: via?.direction ?? 'outgoing' } : null,
+          })
+        }
+        testId="inspector-profile-via-relationship"
+        clearLabel={t('VIEW_BUILDER.INSPECTOR.VIA_CLEAR')}
+      />
+      {via ? (
+        <>
+          <SelectField
+            label={t('VIEW_BUILDER.INSPECTOR.VIA_DIRECTION_FIELD')}
+            items={[
+              { id: 'outgoing', label: t('VIEW_BUILDER.INSPECTOR.VIA_DIRECTION_OUTGOING') },
+              { id: 'incoming', label: t('VIEW_BUILDER.INSPECTOR.VIA_DIRECTION_INCOMING') },
+            ]}
+            value={via.direction}
+            onChange={(key) => {
+              if (key === 'incoming' || key === 'outgoing') {
+                onSetProfile(section.id, {
+                  via: { relationshipType: via.relationshipType, direction: key },
+                });
+              }
+            }}
+            testId="inspector-profile-via-direction"
+            clearable={false}
+          />
+          <Hint testId="inspector-profile-via-note">{t('VIEW_BUILDER.INSPECTOR.VIA_NOTE')}</Hint>
+        </>
+      ) : (
+        <Hint testId="inspector-profile-via-unset">{t('VIEW_BUILDER.INSPECTOR.VIA_UNSET')}</Hint>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The edge-metadata rows: a picker over the contract's declared edge fields when the
+ * catalog lists them, free-text rows when it does not (see the module doc).
+ */
+function EdgeFieldRows({
+  values,
+  options,
+  onChange,
+  categoryHint = false,
+}: {
+  values: readonly string[];
+  /** The declared edge fields, or `null` when the catalog does not say. */
+  options: FieldOption[] | null;
+  onChange: (next: string[]) => void;
+  /** A map/timeline: say which edge field colours and which dates place the marks. */
+  categoryHint?: boolean;
+}) {
+  const { t } = useI18n('entities');
+  const category = categoryHint ? (
+    <Hint testId="inspector-profile-edge-category-note">
+      {t('VIEW_BUILDER.INSPECTOR.EDGE_FIELDS_CATEGORY_HINT')}
+    </Hint>
+  ) : null;
+  if (options !== null) {
+    return (
+      <div className="space-y-1.5">
+        <FieldRowList
+          label={t('VIEW_BUILDER.INSPECTOR.EDGE_FIELDS_FIELD')}
+          options={options}
+          values={values}
+          onChange={onChange}
+          testId="inspector-profile-edge-fields"
+        />
+        {category}
+      </div>
+    );
+  }
   return (
     <div className="space-y-1.5" data-testid="inspector-profile-edge-fields">
       <ControlLabel>{t('VIEW_BUILDER.INSPECTOR.EDGE_FIELDS_FIELD')}</ControlLabel>
@@ -333,7 +473,61 @@ function EdgeFieldRows({
       <Hint testId="inspector-profile-edge-note">
         {t('VIEW_BUILDER.INSPECTOR.EDGE_FIELDS_HINT')}
       </Hint>
+      {category}
     </div>
+  );
+}
+
+/**
+ * The sort pair: a field from the two the section route accepts, and a direction once a
+ * field is chosen. Shared by the list-shaped components and the two dual-source ones.
+ */
+function SortControls({
+  sectionId,
+  sort,
+  onSetProfile,
+}: {
+  sectionId: string;
+  sort: { field: string; direction?: 'asc' | 'desc' } | undefined;
+  onSetProfile: (sectionId: string, patch: Record<string, unknown>) => void;
+}) {
+  const { t } = useI18n('entities');
+  return (
+    <>
+      <SelectField
+        label={t('VIEW_BUILDER.INSPECTOR.SORT_FIELD')}
+        items={SECTION_SORT_FIELDS.map((field) => ({
+          id: field,
+          label: t(`VIEW_BUILDER.INSPECTOR.SORT_${field.toUpperCase()}`),
+        }))}
+        value={sort?.field ?? null}
+        onChange={(key) =>
+          onSetProfile(sectionId, {
+            sort: key === null ? null : { field: key, direction: sort?.direction ?? 'asc' },
+          })
+        }
+        testId="inspector-profile-sort-field"
+      />
+      {sort !== undefined ? (
+        <SelectField
+          label={t('VIEW_BUILDER.INSPECTOR.SORT_DIRECTION_FIELD')}
+          items={[
+            { id: 'asc', label: t('VIEW_BUILDER.INSPECTOR.SORT_ASC') },
+            { id: 'desc', label: t('VIEW_BUILDER.INSPECTOR.SORT_DESC') },
+          ]}
+          value={sort.direction ?? 'asc'}
+          onChange={(key) =>
+            onSetProfile(sectionId, {
+              sort: { field: sort.field, direction: key === 'desc' ? 'desc' : 'asc' },
+            })
+          }
+          testId="inspector-profile-sort-direction"
+          /* No clear: `direction` has a contract default of `asc` and the block only
+             exists when a field is chosen, so "no direction" is not a state. */
+          clearable={false}
+        />
+      ) : null}
+    </>
   );
 }
 

@@ -8,7 +8,7 @@ Nested because the agents stack sits near CloudFormation's 500-resource limit;
 ``PlatformObservability.STACK_DOMAINS`` names it agents.
 
 The role gets what the Strands IAM-inbound role has for a task run, and nothing
-wider: the run store's ``runs/*``, Bedrock model calls, the agent
+wider: the run store's ``agent-runs/*``, Bedrock model calls, the agent
 metric namespace, and the machine client's secret. No gateway: the specialist calls
 no tools, like the Strands task path.
 """
@@ -176,7 +176,7 @@ class LangGraphRuntime(Construct):
                 iam.PolicyStatement(
                     sid="RunStoreWrite",
                     actions=["s3:PutObject"],
-                    resources=[f"{p.run_store_bucket_arn}/runs/*"],
+                    resources=[f"{p.run_store_bucket_arn}/agent-runs/*"],
                 )
             )
         if p.kms_key_arn:

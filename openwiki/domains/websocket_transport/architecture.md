@@ -21,6 +21,9 @@ sources:
 - id: backend-fanout-handler
   title: backend/src/websocket_transport/ws/fanout_handler.py
   resource: ../../../backend/src/websocket_transport/ws/fanout_handler.py
+- id: backend-access-revocation
+  title: backend/src/websocket_transport/ws/access_revocation.py
+  resource: ../../../backend/src/websocket_transport/ws/access_revocation.py
 - id: backend-registry
   title: backend/src/websocket_transport/transport/registry.py
   resource: ../../../backend/src/websocket_transport/transport/registry.py
@@ -46,7 +49,12 @@ flowchart LR
     disconnect --> table
     default --> table
     default --> hooks[Subscribe-authorizer hooks]
-    hooks -. read .-> coll[(Collections table)]
+    hooks -. read .-> proj[(authz-projection)]
+    bus -- CollectionAccessChanged --> revq[[access-revocation queue]]
+    revq --> revoke[Access-revocation function]
+    revq --> revdlq[[Dead-letter queue]]
+    revoke --> table
+    revoke -. read .-> proj
     bus{{Event bus}} -- rule --> queue[[realtime-fanout queue]]
     queue --> fanout[Fan-out function]
     queue --> dlq[[Dead-letter queue]]
@@ -73,13 +81,14 @@ automatically. The fan-out function and the three route functions use the same c
 | `{prefix}-{env}-ws-disconnect` | `ws.handlers.disconnect` | `$disconnect` | Remove the connection's subscriptions, then its rows. |
 | `{prefix}-{env}-ws-default` | `ws.handlers.default_handler` | `$default` | Handle `heartbeat`, `subscribe` and `unsubscribe`. |
 | `{prefix}-{env}-realtime-fanout` | `ws.fanout_handler.handler` | The `realtime-fanout` queue, batch size 10, partial batch failures reported | Deliver envelopes to subscribed connections. |
+| `{prefix}-{env}-websocket-access-revocation` | `ws.access_revocation.handler` | The `websocket-access-revocation` queue, fed by a rule on `CollectionAccessChanged` from `media-lake.collections`. Batch of 10, at most 5 concurrent invocations, partial batch failures reported. | Remove a collection subscription whose user cannot read the collection any more. |
 
 ## Modules
 
 | Package | Contents |
 |---|---|
 | `transport/` | Channel parsing and key layout, the subscription registry, the authorizer and its hook registry, envelope parsing and coalescing, and the fan-out send loop. |
-| `ws/` | The route handlers, the connection repository, subscribe and unsubscribe handling, and the fan-out handler. |
+| `ws/` | The route handlers, the connection repository, subscribe and unsubscribe handling, the fan-out handler and the access-revocation handler. |
 | `authz/` | One subscribe-authorizer hook per channel domain: `executions`, `dashboard`, `collections`, `comments`, `notifications`. `register_all` registers them when the default handler is imported. |
 
 `fan_out` in `transport/fanout.py` shapes a payload with the executions lens when no `shape` is given. The deployed fan-out handler passes an identity shape, so payloads reach subscribers as the producer built them.
@@ -90,7 +99,9 @@ automatically. The fan-out function and the three route functions use the same c
 |---|---|
 | `websocket-connections` table | See [overview](overview.md#data-model). |
 | `realtime-fanout` queue and its dead-letter queue | Buffer for envelopes. |
-| Collections table (read) | The `collections` hook. |
+| `authz-projection` table (read) | The `collections` hook and the access-revocation function, by its deterministic name. Owned by [Auth](../auth/overview.md). |
+| config table (read) | The `collections` hook and the access-revocation function, by its deterministic name, for the tenant setting `collections.tenant_wide_grants_enabled`. Owned by [Tenants](../tenants/overview.md). |
+| `websocket-access-revocation` queue and its dead-letter queue | Buffer for `CollectionAccessChanged`, with a dead-letter alarm. |
 
 ## Related
 

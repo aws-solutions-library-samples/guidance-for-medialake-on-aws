@@ -396,20 +396,6 @@ def test_provisioning_seeds_tenant_config_row():
 
 
 @mock_aws
-def test_provisioning_seeds_system_collection_types():
-    worker, _perms, _users, _pool = _setup()
-
-    worker.handler(_tenant_created_event(), MagicMock())
-
-    config_table = _get_config_table(worker)
-    for ct_id in ("ct-system-general", "ct-system-project", "ct-system-archive"):
-        item = _get_item(config_table, f"TENANT#{TENANT}#SYSTEM", f"COLLTYPE#{ct_id}")
-        assert item is not None, f"collection type {ct_id} not seeded"
-        assert item["is_system"] is True
-        assert item["tenant_id"] == TENANT
-
-
-@mock_aws
 def test_provisioning_seeds_delegation_postures():
     """The platform admin's governance surface is written from day one."""
     worker, _perms, _users, _pool = _setup()
@@ -418,7 +404,7 @@ def test_provisioning_seeds_delegation_postures():
 
     config_table = _get_config_table(worker)
     # Tenant-config capabilities are delegated by default.
-    for cap in ("features", "limits", "branding", "collection_types"):
+    for cap in ("features", "limits", "branding"):
         item = _get_item(config_table, f"TENANT#{TENANT}", f"DELEGATION#{cap}")
         assert item is not None, f"missing delegation posture for {cap}"
         assert item["posture"] == "delegated"

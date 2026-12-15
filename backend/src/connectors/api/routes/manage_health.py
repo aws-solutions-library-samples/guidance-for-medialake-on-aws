@@ -15,10 +15,13 @@ from datetime import UTC, datetime
 import boto3
 from aws_lambda_powertools.metrics import MetricUnit
 from domain.breaker_state import breaker_view
+from domain.naming import ConnectorResourceNames
 from domain.sources import source_health
+from domain.webhook_lifecycle import HOOKS_DLQ_URL_FIELD
 from shared_utilities import get_current_context, json_response
 from shared_utilities.exceptions import NotFoundError
 from shared_utilities.health import (
+    LIFECYCLE_HEALTH_APPLIES,
     HealthBand,
     HealthIssue,
     HealthSignals,
@@ -39,6 +42,17 @@ from metrics_gateway import MetricsGateway, failure_metrics_for
 from models import DlqSummary
 
 _metrics_gateway = MetricsGateway()
+
+#: ``kind`` of a ``queues`` entry: the dead-letter queue behind the webhook ingress queue
+#: of a webhook-mode connector, and the one behind a declared worker function's queue.
+QUEUE_KIND_HOOKS_DLQ = "hooks_dlq"
+QUEUE_KIND_FUNCTION_DLQ = "function_dlq"
+#: The issue type a non-empty queue in ``queues`` raises.
+QUEUE_BACKLOG_ISSUE = "queue_dlq_backlog"
+_QUEUE_KIND_LABELS = {
+    QUEUE_KIND_HOOKS_DLQ: "webhook dead-letter queue",
+    QUEUE_KIND_FUNCTION_DLQ: "worker function dead-letter queue",
+}
 
 
 def _seconds_since(iso_timestamp: str | None) -> float | None:
@@ -109,6 +123,16 @@ def get_connector_health(connector_id: str):
     band = result.band
     issues = [issue.to_dict() for issue in result.issues]
 
+    # A message on a declared dead-letter queue (the webhook queue's, or a worker
+    # function's) is stuck work, whatever the type. Not scored while the lifecycle says
+    # health does not apply (paused), like every other queue signal.
+    queues = _queue_list(item)
+    if LIFECYCLE_HEALTH_APPLIES[lifecycle]:
+        queue_issues = _queue_issues(queues)
+        if queue_issues:
+            band = worst_band([band, *(i.band for i in queue_issues)])
+            issues.extend(i.to_dict() for i in queue_issues)
+
     # An explicit error status on the connector record (alarm/manual override) is at least
     # an error band. Applied AFTER compute_health rather than as an extra issue: a paused
     # connector suppresses its computed band by design, and an operator-visible error must
@@ -120,6 +144,21 @@ def get_connector_health(connector_id: str):
                 type="connector_error",
                 message=item.get("status_message", "Connector in error state"),
                 band=HealthBand.ERROR,
+            ).to_dict()
+        )
+
+    # An integration the settings name needs a new sign-in: the connector cannot keep
+    # authenticating, whatever its queues say. Applied after compute_health, like the
+    # error status above, so an unreported connector does not hide it as "unknown".
+    authorization = item.get("authorization") or {}
+    if authorization.get("state") == "lost":
+        band = worst_band([band, HealthBand.ERROR])
+        issues.append(
+            HealthIssue(
+                type="integration_authorization_lost",
+                message="An integration this connector uses needs a new sign-in: reconnect it",
+                band=HealthBand.ERROR,
+                since=authorization.get("at"),
             ).to_dict()
         )
 
@@ -141,6 +180,9 @@ def get_connector_health(connector_id: str):
                 "realtimeErrorRate": round(error_rate, 4),
             },
             "issues": issues,
+            #: Declared dead-letter queues beyond Tier 1/2: ``queueName``, ``kind``
+            #: (``hooks_dlq`` | ``function_dlq``) and ``depth`` (``null`` when unreadable).
+            "queues": queues,
             "breaker": {
                 "state": breaker.state,
                 "waiting": breaker.waiting,
@@ -151,6 +193,79 @@ def get_connector_health(connector_id: str):
             "lastSuccessfulIngest": last_ingest,
         }
     )
+
+
+def _declared_dlq_urls(item: dict) -> list[tuple[str, str]]:
+    """``(kind, url)`` of each dead-letter queue the record declares beyond Tier 1/2.
+
+    The hooks dead-letter queue is the recorded ``hooks_dlq_url``. A declared function's
+    is found among the recorded ``worker_function_queue_urls`` by the name
+    :meth:`ConnectorResourceNames.worker_function_dlq` gives it. Nothing here depends on
+    the connector's type: only on what its record and its declaration hold.
+    """
+    found: list[tuple[str, str]] = []
+    hooks_url = item.get(HOOKS_DLQ_URL_FIELD)
+    if hooks_url:
+        found.append((QUEUE_KIND_HOOKS_DLQ, str(hooks_url)))
+    recorded = [u for u in str(item.get("worker_function_queue_urls") or "").split(",") if u]
+    if not recorded:
+        return found
+    try:
+        functions = declaration_for(item).functions
+        names = ConnectorResourceNames.from_env()
+    except Exception as e:  # noqa: BLE001 — an unresolved declaration must not fail health
+        logger.warning(
+            "Function dead-letter queues not resolved",
+            extra={"connector_id": item.get("connector_id"), "error": str(e)},
+        )
+        return found
+    by_name = {url.rsplit("/", 1)[-1]: url for url in recorded}
+    for function in functions:
+        url = by_name.get(names.worker_function_dlq(str(item["connector_id"]), function.name))
+        if url:
+            found.append((QUEUE_KIND_FUNCTION_DLQ, url))
+    return found
+
+
+def _queue_list(item: dict) -> list[dict]:
+    """The ``queues`` list: each declared dead-letter queue's name, kind and depth.
+
+    ``depth`` is ``None`` for a queue that could not be read (it is not scored: no
+    reading is not an empty queue, and not a failure of the connector either).
+    """
+    urls = _declared_dlq_urls(item)
+    if not urls:
+        return []
+    sqs_client = boto3.client("sqs")
+    queues: list[dict] = []
+    for kind, url in urls:
+        depth: int | None
+        try:
+            attrs = sqs_client.get_queue_attributes(
+                QueueUrl=url, AttributeNames=["ApproximateNumberOfMessages"]
+            )["Attributes"]
+            depth = int(attrs.get("ApproximateNumberOfMessages", 0))
+        except Exception as e:  # noqa: BLE001 — one unreadable queue must not fail health
+            logger.warning(
+                "Failed to read a dead-letter queue", extra={"kind": kind, "error": str(e)}
+            )
+            depth = None
+        queues.append({"queueName": url.rsplit("/", 1)[-1], "kind": kind, "depth": depth})
+    return queues
+
+
+def _queue_issues(queues: list[dict]) -> list[HealthIssue]:
+    return [
+        HealthIssue(
+            type=QUEUE_BACKLOG_ISSUE,
+            message=(
+                f"{q['depth']} message(s) in the {_QUEUE_KIND_LABELS[q['kind']]} {q['queueName']}"
+            ),
+            band=HealthBand.DEGRADED,
+        )
+        for q in queues
+        if q["depth"]
+    ]
 
 
 def _get_sqs_health_metrics(item: dict) -> dict[str, int]:

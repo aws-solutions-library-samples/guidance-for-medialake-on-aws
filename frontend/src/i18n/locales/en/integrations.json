@@ -24,7 +24,10 @@
     "TEST": "Test Connection",
     "ROTATE": "Rotate Credentials",
     "CHECK_ACCESS": "Check credential access",
-    "TEST_CONNECTION": "Test connection"
+    "TEST_CONNECTION": "Test connection",
+    "CONNECT": "Connect",
+    "RECONNECT": "Reconnect",
+    "CHECK_SIGN_IN": "Check sign-in"
   },
   "DIALOGS": {
     "CREATE_TITLE": "Create Integration",
@@ -77,7 +80,8 @@
     "OPENAI": "OpenAI",
     "ANTHROPIC": "Anthropic",
     "COHERE": "Cohere",
-    "CUSTOM": "Custom Provider"
+    "CUSTOM": "Custom Provider",
+    "BOX": "Box"
   },
   "ERRORS": {
     "LOAD_FAILED": "Failed to load credentials",
@@ -90,7 +94,8 @@
     "VERSION_CONFLICT": "This integration changed since you opened it. Reload and try again.",
     "INVALID_INTERVAL": "Rotation interval must be between 1 and 365 days.",
     "CHECK_ACCESS_FAILED": "Credential access check failed",
-    "AUDIT_LOAD_FAILED": "Could not load the audit trail"
+    "AUDIT_LOAD_FAILED": "Could not load the audit trail",
+    "CONNECT_FAILED": "Could not start the sign-in"
   },
   "TOAST": {
     "CREATE_SUCCESS": "Integration created successfully",
@@ -107,7 +112,12 @@
     "TABS": {
       "OVERVIEW": "Overview",
       "AUDIT": "Audit trail"
-    }
+    },
+    "AUTHORIZATION": "Sign-in",
+    "CONNECTED": "Connected",
+    "CONNECTED_AS": "Connected as {{login}}",
+    "AUTHORIZATION_LOST": "Sign-in lost: reconnect",
+    "NOT_CONNECTED": "Not connected"
   },
   "EMPTY": {
     "TITLE": "No credentials yet",
@@ -167,7 +177,12 @@
     "NODE_TYPES_HINT": "Pipeline node types allowed to use this credential. HTTP Request can use only integrations that list it. Leave empty to let any node with a matching provider use it.",
     "ALLOWED_HOSTS": "Allowed Hosts (optional)",
     "ALLOWED_HOSTS_PLACEHOLDER": "e.g. api.example.com or *.example.com",
-    "ALLOWED_HOSTS_HINT": "The credential is sent only to these hosts. Leave empty to send it to whichever host the node calls."
+    "ALLOWED_HOSTS_HINT": "The credential is sent only to these hosts. Leave empty to send it to whichever host the node calls.",
+    "WEBHOOK_KEY_PRIMARY": "Webhook signing key (primary)",
+    "WEBHOOK_KEY_SECONDARY": "Webhook signing key (secondary)",
+    "WEBHOOK_KEYS_HINT": "Optional. Paste both signing keys from your Box app. Without them, Box webhooks stay off.",
+    "REDIRECT_URI": "Redirect URI",
+    "REDIRECT_URI_HINT": "Add this address as a redirect URI in your Box app, then use Connect to sign in."
   },
   "VALIDATION": {
     "NAME_REQUIRED": "Name is required",
@@ -229,7 +244,8 @@
     "CHECKS_LABEL": "Checks made",
     "PROBES": {
       "DEFAULT": "Credential check",
-      "TAMS": "TAMS store probe"
+      "TAMS": "TAMS store probe",
+      "BOX": "Box probe"
     },
     "CHECKS": {
       "CREDENTIAL_READABLE": "Credential readable",
@@ -260,7 +276,9 @@
       "UNREACHABLE": "The token endpoint or store could not be reached",
       "NOT_A_TAMS_STORE": "The endpoint did not answer as a TAMS store",
       "UPSTREAM_ERROR": "The token endpoint or store returned an error",
-      "PROBE_ERROR": "The connection test could not be completed"
+      "PROBE_ERROR": "The connection test could not be completed",
+      "NOT_SIGNED_IN": "Nobody has signed in to this integration yet",
+      "WEBHOOK_KEY_MISSING": "This Box account holds no webhook signing key. Add one to the integration to use webhooks"
     },
     "FACTS": {
       "ENDPOINT_HOST": "Store host",
@@ -268,5 +286,17 @@
       "GRANTED_SCOPES": "Granted scopes",
       "SERVICE_API_VERSION": "Store API version"
     }
+  },
+  "OAUTH": {
+    "COMPLETING": "Finishing sign-in…",
+    "CONNECTED": "Connected.",
+    "CONNECTED_AS": "Connected as {{login}}.",
+    "CANCELLED": "The sign-in was cancelled.",
+    "INCOMPLETE": "This link is incomplete. Start the sign-in again from the integration.",
+    "EXPIRED": "This sign-in expired or was already used, or was started by another user. Start again from the integration.",
+    "MISMATCH": "This integration was connected by another account. Sign in with that account, or create a new integration.",
+    "REFUSED": "The provider refused the sign-in code. Start again from the integration.",
+    "FAILED": "The sign-in couldn't be finished. Start again from the integration.",
+    "BACK": "Back to integrations"
   }
 }

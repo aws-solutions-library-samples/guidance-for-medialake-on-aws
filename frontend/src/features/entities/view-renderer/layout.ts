@@ -119,7 +119,23 @@ export function partitionWithoutComponent(
   partition: LayoutPartition,
   component: string
 ): LayoutPartition {
-  const keep = (section: ViewSectionDefinition) => section.component !== component;
+  return partitionWithout(partition, (section) => section.component === component);
+}
+
+/**
+ * {@link partitionWithoutComponent} with an arbitrary DROP predicate — same purity, same
+ * order preservation, and an emptied band is dropped rather than drawn headerless.
+ *
+ * Exists because "the header already shows this map" stopped being true of every `map`
+ * section: the stacked header plots the page entity's OWN
+ * point, so a map that reads a RELATIONSHIP draws places the header never shows and must
+ * stay in the content region.
+ */
+export function partitionWithout(
+  partition: LayoutPartition,
+  drop: (section: ViewSectionDefinition) => boolean
+): LayoutPartition {
+  const keep = (section: ViewSectionDefinition) => !drop(section);
   return {
     rail: partition.rail.filter(keep),
     leading: partition.leading.filter(keep),

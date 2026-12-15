@@ -112,7 +112,7 @@ class CreateReviewRequest(BaseRequest):
     # The payload is a SELF-CONTAINED COPY of the candidate artifact record, and the
     # crops it names must already be published to the derived bucket: a review can sit
     # in a queue for weeks, and pointing at the execution prefix would let the 90-day
-    # pipeline-data lifecycle silently empty an unresolved review's gallery.
+    # runtime-data lifecycle silently empty an unresolved review's gallery.
     purpose: str | None = None
     identity_naming: dict[str, Any] | None = None
     identity_merge: dict[str, Any] | None = None

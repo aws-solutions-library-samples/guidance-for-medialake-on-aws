@@ -252,5 +252,8 @@ class HubPackage(InternalModel):
     admin_import: bool
     #: The repository is gated: staging needs the Hub import token.
     gated: bool = False
+    #: The installation this package was written for; the next install of the same commit
+    #: reads it to reuse that installation's ArtifactSet.
+    installation_id: str | None = None
     created_by: str
     created_at: UtcDateTime

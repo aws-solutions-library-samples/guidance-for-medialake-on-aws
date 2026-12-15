@@ -247,9 +247,9 @@ in a log line, a stored error, the task `metadata`, the manifest or its provenan
 ids, host names and counts. The key travels only in `x-api-key` over HTTPS.
 
 Only the async job worker receives `AUDIOSHAKE_IO_PREFIX`, set to
-`s3://{pipeline-data bucket}/audio-models/audioshake/`. It holds `s3:PutObject`, `s3:GetObject` and
+`s3://{runtime-data bucket}/audio-models/audioshake/`. It holds `s3:PutObject`, `s3:GetObject` and
 `s3:AbortMultipartUpload` on that prefix, without `s3:ListBucket`, and KMS grants on the
-pipeline-data key through S3 only. The grants exist in every deployment because AudioShake is
+runtime-data key through S3 only. The grants exist in every deployment because AudioShake is
 onboarded at runtime. A worker without the prefix refuses the job with
 `AUDIOSHAKE_IO_PREFIX_MISSING`. The prefix is under `audio-models/`, which the per-pipeline node
 roles can already read.

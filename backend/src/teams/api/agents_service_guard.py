@@ -12,7 +12,8 @@ module then checks it, failing closed:
   * The caller must be a service principal authenticated by the IAM strategy
     (``authStrategy == "iam"``). A user token, an API key and a gateway call are
     refused.
-  * The service must be ``agents-api`` (all three routes) or, only while
+  * The service must be ``agents-api`` (all three routes), ``collections-service``
+    (``admin-check`` ONLY: Collections resolves a caller's team role with it) or, only while
     ``AGENTS_INTERCEPTOR_ROLE_NAME`` is non-empty, ``agents-interceptor``
     (keep-existing ONLY, branch B).
   * The authorizer's tenant must be non-empty and equal the declared
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from aws_lambda_powertools import Logger
 
@@ -41,6 +43,11 @@ logger = Logger(child=True)
 # interceptor principal may reach (branch B).
 _PRINCIPAL_AGENTS_API = "agents-api"
 _PRINCIPAL_AGENTS_INTERCEPTOR = "agents-interceptor"
+
+_PRINCIPAL_COLLECTIONS = "collections-service"
+
+# ``GET /teams/<id>/admin-check``, the one route the collections service may call.
+_ADMIN_CHECK_PATH = re.compile(r"^/teams/[^/]+/admin-check$")
 
 # The keep-existing route. The interceptor is scoped to it; agents-api may call
 # all three.
@@ -86,19 +93,19 @@ def build_service_context(event: dict) -> RequestContext:
     current = get_current_context()
     strategy = str((current.raw_claims or {}).get("authStrategy") or "")
     principal = current.principal_id
-    allowed = {_PRINCIPAL_AGENTS_API}
+    allowed = {_PRINCIPAL_AGENTS_API, _PRINCIPAL_COLLECTIONS}
     if _interceptor_enabled():
         allowed.add(_PRINCIPAL_AGENTS_INTERCEPTOR)
     if not current.is_service or strategy != "iam" or principal not in allowed:
         logger.warning(
-            "Refusing teams service route: not an agents service identity",
+            "Refusing teams service route: not an agents or collections service identity",
             extra={
                 "principal_type": current.principal_type,
                 "principal_id": principal,
                 "auth_strategy": strategy,
             },
         )
-        raise ForbiddenError("teams agents read routes are restricted to the agents service")
+        raise ForbiddenError("teams service read routes are restricted to their service callers")
 
     # branch B: the interceptor principal may call keep-existing-teams only.
     if principal == _PRINCIPAL_AGENTS_INTERCEPTOR:
@@ -111,6 +118,18 @@ def build_service_context(event: dict) -> RequestContext:
                 extra={"method": method, "path": path},
             )
             raise ForbiddenError("the interceptor principal may call only keep-existing-teams")
+
+    # The collections service is scoped to admin-check only.
+    if principal == _PRINCIPAL_COLLECTIONS:
+        method = (event.get("httpMethod") or "").upper()
+        path = event.get("path") or ""
+        if method != "GET" or not _ADMIN_CHECK_PATH.match(path):
+            logger.warning(
+                "Refusing teams service route: the collections principal is scoped to "
+                "admin-check only",
+                extra={"method": method, "path": path},
+            )
+            raise ForbiddenError("the collections principal may call only admin-check")
 
     declared = _declared_tenant(event)
     tenant_id = (current.tenant_id or "").strip()

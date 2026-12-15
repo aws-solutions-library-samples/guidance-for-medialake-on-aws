@@ -25,7 +25,7 @@
  * be testable without mounting an editor.
  */
 
-import { maskSecrets } from './NodeIoInspector';
+import { maskSecrets } from '@/shared/components/structured';
 
 /**
  * How deep to follow a cause-inside-a-cause, and how deep to decode embedded

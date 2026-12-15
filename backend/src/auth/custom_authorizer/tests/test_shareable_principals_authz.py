@@ -3,7 +3,7 @@
 ``GET /collections/shareable-principals`` backs the share dialog's people/team
 picker. The whole reason it exists is that ``GET /users`` and ``GET /teams`` are
 gated on ``users:list`` / ``teams:list`` — tenant **administrative** capabilities —
-while sharing a collection is gated on ``collections.members:add``. Those are
+while sharing a collection is gated on ``collections.grants:add``. Those are
 unrelated, so a browser calling the directory routes directly leaves a legitimate
 collection owner who is not a user administrator able to share and unable to see
 anyone to share with.
@@ -31,7 +31,7 @@ class TestPickerIsGatedOnSharing:
         assert _ROUTE in ROUTE_PERMISSIONS
 
     def test_gated_on_the_sharing_capability(self):
-        assert ROUTE_PERMISSIONS[_ROUTE] == "collections.members:add"
+        assert ROUTE_PERMISSIONS[_ROUTE] == "collections.grants:add"
 
     def test_not_gated_on_directory_administration(self):
         """The regression this endpoint exists to prevent."""
@@ -73,8 +73,30 @@ class TestServiceRegistryCeiling:
         block = self._registry_block()
         entry = re.search(r'"collections-service":\s*\[(.*?)\]', block, re.S)
         assert entry is not None
-        granted = {v.strip().strip('"') for v in entry.group(1).split(",") if v.strip()}
-        assert granted == {"users:list", "teams:list"}, (
-            "the picker reads only the two list routes; granting read/detail "
-            f"capabilities would hand this service more than a picker needs: {granted}"
+        body = "\n".join(
+            line for line in entry.group(1).splitlines() if not line.lstrip().startswith("#")
+        )
+        granted = {v.strip().strip('"') for v in body.split(",") if v.strip()}
+        assert granted == {
+            "users:list",
+            "teams:list",
+            # The caller's team role: GET /teams/{id}/admin-check, the one teams:read route.
+            "teams:read",
+            "search.saved-matches:write",
+            # Types: the Schema block of a type, and the asset type of an added item and of a cover.
+            "schemas:read",
+            "assets:read",
+            # An added entity item must exist: POST /entities/existence.
+            "entities:read",
+            # The tenant's collection settings (GET /tenants/{id}/settings), not the platform
+            # tenant plane.
+            "tenants.settings:read",
+            # A type's pipeline action runs as the caller (X-On-Behalf-Of-User), so the
+            # effective set is this ceiling intersected with the caller's.
+            "pipelines:execute",
+        }, (
+            "the picker reads only the two list routes, the team role check, the rules register "
+            "saved matches, types and covers read Schemas and Assets, added entities are "
+            "checked, and the tenant settings are read; granting more "
+            f"capabilities would hand this service more than it needs: {granted}"
         )

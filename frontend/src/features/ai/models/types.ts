@@ -30,7 +30,8 @@ export type Capability =
   | 'video'
   | 'transcribe'
   | 'vision'
-  | 'segment';
+  | 'segment'
+  | 'upscale';
 /**
  * Must stay in sync with `ProviderTypeSchema` in
  * `backend/src/models/api/models.ts` — the API rejects an unlisted value, and a
@@ -369,6 +370,14 @@ export interface ProviderModel {
   maxDurationSeconds?: number;
   outputFormats?: string[];
   supportedLanguages?: string[];
+  /**
+   * Machine price of a self-hosted model, USD per compute second. A model installed on a
+   * pool of instance types carries one `tiers` entry per type.
+   */
+  pricing?: {
+    perComputeSecond?: number;
+    tiers?: Record<string, { perComputeSecond?: number }>;
+  };
 }
 
 /** Sortable columns on the provider-model catalog grid (backend sort_by). */
@@ -436,7 +445,12 @@ export type ModelTestType =
   | 'image-edit'
   | 'rerank'
   /** ElevenLabs text-to-speech / sound effects — short prompt, audio out. */
-  | 'audio-generate';
+  | 'audio-generate'
+  /**
+   * Enlarge a video or image (`POST /models/upscale`, an asynchronous job). Not served by
+   * `POST /models/test`: offered for models that declare the `upscale` capability.
+   */
+  | 'upscale';
 
 export interface TestModelInput {
   providerId: string;
@@ -1040,6 +1054,14 @@ export interface HubServing {
   timeoutSeconds?: number;
 }
 
+/** A licence by name, with its text and whether it limits commercial use. */
+export interface LicenseInfo {
+  name: string;
+  url: string;
+  commercialUse: 'allowed' | 'restricted' | 'non-commercial';
+  note?: string | null;
+}
+
 export interface HubCatalogEntry {
   repo: string;
   variant: string;
@@ -1050,11 +1072,21 @@ export interface HubCatalogEntry {
   /** Every instance the weights fit, the fitted one first; an install may name another. */
   instanceChoices?: string[];
   license: string;
+  licenseInfo?: LicenseInfo | null;
   trust: 'tested' | 'reviewed';
   reviewedAt: string;
   trustEvidence?: Record<string, unknown>;
   sizeBytes: number;
   fileCount: number;
+  /** Repositories installed with this model (a ControlNet beside its base); sizes include them. */
+  companions?: {
+    repo: string;
+    revision: string;
+    mount: string;
+    license: string;
+    sizeBytes: number;
+    fileCount: number;
+  }[];
   serving?: HubServing;
   /** Whether the home region offers `instanceType`; absent when not checked. */
   instanceOffered?: boolean | null;
@@ -1075,6 +1107,7 @@ export interface PackageCatalogEntry {
   description: string;
   capability: string;
   license: string;
+  licenseInfo?: LicenseInfo | null;
   variant?: string;
   serving?: HubServing;
   instanceType?: string;
@@ -1204,4 +1237,64 @@ export interface PlatformSatellite {
   status: string;
   type: string;
   displayName?: string;
+}
+
+// Upscale (`POST /models/upscale`, then `GET /models/jobs/{jobId}`)
+
+export type UpscaleTask = 'video-upscale' | 'image-upscale';
+export type UpscaleColorFix = 'wavelet' | 'adain' | 'none';
+
+/**
+ * The options the request schema accepts. Exactly one of `resolution` (target short
+ * side, px) and `scale` (factor) is sent.
+ */
+export interface UpscaleOptions {
+  resolution?: number;
+  scale?: number;
+  maxResolution?: number;
+  seed?: number;
+  colorFix?: UpscaleColorFix;
+}
+
+export interface UpscaleInput {
+  providerId: string;
+  providerModelId: string;
+  region?: string;
+  task: UpscaleTask;
+  assetId: string;
+  options: UpscaleOptions;
+}
+
+/** `POST /models/upscale` accepted (202). */
+export interface UpscaleSubmitted {
+  jobId: string;
+  status: string;
+  statusUrl?: string;
+  estimatedCompletionSeconds?: number;
+}
+
+export type UpscaleJobStatus = 'queued' | 'processing' | 'succeeded' | 'failed';
+
+/** The stored output of an upscale job, as `GET /models/jobs/{jobId}` presigns it. */
+export interface UpscaleMediaOutput {
+  url?: string;
+  s3Key?: string;
+  contentType?: string;
+  width?: number;
+  height?: number;
+  frames?: number;
+  fps?: number;
+  durationSeconds?: number;
+  sizeBytes?: number;
+}
+
+/** `GET /models/jobs/{jobId}`, the parts the upscale flow reads. */
+export interface UpscaleJob {
+  jobId: string;
+  status: UpscaleJobStatus;
+  result?: { error?: { code?: string; message?: string } } & Record<string, unknown>;
+  mediaOutputs?: UpscaleMediaOutput[] | null;
+  /** `totalCost` is null when the model has no price. */
+  cost?: { totalCost?: number | null; currency?: string; reason?: string } | null;
+  usage?: { computeSeconds?: number; videoSeconds?: number; images?: number } | null;
 }

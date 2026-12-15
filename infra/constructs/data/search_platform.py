@@ -151,17 +151,32 @@ class OpenSearchPlatform(Construct):
             volume_type=ec2.EbsDeviceVolumeType.GP3,
         )
 
-        # Subnet selection: multi-AZ spreads across AZs, single-AZ pins to the first
-        # private subnet. Not the zone named "<region>a": that name is a per-account
-        # alias, and in an existing VPC no Media Lake subnet need be in it (existing-VPC
-        # design).
-        if multi_az:
-            vpc_subnets = [ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS)]
-        else:
-            first_private = props.vpc.select_subnets(
-                subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS
-            ).subnets[0]
-            vpc_subnets = [ec2.SubnetSelection(subnets=[first_private])]
+        # Subnet selection: a domain with N zones takes exactly N subnets, one per
+        # distinct AZ (OpenSearch rejects any other count: "You must specify exactly
+        # two subnets because you've set zone count to two"). A VPC may hold more
+        # private subnets than zones, so selecting the whole subnet group is wrong.
+        # Single-AZ is the N=1 case and pins the first private subnet. Not the zone
+        # named "<region>a": that name is a per-account alias, and in an existing VPC
+        # no Media Lake subnet need be in it (existing-VPC design).
+        private_subnets = props.vpc.select_subnets(
+            subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS
+        ).subnets
+        chosen: list[ec2.ISubnet] = []
+        seen_azs: set[str] = set()
+        for subnet in private_subnets:
+            if subnet.availability_zone in seen_azs:
+                continue
+            seen_azs.add(subnet.availability_zone)
+            chosen.append(subnet)
+            if len(chosen) == props.availability_zone_count:
+                break
+        if len(chosen) < props.availability_zone_count:
+            raise ValueError(
+                f"OpenSearch availability_zone_count={props.availability_zone_count} needs "
+                f"private subnets in {props.availability_zone_count} distinct Availability "
+                f"Zones, but the VPC has {len(seen_azs)}"
+            )
+        vpc_subnets = [ec2.SubnetSelection(subnets=chosen)]
 
         domain_kwargs: dict = {
             "version": opensearch.EngineVersion.OPENSEARCH_3_3,

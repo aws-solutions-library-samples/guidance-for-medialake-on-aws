@@ -101,7 +101,7 @@
     },
     "rotate": {
       "type": "object",
-      "description": "Start a key rotation (phase 1), from the on-demand rotate route.",
+      "description": "Start a key rotation, from the on-demand rotate route.",
       "required": ["v", "kind"],
       "properties": {
         "v": { "const": 1 },

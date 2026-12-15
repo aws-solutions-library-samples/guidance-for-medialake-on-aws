@@ -53,6 +53,69 @@ __all__ = [
 ]
 
 
+#: MediaConvert's output raster limits (CreateJob ``VideoDescription``): each
+#: side 32 to 8192 px, and at most 8192x4320 (4320x8192 in portrait).
+RASTER_MIN_SIDE = 32
+RASTER_MAX_LONG_SIDE = 8192
+RASTER_MAX_SHORT_SIDE = 4320
+
+
+def _raster_fits(width: float, height: float) -> bool:
+    long_side, short_side = max(width, height), min(width, height)
+    return (
+        short_side >= RASTER_MIN_SIDE
+        and long_side <= RASTER_MAX_LONG_SIDE
+        and short_side <= RASTER_MAX_SHORT_SIDE
+    )
+
+
+def _even_within(value: float, low: int, high: int) -> int:
+    return max(low, min(high, int(round(value / 2)) * 2))
+
+
+def bounded_raster(
+    source_dimensions: tuple[int, int] | None,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+) -> tuple[int, int] | None:
+    """An explicit ``(width, height)`` when the size MediaConvert would derive is out of range.
+
+    An output sets one side (a frame sequence its ``width``, a proxy its ``max_height``)
+    and MediaConvert derives the other from the source's shape. For an extreme shape
+    the derived side leaves MediaConvert's range and the whole job fails: on a 472x16
+    source a 320 px frame is 12 px tall ("Resolution [320 x 12] out of supported
+    range") and a 1080 px proxy is 31,860 px wide. Then the output is scaled, keeping
+    the source's shape, until it fits; a shape past 256:1 cannot fit both limits and
+    is clamped. ``None`` (MediaConvert derives the size, as before) when the derived
+    size fits or the source size is unknown.
+    """
+    if not source_dimensions or (width is None) == (height is None):
+        return None
+    src_w, src_h = source_dimensions
+    if src_w <= 0 or src_h <= 0:
+        return None
+    if width is not None:
+        out_w, out_h = float(width), width * src_h / src_w
+    else:
+        out_w, out_h = height * src_w / src_h, float(height)  # type: ignore[operator]
+    if _raster_fits(out_w, out_h):
+        return None
+    long_side, short_side = max(out_w, out_h), min(out_w, out_h)
+    scale = min(1.0, RASTER_MAX_LONG_SIDE / long_side, RASTER_MAX_SHORT_SIDE / short_side)
+    out_w, out_h = out_w * scale, out_h * scale
+    if min(out_w, out_h) < RASTER_MIN_SIDE:
+        grow = RASTER_MIN_SIDE / min(out_w, out_h)
+        out_w, out_h = out_w * grow, out_h * grow
+    landscape = out_w >= out_h
+    max_w = RASTER_MAX_LONG_SIDE if landscape else RASTER_MAX_SHORT_SIDE
+    max_h = RASTER_MAX_SHORT_SIDE if landscape else RASTER_MAX_LONG_SIDE
+    return (
+        _even_within(out_w, RASTER_MIN_SIDE, max_w),
+        _even_within(out_h, RASTER_MIN_SIDE, max_h),
+    )
+
+
 def build_output_plan(
     output_bucket: str,
     base_prefix: str,
@@ -117,6 +180,9 @@ def build_output_plan(
                     "audio_sample_rate": output.audio_sample_rate,
                 }
             )
+            raster = bounded_raster(source_dimensions, height=output.max_height)
+            if raster:
+                entry["raster"] = list(raster)
         elif isinstance(output, ReframedVideoOutput):
             entry.update(_reframed_plan_fields(output, source_dimensions))
         elif isinstance(output, AudioStemOutput):
@@ -145,6 +211,9 @@ def build_output_plan(
                     "width": output.width,
                 }
             )
+            raster = bounded_raster(source_dimensions, width=output.width)
+            if raster:
+                entry["raster"] = list(raster)
         plan.append(entry)
 
     return plan
@@ -330,6 +399,7 @@ def _build_proxy_output_group(
             "VideoPreprocessors": _build_video_preprocessors(output),
         },
     }
+    _apply_raster(proxy_output["VideoDescription"], plan_entry)
     if has_audio:
         proxy_output["AudioDescriptions"] = [_build_audio_description(output)]
 
@@ -584,6 +654,23 @@ def _build_frame_capture_output_group(
         frame_capture_settings["Quality"] = 80
     # PNG has no quality setting.
 
+    video_description: dict[str, Any] = {
+        "CodecSettings": {
+            "Codec": "FRAME_CAPTURE",
+            "FrameCaptureSettings": frame_capture_settings,
+        },
+        "Width": output.width,
+        "ScalingBehavior": "DEFAULT",
+        "VideoPreprocessors": {
+            "Deinterlacer": {
+                "Algorithm": "INTERPOLATE",
+                "Mode": "DEINTERLACE",
+                "Control": "NORMAL",
+            }
+        },
+    }
+    _apply_raster(video_description, plan_entry)
+
     return {
         "Name": f"Frames {plan_entry['name']}",
         "OutputGroupSettings": {
@@ -595,27 +682,20 @@ def _build_frame_capture_output_group(
         "Outputs": [
             {
                 "NameModifier": plan_entry["name_modifier"],
-                "VideoDescription": {
-                    "CodecSettings": {
-                        "Codec": "FRAME_CAPTURE",
-                        "FrameCaptureSettings": frame_capture_settings,
-                    },
-                    "Width": output.width,
-                    "ScalingBehavior": "DEFAULT",
-                    "VideoPreprocessors": {
-                        "Deinterlacer": {
-                            "Algorithm": "INTERPOLATE",
-                            "Mode": "DEINTERLACE",
-                            "Control": "NORMAL",
-                        }
-                    },
-                },
+                "VideoDescription": video_description,
                 "ContainerSettings": {
                     "Container": "RAW",
                 },
             }
         ],
     }
+
+
+def _apply_raster(video_description: dict[str, Any], plan_entry: dict[str, Any]) -> None:
+    """Fix both sides when the plan bounded the raster (see :func:`bounded_raster`)."""
+    raster = plan_entry.get("raster")
+    if raster:
+        video_description["Width"], video_description["Height"] = raster
 
 
 def _build_input(

@@ -1,0 +1,24 @@
+# Standalone resource: Production Scene Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: production-scene-entity-view
+  name: Production Scene Entity View
+  kind: entity-view
+  description: >-
+    Default Entity Page for Production Scene — a map of the locations it uses, its shoot
+    days, the narrative scene it represents, and its takes.
+  category: entity-view
+  tags: [entity-view, default-entity-page, production-scene, omc]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/production-scene-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

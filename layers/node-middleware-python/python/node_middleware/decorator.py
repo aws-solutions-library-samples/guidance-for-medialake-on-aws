@@ -1537,7 +1537,7 @@ def _external_call_deadline(lambda_context: Any) -> float | None:
 
 
 # ---------------------------------------------------------------------------
-# Pre-handler preparation (Phases 2.5 to 3c)
+# Pre-handler preparation
 # ---------------------------------------------------------------------------
 
 #: Contract classes a resolution failure keeps rather than being collapsed to
@@ -2040,7 +2040,7 @@ def _phase_publish_started(run: _Run) -> None:
 
 
 def _phase_prepare_inputs(run: _Run) -> None:
-    """Phases 2.5 to 3c: resolve subject + config references, read the inputs.
+    """Resolve subject + config references, read the inputs.
 
     A failure here goes through the same persistence + event path as a handler
     failure. Raising straight out of this phase used to leave a step with a
@@ -2442,7 +2442,7 @@ def _run_node(
 
 
 def _run_bound(func: Callable[..., Any], run: _Run) -> dict[str, Any]:
-    """Phases 2.25 onward, with the run identity bound for logging."""
+    """Run every step after context construction, with the run identity bound for logging."""
     _phase_publish_started(run)
     _phase_prepare_inputs(run)
     if run.failure is None:

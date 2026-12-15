@@ -31,6 +31,7 @@ import types
 from types import ModuleType
 from unittest.mock import MagicMock
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -220,6 +221,13 @@ def _cedar_decision(captured, *, is_platform_admin: bool = False) -> str:
     if p_tenant is not None and r_tenant is not None and p_tenant != r_tenant:
         return "DENY"
 
+    # Policy 1b: Collection no-access forbid (a collection instance with no level).
+    if captured["resource"]["entityType"].endswith("Collection"):
+        level = r_attrs.get("access_level", {}).get("string")
+        route_scoped = r_attrs.get("route_scoped", {}).get("boolean", False)
+        if not route_scoped and (level is None or level == "none"):
+            return "DENY"
+
     # Policy 2: OwnerFullAccessPolicyV2 — resource has owner && owner == principal.
     owner = r_attrs.get("owner", {}).get("entityIdentifier", {}).get("entityId")
     if owner is not None and owner == principal_id:
@@ -402,3 +410,46 @@ class TestTaskOneFixMakesCedarMeaningful:
             "the claim tenant (interim default) — same-tenant, so no false mismatch"
         )
         assert _cedar_decision(captured) == "ALLOW"
+
+
+class TestCollectionNoAccessForbid:
+    """The second forbid: a collection INSTANCE with no level is denied, a route with no
+    instance (list, create, literal sub-paths) is not. Driven through the real ``_call_avp``."""
+
+    def _decide(self, resource_id, attributes):
+        client = _avp_client()
+        captured = _captured_entities(client)
+        asyncio.run(
+            client._call_avp(
+                principal=_principal(tenant_id="tenant-1"),
+                action="collections:read",
+                resource_type="collections",
+                resource_id=resource_id,
+                resource_attributes=attributes,
+            )
+        )
+        return captured
+
+    def test_level_none_is_denied_even_for_a_platform_admin(self):
+        captured = self._decide("c-1", {"tenant_id": "tenant-1", "access_level": "none"})
+        assert _cedar_decision(captured, is_platform_admin=True) == "DENY"
+
+    def test_an_instance_with_no_level_is_denied(self):
+        captured = self._decide("c-1", {"tenant_id": "tenant-1"})
+        assert _cedar_decision(captured) == "DENY"
+        assert _cedar_decision(self._decide("c-1", None)) == "DENY"
+
+    @pytest.mark.parametrize("level", ["viewer", "contributor", "editor", "admin", "owner"])
+    def test_any_real_level_is_not_forbidden(self, level):
+        captured = self._decide("c-1", {"tenant_id": "tenant-1", "access_level": level})
+        assert _cedar_decision(captured) == "ALLOW"
+
+    @pytest.mark.parametrize("resource_id", ["*", "favorites", "shareable-principals"])
+    def test_a_route_with_no_instance_still_works(self, resource_id):
+        captured = self._decide(resource_id, {"collection_route": True})
+        assert _resource_attrs(captured)["route_scoped"] == {"boolean": True}
+        assert _cedar_decision(captured) == "ALLOW"
+
+    def test_the_marker_is_never_sent_with_a_level(self):
+        captured = self._decide("c-1", {"tenant_id": "tenant-1", "access_level": "viewer"})
+        assert "route_scoped" not in _resource_attrs(captured)

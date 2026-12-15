@@ -1,4 +1,4 @@
-"""The phase-1 chat routes on SessionService, checked against the agents API.
+"""The chat routes on SessionService, checked against the agents API.
 
 Driven through the real handler against the moto agents table. Every route
 acts on the caller's own chats: another user's, another tenant's and an

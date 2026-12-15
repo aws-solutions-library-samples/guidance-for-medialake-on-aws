@@ -20,7 +20,7 @@ class SearchResultResponse(BaseResponse):
     format: str | None = Field(default=None, description="Sub-type / format (mp4/jpg/…)")
     status: str | None = Field(default=None, description="Asset lifecycle status")
     tags: list[str] = Field(default_factory=list)
-    collections: list[str] = Field(default_factory=list)
+    collection_ids: list[str] = Field(default_factory=list)
     projects: list[str] = Field(default_factory=list)
     purposes: list[str] = Field(
         default_factory=list, description="Representation purposes present on the asset"
@@ -47,7 +47,7 @@ class SearchResultResponse(BaseResponse):
             format=doc.get("format"),
             status=doc.get("status"),
             tags=list(doc.get("tags") or []),
-            collections=list(doc.get("collections") or []),
+            collection_ids=list(doc.get("collection_ids") or []),
             projects=list(doc.get("projects") or []),
             purposes=list(doc.get("purposes") or []),
             thumbnail_path=doc.get("thumbnail_path"),

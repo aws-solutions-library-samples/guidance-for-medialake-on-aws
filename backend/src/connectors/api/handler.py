@@ -18,6 +18,7 @@ from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.event_handler import APIGatewayRestResolver
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from botocore.exceptions import ClientError as BotoClientError
+from domain import provisioning as run_state
 from domain.declaration import ConnectorDeclaration, declaration_of
 from domain.worker_settings import config_of
 from infra import connector_outbox as _connector_outbox
@@ -259,6 +260,8 @@ def _summary_fields(item: dict, declaration: ConnectorDeclaration) -> dict[str, 
         "satelliteMode": item.get("satellite_mode", False),
         "queueStats": _camelize(item.get("queue_stats")),
         "hasQueue": bool(item.get("sqs_queue_url")),
+        "authorization": _camelize(item.get("authorization")),
+        "provisioning": run_state.wire(item),
     }
 
 
@@ -362,7 +365,7 @@ class RateLimitHeaders:
 class IdempotencyMiddleware:
     """Simple idempotency check using DynamoDB conditional writes.
 
-    Checks X-Idempotency-Key header on mutating requests.
+    Checks the ``Idempotency-Key`` (or ``X-Idempotency-Key``) header on mutating requests.
     Stores results for 24h to prevent duplicate processing.
     """
 
@@ -388,7 +391,12 @@ class IdempotencyMiddleware:
         tenant boundary).
         """
         headers = app.current_event.headers or {}
-        raw = headers.get("x-idempotency-key") or headers.get("X-Idempotency-Key")
+        raw = (
+            headers.get("idempotency-key")
+            or headers.get("Idempotency-Key")
+            or headers.get("x-idempotency-key")
+            or headers.get("X-Idempotency-Key")
+        )
         if not raw:
             return None
         from shared_utilities import get_current_context
@@ -469,10 +477,12 @@ from routes import (  # noqa: E402, F401
     manage_health,
     manage_metrics,
     manage_sources,
+    manage_stats,
     manage_sync,
     manage_toggle,
     manage_versions,
     manage_webhook,
+    manage_worker_retry,
     restore_object,
     storage_roots,
     tier_object,

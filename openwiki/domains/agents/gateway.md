@@ -170,12 +170,32 @@ verified token and never from an MCP session identifier. The interceptor binds e
 ### Writes through the gateway
 
 The tools that write are marked in the specification, for example `update_asset`,
-`run_workflow_on_asset`, the generation tools, `save_generated_media`, the collection tools and
-`add_comment`. The interceptor drops every `update_asset` argument except `asset_id`, `title`
+`run_workflow_on_asset`, the generation tools, `save_generated_media`, `create_collection`,
+`add_to_collection`, `remove_from_collection` and `add_comment`. The interceptor drops every `update_asset` argument except `asset_id`, `title`
 and `description`, because the route also sets status and legal hold. It adds an explicit
 whole-asset `subject` to `add_comment` when none is given. A test pins that every tool is
 classified, no read is marked as a write, the specification uses OpenAPI 3.0 `type` strings, a
 tool description stays within 4,096 characters, and the full tool name stays within 128.
+
+### Collection tools
+
+Seven operations cover collections. Each calls one route of the Collections API, with the caller's
+identity, so the caller's own permission on the collection decides the result.
+
+| Tool | Route | Notes |
+|---|---|---|
+| `list_collections` | `GET /collections` | Filters `search`, `parentId`, `rootOnly`; `limit` 1 to 100; `cursor`. Items carry `myPermission.level` and `counts`. |
+| `get_collection` | `GET /collections/<id>` | One collection with its path, owner, permission and counts. |
+| `list_collection_items` | `GET /collections/<id>/items` | Cursor-paged by order key. Each item has `refKey`, `kind`, `refId` and `orderKey`. |
+| `create_collection` | `POST /collections` | `name`, optional `description` and `parentId`. The type is always the default. |
+| `add_to_collection` | `POST /collections/<id>/items` | Up to 250 references. The answer has one entry per item in `results` and a `summary`. |
+| `remove_from_collection` | `POST /collections/<id>/items/remove` | Up to 250 `refKeys`. Destructive, so it is approval-gated. |
+| `search_collection` | `POST /search/collections/<id>` | The content search limited to one collection (`filters.collectionId` from the path), same body as `search_assets`. Read-only. |
+
+Grants, inheritance, ownership, rules, types, covers and actions have no tool. The gateway ceiling
+holds `collections:list|read|create` and `collections.items:list|add|remove` only, intersected with
+the caller's own permissions. A test pins the tools to these routes and that no spec path reaches
+sharing, rules or types.
 
 ### Claude plugin
 

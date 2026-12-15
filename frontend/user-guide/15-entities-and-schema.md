@@ -71,9 +71,14 @@ lifecycle at all (most locations) are always shown.
 ## An entity's page
 
 The page an entity opens on is designed per type. What it shows — fields, linked
-assets, relationships, a map, a graph — depends on that design. A type with no
-designed page shows everything it holds in a generic layout, with the note
-**This type has no designed page yet.**
+assets, relationships, a map, a graph — depends on that design.
+
+A type with no designed page opens on a **default page**, drawn in the same layout
+as a designed one from what the entity holds: one list per kind of relationship it
+has, largest first, then its metadata, its assets and a table or graph of everything
+it is related to. Each list shows the first few rows with **View all**. Nothing
+empty is shown, so an entity that holds nothing shows its header alone. If you may
+design pages, **⋯** → **Design this page…** opens the view builder for that type.
 
 On a page whose design gives the media half the header (the **Interview** and
 **Scene** pages, and any view set to feature-size media), the primary asset plays
@@ -92,9 +97,15 @@ picture controls.
 From an entity's page you can typically:
 
 - see and open its **Linked assets**, and mark one as the primary asset;
-- **Add Relationship** to another entity, choosing a relationship type and a
-  target (**Link to another entity**);
-- on the generic layout, change its name and aliases with **Edit Entity**.
+- **Add relationship…** in the **⋯** menu links it to another entity: choose a
+  relationship type and a target (**Link to another entity**);
+- remove a link with the unlink button at the end of its row. It appears when you
+  point at or tab to the row, on links that start at this entity, and it asks before
+  removing;
+- **Edit name and aliases…** in the **⋯** menu changes them.
+
+An entity's other names are listed under its title as **Also known as**. The ids it
+is known by in other systems are on the **Provenance** tab (see below).
 
 An entity created by the web-verified lower-third pipeline also shows a
 **Sources** section under its header: the date its name and type were checked
@@ -164,6 +175,76 @@ recent first.
 People created before this matching existed are not changed. The first time a programme
 mentions one of them again, they are picked up and matched like any other person.
 
+## Story places and characters
+
+A story place is often shot at several real places. A set might stand in for a
+house's kitchen, a real street for its front porch, and an aerial plate for the
+establishing shot. Built-in types keep the story's side apart from the real
+side:
+
+| Type | What it is | What stands in for it |
+|---|---|---|
+| **Narrative Location** | A place in the story, such as a character's house. | The **Production Location** entities where it was shot. |
+| **Character** | A role in the story. | The **Person** entities who play it, or assets such as a puppet. |
+
+A **Production Location** is a production's record of a real place it uses: a
+stage, a rented house, a street. It has its own address and map point, and
+fields for the location department: **Contact**, **Permits**, **Availability**
+and **Access Notes**. It is not a general **Location**. A general location is
+a place you track for its own sake. When a production
+shoots somewhere you already track as a location, link the production location
+to it with **Part Of**: its page then shows that place in its breadcrumb.
+
+One relationship type, **Depicts**, links the real side to the story side.
+Add it from the production location's or the person's page: use **Add
+Relationship**, choose **Depicts**, then pick the story place or character.
+
+**Link details** (optional) is where you record what the link covered and when:
+
+- **Depiction Scope**: interior, exterior, establishing, aerial or full;
+- **Start Date** and **End Date**, as `YYYY`, `YYYY-MM` or `YYYY-MM-DD`;
+- a **Description**;
+- **Credited As**, the on-screen credit, for a role;
+- a **Note**.
+
+You never choose whether the link is a depiction or a portrayal. Media Lake
+records it from the two types.
+
+A narrative location's page shows the places that stood in for it in three
+ways:
+
+- on a map, under **Depicted by**;
+- as cards, under **Shooting locations**;
+- as bars, under **How it was depicted, over time**, one bar per place and
+  period.
+
+Each place's pin on the map carries a number, and its card carries the same
+number in the same coloured ring, so you can match a card to its pin at a
+glance. The number appears on a card only while the map is showing that pin: not
+before the map has loaded, and not when nearby pins are grouped into one circle
+(zoom in to separate them). Hovering a card raises its pin, and its ⌖ button
+centres the map on it.
+
+A production location's own page shows what it stood in for (as cards and as
+bars over time), the production scenes shot there, the story scenes and shoot
+days reached through them, the sets built there and its production details.
+
+A place used twice, years apart, is two links, one for each period. A
+character's page lists the people who played it under **Portrayed by**. A person
+can no longer be recorded as a fictional or animated character. Create a
+**Character** and link the person to it with **Depicts**.
+
+Importing the **OMC Narrative Package** template ([Templates](19-templates.md))
+adds:
+
+- scenes and production scenes, objects and wardrobe;
+- pipelines that import a screenplay, align it to a cut and import an EDL.
+
+The package's production scenes record which production locations each scene
+used, so a story place's depictions fill in on their own. You can still add them
+by hand. Its OMC import creates a **Production Location** for each production
+location in the file.
+
 ## Adding an entity
 
 If you can create entities, **Add** appears top-right on the Entities page.
@@ -185,15 +266,29 @@ Trash. The confirmation says how many days it stays there; see
 
 Every change to an entity is recorded with it: who or what made the change, when,
 and what changed. Open **Provenance & activity** in the entity page's header (or
-**Activity** in the **⋯** menu). A side panel opens with two tabs:
+**Activity** in the **⋯** menu). Every entity page has it, including a type with no
+designed page. A side panel opens with two tabs, and its title names the entity:
 
-- **Origin** — how the entity came to exist: the person who created it, or the
-  pipeline, run and step that did. Entities created by hand or imported say *No
-  creation provenance was recorded*.
-- **Activity** — every change, newest first, each written as a sentence with the
-  actor first: *Pipeline News interview · step materialize_graph wrote metadata
-  entity.interview v4*. The changes one pipeline run made are grouped into one line
-  with a count; expand it to see them. Changes made by people are never grouped.
+- **Provenance** — who or what made the entity and its metadata. The page itself
+  does not say; this tab is where to look. It has up to five parts:
+  - **How it was created**: the person who created it, or the pipeline, step and
+    run that did, and when. Entities created by hand or imported say *No creation
+    provenance was recorded*.
+  - **Prompts and models**: each prompt behind the entity, with the step that ran
+    it and how many times, then the models. A prompt name opens that prompt's own
+    provenance if you may read prompts.
+  - **Source**: the artifacts the entity was derived from, if any were recorded.
+  - **External IDs**: the ids the entity is known by in other systems, if it has any.
+  - **Metadata**: one row per kind of metadata, with its version, who last wrote
+    it and when, and the model, prompt and confidence of that version. A pipeline's
+    name opens its run if you may open runs.
+- **Activity** — every change, newest first. Each row names who made the change,
+  with the time beside it, and says what changed on the line below: *Pipeline News
+  interview · step materialize_graph*, then *Wrote Interview metadata (version 4)*.
+  The changes one pipeline run made are grouped into one row with a count; expand
+  it to see them. Changes made by people are never grouped.
+
+The header button opens the tab you used last, and **Provenance** the first time.
 
 Filters narrow the list: **People only** hides changes made by pipelines and agents,
 **Kind** picks a kind of change (links, metadata, faces, evidence, details), and
@@ -381,6 +476,14 @@ go back a step — the block needs a published major first.
   surviving identity**; the old record is kept so links still work.
 - **Add Relationship says no relationship types are available.** None is defined
   for this entity type yet; one has to be defined for the type first.
+- **Depicts is not offered, or the story place you want is not in its list.**
+  **Depicts** only links a real thing to a story one: a production location to a
+  narrative location, or a person or an asset to a character. A general
+  **Location** depicts nothing: create a **Production Location** for the place the
+  production used. The **OMC Narrative Package** adds sets, props and costumes.
+  Open the real side's page, not the story's.
+- **Link details refuses a date.** Use `YYYY`, `YYYY-MM` or `YYYY-MM-DD` (for
+  example `2009-11`). **Create link** stays disabled until the date is valid.
 - **Creating a block fails, naming another block.** The platform already owns that
   namespace. The message names the owning block — mount it, or extend it, rather
   than duplicating it.

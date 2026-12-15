@@ -458,7 +458,7 @@ export async function submitAsyncRequest(params: {
     const outputLocation =
         response.OutputLocation ?? `${entry.outputPrefix.replace(/\/$/, '')}/${inferenceId}.out`;
     const failureLocation =
-        response.FailureLocation ?? `${entry.failurePrefix.replace(/\/$/, '')}/${inferenceId}.out`;
+        response.FailureLocation ?? failureLocationFor(entry.failurePrefix, `${inferenceId}.out`);
 
     logger.info('Async inference submitted', {
         endpointName: entry.endpointName,
@@ -523,7 +523,7 @@ async function submitThroughGateway(
     const failureLocation =
         typeof out.failureLocation === 'string'
             ? out.failureLocation
-            : `${entry.failurePrefix.replace(/\/$/, '')}/${inferenceId}.out`;
+            : failureLocationFor(entry.failurePrefix, `${inferenceId}.out`);
     logger.info('Async inference submitted through a location gateway', {
         endpointName: entry.endpointName,
         locationId: target.locationId,
@@ -573,7 +573,7 @@ export async function pollAsyncInference(
         output = failure === null ? await readIfPresent(submission.outputLocation) : null;
     }
     if (failure !== null) {
-        return { status: 'failed', reason: truncate(failure, 2000) };
+        return { status: 'failed', reason: truncate(failureReason(failure), 2000) };
     }
     if (output === null) {
         return { status: 'pending' };
@@ -643,6 +643,34 @@ async function readIfPresent(uri: string): Promise<string | null> {
         if (status === 404) return null;
         throw new SageMakerInvocationError(`Reading ${uri} failed: ${messageOf(error)}`);
     }
+}
+
+/**
+ * Where SageMaker writes a failed request's error, given the name of its output object.
+ *
+ * The failure object is `<id>-error.out` under the failure path, sharing SageMaker's assigned
+ * id with the output object (`<id>.out`). Looking for `<id>.out` there finds nothing, which a
+ * poll reads as "still running": the job stayed `processing` after the container returned 500.
+ */
+export function failureLocationFor(failurePrefix: string, outputName: string): string {
+    const name = outputName.split('/').pop() ?? outputName;
+    return `${failurePrefix.replace(/\/$/, '')}/${name.replace(/\.out$/, '')}-error.out`;
+}
+
+/** The container's own message from a failure object (`{"error": ..., "code": ...}`), else the text. */
+function failureReason(text: string): string {
+    try {
+        const parsed: unknown = JSON.parse(text);
+        if (typeof parsed === 'object' && parsed !== null) {
+            const { error, code } = parsed as { error?: unknown; code?: unknown };
+            if (typeof error === 'string' && error) {
+                return typeof code === 'string' && code ? `${code}: ${error}` : error;
+            }
+        }
+    } catch {
+        // Not JSON (SageMaker's own failure text): the text is the reason.
+    }
+    return text;
 }
 
 function messageOf(error: unknown): string {

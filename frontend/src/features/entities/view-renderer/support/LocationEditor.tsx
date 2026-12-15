@@ -75,6 +75,7 @@ import {
   type PlaceSuggestion,
 } from '../../api/location';
 import { MapTile } from './MapTile';
+import { ANCHOR_MARKER_ID } from './mapModel';
 import { MAP_ZOOM, clampZoom } from './supportSectionModel';
 import { viewForPlace } from './geoExtent';
 
@@ -695,8 +696,13 @@ export function LocationEditor({
           >
             {point && mapStyleUrl ? (
               <MapTile
-                lat={editorView?.lat ?? point.lat}
-                lon={editorView?.lon ?? point.lon}
+                // The ONE marker is the anchor — the only kind the map lets a person
+                // drag — at the stored point; the VIEW follows the place's extent when
+                // the lookup gave one (a country opens as the country).
+                markers={[
+                  { id: ANCHOR_MARKER_ID, lat: point.lat, lon: point.lon, label: '', anchor: true },
+                ]}
+                center={{ lat: editorView?.lat ?? point.lat, lon: editorView?.lon ?? point.lon }}
                 styleUrl={mapStyleUrl}
                 zoom={editorZoom}
                 onZoomChange={(level) => setZoomOverride(clampZoom(level))}

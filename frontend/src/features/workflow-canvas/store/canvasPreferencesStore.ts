@@ -25,11 +25,18 @@ export type CanvasDensity = 'comfortable' | 'compact';
 
 interface CanvasPreferencesState {
   density: CanvasDensity;
+  /**
+   * Show, beside each field of the reference picker, the value the pipeline's
+   * last run produced. Off until asked for: it costs one request per upstream
+   * step, and a person who turned it on wants it on next time too.
+   */
+  showLastRunValues: boolean;
 }
 
 interface CanvasPreferencesActions {
   setDensity: (density: CanvasDensity) => void;
   toggleDensity: () => void;
+  setShowLastRunValues: (show: boolean) => void;
 }
 
 const useCanvasPreferencesInternal = create<
@@ -38,7 +45,9 @@ const useCanvasPreferencesInternal = create<
   persist(
     (set) => ({
       density: 'comfortable',
+      showLastRunValues: false,
       actions: {
+        setShowLastRunValues: (showLastRunValues) => set({ showLastRunValues }),
         setDensity: (density) => set({ density }),
         toggleDensity: () =>
           set((s) => ({ density: s.density === 'comfortable' ? 'compact' : 'comfortable' })),
@@ -47,13 +56,17 @@ const useCanvasPreferencesInternal = create<
     {
       name: 'workflow-canvas-preferences',
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ density: state.density }),
+      partialize: (state) => ({
+        density: state.density,
+        showLastRunValues: state.showLastRunValues,
+      }),
     }
   )
 );
 
 // PUBLIC API — atomic selectors only
 export const useCanvasDensity = () => useCanvasPreferencesInternal((s) => s.density);
+export const useShowLastRunValues = () => useCanvasPreferencesInternal((s) => s.showLastRunValues);
 export const useCanvasPreferencesActions = () => useCanvasPreferencesInternal((s) => s.actions);
 
 /** Non-hook read, for tests and imperative callers. */

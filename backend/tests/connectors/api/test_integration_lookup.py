@@ -148,3 +148,17 @@ def test_the_real_client_does_not_retry_or_add_context_headers(monkeypatch):
     # Covers the probe's 12 s budget plus a cold start of the integrations API, and
     # stays under API Gateway's 29 s.
     assert 12 < config.timeout_seconds < 29
+
+
+def test_the_secret_arn_of_an_integration_is_read_from_the_resolve_answer(lookup, monkeypatch):
+    module, _client, _signed = lookup
+    monkeypatch.setattr(module, "_resolve", lambda tenant, integration: {"secretArn": "arn:s"})
+    assert module.integration_secret_arn("t", "int-1") == "arn:s"
+
+
+@pytest.mark.parametrize("answer", [{}, {"secretArn": ""}, {"secretArn": 3}])
+def test_an_answer_without_a_secret_is_not_guessed(lookup, monkeypatch, answer):
+    module, _client, _signed = lookup
+    monkeypatch.setattr(module, "_resolve", lambda tenant, integration: answer)
+    with pytest.raises(module.IntegrationLookupUnavailable):
+        module.integration_secret_arn("t", "int-1")

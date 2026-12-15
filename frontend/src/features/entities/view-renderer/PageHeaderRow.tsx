@@ -34,6 +34,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Button } from '@/shared/components/ui/primitives';
 import type { ContextSummary } from '../api';
+import { useEntityTypes } from '../api';
 import type { Entity } from '../types';
 import { EntityBreadcrumb } from './EntityBreadcrumb';
 import { HeaderActions } from './HeaderActions';
@@ -66,6 +67,12 @@ export function PageHeaderRow({
 }: PageHeaderRowProps) {
   const { t } = useI18n('entities');
   const model = useHeaderModel(entity, summary, body);
+  // The SAME shared, 5-minute-cached catalog the identity chip already resolved through —
+  // a second observer, not a second request.
+  const { data: entityTypes } = useEntityTypes();
+  const ontologyRefs =
+    entityTypes?.find((option) => option.id.trim().toLowerCase() === model.identity.slug)
+      ?.ontologyRefs ?? [];
 
   markRegionStart('header', telemetry);
   useEffect(() => {
@@ -108,6 +115,33 @@ export function PageHeaderRow({
       ) : null}
 
       <EntityTypeChip identity={model.identity} data-testid="entity-view-type-chip" />
+
+      {/*
+        The type's ontology terms (`omc:NarrativeLocation`) — informational interop
+        annotations read by no runtime rule, so they are
+        small, mono and quiet beside the identity chip, and absent for a type that
+        declares none. Hidden on the narrowest container, where the chip row is already
+        full and the terms are the first thing a reader can do without.
+      */}
+      {ontologyRefs.length > 0 ? (
+        <span
+          role="group"
+          aria-label={t('VIEW_RENDERER.ONTOLOGY_REFS_LABEL')}
+          data-testid="entity-view-ontology-refs"
+          className="hidden min-w-0 items-center gap-1 @min-[640px]:inline-flex"
+        >
+          {ontologyRefs.map((ref) => (
+            <span
+              key={ref}
+              title={t('VIEW_RENDERER.ONTOLOGY_REF_TITLE', { ref })}
+              data-testid={`entity-view-ontology-ref-${ref}`}
+              className="truncate rounded-md border border-[var(--surface-border)] bg-[var(--surface-bg)] px-1.5 py-0.5 font-mono text-micro-1 text-ev-micro-muted"
+            >
+              {ref}
+            </span>
+          ))}
+        </span>
+      ) : null}
 
       {/* Pushes the cluster right without a justify-between that would also
           separate the back chevron from the breadcrumb. */}

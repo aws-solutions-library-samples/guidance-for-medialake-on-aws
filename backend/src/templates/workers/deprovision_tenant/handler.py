@@ -35,7 +35,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from domain.events import TenantDataErased
 from infra.imports_repository import ImportsRepository
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -75,11 +75,12 @@ def handler(event: dict[str, Any], _context: LambdaContext) -> dict[str, Any]:
         "Erased the templates partition for a deleted tenant",
         extra={"tenant_id": tenant_id, "items_deleted": deleted},
     )
-    publish_event(
+    tenant_erasure.publish_ack(
         TenantDataErased(
             tenant_id=tenant_id,
             items_deleted=deleted,
             erasure_contract_version=contract_version,
-        )
+        ),
+        publish=publish_event,
     )
     return {"erased": True, "tenant_id": tenant_id, "items_deleted": deleted}

@@ -15,11 +15,20 @@ import { PermissionGate } from '@/authorization';
 import { useI18n } from '@/i18n';
 import { useSyncLogs, useSyncPipeline, useUpdateSyncConsumer } from '../api';
 import { SyncFailures } from './SyncFailures';
+import { WorkerSyncView } from './WorkerSyncView';
+import type { SyncEngine } from '../model/sync';
 import type { SyncConsumerSettings, SyncPipelineStage, SyncPipelineView } from '../types';
 
 export interface SyncJobLiveViewProps {
   connectorId: string;
   jobId: string;
+  /**
+   * Which engine runs the connector's sync. A `worker` sync has no S3 Batch job: the
+   * batch, pipeline and logs views answer 409 for it, so they are not asked for.
+   */
+  engine?: SyncEngine | null;
+  /** The sync's history stats, shown for a worker sync. */
+  stats?: Record<string, number | undefined>;
 }
 
 const fmt = (n: number | null | undefined) =>
@@ -144,7 +153,14 @@ function ConsumerEditor({
   );
 }
 
-export function SyncJobLiveView({ connectorId, jobId }: SyncJobLiveViewProps) {
+export function SyncJobLiveView({ connectorId, jobId, engine, stats }: SyncJobLiveViewProps) {
+  if (engine === 'worker') {
+    return <WorkerSyncView connectorId={connectorId} jobId={jobId} stats={stats ?? {}} />;
+  }
+  return <BatchSyncJobLiveView connectorId={connectorId} jobId={jobId} />;
+}
+
+function BatchSyncJobLiveView({ connectorId, jobId }: { connectorId: string; jobId: string }) {
   const { t } = useI18n(['settings', 'common']);
   const { data: view, isLoading, isError } = useSyncPipeline(connectorId, jobId);
   const live = view?.live ?? false;

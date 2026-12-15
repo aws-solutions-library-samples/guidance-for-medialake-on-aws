@@ -1,0 +1,27 @@
+{
+  "namespace": "relationship.uses-object",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Uses Object",
+  "description": "The prop, costume or set the production scene is shot with.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "allowCircular": false,
+    "hierarchy": false,
+    "sourceTypes": [
+      "production-scene"
+    ],
+    "targetTypes": [
+      "production-object",
+      "costume",
+      "production-set"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Used in"
+  }
+}

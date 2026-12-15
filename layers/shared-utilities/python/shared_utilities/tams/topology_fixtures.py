@@ -2,7 +2,7 @@
 
 Each function returns a tuple of (sources, flows) that can be passed directly
 to ``FakeTamsClient(sources=..., flows=...)``.  The fixtures cover familiar
-muxed, canonical split, and adversarial/ambiguous graphs per ADR-34/35.
+muxed, canonical split, and adversarial/ambiguous graphs per the TAMS topology limits.
 
 Customer confidentiality: all identifiers use ``Example News`` and neutral
 UUIDs.  No real customer or resource identifiers.

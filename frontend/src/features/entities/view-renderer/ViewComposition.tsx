@@ -41,11 +41,13 @@ import { useRef, type RefObject } from 'react';
 import { clsx } from 'clsx';
 import type { Entity } from '../types';
 import { PAGE_CONTAINER_CLASS, layoutVarsStyle } from './anchors';
-import { partitionWithoutComponent, type LayoutPartition } from './layout';
+import { partitionWithout, type LayoutPartition } from './layout';
 import { ContentRegion } from './ContentRegion';
 import { IdentityRail } from './IdentityRail';
 import { IdentityGovernancePanels } from './IdentityGovernancePanels';
+import { LinkBusProvider } from './linking/LinkBusContext';
 import { PageHeaderRow } from './PageHeaderRow';
+import { relationshipProfileOf } from './relationships/relationshipSectionModel';
 import { StackedHeader } from './StackedHeader';
 import type { ViewTelemetryContext } from './telemetry';
 import type { ContextSummary } from '../api';
@@ -133,66 +135,83 @@ export function ViewComposition({
   // interactive map, so the same `map` section must not also render in the content
   // region below (a second live basemap for one coordinate). Filtered for the stacked
   // content region only — the shared partition and the rail arrangement keep theirs.
+  //
+  // Only a map WITHOUT a relationship source is that duplicate: the header plots the
+  // page entity's own point, and a map reading a relationship draws the places the
+  // header never shows, so it stays in the region.
   const stackedRegionPartition =
-    arrangement === 'rail' ? partition : partitionWithoutComponent(partition, 'map');
+    arrangement === 'rail'
+      ? partition
+      : partitionWithout(
+          partition,
+          (section) => section.component === 'map' && relationshipProfileOf(section) === null
+        );
 
   return (
     /*
-      No `max-w-5xl`. The original shell capped the page at 1024px, which would squeeze the
-      `rail` arrangement's 300px column into a narrow strip; DESIGN gives that arrangement
-      a `flex-1` content region and the `stacked` arrangement no max width at all.
-
-      `--ev-jump-bar-h` and `--ev-top-chrome-h` are declared HERE rather than on the bar:
-      rail section headings are anchors too, the rail's bounded height reads the
-      top-chrome property, and neither is inside the bar's subtree.
-
-      `@container` makes every layout breakpoint below measure THIS element rather than
-      the browser window — see `PAGE_CONTAINER_CLASS`.
+      ONE link bus per page, scoped to the entity: sections bound to the same
+      relationship and direction share hover, period brushing and map panning through it,
+      and navigating to another entity starts a fresh one. Here rather than in the route so
+      the view builder's preview — which renders this same composition — links exactly as
+      the reader does.
     */
-    <div
-      className={clsx('w-full', PAGE_CONTAINER_CLASS, className)}
-      data-testid={testId}
-      data-arrangement={arrangement}
-      style={layoutVarsStyle(topChromePx, railMaxHeight)}
-    >
-      {/* A SIBLING of the content region, never a child — see the module doc. */}
-      <PageHeaderRow
-        entityId={entityId}
-        entity={entity}
-        summary={summary}
-        body={body}
-        telemetry={telemetry}
-      />
-      {arrangement === 'rail' ? (
-        <div className="flex flex-col gap-[18px] px-[18px] py-[14px] @min-[1024px]:flex-row">
-          {/* UNCONDITIONAL: the column always carries the identity
+    <LinkBusProvider scope={entityId}>
+      {/*
+        No `max-w-5xl`. The original shell capped the page at 1024px, which would squeeze the
+        `rail` arrangement's 300px column into a narrow strip; DESIGN gives that arrangement
+        a `flex-1` content region and the `stacked` arrangement no max width at all.
+
+        `--ev-jump-bar-h` and `--ev-top-chrome-h` are declared HERE rather than on the bar:
+        rail section headings are anchors too, the rail's bounded height reads the
+        top-chrome property, and neither is inside the bar's subtree.
+
+        `@container` makes every layout breakpoint below measure THIS element rather than
+        the browser window — see `PAGE_CONTAINER_CLASS`.
+      */}
+      <div
+        className={clsx('w-full', PAGE_CONTAINER_CLASS, className)}
+        data-testid={testId}
+        data-arrangement={arrangement}
+        style={layoutVarsStyle(topChromePx, railMaxHeight)}
+      >
+        {/* A SIBLING of the content region, never a child — see the module doc. */}
+        <PageHeaderRow
+          entityId={entityId}
+          entity={entity}
+          summary={summary}
+          body={body}
+          telemetry={telemetry}
+        />
+        {arrangement === 'rail' ? (
+          <div className="flex flex-col gap-[18px] px-[18px] py-[14px] @min-[1024px]:flex-row">
+            {/* UNCONDITIONAL: the column always carries the identity
               content (key art, h1, composite subtitle, status chips), so "no
               rail-placed sections" no longer means "no rail". */}
-          <IdentityRail
-            sections={partition.rail}
-            entityId={entityId}
-            entity={entity}
-            summary={summary}
-            telemetry={telemetry}
-            body={body}
-            changeDisabledReason={changeKeyArtDisabledReason}
-          />
-          {region('flex-1')}
-        </div>
-      ) : (
-        <div className="px-5 pb-[26px] pt-4">
-          {/* Also a SIBLING of the content region — see the module doc. The 190px photo
+            <IdentityRail
+              sections={partition.rail}
+              entityId={entityId}
+              entity={entity}
+              summary={summary}
+              telemetry={telemetry}
+              body={body}
+              changeDisabledReason={changeKeyArtDisabledReason}
+            />
+            {region('flex-1')}
+          </div>
+        ) : (
+          <div className="px-5 pb-[26px] pt-4">
+            {/* Also a SIBLING of the content region — see the module doc. The 190px photo
               in here is precisely the element that would win the content region's LCP if
               it were nested inside it. */}
-          <StackedHeader
-            entityId={entityId}
-            entity={entity}
-            summary={summary}
-            body={body}
-            sections={sections}
-          />
-          {region(undefined, stackedRegionPartition)}
-          {/*
+            <StackedHeader
+              entityId={entityId}
+              entity={entity}
+              summary={summary}
+              body={body}
+              sections={sections}
+            />
+            {region(undefined, stackedRegionPartition)}
+            {/*
             The governance panels, for the arrangement that has no rail to put them in.
             After the content region rather than inside it: the region's contract is that it
             holds every content-region SECTION and nothing else attributes its LCP, and these
@@ -203,9 +222,10 @@ export function ViewComposition({
             and evidence are visible at all — and the `custom` archetype is stacked, so a
             tenant's own identity-bearing type was the likeliest place to hit it.
           */}
-          <IdentityGovernancePanels entityId={entityId} entity={entity} summary={summary} />
-        </div>
-      )}
-    </div>
+            <IdentityGovernancePanels entityId={entityId} entity={entity} summary={summary} />
+          </div>
+        )}
+      </div>
+    </LinkBusProvider>
   );
 }

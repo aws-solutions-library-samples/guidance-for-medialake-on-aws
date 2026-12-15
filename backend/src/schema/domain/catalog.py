@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from domain.granularity_policy import GranularityPolicy
-from domain.presentation import Presentation
+from domain.presentation import Presentation, type_presentation_fields_present
 from domain.records import RelationshipSpec
 from domain.relationship import validate_relationship_spec
 from domain.vocabulary import ONTOLOGY_NAMESPACE_PATTERN
@@ -330,10 +330,24 @@ class CatalogBlock:
                     f"Ontology block {self.namespace!r} declares a presentation group; that "
                     "floor applies to representation facets only."
                 )
-        if self.scope != "entity" and (self.presentation is not None or self.key_policy):
+        if self.scope != "entity" and self.key_policy:
             raise ValueError(
-                f"Block {self.namespace!r} (scope {self.scope!r}) declares a presentation or "
-                "key policy; only entity blocks carry them."
+                f"Block {self.namespace!r} (scope {self.scope!r}) declares a key policy; "
+                "only entity blocks carry one."
+            )
+        # A relationship type has no type-default presentation; its ontology
+        # annotation is the one presentation fact it may carry.
+        if (
+            self.scope != "entity"
+            and self.presentation is not None
+            and (
+                self.scope != "relationship" or type_presentation_fields_present(self.presentation)
+            )
+        ):
+            raise ValueError(
+                f"Block {self.namespace!r} (scope {self.scope!r}) declares a presentation; "
+                "only entity blocks carry one, and a relationship block only its "
+                "ontology refs."
             )
         if self.scope == "relationship":
             if self.relationship is None:

@@ -22,7 +22,7 @@ the shadow tolerances against each other. So the step makes ``referenceSamples``
 others, as the reference; the samples' pairwise verdicts are reported beside it as the
 reference's own noise.
 ``reference: lane`` compares with another producer's interview lane on the hour instead:
-in Phase 1 the hour pipeline's (``news-interview-lower-third-live-pipeline``,
+in the first rollout the hour pipeline's (``news-interview-lower-third-live-pipeline``,
 ``editorial.interviews`` by default), names as the reference while it
 is still installed. That pipeline starts on the same completion event and writes its lane
 minutes later, so the step first waits, at most ``referenceWaitSeconds`` and polling every

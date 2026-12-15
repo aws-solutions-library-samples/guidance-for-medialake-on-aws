@@ -151,7 +151,7 @@ class TestTriggerWorkerStart:
     @patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test")
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"])
     @patch("pipelines.workers.trigger.handler.TRIGGER_INSTANCE_ID", INSTANCE)
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)

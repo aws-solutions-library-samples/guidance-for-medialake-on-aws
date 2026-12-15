@@ -5,4 +5,4 @@ change_kind: feature
 breaking: false
 notes: |
   Initial release. Test-only echo stub declaring both a SageMaker serving image and a Lambda
-  runtime image, for the Phase 8 multi-driver acceptance run. Not for production use.
+  runtime image, for the multi-driver acceptance run. Not for production use.

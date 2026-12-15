@@ -42,7 +42,7 @@ TENANT_ID = "tenant-abc"
 PIPELINE_ID = "11111111-1111-1111-1111-111111111111"
 EXECUTION_ID = "22222222-2222-2222-2222-222222222222"
 INSTANCE_ID = "33333333-3333-3333-3333-333333333333"
-BUCKET = "test-pipeline-data"
+BUCKET = "test-runtime-data"
 
 SCOPE_PREFIX = f"executions/{TENANT_ID}/{PIPELINE_ID}/{EXECUTION_ID}/"
 OUTPUT_KEY = f"{SCOPE_PREFIX}nodes/{INSTANCE_ID}/output.json"
@@ -147,7 +147,7 @@ def preview_env(monkeypatch):
     """Fresh resolver + mocked repositories/S3 for each test."""
     monkeypatch.setenv("PIPELINES_TABLE_NAME", "test-pipelines")
     monkeypatch.setenv("EXECUTIONS_TABLE_NAME", "test-executions")
-    monkeypatch.setenv("PIPELINE_DATA_BUCKET", BUCKET)
+    monkeypatch.setenv("RUNTIME_DATA_BUCKET", BUCKET)
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     monkeypatch.setenv("AWS_REGION", "us-east-1")
 

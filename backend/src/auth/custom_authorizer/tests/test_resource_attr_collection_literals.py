@@ -147,3 +147,82 @@ def test_prompt_references_lookup_is_no_fetch() -> None:
         "pipelines", "prompt-references/01HXYZ", claim_tenant_id="default"
     )
     assert outcome.status == FetchStatus.NO_FETCH
+
+
+# ---------------------------------------------------------------------------
+# Every literal sub-path in the route table — the class, not the instances
+# ---------------------------------------------------------------------------
+
+#: Route-table entries whose literal sub-path no backend route serves: only
+#: ``backend/src/_examples/README.md`` declares them, so the resolver's answer for
+#: them is never reached. Named here, with the reason, rather than excused by
+#: weakening the rule below.
+_LITERALS_NO_HANDLER_SERVES = frozenset(
+    {
+        ("POST", "assets/batch/delete"),
+        ("POST", "assets/search"),
+    }
+)
+
+
+def _literal_sub_path_routes() -> list[tuple[str, str, str, str]]:
+    """``(method, path, noun, rest)`` for every route-table entry under a fetched noun
+    whose first segment after the noun is a literal word rather than an id (``*``)."""
+    from route_permissions import ROUTE_PERMISSIONS
+
+    out = []
+    for method, path in sorted(ROUTE_PERMISSIONS):
+        noun, _, rest = path.partition("/")
+        if noun in ra._FETCH_SPECS and rest and "*" not in rest.split("/", 1)[0]:
+            out.append((method, path, noun, rest))
+    return out
+
+
+def test_every_literal_sub_path_in_the_table_skips_the_fetch() -> None:
+    """A route whose path names a word where an id would go must not be point-read.
+
+    The bug this class keeps producing, each time found only on a live deployment:
+    ``by-location``, ``comments``, ``provenance-declarations`` and then
+    ``identifiers`` (``POST /assets/identifiers/lookup`` answered 403 for every caller
+    live, because the resolver read ``ASSET#identifiers``, missed and DENIED).
+    Each fix listed one literal; this ties the literal sets to the route table, so the
+    next route of this shape fails here instead of after a deploy.
+    """
+    resolver = _resolver()
+    fetched = [
+        (method, path)
+        for method, path, noun, rest in _literal_sub_path_routes()
+        if (method, path) not in _LITERALS_NO_HANDLER_SERVES
+        and resolver.resolve(noun, rest, claim_tenant_id="default").status != FetchStatus.NO_FETCH
+    ]
+    assert fetched == [], (
+        f"{fetched}: a literal sub-path the resolver would point-read as an instance id "
+        "and fail closed on. Add the word to the noun's `collection_literals`."
+    )
+
+
+def test_the_no_handler_exemptions_are_still_exactly_what_they_claim() -> None:
+    """Both ways, so the list cannot rot: each exempt entry is still in the table and
+    still resolves to a fetch (once it is covered or removed, drop it from the list)."""
+    resolver = _resolver()
+    routes = {(m, p): (n, r) for m, p, n, r in _literal_sub_path_routes()}
+    for key in sorted(_LITERALS_NO_HANDLER_SERVES):
+        assert key in routes, f"{key} left the route table; remove its exemption"
+        noun, rest = routes[key]
+        assert resolver.resolve(noun, rest, claim_tenant_id="default").status != (
+            FetchStatus.NO_FETCH
+        ), f"{key} is now covered by a literal; remove its exemption"
+
+
+def test_identifier_lookup_skips_the_fetch_and_an_asset_s_identifiers_do_not() -> None:
+    """The literal is the collection route only: ``/assets/{id}/identifiers`` still
+    resolves its asset (and so still answers not-found as DENY for a foreign id)."""
+    resolver = _resolver()
+    assert (
+        resolver.resolve("assets", "identifiers/lookup", claim_tenant_id="default").status
+        == FetchStatus.NO_FETCH
+    )
+    assert (
+        resolver.resolve("assets", "a-123/identifiers", claim_tenant_id="default").status
+        != FetchStatus.NO_FETCH
+    )

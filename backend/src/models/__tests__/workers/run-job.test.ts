@@ -1002,3 +1002,68 @@ describe('leased wake with a dying holder', () => {
         expect(record.status).toBe('succeeded');
     });
 });
+
+// ── A Deployment that is still being set up ──────────────────────────
+
+describe('a job sent while its Deployment is provisioning', () => {
+    const imagePayload = { ...payload, invocationType: 'image_generation' as const };
+
+    async function unavailable(blockingStatus: string, retryable = true) {
+        const { ModelUnavailableError } = await import('../../domain/model-unavailable.js');
+        return new ModelUnavailableError('no eligible Deployment', { blockingStatus }, { retryable });
+    }
+
+    function stored(queuedAgoMs: number) {
+        mockGetJob.mockResolvedValue({
+            jobId: 'job-1',
+            status: 'queued',
+            requestPayload: { request: { model: 'm' } },
+            providerInvocations: [],
+            pollAttempts: 2,
+            pollGeneration: 0,
+            timing: { queuedAt: new Date(Date.now() - queuedAgoMs).toISOString() },
+        });
+    }
+
+    it('waits and is re-driven with a backoff instead of failing', async () => {
+        stored(60_000);
+        mockRunInvoke.mockRejectedValue(await unavailable('provisioning'));
+
+        await runJob(imagePayload, REMAINING_MS);
+
+        expect(mockMarkFailed).not.toHaveBeenCalled();
+        expect(mockMarkProcessing).toHaveBeenLastCalledWith(
+            't-1',
+            'job-1',
+            expect.objectContaining({ pollAttempts: 3, lease: 'release' }),
+        );
+        expect(mockRequeueJob).toHaveBeenCalledWith(
+            expect.objectContaining({ pollGeneration: 1 }),
+            60, // 15 s doubled twice
+        );
+    });
+
+    it('fails once the wait since submission has run out', async () => {
+        stored(2 * 60 * 60 * 1000);
+        mockRunInvoke.mockRejectedValue(await unavailable('provisioning'));
+
+        await runJob(imagePayload, REMAINING_MS);
+
+        expect(mockRequeueJob).not.toHaveBeenCalled();
+        expect(mockMarkFailed).toHaveBeenCalledWith(
+            't-1',
+            'job-1',
+            expect.objectContaining({ code: 'MODEL_UNAVAILABLE' }),
+        );
+    });
+
+    it('still fails at once for a state that does not clear by itself', async () => {
+        stored(60_000);
+        mockRunInvoke.mockRejectedValue(await unavailable('failed'));
+
+        await runJob(imagePayload, REMAINING_MS);
+
+        expect(mockRequeueJob).not.toHaveBeenCalled();
+        expect(mockMarkFailed).toHaveBeenCalled();
+    });
+});

@@ -44,10 +44,11 @@
  *
  * ## The other behaviours worth naming
  *
- * - **Fallback.** `rung === 'fallback'` (equivalently
- *   `body === null`) → `<LegacyEntityDetail/>`. That screen IS the Generic
- *   Fallback View, ladder rung 3. A resolution *error* takes the same path: the
- *   proven floor is the right degradation, not an error page.
+ * - **Fallback.** `rung === 'fallback'` (equivalently `body === null`) → the
+ *   DEFAULT PAGE: a definition generated from what the entity holds
+ *   (`defaultView.ts`), drawn by this same shell. A resolution *error* takes the
+ *   same path. `<LegacyEntityDetail/>` used to be this rung; it remains only as
+ *   the floor for an entity that did not load at all (below).
  * - **An unresolvable entity type takes the fallback too.** When the entity type
  *   cannot be learned at all — both id-only reads failed (a stale link to a
  *   deleted entity, or a 403 on that record), or the entity came back with no
@@ -86,6 +87,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { FetchStatus } from '@tanstack/react-query';
 import { useI18n } from '@/i18n';
 import { LegacyEntityDetail } from '../components/LegacyEntityDetail';
+import { CreateEntityDialog } from '../components/CreateEntityDialog';
 import { LinkRelationshipDialog } from '../components/LinkRelationshipDialog';
 import { MergeEntityDialog } from '../components/MergeEntityDialog';
 import {
@@ -93,13 +95,16 @@ import {
   useContextSummary,
   useDeleteEntity,
   useEntity,
+  useRelationshipTypes,
   useResolvedView,
   type ContextSummary,
 } from '../api';
 import type { Entity } from '../types';
 import { entityCardPlace } from '../model/entityCard';
 import { ViewComposition } from './ViewComposition';
-import { useViewComposition } from './compositionShape';
+import { defaultViewBody } from './defaultView';
+import { useNamespaceLabel } from './activity/useNamespaceLabel';
+import { requiredRelationshipTypesOf, useViewComposition } from './compositionShape';
 import { GraphModal } from './graph/GraphModal';
 import { isGraphLauncherEnabledFor } from './support/supportSectionModel';
 import { EntityAssetPickerPanel } from './metadata/EntityAssetPickerPanel';
@@ -222,10 +227,16 @@ export interface EntityPanelState {
 export function EntityViewRoute({
   entityId,
   panelState,
+  onDesignPage,
 }: {
   entityId: string;
   /** URL-backed panel state from the route; local state when absent (tests, embeds). */
   panelState?: EntityPanelState;
+  /**
+   * Opens the view builder for an entity type. Supplied by the route, which owns
+   * navigation; absent (tests, embeds), "Design this page" is not offered.
+   */
+  onDesignPage?: (entityTypeId: string) => void;
 }) {
   // --- The page-open fan-out: one render pass, three independent reads ----------
   const primedEntityTypeId = usePrimedEntityTypeId(entityId);
@@ -271,11 +282,72 @@ export function EntityViewRoute({
     SHARED composition hook, so the view builder's preview cannot derive them differently
     from the reader — the layout algebra is the part of this feature with the most rules
     in it, and two implementations of it would be two answers.
+
+    The reader also leaves out a section whose only source is a relationship type this
+    tenant does not publish (a platform page binding a package's contract on a tenant that
+    never installed the package). The catalog read is the shared 5-minute one the
+    relationship sections and the jump-chip badges already make, enabled only once a
+    resolved definition holds such a section — so it is never a page-open read — and
+    `undefined` until it has answered, which keeps every section until then.
   */
-  const { sections, arrangement, partition } = useViewComposition(resolved?.body, {
+  /*
+    The default page. Resolution answered and there is no designed view for this type (or
+    resolution failed): the page is drawn from a definition GENERATED from what the entity
+    holds, by the same shell as every designed page. See `defaultView.ts`.
+
+    It needs the entity (its metadata), the summary (which relationship groups have rows)
+    and the catalog (their headings). The first two are page-open reads already; the
+    catalog is the shared 5-minute read every relationship section makes.
+  */
+  const onFallbackRung =
+    entityTypeId !== '' && (isResolutionError || (!isResolutionPending && isFallback(resolved)));
+  const needsRelationshipCatalog =
+    onFallbackRung ||
+    (resolved?.body?.sections ?? []).some(
+      (section) => requiredRelationshipTypesOf(section).length > 0
+    );
+  const relationshipCatalog = useRelationshipTypes({ enabled: needsRelationshipCatalog });
+  const publishedRelationshipTypes = relationshipCatalog.isSuccess
+    ? new Set(relationshipCatalog.data.map((option) => option.id.trim().toLowerCase()))
+    : undefined;
+  const { t: tDefault } = useI18n('entities');
+  const namespaceLabel = useNamespaceLabel({ enabled: onFallbackRung });
+  const defaultEntity = onFallbackRung ? entity : undefined;
+  const defaultSummary = onFallbackRung ? summary : undefined;
+  const defaultCatalog = onFallbackRung ? relationshipCatalog.data : undefined;
+  const defaultBody = useMemo(
+    () =>
+      onFallbackRung
+        ? defaultViewBody({
+            entityTypeId,
+            entity: defaultEntity,
+            summary: defaultSummary,
+            relationshipTypes: defaultCatalog,
+            labels: {
+              otherDetails: tDefault('DETAIL.OTHER_METADATA'),
+              assets: tDefault('VIEW_RENDERER.DEFAULT_PAGE.ASSETS'),
+              relatedEntities: tDefault('VIEW_RENDERER.DEFAULT_PAGE.RELATED_ENTITIES'),
+            },
+            namespaceLabel,
+          })
+        : null,
+    [
+      onFallbackRung,
+      entityTypeId,
+      defaultEntity,
+      defaultSummary,
+      defaultCatalog,
+      tDefault,
+      namespaceLabel,
+    ]
+  );
+  /** The definition this page draws: the resolved one, or the generated default. */
+  const body = onFallbackRung ? (defaultBody ?? undefined) : (resolved?.body ?? undefined);
+  const { sections, arrangement, partition } = useViewComposition(body, {
     entityId,
-    entityType: resolved?.entityType ?? null,
+    entityType: resolved?.entityType ?? (entityTypeId || null),
     version: resolved?.version ?? null,
+    publishedRelationshipTypes,
   });
 
   const telemetry: ViewTelemetryContext = useMemo(
@@ -451,10 +523,31 @@ export function EntityViewRoute({
     isEntityWritable(entity);
   const openMerge = useCallback(() => setMergeOpen(true), []);
 
+  /*
+    Edit (name and aliases), Add relationship, and Design this page: the three things the
+    retired generic screen offered that the shell did not. They live in the header's `⋯`
+    menu, so they are on EVERY entity page: a designed page had no way to rename its
+    entity at all, and could start a link only from an empty relationship section.
+
+    Each is `undefined` when the caller may not do it, and the menu draws nothing for an
+    absent action, so no control claims a permission nobody granted.
+  */
+  const writable = entity !== undefined && isEntityWritable(entity);
+  const [editOpen, setEditOpen] = useState(false);
+  const openEdit = useCallback(() => setEditOpen(true), []);
+  const canEdit = can('update', 'Entity') && writable;
+  const canLinkFromMenu = can('link', 'Entity') && writable;
+  // Offered only where it would change what the reader sees: on a type with no designed
+  // page, to someone who may design one.
+  const canDesignPage = onFallbackRung && onDesignPage !== undefined && can('create', 'EntityView');
+  const designPage = useCallback(() => {
+    onDesignPage?.(entityTypeId);
+  }, [onDesignPage, entityTypeId]);
+
   const [graphOpen, setGraphOpen] = useState(false);
   const openGraph = useCallback(() => setGraphOpen(true), []);
   const closeGraph = useCallback(() => setGraphOpen(false), []);
-  const launcherSection = isGraphLauncherEnabledFor(resolved?.body);
+  const launcherSection = isGraphLauncherEnabledFor(body);
 
   /*
     --- Workflow launch -----------------------------------------
@@ -493,11 +586,36 @@ export function EntityViewRoute({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rung, resolved?.version, entityId]);
 
+  /*
+    The Provenance & activity panel, built once so every branch below mounts the same
+    one. The fallback page had no way to open it: its header carried Edit and Delete
+    only, so an entity of a type with no designed page could not say who made it. A
+    deep link (`?panel=origin`) now opens it there too. It returns `null` while
+    closed, so it adds no page-open read on any branch.
+  */
+  const activityPanel = (
+    <EntityActivityPanel
+      entityId={entityId}
+      entity={entity}
+      tab={panel.panel}
+      focusedActivityId={panel.activity}
+      onTabChange={(tab) => panel.onChange({ panel: tab, activity: panel.activity })}
+      onFocusActivity={(activity) => panel.onChange({ panel: 'activity', activity })}
+      onClose={closeActivity}
+    />
+  );
+  const fallbackPage = (
+    <>
+      <LegacyEntityDetail entityId={entityId} onOpenActivity={openActivity} />
+      {activityPanel}
+    </>
+  );
+
   // Checked BEFORE the pending branch: resolution is disabled without a type, so
   // it is pending and always will be. The floor is what the flag-OFF route shows
   // for these same inputs.
   if (isTypeUnresolvable) {
-    return <LegacyEntityDetail entityId={entityId} />;
+    return fallbackPage;
   }
 
   // Nothing is decided until resolution answers — rendering the legacy screen
@@ -506,10 +624,21 @@ export function EntityViewRoute({
     return <RendererShell />;
   }
 
-  // Rung 3: the retained legacy screen IS the Generic Fallback View. A
-  // resolution error degrades the same way — the floor, never an error page.
-  if (isResolutionError || isFallback(resolved)) {
-    return <LegacyEntityDetail entityId={entityId} />;
+  /*
+    Rung 3, and a resolution error: no designed view. The page is the generated default,
+    drawn below by the same shell (`body` is `defaultBody` here).
+
+    It waits for the two id-only reads, because they are what the default is generated
+    FROM: drawing it before the summary answers would paint a header-only page and then
+    grow sections under the reader.
+
+    The retained screen is the floor for one case only: the entity read did not produce
+    an entity (not found, or failed). That screen owns the not-found and error states, and
+    a generated page about nothing would be worse than either.
+  */
+  if (onFallbackRung) {
+    if (!hasSettled(entityQuery) || !hasSettled(summaryQuery)) return <RendererShell />;
+    if (!entity) return fallbackPage;
   }
 
   markRegionStart('content-region', telemetry);
@@ -527,6 +656,9 @@ export function EntityViewRoute({
       trashEntity={canTrash ? () => void trashEntity() : undefined}
       eraseEntity={canErase ? () => void eraseEntity() : undefined}
       mergeEntity={canMerge ? openMerge : undefined}
+      editEntity={canEdit ? openEdit : undefined}
+      linkRelationship={canLinkFromMenu ? openLinkRelationship : undefined}
+      designPage={canDesignPage ? designPage : undefined}
     >
       <EntityLifecycleBanner entity={entity} />
       {/*
@@ -564,7 +696,7 @@ export function EntityViewRoute({
         page-level surfaces below.
       */}
       <ViewComposition
-        body={resolved?.body}
+        body={body}
         sections={sections}
         arrangement={arrangement}
         partition={partition}
@@ -627,20 +759,16 @@ export function EntityViewRoute({
           wrapper is the structural guarantee and `enabled` is the behavioural one.
         */}
       {graphOpen ? (
-        <GraphModal entityId={entityId} isOpen onClose={closeGraph} graph={resolved?.body?.graph} />
+        <GraphModal entityId={entityId} isOpen onClose={closeGraph} graph={body?.graph} />
       ) : null}
       {mergeOpen && entity ? (
         <MergeEntityDialog isOpen onClose={() => setMergeOpen(false)} entity={entity} />
       ) : null}
-      <EntityActivityPanel
-        entityId={entityId}
-        entity={entity}
-        tab={panel.panel}
-        focusedActivityId={panel.activity}
-        onTabChange={(tab) => panel.onChange({ panel: tab, activity: panel.activity })}
-        onFocusActivity={(activity) => panel.onChange({ panel: 'activity', activity })}
-        onClose={closeActivity}
-      />
+      {/* Mounted only while open, like the dialogs above: a closed one reads nothing. */}
+      {editOpen && entity ? (
+        <CreateEntityDialog isOpen onClose={() => setEditOpen(false)} entity={entity} />
+      ) : null}
+      {activityPanel}
     </ViewSurfaceProvider>
   );
 }

@@ -26,10 +26,12 @@ owns locks, deadlines and status transitions; this driver owns every platform ca
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from aws_lambda_powertools import Logger
@@ -60,7 +62,12 @@ from ..base import (
     check_driver_use,
 )
 from . import scaling
-from .classify import classify_failure, phase_for_status
+from .classify import (
+    DEFAULT_LAUNCH_DEADLINE_SECONDS,
+    classify_failure,
+    launch_state,
+    phase_for_status,
+)
 from .cleanup import (
     CLEANUP_ORDER,
     DEFAULT_ENDPOINT_WAIT_SECONDS,
@@ -78,7 +85,13 @@ from .names import (
     deployment_names,
     io_paths,
 )
-from .quota_cost import QUOTA_SERVICE, SageMakerQuotaCost, endpoint_quota_name
+from .quota_cost import (
+    QUOTA_SERVICE,
+    SageMakerQuotaCost,
+    endpoint_headroom,
+    endpoint_quota_name,
+    usable_pool,
+)
 from .results import (
     SageMakerDrainResult,
     SageMakerObserved,
@@ -113,6 +126,8 @@ REGISTRY_SERVICE = "models"
 PROVISION_GRACE_SECONDS = 30 * 60
 #: The consumer descriptor cache TTL a drain waits out.
 DEFAULT_ROUTE_TTL_SECONDS = 60
+#: How far back the async backlog must read zero before a drain ends early.
+IDLE_LOOKBACK_MINUTES = 5
 #: ``ProductionVariant.VariantInstanceProvisionTimeoutInSeconds`` bounds (boto3 model).
 _PROVISION_TIMEOUT_RANGE = (300, 3600)
 
@@ -207,6 +222,7 @@ class SageMakerAsyncDriver(RuntimeDriver):
         poll_seconds: int = 15,
         measured_latency: LatencyEstimate | None = None,
         environ: Mapping[str, str] | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         """Every collaborator is injectable; ``None`` builds the production one lazily.
 
@@ -229,6 +245,7 @@ class SageMakerAsyncDriver(RuntimeDriver):
         self._poll = poll_seconds
         self._measured_latency = measured_latency
         self._environ = environ
+        self._clock = clock
         self._cache: dict[str, Any] = {}
 
     # -- lazily built collaborators ----------------------------------------------
@@ -713,7 +730,7 @@ class SageMakerAsyncDriver(RuntimeDriver):
                 return "present", None
             row = self._row(step, deployment_id)
             self._register(row, step.params["arn"])
-            sm.create_endpoint_config(**request)
+            sm.create_endpoint_config(**self._fit_pool_to_quota(request))
             return "created", row
         if op == Op.CREATE_ENDPOINT:
             existing = self._describe_endpoint(name)
@@ -767,6 +784,42 @@ class SageMakerAsyncDriver(RuntimeDriver):
             scaling.put_alarm(self.clients, request, arn)
             return "created", row
         raise ValueError(f"unknown step operation {op!r}")
+
+    def _fit_pool_to_quota(self, request: dict[str, Any]) -> dict[str, Any]:
+        """The endpoint-config request naming only pool types that have quota headroom.
+
+        SageMaker refuses a whole InstancePools endpoint (ResourceLimitExceeded) when any
+        listed type has no headroom, and quota can change between preview and create. Order
+        is kept; a pool left with one type becomes a plain ``InstanceType`` variant. Types
+        whose quota cannot be read are kept. Raises when no listed type has headroom.
+        """
+        variant = request["ProductionVariants"][0]
+        pools = variant.get("InstancePools")
+        if not pools:
+            return request
+        ordered = [p["InstanceType"] for p in sorted(pools, key=lambda p: p["Priority"])]
+        headroom = endpoint_headroom(self.clients.service_quotas, self.clients.sagemaker, ordered)
+        usable = usable_pool(ordered, headroom)
+        if not usable:
+            raise DriverError(
+                ErrorCode.QUOTA_EXCEEDED,
+                "no instance type in the pool has endpoint quota headroom: "
+                + ", ".join(f"{t} ({headroom.get(t)} free)" for t in ordered),
+            )
+        if usable == ordered:
+            return request
+        _logger.warning(
+            "dropping pool types without quota headroom",
+            extra={"dropped": [t for t in ordered if t not in usable], "kept": usable},
+        )
+        fitted = {k: v for k, v in variant.items() if k != "InstancePools"}
+        if len(usable) == 1:
+            fitted["InstanceType"] = usable[0]
+        else:
+            fitted["InstancePools"] = [
+                {"InstanceType": t, "Priority": i} for i, t in enumerate(usable, start=1)
+            ]
+        return {**request, "ProductionVariants": [fitted]}
 
     @staticmethod
     def _scaling_names(step: PlanStep) -> DeploymentNames:
@@ -879,8 +932,12 @@ class SageMakerAsyncDriver(RuntimeDriver):
                 phase="absent", present=present, policies_present=policies_present
             )
         phase = phase_for_status(status)
-        reason, kind = None, None
-        if phase == "failed":
+        reason, kind, stalled = None, None, False
+        if status == "Creating":
+            launch, reason = self._launch_state(deployment, endpoint)
+            if launch == "stalled":
+                phase, kind, stalled = "failed", "waiting_for_capacity", True
+        if phase == "failed" and not stalled:
             failure = classify_failure(endpoint.get("FailureReason"))
             kind = failure.kind
             reason = f"{failure.kind}: {failure.reason}"
@@ -904,9 +961,90 @@ class SageMakerAsyncDriver(RuntimeDriver):
             endpoint_status=status,
             endpoint_config_name=config_name,
             failure_kind=kind,
+            capacity_stall=stalled,
             present=present,
             policies_present=policies_present,
         )
+
+    def _instance_started(self, endpoint: Mapping[str, Any]) -> bool:
+        """Whether SageMaker has launched an instance for a ``Creating`` endpoint.
+
+        True with a ``CurrentInstanceCount`` or, once an instance runs, a log stream in
+        ``/aws/sagemaker/Endpoints/<name>``. Anything this cannot read (no permission, a
+        throttle) counts as started: a stall is only declared on positive evidence.
+        """
+        for v in endpoint.get("ProductionVariants") or []:
+            if int(v.get("CurrentInstanceCount") or 0) > 0:
+                return True
+        group = f"/aws/sagemaker/Endpoints/{endpoint['EndpointName']}"
+        try:
+            found = self.clients.logs.describe_log_streams(logGroupName=group, limit=1)
+        except ClientError as exc:
+            return not is_not_found(exc)
+        except Exception:  # noqa: BLE001 — unknown is not a stall
+            return True
+        return bool(found.get("logStreams"))
+
+    def _launch_state(
+        self, deployment: DeploymentRecord, endpoint: Mapping[str, Any]
+    ) -> tuple[str, str | None]:
+        """The launch state of a ``Creating`` endpoint and the reason to show for it."""
+        created = endpoint.get("CreationTime")
+        if not isinstance(created, datetime):
+            return "started", None
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        age = (self._clock() - created).total_seconds()
+        deadline = int(
+            deployment.config.get(
+                "capacity_launch_deadline_seconds", DEFAULT_LAUNCH_DEADLINE_SECONDS
+            )
+        )
+        # Ask CloudWatch only once the answer can matter.
+        cheap = launch_state(age_seconds=age, deadline_seconds=deadline, instance_started=False)
+        if cheap == "launching":
+            return "launching", None
+        if self._instance_started(endpoint):
+            return "started", None
+        types = ", ".join(self._pools(deployment.config))
+        if cheap == "stalled":
+            minutes = max(int(age // 60), 1)
+            return (
+                "stalled",
+                f"waiting_for_capacity: no GPU capacity for {types} after {minutes} min "
+                "(SageMaker started no instance)",
+            )
+        since = created.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        return "waiting", f"waiting for a machine since {since}, trying {types}"
+
+    def _billing(self, deployment: DeploymentRecord, s: Any) -> dict[str, str]:
+        pools = self._pools(deployment.config)
+        billing = {
+            "basis": "instance_hour",
+            "instanceType": pools[0],
+            "region": s.region,
+            "accountId": s.account_id,
+        }
+        if len(pools) > 1:
+            # The ordered list, so readers know a pool is in play and resolve the type
+            # that served: the first listed is only the one SageMaker tries first.
+            billing["instanceTypes"] = ",".join(pools)
+            # Each type's hardware, so a reader matches the hardware a serving container
+            # reports (result.json `hardware`) to the type that actually ran the job.
+            from ...hub_package import INSTANCES  # noqa: PLC0415
+
+            facts = {
+                t: {
+                    "gpuCount": INSTANCES[t].host_gpus or INSTANCES[t].gpu_count,
+                    "vramBytes": INSTANCES[t].vram_bytes,
+                    "hostMemoryBytes": INSTANCES[t].host_memory_bytes,
+                }
+                for t in pools
+                if t in INSTANCES
+            }
+            if facts:
+                billing["instancePoolFacts"] = json.dumps(facts, separators=(",", ":"))
+        return billing
 
     def build_descriptor(
         self, deployment: DeploymentRecord, observed: Observed
@@ -926,12 +1064,7 @@ class SageMakerAsyncDriver(RuntimeDriver):
             gateway=None,
             io=self._io_for(deployment).descriptor(),
             invocation_timeout_seconds=int(deployment.config["invocation_timeout_seconds"]),
-            billing={
-                "basis": "instance_hour",
-                "instanceType": self._pools(deployment.config)[0],
-                "region": s.region,
-                "accountId": s.account_id,
-            },
+            billing=self._billing(deployment, s),
         )
 
     def probe(self, deployment: DeploymentRecord) -> ProbeResult:
@@ -1192,6 +1325,38 @@ class SageMakerAsyncDriver(RuntimeDriver):
             drain_bound_seconds=self._route_ttl + in_flight,
         )
 
+    def in_flight_idle(self, deployment: DeploymentRecord) -> bool:
+        """True when no async request is queued or running on the endpoint.
+
+        Read after :meth:`drain` has stopped routing and waited the routing TTL, so nothing new
+        can arrive. ``ApproximateBacklogSize`` counts the requests queued and those being
+        processed; it must read zero over the last ``IDLE_LOOKBACK_MINUTES``. Anything
+        unreadable is "not idle": the worker then waits out the full in-flight bound. No datapoint
+        at all (an endpoint scaled to zero publishes none) counts as idle.
+        """
+        endpoint = (deployment.physical_names or {}).get(PhysicalName.ENDPOINT)
+        if not endpoint:
+            return True  # never created
+        try:
+            described = self._describe_endpoint(endpoint)
+            # Gone or Failed: nothing is serving, so nothing is in flight.
+            if described is None or described.get("EndpointStatus") == "Failed":
+                return True
+            end = datetime.now(UTC)
+            resp = self.clients.cloudwatch.get_metric_statistics(
+                Namespace="AWS/SageMaker",
+                MetricName="ApproximateBacklogSize",
+                Dimensions=[{"Name": "EndpointName", "Value": endpoint}],
+                StartTime=end - timedelta(minutes=IDLE_LOOKBACK_MINUTES),
+                EndTime=end,
+                Period=60,
+                Statistics=["Maximum"],
+            )
+        except Exception as exc:  # noqa: BLE001 — unknown is not idle
+            _logger.warning("backlog unreadable", extra={"endpoint": endpoint, "error": repr(exc)})
+            return False
+        return all(float(p.get("Maximum") or 0) == 0 for p in resp.get("Datapoints", []))
+
     def _deployment_rows(self, deployment: DeploymentRecord) -> list[RegistryRow]:
         """Every row this Deployment can hold: the recorded names plus what the endpoint uses."""
         did = deployment.deployment_id
@@ -1230,6 +1395,9 @@ class SageMakerAsyncDriver(RuntimeDriver):
         return rows
 
     def delete(self, deployment: DeploymentRecord) -> DeleteResult:
+        if not deployment.physical_names:
+            # Names are written before anything is created: with none, nothing exists.
+            return DeleteResult(deleted=[], remaining_registry_rows=[])
         rows = self._deployment_rows(deployment)
         deleted: list[str] = []
         remaining: list[RegistryRow] = []

@@ -164,5 +164,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `content_index_store`, `content_indexes`, `content_mapping`, `dynamo_utils`, `event_constants`, `events`, `exceptions`, `health_route`, `id_utils`, `mapping_tokens`, `models`, `pagination`, `reserved_tenants`, `runtime_registry`, `schema_client`, `tenant_index`, `time_utils`
+`(root)`, `content_index_store`, `content_indexes`, `content_mapping`, `document_events`, `dynamo_utils`, `event_constants`, `events`, `exceptions`, `health_route`, `id_utils`, `mapping_tokens`, `models`, `pagination`, `reserved_tenants`, `runtime_registry`, `schema_client`, `tenant_index`, `time_utils`
 <!-- generated:facts:end -->

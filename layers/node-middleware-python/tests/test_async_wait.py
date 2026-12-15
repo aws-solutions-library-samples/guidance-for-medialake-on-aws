@@ -1109,3 +1109,30 @@ class TestWaveInputSourceAssembly:
         }
         assert result["status"] == "waiting"
         assert result["job_id"] == "job-upstream-999"
+
+
+class TestMissingInputJsonIsNotAWarning:
+    """A downstream wait node has no input.json of its own; that is normal.
+
+    Found by post-deploy validation: every wait-node run logged "Failed to read
+    input.json" at WARNING with NoSuchKey, which buried real read failures.
+    """
+
+    def test_no_such_key_is_a_missing_object(self):
+        from botocore.exceptions import ClientError
+        from node_middleware.async_wait import _is_missing_object
+
+        exc = ClientError({"Error": {"Code": "NoSuchKey", "Message": "x"}}, "GetObject")
+        assert _is_missing_object(exc)
+
+    def test_access_denied_is_not(self):
+        from botocore.exceptions import ClientError
+        from node_middleware.async_wait import _is_missing_object
+
+        exc = ClientError({"Error": {"Code": "AccessDenied", "Message": "x"}}, "GetObject")
+        assert not _is_missing_object(exc)
+
+    def test_a_corrupt_body_is_not(self):
+        from node_middleware.async_wait import _is_missing_object
+
+        assert not _is_missing_object(ValueError("Expecting value: line 1 column 1"))

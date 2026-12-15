@@ -1,0 +1,14 @@
+api_version: medialake.release/v1
+released_at: 2026-12-11
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Video MediaConvert cannot read is transcoded to a ProRes mezzanine first. After Media Info
+  a branch matches video.codec_id against the codecs MediaConvert refused on a dev
+  deployment (FFV1, FFVHuff, UT Video, MagicYUV, Snow, ZMBV, ProRes in Matroska); a match
+  runs video-mezzanine, copies the ProRes .mov to the managed plane and registers it as
+  master/mezzanine. A second Media Info joins both paths and probes the mezzanine when there
+  is one, else the original, and both MediaConvert jobs read what it probed. The audio proxy
+  and technical metadata still come from the original.

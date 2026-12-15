@@ -63,6 +63,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:  # noqa: ARG
     bucket_name = args.get("bucketName", "")
     import_history = str(args.get("importHistory", "")).lower() == "true"
     max_versions = int(args.get("maxVersions") or 0)
+    # The connector's include/exclude filter, passed on as the engine wrote it; the
+    # processor applies it (this function carries no platform code).
+    prefix_filter = args.get("prefixFilter") or ""
     results: list[dict[str, str]] = []
     skipped = 0
     for task in event.get("tasks") or []:
@@ -103,6 +106,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:  # noqa: ARG
                         ),
                         "importHistory": import_history,
                         "maxVersions": max_versions,
+                        **({"prefixFilter": prefix_filter} if prefix_filter else {}),
                     }
                 ),
             )

@@ -32,6 +32,7 @@ from dataclasses import asdict
 
 import pytest
 from domain.events import BlockPresentationUpdated, BlockVersionPublished
+from domain.field_summary import within_budget
 
 #: EventBridge's hard cap on an event detail.
 _EVENTBRIDGE_DETAIL_LIMIT = 256 * 1024
@@ -74,6 +75,28 @@ def _large_mapping(field_count: int) -> tuple[dict, list[str], dict[str, str]]:
     return mapping, names, {name: f"fld-{'0' * 28}{i:04d}" for i, name in enumerate(names)}
 
 
+def _summary_at_budget() -> list[dict]:
+    """The largest field summary ``within_budget`` keeps: one entry at a time until the next
+    would not fit."""
+    summary: list[dict] = []
+    for i in range(10_000):
+        candidate = summary + [
+            {
+                "name": f"field{'N' * 40}{i:04d}",
+                "display_name": "d" * 128,
+                "type": "enum",
+                "allowed_values": [f"value-{'v' * 24}{j:02d}" for j in range(16)],
+                "required": False,
+                "editable": True,
+                "system_defined": False,
+            }
+        ]
+        if within_budget(candidate) is None:
+            return summary
+        summary = candidate
+    raise AssertionError("the budget never closed")
+
+
 def test_a_maximal_publish_event_fits_with_headroom() -> None:
     mapping, queryable, field_ids = _large_mapping(200)
     event = BlockVersionPublished(
@@ -90,6 +113,9 @@ def test_a_maximal_publish_event_fits_with_headroom() -> None:
         presentation=_maximal_presentation(),
         relationship={},
         key_policy=["k" * 128] * 8,
+        # The field summary at its byte budget — the most a publish can carry,
+        # because a larger one is dropped before emission.
+        fields=_summary_at_budget(),
         content_hash="h" * 64,
         updated_at="2026-09-08T00:00:00+00:00",
     )

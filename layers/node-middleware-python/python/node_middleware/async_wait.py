@@ -202,6 +202,15 @@ def _extract_context(event: dict[str, Any]) -> dict[str, Any]:
     return ctx_dict
 
 
+def _is_missing_object(exc: Exception) -> bool:
+    """Whether ``exc`` means the S3 object does not exist (rather than a real failure)."""
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        code = str((response.get("Error") or {}).get("Code", ""))
+        return code in ("NoSuchKey", "404", "NotFound")
+    return type(exc).__name__ == "NoSuchKey"
+
+
 def _read_input_json(s3_client: Any, bucket: str, key: str) -> dict[str, Any]:
     """Read and parse input.json from S3."""
     resp = s3_client.get_object(Bucket=bucket, Key=key)
@@ -658,7 +667,15 @@ def async_wait_handler(
         try:
             raw_input = _read_input_json(s3_client, bucket, key)
         except Exception as exc:
-            log.warning("Failed to read input.json, using empty input", extra={"error": str(exc)})
+            # A missing input.json is the normal case for a downstream wait node, so
+            # it is not worth a warning on every run. Anything else (access, KMS,
+            # a corrupt body) still is.
+            if _is_missing_object(exc):
+                log.debug("No input.json for this node, using empty input")
+            else:
+                log.warning(
+                    "Failed to read input.json, using empty input", extra={"error": str(exc)}
+                )
             raw_input = {}
 
         inputs = raw_input.get("data", {}) if isinstance(raw_input, dict) else {}
@@ -790,7 +807,7 @@ def register_job_wait(
     """Park a ``node_handler`` task-token node on one external job.
 
     The ``async_wait_handler`` decorator above is the whole wait node; this is the
-    SAME registration (phases 5-6: ``pending_jobs`` record, then the completion
+    SAME registration (the ``pending_jobs`` record, then the completion
     buffer) for a node that is ALSO a regular ``node_handler`` — one that submits
     the job itself and then suspends on the iteration's token. That is the shape
     a per-item async job needs under ``map-items``: the compiler gives a

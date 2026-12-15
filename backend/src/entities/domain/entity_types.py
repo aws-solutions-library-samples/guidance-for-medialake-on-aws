@@ -82,6 +82,10 @@ class EntityTypePresentation:
     #: because this dataclass is frozen and a mutable default on a shared instance is how
     #: one type's columns end up on another's.
     list_columns: tuple[str, ...] = ()
+    #: The geo display role — the type's ``geoPoint`` field. A related entity's map
+    #: reads the point the read plane copied from it; carried here so a builder can
+    #: tell which counterpart types can be plotted at all.
+    geo_field: str | None = None
 
     def is_empty(self) -> bool:
         """True when the block carries nothing — i.e. the type has no Block.
@@ -102,6 +106,7 @@ class EntityTypePresentation:
                 self.thumbnail_field,
                 self.color,
                 self.list_columns,
+                self.geo_field,
             )
         )
 
@@ -132,6 +137,9 @@ class EntityType:
     status: str = STATUS_ACTIVE
     source_schema_id: str | None = None
     presentation: EntityTypePresentation | None = None
+    #: External ontology terms this type corresponds to (``omc:NarrativeLocation``).
+    #: An interop annotation shown as a chip; nothing enforces it.
+    ontology_refs: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------

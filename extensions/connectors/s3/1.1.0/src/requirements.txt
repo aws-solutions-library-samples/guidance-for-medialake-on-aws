@@ -1,0 +1,9 @@
+# S3 Connector Dependencies
+aws-lambda-powertools[all]>=2.32.0
+pydantic>=2.5.0
+# S3 GetPart (s3.get_part) first shipped in the public SDK in 1.44.15. Pinned and
+# bundled because the Lambda runtime's own boto3 is older and has no get_part.
+# 1.44.15 also carries eventbridgev2 (EventsV2), which first shipped in 1.44.0.
+boto3==1.44.15
+botocore==1.44.15
+python-magic

@@ -1,4 +1,4 @@
-"""System settings and collection type routes."""
+"""System settings routes."""
 
 import os
 
@@ -8,7 +8,6 @@ from aws_lambda_powertools.metrics import MetricUnit, Metrics
 from repository import ConfigRepository
 from models import (
     SystemSettingsResponse,
-    CollectionTypeResponse,
     UpdateSystemSettingsRequest,
 )
 from shared_utilities import json_response, get_current_context, parse_request_body
@@ -73,16 +72,3 @@ def update_system_settings():
     updated = repository.update_system_settings("default", changes, actor=actor)
     response = SystemSettingsResponse.from_domain(updated)
     return json_response(response.model_dump(mode="json", by_alias=True))
-
-
-@app.get("/config/collection-types")
-@tracer.capture_method
-def list_collection_types():
-    """List collection types."""
-    metrics.add_metric(name="ListCollectionTypes", unit=MetricUnit.Count, value=1)
-    types = repository.get_collection_types("default")
-    items = [
-        CollectionTypeResponse.from_domain(ct).model_dump(mode="json", by_alias=True)
-        for ct in types
-    ]
-    return json_response(items)

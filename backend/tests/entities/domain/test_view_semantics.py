@@ -109,7 +109,7 @@ class TestTheBaselineIsClean:
 class TestInertConfiguration:
     """ENTITYVIEW-012 — a section must not carry a block its component ignores."""
 
-    def test_a_relationship_profile_on_a_timeline_is_inert(self):
+    def test_a_relationship_profile_on_a_field_group_is_inert(self):
         # Two shipped seeds did exactly this and the sections rendered nothing.
         # The closed schema cannot express it.
         findings = validate_semantics(
@@ -117,7 +117,7 @@ class TestInertConfiguration:
                 sections=[
                     {
                         "id": "t",
-                        "component": "timeline",
+                        "component": "field-group",
                         "bindings": {"fields": ["birthDate"]},
                         "relationshipProfile": {"relationshipType": "appearsIn"},
                     }
@@ -127,6 +127,44 @@ class TestInertConfiguration:
         )
         assert "ENTITYVIEW-012" in _codes(findings)
         assert findings[0].field == "sections.0.relationshipProfile"
+
+    def test_a_relationship_profile_on_a_timeline_or_map_is_a_source_not_inert(self):
+        for component in ("timeline", "map"):
+            findings = validate_semantics(
+                _definition(
+                    sections=[
+                        {
+                            "id": "t",
+                            "component": component,
+                            "relationshipProfile": {"relationshipType": "appearsIn"},
+                        }
+                    ]
+                ),
+                RESOLVED,
+            )
+            assert not [
+                f
+                for f in findings
+                if f.code == "ENTITYVIEW-012" and "relationshipProfile" in f.field
+            ], component
+
+    def test_a_size_preset_off_the_map_is_inert(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "g",
+                        "component": "field-group",
+                        "bindings": {"fields": ["birthDate"]},
+                        "style": {"size": "hero"},
+                    }
+                ]
+            ),
+            RESOLVED,
+        )
+        assert [f.field for f in findings if f.code == "ENTITYVIEW-012"] == [
+            "sections.0.style.size"
+        ]
 
     def test_a_relationship_profile_on_the_inline_entity_graph_is_inert(self):
         """`entity-graph` is EVERY relationship type at once — which is the whole reason

@@ -15,10 +15,10 @@ def test_tenant_eraser_writes_marker_and_deletes_prefix(aws):
     store = rs.RunStore(s3_client=aws["s3"])
     # seed two run-store objects for the tenant
     aws["s3"].put_object(
-        Bucket="test-agent-runs", Key="runs/t-1/run-1/model-calls/0/request.json", Body=b"a"
+        Bucket="test-agent-runs", Key="agent-runs/t-1/run-1/model-calls/0/request.json", Body=b"a"
     )
     aws["s3"].put_object(
-        Bucket="test-agent-runs", Key="runs/t-1/run-2/model-calls/0/request.json", Body=b"b"
+        Bucket="test-agent-runs", Key="agent-runs/t-1/run-2/model-calls/0/request.json", Body=b"b"
     )
     eraser = archive.TenantRunEraser(run_repository=run_repo, run_store=store, clock=FixedClock())
     result = eraser.erase_tenant("t-1")
@@ -27,7 +27,7 @@ def test_tenant_eraser_writes_marker_and_deletes_prefix(aws):
     # marker stands, so the archiver will now skip the tenant
     assert run_repo.erased_marker("t-1") is not None
     # prefix is empty
-    listed = aws["s3"].list_objects_v2(Bucket="test-agent-runs", Prefix="runs/t-1/")
+    listed = aws["s3"].list_objects_v2(Bucket="test-agent-runs", Prefix="agent-runs/t-1/")
     assert listed.get("KeyCount", 0) == 0
 
 

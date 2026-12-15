@@ -20,6 +20,9 @@ import {
   WAVE_NODE_WIDTH,
   WAVE_NODE_HEIGHT,
   WAVE_PADDING,
+  toCanvasNodeStatus,
+  rootFailureStepName,
+  waveStatusCounts,
   type CanvasNodeStatus,
 } from '../canvasExecutionModel';
 
@@ -181,6 +184,7 @@ describe('wave group boxes (synthetic Parallel containers)', () => {
     const box = boxes[0];
     expect(box.waveNumber).toBe('1');
     expect(box.status).toBe('succeeded');
+    expect(box.memberIds).toHaveLength(2);
     // min corner: (300,0) minus padding; extent covers both nodes + footprint.
     expect(box.position).toEqual({ x: 300 - WAVE_PADDING, y: -WAVE_PADDING });
     expect(box.width).toBe(WAVE_NODE_WIDTH + 2 * WAVE_PADDING);
@@ -203,5 +207,69 @@ describe('wave group boxes (synthetic Parallel containers)', () => {
     expect(waveNumberFromName('Wave_2')).toBe('2');
     expect(waveNumberFromName('Wave_1_2')).toBe('1');
     expect(waveNumberFromName('CustomGroup')).toBeNull();
+  });
+});
+
+describe('run outcome on the canvas node', () => {
+  it('keeps stopped, timed-out and skipped apart from failed', () => {
+    // The whole point: a sibling Step Functions stopped is not a second failure.
+    expect(toCanvasNodeStatus('failed')).toBe('error');
+    expect(toCanvasNodeStatus('aborted')).toBe('aborted');
+    expect(toCanvasNodeStatus('timed_out')).toBe('timed_out');
+    expect(toCanvasNodeStatus('skipped')).toBe('skipped');
+  });
+
+  it('maps the rest onto the authoring vocabulary', () => {
+    expect(toCanvasNodeStatus('running')).toBe('running');
+    expect(toCanvasNodeStatus('succeeded')).toBe('success');
+    expect(toCanvasNodeStatus('reused')).toBe('success');
+    expect(toCanvasNodeStatus('pending')).toBe('idle');
+    expect(toCanvasNodeStatus(undefined)).toBe('idle');
+    expect(toCanvasNodeStatus('something-new')).toBe('idle');
+  });
+});
+
+describe('rootFailureStepName', () => {
+  const parallel = [
+    { stepName: 'Wave_2', status: 'failed', isWave: true, endTime: '2026-08-08T10:00:05Z' },
+    { stepName: 'a', status: 'failed', endTime: '2026-08-08T10:00:05Z' },
+    { stepName: 'b', status: 'aborted', endTime: '2026-08-08T10:00:05Z' },
+    { stepName: 'c', status: 'succeeded', endTime: '2026-08-08T10:00:03Z' },
+  ];
+
+  it('names the failed step, never a stopped sibling or the wave around it', () => {
+    expect(rootFailureStepName(parallel)).toBe('a');
+  });
+
+  it('prefers the state the execution record names', () => {
+    const two = [
+      { stepName: 'first', status: 'failed', endTime: '2026-08-08T10:00:01Z' },
+      { stepName: 'named', status: 'failed', endTime: '2026-08-08T10:00:09Z' },
+    ];
+    expect(rootFailureStepName(two, 'named')).toBe('named');
+  });
+
+  it('ignores a named state that did not fail and takes the earliest failure', () => {
+    const two = [
+      { stepName: 'late', status: 'failed', endTime: '2026-08-08T10:00:09Z' },
+      { stepName: 'early', status: 'timed_out', endTime: '2026-08-08T10:00:01Z' },
+      { stepName: 'no_end', status: 'failed' },
+    ];
+    expect(rootFailureStepName(two, 'Wave_2')).toBe('early');
+  });
+
+  it('is undefined when nothing failed', () => {
+    expect(rootFailureStepName([{ stepName: 'ok', status: 'succeeded' }])).toBeUndefined();
+    expect(rootFailureStepName([{ stepName: 'b', status: 'aborted' }])).toBeUndefined();
+  });
+});
+
+describe('waveStatusCounts', () => {
+  it('counts only the endings worth a label', () => {
+    expect(waveStatusCounts(['error', 'aborted', 'aborted', 'success', 'idle', undefined])).toEqual(
+      { failed: 1, timedOut: 0, aborted: 2 }
+    );
+    expect(waveStatusCounts(['timed_out'])).toEqual({ failed: 0, timedOut: 1, aborted: 0 });
+    expect(waveStatusCounts([])).toEqual({ failed: 0, timedOut: 0, aborted: 0 });
   });
 });

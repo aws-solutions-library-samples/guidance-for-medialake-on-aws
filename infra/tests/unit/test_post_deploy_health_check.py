@@ -261,6 +261,13 @@ class TestServiceTenantHeader:
 
         monkeypatch.setattr(check, "_identity_proof_module", lambda: _Proof)
 
+        class _CallerProof:
+            @staticmethod
+            def add_caller_proof(request, _credentials):
+                request.headers["X-ML-Caller-Proof"] = "caller-proof"
+
+        monkeypatch.setattr(check, "_caller_proof_module", lambda: _CallerProof)
+
         class _Response:
             status = 200
 
@@ -278,6 +285,15 @@ class TestServiceTenantHeader:
         check.signed_post(_Session(), "https://api/x", "us-east-1", "tenant-abc")
         assert captured["headers"]["X-Tenant-ID"] == "tenant-abc"
         assert captured["headers"]["X-ML-Identity-Proof"] == "proof"
+        assert captured["headers"]["X-ML-Caller-Proof"] == "caller-proof"
+
+    def test_the_check_role_tenant_is_the_default_tenant(self, check):
+        from stacks.platform_console_service_stack import POST_DEPLOY_CHECK_TENANT_ID
+
+        assert POST_DEPLOY_CHECK_TENANT_ID == check.DEFAULT_TENANT_ID
+
+    def test_the_real_caller_proof_module_loads_by_path(self, check):
+        assert check._caller_proof_module().PROOF_HEADER == "X-ML-Caller-Proof"
 
 
 class TestConfiguredRegion:

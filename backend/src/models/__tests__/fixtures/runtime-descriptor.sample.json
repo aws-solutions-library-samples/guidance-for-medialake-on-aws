@@ -123,7 +123,9 @@
           "billing": {
             "accountId": "123456789012",
             "basis": "instance_hour",
+            "instancePoolFacts": "{\"ml.g5.xlarge\":{\"gpuCount\":1,\"vramBytes\":24000000000,\"hostMemoryBytes\":0},\"ml.g6.xlarge\":{\"gpuCount\":1,\"vramBytes\":24000000000,\"hostMemoryBytes\":0}}",
             "instanceType": "ml.g5.xlarge",
+            "instanceTypes": "ml.g5.xlarge,ml.g6.xlarge",
             "region": "eu-west-1"
           },
           "deployment_id": "01JC8ZK0000000000000000002",
@@ -195,6 +197,7 @@
             "text": null,
             "trust": "tested",
             "trust_evidence": null,
+            "upscale": null,
             "vision": null
           },
           "desired_version": "1.0.0",
@@ -654,8 +657,14 @@
                 "basis": {
                   "S": "instance_hour"
                 },
+                "instancePoolFacts": {
+                  "S": "{\"ml.g5.xlarge\":{\"gpuCount\":1,\"vramBytes\":24000000000,\"hostMemoryBytes\":0},\"ml.g6.xlarge\":{\"gpuCount\":1,\"vramBytes\":24000000000,\"hostMemoryBytes\":0}}"
+                },
                 "instanceType": {
                   "S": "ml.g5.xlarge"
+                },
+                "instanceTypes": {
+                  "S": "ml.g5.xlarge,ml.g6.xlarge"
                 },
                 "region": {
                   "S": "eu-west-1"
@@ -840,6 +849,9 @@
                   "S": "tested"
                 },
                 "trust_evidence": {
+                  "NULL": true
+                },
+                "upscale": {
                   "NULL": true
                 },
                 "vision": {

@@ -197,7 +197,7 @@ The run lists use two overloaded index entries per run: one per tenant and actor
 tenant, both sorted by start time and run identifier. Interrupts and actions carry an index
 entry by their own identifier, so a read by identifier needs no run. Sessions and registry rows
 carry a tenant-wide index entry, so the tenant eraser lists a tenant's rows without a scan.
-Large content lives in the run store bucket under `runs/{tenantId}/{runId}/`.
+Large content lives in the run store, the `agent-runs/{tenantId}/{runId}/` prefix of the shared runtime-data bucket.
 
 ## Interfaces
 

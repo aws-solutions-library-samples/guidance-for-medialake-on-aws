@@ -1855,9 +1855,7 @@
       "filterable": true,
       "allowed_values": [
         "unknown_recurring_identity",
-        "human_person",
-        "fictional_character",
-        "animated_character"
+        "human_person"
       ]
     },
     {
@@ -2031,6 +2029,368 @@
       "field_type": "string",
       "searchable": true,
       "editable": true
+    },
+    {
+      "field_id": "fld-62616203-0966-4d95-b2d8-7555045b17f5",
+      "name": "releaseYear",
+      "display_name": "Release Year",
+      "field_type": "integer",
+      "editable": true,
+      "filterable": true,
+      "sortable": true,
+      "match": [
+        "exact"
+      ]
+    },
+    {
+      "field_id": "fld-d23b40d4-1b35-4417-ad61-0a140cdda122",
+      "name": "productionCompany",
+      "display_name": "Production Company",
+      "field_type": "string",
+      "editable": true,
+      "searchable": true,
+      "filterable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-ccca960a-6423-44f0-b342-5354f6566b46",
+      "name": "sceneNumber",
+      "display_name": "Scene Number",
+      "field_type": "string",
+      "description": "The scene's number as the script or the slate writes it — a string, because inserted and omitted scenes are numbered 12A, A12 and 12-13.",
+      "editable": true,
+      "filterable": true,
+      "sortable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-2b0559bc-45dd-434b-b185-fcbefa180682",
+      "name": "slugline",
+      "display_name": "Slugline",
+      "field_type": "string",
+      "description": "The scene heading exactly as written (EXT. EXAMPLE HOUSE - DAY). The parsed parts live in intExt and timeOfDay; this keeps what they could not hold.",
+      "editable": true,
+      "searchable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-ce4246c2-da5b-4405-8b25-c9a55af0e586",
+      "name": "intExt",
+      "display_name": "Interior / Exterior",
+      "field_type": "enum",
+      "allowed_values": [
+        "INT",
+        "EXT",
+        "INT-EXT",
+        "EST"
+      ],
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-cdb0b38d-429c-43ec-8469-1d355c3b6b21",
+      "name": "timeOfDay",
+      "display_name": "Time of Day",
+      "field_type": "enum",
+      "allowed_values": [
+        "DAY",
+        "NIGHT",
+        "DAWN",
+        "DUSK",
+        "MORNING",
+        "EVENING",
+        "CONTINUOUS",
+        "LATER"
+      ],
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-76b104f0-6cb5-4ab4-ae06-a6311fba91c8",
+      "name": "sceneName",
+      "display_name": "Scene Name",
+      "field_type": "string",
+      "editable": true,
+      "searchable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-8cb33c15-1286-49c7-aaae-4a941c949f3e",
+      "name": "pageRef",
+      "display_name": "Page",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-c9b8dca3-aa8d-4089-8d94-f90492e80dd3",
+      "name": "sceneHeader",
+      "display_name": "Scene Header",
+      "field_type": "string",
+      "description": "The production's own heading for the scene (OMC ProductionScene).",
+      "editable": true,
+      "searchable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-a32815b6-25e4-4e2a-a661-6eec68eae681",
+      "name": "sceneDescriptor",
+      "display_name": "Scene Descriptor",
+      "field_type": "string",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-6128a014-93d5-4e34-9db8-d208f52aae28",
+      "name": "isPickup",
+      "display_name": "Pickup",
+      "field_type": "boolean",
+      "description": "Shot after principal photography to complete or repair the scene.",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-b9c95bda-36b0-4207-ad56-0045969def11",
+      "name": "shootDate",
+      "display_name": "Shoot Date",
+      "field_type": "date",
+      "editable": true,
+      "filterable": true,
+      "sortable": true,
+      "match": [
+        "exact"
+      ]
+    },
+    {
+      "field_id": "fld-4f848e6b-6d89-4101-814f-f9b5183bba18",
+      "name": "productionUnit",
+      "display_name": "Unit",
+      "field_type": "string",
+      "description": "The shooting unit (Main Unit, Second Unit, Splinter).",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-863b2b09-715f-4cf9-9d96-28886ac18b35",
+      "name": "callTime",
+      "display_name": "Call Time",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-b99dfedd-bf98-4c75-a6fe-3bf79bf6a703",
+      "name": "wrapTime",
+      "display_name": "Wrap Time",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-339f4708-8fba-4a04-8da4-f4d177082336",
+      "name": "setup",
+      "display_name": "Setup",
+      "field_type": "string",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-ea8d9e44-4e1b-41f4-8284-f2b85c9ab219",
+      "name": "take",
+      "display_name": "Take",
+      "field_type": "string",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-cfd2b459-403a-4c0b-b0e6-28ab6d38a505",
+      "name": "cameraUnit",
+      "display_name": "Camera",
+      "field_type": "string",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-70f2fdce-815c-495e-be1a-f2deda8bb132",
+      "name": "circled",
+      "display_name": "Circled",
+      "field_type": "boolean",
+      "description": "The take the director or script supervisor selected (a circled take).",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-0eb69834-fb3f-4eff-8a99-403e3b369178",
+      "name": "cameraRoll",
+      "display_name": "Camera Roll",
+      "field_type": "string",
+      "description": "The camera roll or card the clip was recorded on (EDL reel name).",
+      "editable": true,
+      "filterable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-d68fcb11-68d8-44cc-9151-5147d9f5465f",
+      "name": "soundRoll",
+      "display_name": "Sound Roll",
+      "field_type": "string",
+      "editable": true,
+      "filterable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-823c9e4e-3269-4089-a88f-1c68bd50bf4d",
+      "name": "narrativeSceneRef",
+      "display_name": "Narrative Scene",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-15260731-6351-4ad4-afe2-0d1f0916f781",
+      "name": "productionSceneRef",
+      "display_name": "Production Scene",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-a08a3a4f-744d-49a9-a710-be7bc27a196f",
+      "name": "objectType",
+      "display_name": "Object Type",
+      "field_type": "enum",
+      "description": "What kind of object it is: a prop, set dressing, a vehicle, greenery, or another significant tangible thing (OMC narrativeType).",
+      "allowed_values": [
+        "object",
+        "prop",
+        "set-dressing",
+        "vehicle",
+        "greenery"
+      ],
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-d8ba1444-91fa-4da9-ae68-4fdab9d0c8f8",
+      "name": "quantity",
+      "display_name": "Quantity",
+      "field_type": "integer",
+      "description": "How many the narrative calls for or the production holds.",
+      "editable": true,
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-784683eb-0f22-43f6-84d6-793c4203e7d2",
+      "name": "size",
+      "display_name": "Size",
+      "field_type": "string",
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-6ef8a6ae-493f-48d3-af24-2ad09be0982a",
+      "name": "placementMethod",
+      "display_name": "Placement Method",
+      "field_type": "enum",
+      "description": "How the span was placed: from the scene's dialogue, from the picture where the dialogue could not place it, or by hand.",
+      "allowed_values": [
+        "dialogue",
+        "vision",
+        "manual"
+      ],
+      "editable": true,
+      "filterable": true
+    },
+    {
+      "field_id": "fld-ec20b44d-24c6-4ace-820e-971747ecb9fe",
+      "name": "scriptName",
+      "display_name": "Script Name",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-41a76f5e-797e-4c71-aa75-132ec8fede94",
+      "name": "species",
+      "display_name": "Species",
+      "field_type": "string",
+      "filterable": true,
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-fc0c0864-c49b-4178-8734-912a4fc1df8c",
+      "name": "contact",
+      "display_name": "Contact",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-febe878c-f779-478c-a468-f64fc0965f38",
+      "name": "permits",
+      "display_name": "Permits",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-4a0dc976-23b7-4555-9885-3c5ea538a61a",
+      "name": "availability",
+      "display_name": "Availability",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-89378669-2685-4615-a053-a0d8088a63b9",
+      "name": "accessNotes",
+      "display_name": "Access Notes",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-fdeec27e-8f27-41a4-9616-b7b7e5900e77",
+      "name": "depictionType",
+      "display_name": "Depiction Type",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "depiction",
+        "portrayal"
+      ]
+    },
+    {
+      "field_id": "fld-6f2821c1-3d13-432b-ae52-1f1082528831",
+      "name": "depictionScope",
+      "display_name": "Depiction Scope",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true,
+      "allowed_values": [
+        "exterior",
+        "interior",
+        "establishing",
+        "aerial",
+        "full"
+      ]
     }
   ]
 }

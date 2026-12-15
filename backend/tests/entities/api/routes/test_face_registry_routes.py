@@ -190,6 +190,31 @@ class TestRetire:
         assert counts["deleted_clusters"] == 0
         assert repo.get_cluster(TENANT, "fc_1")["status"] == "active"
 
+    def test_an_empty_card_bound_cluster_is_retired(self, routes):
+        fr_routes, repo, rekognition = routes
+        from infra import face_cluster_provisioner, face_registry_ops
+
+        _person_of(rekognition, "alice")
+        _resolve(fr_routes, "asset-1", A1, [_face("F1", "alice", [1, 2])])
+        face_registry_ops.bind_cluster(repo, TENANT, "fc_1", "person-1", via="card")
+        collection = face_cluster_provisioner.active_collection(TENANT)
+        counts = face_registry_ops.retire_scope(repo, TENANT, "asset-1", "d" * 24, collection)
+        assert counts["deleted_clusters"] == 1
+        assert repo.get_cluster(TENANT, "fc_1")["status"] == "deleted"
+
+    def test_a_card_bound_cluster_with_another_asset_stays(self, routes):
+        fr_routes, repo, rekognition = routes
+        from infra import face_cluster_provisioner, face_registry_ops
+
+        _person_of(rekognition, "alice")
+        _resolve(fr_routes, "asset-1", A1, [_face("F1", "alice", [1, 2])])
+        _resolve(fr_routes, "asset-2", A2, [_face("F4", "alice", [7, 8])])
+        face_registry_ops.bind_cluster(repo, TENANT, "fc_1", "person-1", via="card")
+        collection = face_cluster_provisioner.active_collection(TENANT)
+        counts = face_registry_ops.retire_scope(repo, TENANT, "asset-1", "d" * 24, collection)
+        assert counts["deleted_clusters"] == 0
+        assert repo.get_cluster(TENANT, "fc_1")["status"] == "active"
+
 
 class TestBind:
     def _binding(self, face_id: str, person: str, via: str = "card"):

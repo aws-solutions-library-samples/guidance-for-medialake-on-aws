@@ -11,7 +11,7 @@ import { render, screen } from '@testing-library/react';
 vi.mock('../../../api', () => ({
   useReviewQueues: () => ({ data: [{ queueId: 'general', name: 'General' }] }),
 }));
-vi.mock('../../../hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({ resolveUser: (id: string) => id, resolveTeam: (id: string) => id }),
 }));
 

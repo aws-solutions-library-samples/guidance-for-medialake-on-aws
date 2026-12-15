@@ -352,6 +352,8 @@
     "SORT_ORDER": "Sort Order",
     "SORT_ASCENDING": "Ascending (A-Z, 0-9)",
     "SORT_DESCENDING": "Descending (Z-A, 9-0)",
+    "SORT_NEWEST_FIRST": "Newest first",
+    "SORT_OLDEST_FIRST": "Oldest first",
     "APPEARANCE": "Appearance",
     "FIELDS": "Fields",
     "QUICK_ACTIONS": "Quick Actions",
@@ -832,5 +834,61 @@
   },
   "LIVE": {
     "NOT_IN_STORE_BADGE": "Not in store"
+  },
+  "SCHEMA_FORM": {
+    "ITEM_LABEL": "{{label}} {{index}}",
+    "ADD_ITEM": "Add to {{label}}",
+    "REMOVE_ITEM": "Remove {{label}} {{index}}",
+    "UNSUPPORTED": "{{label}} cannot be edited here.",
+    "ERRORS": {
+      "REQUIRED": "This field is required.",
+      "ENUM": "Choose one of the listed values.",
+      "TYPE_STRING": "Enter text.",
+      "TYPE_NUMBER": "Enter a number.",
+      "TYPE_INTEGER": "Enter a whole number.",
+      "MIN_LENGTH": "Enter at least {{count}} characters.",
+      "MAX_LENGTH": "Enter at most {{count}} characters.",
+      "PATTERN": "The value does not match the required format.",
+      "MINIMUM": "The value must be at least {{value}}.",
+      "MAXIMUM": "The value must be at most {{value}}.",
+      "MIN_ITEMS": "Add at least {{count}} items.",
+      "MAX_ITEMS": "Add at most {{count}} items."
+    }
+  },
+  "STRUCTURED": {
+    "COPY_FAILED": "Couldn't copy to the clipboard",
+    "LOG": {
+      "LIST_LABEL": "Log lines",
+      "TIMESTAMPS": "Timestamps",
+      "ZONE_TOGGLE": "Switch between local time and UTC",
+      "ZONE_LOCAL": "Local time",
+      "ZONE_UTC": "UTC",
+      "WRAP": "Wrap lines",
+      "LEVEL_FILTER": "Filter loaded lines by level",
+      "LEVELS": {
+        "ERROR": "Error",
+        "WARNING": "Warning",
+        "INFO": "Info",
+        "DEBUG": "Debug",
+        "OTHER": "Other"
+      },
+      "LEVEL_TAGS": {
+        "ERROR": "error",
+        "WARNING": "warn",
+        "INFO": "info",
+        "DEBUG": "debug",
+        "OTHER": "log"
+      },
+      "METRICS": "Metrics",
+      "RUNTIME": "runtime",
+      "SHOWING": "Showing {{shown}} of {{total}} loaded lines",
+      "NO_LEVEL_MATCH": "No loaded line matches these levels. Clear a level to see more.",
+      "SHOW_DETAILS": "Show line details",
+      "HIDE_DETAILS": "Hide line details",
+      "STACK": "Stack trace",
+      "FIELDS": "Fields",
+      "IDENTITY": "Run identity",
+      "COPY_LINE": "Copy line"
+    }
   }
 }

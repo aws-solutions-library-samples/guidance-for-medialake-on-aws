@@ -357,10 +357,16 @@ class TestTheRelationshipVocabulary:
         for entry_id, variant in WITHDRAWN.values():
             if variant == "entity-types":
                 available.add(_type_name(entry_id))
-        # The two entity types the platform still seeds. Stated rather than
+        # The entity types the platform still seeds. Stated rather than
         # imported (see test_the_seeder_side_is_pinned_in_the_schema_suite); the
         # companion schema-suite file asserts this pair is still what is seeded.
-        available |= {"person", "location"}
+        available |= {
+            "person",
+            "location",
+            "narrative-location",
+            "character",
+            "production-location",
+        }
         # Entity types shipped as templates outside this file's two maps (for
         # example `scene-entity-type`, a Has Participant source).
         for body_path in sorted(_RESOURCES.glob("schemas/*/*/body.json")):

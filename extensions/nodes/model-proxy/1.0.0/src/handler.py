@@ -105,7 +105,7 @@ _LOSSLESS_METHOD = 6
 SUPPORTED_EXTENSIONS = {"obj", "gltf", "glb", "ply", "stl", "off"}
 # Recognized-but-unconvertible authoring formats (clear error instead of a
 # cryptic trimesh loader failure).
-UNSUPPORTED_EXTENSIONS = {"fbx", "usd", "usda", "usdc", "usdz", "blend", "ma", "mb", "max", "c4d"}
+UNSUPPORTED_EXTENSIONS = {"fbx", "usd", "usda", "usdc", "usdz", "blend", "ma", "mb", "max", "c4d", "dae", "3mf"}
 
 
 class MissingSourceError(ValueError):

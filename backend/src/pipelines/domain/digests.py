@@ -65,6 +65,6 @@ def compute_branch_decision_digest(branch_choices: dict[str, str]) -> str:
     """Digest the resolved branch choices, keyed by choice-node step name.
 
     ``{}`` for linear pipelines — canonicalization makes that a deterministic
-    constant, so phase-1 linear runs all share one digest (per the spec).
+    constant, so linear runs all share one digest (per the spec).
     """
     return canonical_digest(dict(sorted(branch_choices.items())))

@@ -11,9 +11,10 @@
 import { useI18n } from '@/i18n';
 import { Button, Dialog } from '@/shared/components/ui/primitives';
 import type { Connector } from '../types';
+import { syncEngine } from '../model/sync';
 
 export interface SyncConfirmDialogProps {
-  connector: Pick<Connector, 'name' | 'config' | 'objectCount'>;
+  connector: Pick<Connector, 'name' | 'config' | 'objectCount' | 'capabilities'>;
   isOpen: boolean;
   onClose: () => void;
   /** Starts the sync. The dialog closes itself first. */
@@ -32,6 +33,8 @@ export function SyncConfirmDialog({
   const prefix = String(connector.config?.prefix ?? '').replace(/^\/+/, '');
   const scope = `s3://${bucketName}/${prefix}`;
   const objectCount = connector.objectCount ?? 0;
+  // A type that runs its own sync walks the remote system, not a bucket: no bucket scope.
+  const ownWorker = syncEngine(connector) === 'worker';
 
   const handleConfirm = () => {
     onClose();
@@ -48,14 +51,20 @@ export function SyncConfirmDialog({
       <h2 className="text-lg font-semibold text-text mb-2">
         {t('CONNECTORS.SYNC_CONFIRM.TITLE', { name: connector.name })}
       </h2>
-      <p className="text-sm text-text-secondary mb-3">{t('CONNECTORS.SYNC_CONFIRM.DESCRIPTION')}</p>
+      <p className="text-sm text-text-secondary mb-3">
+        {ownWorker
+          ? t('CONNECTORS.SYNC_CONFIRM.WORKER_DESCRIPTION')
+          : t('CONNECTORS.SYNC_CONFIRM.DESCRIPTION')}
+      </p>
       <dl className="space-y-1 text-sm mb-3">
-        <div className="flex gap-2">
-          <dt className="text-text-secondary">{t('CONNECTORS.SYNC_CONFIRM.SCOPE')}</dt>
-          <dd className="font-mono text-text break-all" data-testid="sync-confirm-scope">
-            {scope}
-          </dd>
-        </div>
+        {!ownWorker && (
+          <div className="flex gap-2">
+            <dt className="text-text-secondary">{t('CONNECTORS.SYNC_CONFIRM.SCOPE')}</dt>
+            <dd className="font-mono text-text break-all" data-testid="sync-confirm-scope">
+              {scope}
+            </dd>
+          </div>
+        )}
         {objectCount > 0 && (
           <div className="flex gap-2">
             <dt className="text-text-secondary">{t('CONNECTORS.SYNC_CONFIRM.KNOWN_OBJECTS')}</dt>
@@ -64,7 +73,9 @@ export function SyncConfirmDialog({
         )}
       </dl>
       <p className="text-xs text-text-secondary p-3 rounded-lg bg-status-warning-bg">
-        {t('CONNECTORS.SYNC_CONFIRM.PIPELINES_WARNING')}
+        {ownWorker
+          ? t('CONNECTORS.SYNC_CONFIRM.WORKER_WARNING')
+          : t('CONNECTORS.SYNC_CONFIRM.PIPELINES_WARNING')}
       </p>
       <div className="flex justify-end gap-2 mt-6">
         <Button variant="ghost" onPress={onClose}>

@@ -22,8 +22,10 @@ from infra import sync_intake
 # package path under tests.
 try:  # pragma: no cover - runtime path
     from domain.keys import connector_pk, status_gsi2pk
+    from domain.sync_engine import WORKER, WORKER_SYNC_STALE_AFTER
 except ImportError:  # pragma: no cover - test path
     from connectors.domain.keys import connector_pk, status_gsi2pk
+    from connectors.domain.sync_engine import WORKER, WORKER_SYNC_STALE_AFTER
 
 logger = Logger()
 tracer = Tracer()
@@ -62,16 +64,24 @@ def _release_intake(table: Any, job: dict[str, Any]) -> None:
         )
         logger.info("Sync intake function deleted", extra={"function_name": name})
     except Exception as e:  # noqa: BLE001
+        # The job leaves "processing" after this call and is not polled again, so
+        # without an expiry nothing would retry the delete and the reservation would
+        # stay for good. The expiry sweep deletes it.
         logger.warning(
             "Failed to delete sync intake function", extra={"function_name": name, "error": str(e)}
         )
+        _keep_intake(table, job, days=0)
 
 
-def _keep_intake(table: Any, job: dict[str, Any]) -> None:
-    """A failed sync keeps its intake function for a retry, until the expiry."""
+def _keep_intake(
+    table: Any, job: dict[str, Any], *, days: int = FAILED_SYNC_RETENTION_DAYS
+) -> None:
+    """A failed sync keeps its intake function for a retry, until the expiry.
+
+    ``days=0`` expires it at once: the next sweep deletes it."""
     if not (job.get("metadata") or {}).get("intake_function"):
         return
-    expires = (datetime.now(UTC) + timedelta(days=FAILED_SYNC_RETENTION_DAYS)).isoformat()
+    expires = (datetime.now(UTC) + timedelta(days=days)).isoformat()
     try:
         table.update_item(
             Key={"PK": f"JOB#{job.get('job_id', '')}", "SK": "INFO"},
@@ -132,6 +142,8 @@ def _release_sync_lock(job: dict[str, Any]) -> None:
                 "SET active_sync_job_id = :none, #s = :active, updated_at = :now, "
                 "GSI2PK = :gsi2pk REMOVE status_message"
             ),
+            # Never recreate a connector row that a delete or a tenant erasure removed.
+            ConditionExpression="attribute_exists(PK)",
             ExpressionAttributeNames={"#s": "status"},
             ExpressionAttributeValues={
                 ":none": "NONE",
@@ -142,8 +154,45 @@ def _release_sync_lock(job: dict[str, Any]) -> None:
             },
         )
     except Exception as e:
+        if (
+            getattr(e, "response", {}).get("Error", {}).get("Code")
+            == "ConditionalCheckFailedException"
+        ):
+            logger.info(
+                "Connector is gone; no sync lock to release", extra={"connector_id": connector_id}
+            )
+            return
         logger.error(
             "Failed to release sync lock",
+            extra={"connector_id": connector_id, "error": str(e)},
+        )
+
+
+def _record_connector_sync(tenant_id: str, connector_id: str, status: str, size: int) -> None:
+    """Stamp the connector row with its last sync and add the bytes the sync ingested.
+
+    Called once per sync, when the job reaches a terminal status. Objects a sync
+    skipped add no bytes, so repeating a sync does not double ``total_size``.
+    Best-effort: a failure is logged and never blocks the completion.
+    """
+    try:
+        dynamodb.Table(CONNECTORS_TABLE).update_item(
+            Key={"PK": connector_pk(tenant_id, connector_id), "SK": "INFO"},
+            UpdateExpression=(
+                "SET last_sync_at = :now, last_sync_status = :status, "
+                "total_size = if_not_exists(total_size, :zero) + :size"
+            ),
+            ConditionExpression="attribute_exists(PK)",
+            ExpressionAttributeValues={
+                ":now": datetime.now(UTC).isoformat(),
+                ":status": status,
+                ":size": size,
+                ":zero": 0,
+            },
+        )
+    except Exception as e:  # noqa: BLE001
+        logger.warning(
+            "Failed to record last sync on connector",
             extra={"connector_id": connector_id, "error": str(e)},
         )
 
@@ -166,14 +215,15 @@ def _update_sync_history(
     if not CONNECTORS_TABLE or not connector_id or not tenant_id or not sync_id:
         return
     job_stats = job_stats or {}
-    # Map the JOB# stats shape onto the SYNC# stats shape. objects_deleted and
-    # bytes_processed are not tracked by the sync job, so they remain 0.
+    # Map the JOB# stats shape onto the SYNC# stats shape. objects_deleted is not
+    # tracked by the sync job, so it remains 0.
     sync_stats = {
         "objects_processed": job_stats.get("total_objects_processed", 0),
         "objects_created": job_stats.get("objects_created", 0),
         "objects_updated": job_stats.get("objects_updated", 0),
+        "objects_skipped": job_stats.get("objects_skipped", 0),
         "objects_deleted": 0,
-        "bytes_processed": 0,
+        "bytes_processed": int(job_stats.get("bytes_processed", 0) or 0),
         "errors": job_stats.get("errors", 0),
         # History import; present only when the job counted them.
         **{
@@ -182,6 +232,7 @@ def _update_sync_history(
             if name in job_stats
         },
     }
+    _record_connector_sync(tenant_id, connector_id, status, sync_stats["bytes_processed"])
     try:
         conn_table = dynamodb.Table(CONNECTORS_TABLE)
         pk = connector_pk(tenant_id, connector_id)
@@ -347,16 +398,25 @@ def _terminate_job(table: Any, job: dict[str, Any], *, status: str, message: str
     converges: S3 Batch Failed, out-of-band Cancelled, and the max-age watchdog.
     """
     job_id = job.get("job_id", "")
-    table.update_item(
-        Key={"PK": f"JOB#{job_id}", "SK": "INFO"},
-        UpdateExpression="SET #s = :status, status_message = :msg, last_updated = :now",
-        ExpressionAttributeNames={"#s": "status"},
-        ExpressionAttributeValues={
-            ":status": status,
-            ":msg": message,
-            ":now": datetime.now(UTC).isoformat(),
-        },
-    )
+    try:
+        table.update_item(
+            Key={"PK": f"JOB#{job_id}", "SK": "INFO"},
+            UpdateExpression="SET #s = :status, status_message = :msg, last_updated = :now",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={
+                ":status": status,
+                ":msg": message,
+                ":now": datetime.now(UTC).isoformat(),
+            },
+            # Only the run that changes the status adds the sync's bytes to the
+            # connector total, so a repeat run cannot add them twice.
+            ConditionExpression="#s <> :status",
+        )
+    except Exception as e:
+        code = getattr(e, "response", {}).get("Error", {}).get("Code")
+        if code == "ConditionalCheckFailedException":
+            return  # Already in this terminal status
+        raise
     _release_sync_lock(job)
     _update_sync_history(
         job.get("tenant_id", ""),
@@ -365,6 +425,26 @@ def _terminate_job(table: Any, job: dict[str, Any], *, status: str, message: str
         status,
         job.get("stats", {}),
     )
+
+
+def _parsed_time(raw: Any) -> datetime | None:
+    if not raw:
+        return None
+    try:
+        when = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def _reported_too_long_ago(job: dict[str, Any], *, now: datetime | None = None) -> bool:
+    """True when a worker sync's last report is older than :data:`WORKER_SYNC_STALE_AFTER`.
+
+    A worker sync has no S3 Batch job to poll and may run for days on a large tree,
+    so it is bounded by silence, not by age. ``last_updated`` moves with every report.
+    """
+    last = _parsed_time(job.get("last_updated") or job.get("create_time"))
+    return last is not None and (now or datetime.now(UTC)) - last > WORKER_SYNC_STALE_AFTER
 
 
 def _running_too_long(job: dict[str, Any], *, now: datetime | None = None) -> bool:
@@ -406,6 +486,24 @@ def _check_job_completion(job: dict[str, Any]) -> bool:
         logger.error("Failed to fetch fresh job data", extra={"job_id": job_id, "error": str(e)})
         return False
 
+    # A worker sync (the connector's own worker walks the remote system) ends by its
+    # own report; the monitor only fails one whose reports have stopped.
+    if fresh_job.get("engine") == WORKER:
+        if not _reported_too_long_ago(fresh_job):
+            return False
+        hours = int(WORKER_SYNC_STALE_AFTER.total_seconds() // 3600)
+        logger.warning(
+            "Worker sync stopped reporting; failing it and releasing lock",
+            extra={"job_id": job_id, "last_updated": fresh_job.get("last_updated")},
+        )
+        _terminate_job(
+            table,
+            fresh_job,
+            status="failed",
+            message=f"The connector's worker sent no sync report for {hours}h",
+        )
+        return True
+
     # Max-age watchdog: ANY missed terminal signal — not only an
     # out-of-band cancellation — would otherwise hold the connector's sync lock
     # forever. Checked before describe_job so a job whose batch id is gone or
@@ -415,6 +513,8 @@ def _check_job_completion(job: dict[str, Any]) -> bool:
             "Sync job exceeded max running age; forcing failure and releasing lock",
             extra={"job_id": job_id, "create_time": fresh_job.get("create_time")},
         )
+        # Nothing will call the intake function again; give the reservation back.
+        _release_intake(table, fresh_job)
         _terminate_job(
             table,
             fresh_job,

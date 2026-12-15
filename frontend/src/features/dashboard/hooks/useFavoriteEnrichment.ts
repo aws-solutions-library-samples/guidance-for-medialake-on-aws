@@ -8,7 +8,8 @@
  *
  * - `asset`       → `GET assets/{id}`       (title + thumbnailPath + assetType,
  *                                            via `transformApiAsset`)
- * - `collection`  → `GET collections/{id}`  (name + coverImage)
+ * - `collection`  → `GET collections/{id}`  (name; the cover is a slot map that needs its own
+ *                                            resolution, so no thumbnail here)
  * - other types   → no lookup; callers keep an honest type-icon placeholder
  *
  * Lookups use dashboard-scoped query keys (NOT the resource detail keys — the
@@ -44,13 +45,11 @@ export interface FavoriteDisplayInfo {
  * its media type as `assetType` — reading `.name`/`.thumbnailUrl` off the raw
  * payload silently produced `undefined` on all three, which is why favorites
  * rendered as "Untitled Asset" with a generic file icon and execution rows fell
- * back to raw asset ids. Collections have no such transform, so their two
- * fields are still read directly.
+ * back to raw asset ids. Collections have no such transform, so their
+ * name is still read directly.
  */
 interface RawCollectionPayload {
   name?: string;
-  title?: string;
-  coverImage?: string;
 }
 
 interface EnrichmentEntry extends FavoriteDisplayInfo {
@@ -161,8 +160,7 @@ export function useFavoriteEnrichment(favorites: Favorite[]) {
           );
           return {
             itemId,
-            displayName: response.data.name ?? response.data.title,
-            thumbnailUrl: response.data.coverImage,
+            displayName: response.data.name,
           };
         },
         staleTime: STALE_TIME,

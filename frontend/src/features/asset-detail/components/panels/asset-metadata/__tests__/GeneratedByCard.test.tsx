@@ -19,7 +19,7 @@ vi.mock('@/authorization', () => ({
   useAssetPermissions: () => ({ canRead, canUpdate: false }),
 }));
 
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({ resolveUser: (id: string) => (id === 'u-1' ? 'Rachel Avery' : id) }),
 }));
 

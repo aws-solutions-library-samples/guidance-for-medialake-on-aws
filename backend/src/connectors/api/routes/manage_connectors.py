@@ -4,15 +4,29 @@ from __future__ import annotations
 
 import json
 import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 import boto3
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError
 from aws_lambda_powertools.metrics import MetricUnit
 from botocore.exceptions import ClientError
-from domain import lifecycle_events, route_refilter
+from domain import force_delete, lifecycle_events, route_refilter
+from domain import provisioning as run_state
 from domain import webhook_lifecycle as hooks
 from domain.connectivity import connectivity_passed, hint_for
+from domain.copy_target import (
+    RECORD_CONNECTOR_FIELD,
+    RECORD_PREFIX_FIELD,
+    ConnectorTargeted,
+    CopyTargetGone,
+    CopyTargetOverlap,
+    CopyTargetRefused,
+    check_target,
+)
 from domain.declaration import ConfigInvalid, declaration_of, merge_patch
 from domain.deletion_disposition import disposition_summary
 from domain.external_id_rotation import DEFAULT_GRACE_HOURS, rotation_record
@@ -32,6 +46,7 @@ from domain.satellite_mapping import (
     map_connector_to_satellite,
 )
 from domain.storage_identity import StorageOverlap
+from domain.sync_engine import platform_schedules_sync
 from domain.version_retention import (
     EFFECTIVE_FIELD,
     RETENTION_CHANGED,
@@ -40,9 +55,9 @@ from domain.version_retention import (
     retention_changed_detail,
 )
 from domain.worker_settings import check_deliverable
-from infra import connector_outbox, satellite_directory
+from infra import connector_outbox, delete_cleanup, satellite_directory
 from infra.worker_config import push_worker_config, set_worker_max_concurrency
-from infra.worker_dispatch import invoke_worker
+from infra.worker_dispatch import CONNECTOR_NOT_PROVISIONED, WorkerCallFailed, invoke_worker
 from shared_utilities import (
     error_response,
     get_current_context,
@@ -50,7 +65,12 @@ from shared_utilities import (
     paginated_response,
     parse_request_body,
 )
-from shared_utilities.exceptions import ConflictError, MediaLakeError, NotFoundError
+from shared_utilities.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    MediaLakeError,
+    NotFoundError,
+)
 from shared_utilities.pagination import parse_page_size
 
 import webhook_endpoints
@@ -87,13 +107,18 @@ from models import (
 )
 from provisioner import ConnectorProvisioner
 from provisioning_flow import (
-    ProvisioningError,
     _connector_registry,
     _deregister_connector_schedule,
     apply_full_sync_schedule,
-    provision_connector_infrastructure,
+    clear_unfinished_build,
+    dispatch_run,
+    new_run_id,
+    plan_keys_for,
     refresh_connector_role_policy,
+    set_worker_function_concurrency,
+    worker_function_resources,
 )
+from provisioning_guard import refuse_while_provisioning
 from repository import ConnectorChanged, WebhookTransitionRefused, _snake_case_dict
 
 CONNECTORS_TABLE = os.environ.get("CONNECTORS_TABLE", "")
@@ -138,7 +163,6 @@ def _deregister_connector_runtime_resources(
         _dereg(ResourceType.EVENTBRIDGE_RULE, resources.get("event_bridge_rule_name", ""))
         for arn in (resources.get("event_bridge_subscriber_arns") or "").split(","):
             _dereg(ResourceType.EVENTSV2_SUBSCRIBER, arn)
-        _dereg(ResourceType.S3_INVENTORY_CONFIG, resources.get("inventory_config_id", ""))
         _dereg(ResourceType.SCHEDULER_SCHEDULE, resources.get("scheduled_sync_name", ""))
         _dereg(ResourceType.SCHEDULER_SCHEDULE, resources.get("tick_schedule_name", ""))
         for arn_key in ("sqs_queue_arn", "dlq_tier1_arn", "dlq_tier2_arn"):
@@ -250,6 +274,10 @@ _CHECK_MESSAGES = {
 }
 
 
+#: How a check's purpose reads in a refusal's sentence, when it is not its own name.
+_PURPOSE_WORDS = {"webhook_signing": "webhook"}
+
+
 def _failed_integration_check(
     tenant_id: str, declaration, before, after: dict, *, purposes: set[str] | None = None
 ):
@@ -287,8 +315,8 @@ def _failed_integration_check(
                     continue
                 reason = outcome.reason
                 message = (
-                    f"The {due.check.purpose} integration failed its connection test: "
-                    f"{outcome.message}"
+                    f"The {_PURPOSE_WORDS.get(due.check.purpose, due.check.purpose)} "
+                    f"integration failed its connection test: {outcome.message}"
                 )
         if message is None:
             message = _CHECK_MESSAGES.get(reason, "The {purpose} integration was refused").format(
@@ -619,6 +647,150 @@ def _deployment_fields(tenant_id: str, config: dict) -> dict:
     return fields
 
 
+# --- What a connector type checks and does around create ---------------------------
+
+
+def _refuse_overlapping_bucket(tenant_id: str, config: dict):
+    """409 when another connector of the tenant watches an overlapping prefix."""
+    overlap = _overlapping_s3_connector(tenant_id, config)
+    if overlap is None:
+        return None
+    name = overlap.get("name") or overlap["connector_id"]
+    return error_response(
+        409,
+        "CONNECTOR_OVERLAP",
+        f"Connector {name!r} already watches this bucket under an overlapping prefix",
+        details=[{"field": "prefix", "message": f"overlaps the prefix of {name!r} on this bucket"}],
+    )
+
+
+@dataclass(frozen=True)
+class _CreateRules:
+    """A connector type's own steps around ``POST /connectors``.
+
+    ``refuse`` answers a refusal (an error response) or ``None``; ``placement`` decides
+    where the storage's resources live and answers the record's deployment fields (it
+    may also return a normalised ``config``), or is ``None`` when the type has nothing
+    to place; ``after_create`` runs once the record exists. Every rule calls the module
+    function by name at call time, so a type's checks stay in one place here.
+    """
+
+    refuse: Callable[[str, dict], Any] = lambda _tenant_id, _config: None
+    #: ``(tenant_id, before, after)`` on a settings change; a refusal or ``None``.
+    refuse_change: Callable[[str, dict, dict], Any] = lambda _tenant_id, _before, _after: None
+    placement: Callable[[str, dict], dict] | None = None
+    after_create: Callable[[str, dict, str], Any] = lambda _tenant_id, _item, _user_id: None
+
+
+def _refuse_unversioned_target(tenant_id: str, config: dict):
+    """400 when the bucket a Box connector copies into is not versioned.
+
+    A new Box version is written at the same key, and the S3 connector registers it as a
+    new version of the asset only when the bucket keeps the old one. The target's own
+    checks (it exists, is an S3 connector, this account) run after this and report their
+    own refusals, so a missing target is left to them. A bucket that cannot be read is
+    refused too: the API never guesses.
+    """
+    target_id = str(config.get("destinationConnectorId") or "").strip()
+    target = repository.get_connector(target_id, tenant_id) if target_id else None
+    if not target or target.get("status") == "deleted":
+        return None
+    bucket, _prefix = repository.storage_root(target)
+    if not bucket:
+        return None
+    region = (target.get("config") or {}).get("bucketRegion") or AWS_REGION
+    field = "destinationConnectorId"
+    try:
+        status = (
+            boto3.client("s3", region_name=region)
+            .get_bucket_versioning(Bucket=bucket)
+            .get("Status")
+        )
+    except ClientError as exc:
+        logger.warning(
+            "Target bucket versioning unreadable",
+            extra={"bucket": bucket, "error": exc.response.get("Error", {}).get("Code")},
+        )
+        return error_response(
+            503,
+            "TARGET_BUCKET_UNREADABLE",
+            "The target bucket's versioning could not be read; retry",
+            field=field,
+        )
+    if status != "Enabled":
+        return error_response(
+            400,
+            "TARGET_BUCKET_NOT_VERSIONED",
+            "The target bucket must have versioning enabled, so a new Box version is kept "
+            "beside the old one",
+            field=field,
+        )
+    return None
+
+
+#: Connector type -> its create rules. A type that is not listed has none.
+_CREATE_RULES: dict[str, _CreateRules] = {
+    "box": _CreateRules(
+        refuse=lambda tenant_id, config: _refuse_unversioned_target(tenant_id, config),
+    ),
+    "s3": _CreateRules(
+        refuse=lambda tenant_id, config: _refuse_overlapping_bucket(tenant_id, config),
+        placement=lambda tenant_id, config: _deployment_fields(tenant_id, config),
+        after_create=lambda tenant_id, item, user_id: refresh_effective_version_retention(
+            tenant_id, item, user_id
+        ),
+    ),
+}
+
+
+def _copy_target_fields(tenant_id: str, declaration, config: dict) -> tuple[dict, Any]:
+    """A copying type's target, checked: ``(record fields, None)`` or ``({}, refusal)``.
+
+    Any type that declares ``copy_target`` (:mod:`domain.copy_target`); the record keeps
+    the target beside the settings so the repository registers the copier on it.
+    """
+    target = declaration.copy_target
+    if target is None:
+        return {}, None
+    target_id, prefix = target.of(config)
+    try:
+        check_target(
+            tenant_id=tenant_id,
+            target_id=target_id,
+            prefix=prefix,
+            target=repository.get_connector(target_id, tenant_id) if target_id else None,
+            field=target.connector_parameter,
+            prefix_field=target.prefix_parameter,
+        )
+    except CopyTargetRefused as exc:
+        return {}, error_response(exc.status, exc.code, exc.message, field=exc.field)
+    return {
+        RECORD_CONNECTOR_FIELD: target_id,
+        RECORD_PREFIX_FIELD: prefix,
+    }, None
+
+
+def _refuse_targeted(tenant_id: str, connector_id: str):
+    """409 while other connectors copy into this one (they must be deleted first)."""
+    copiers, _rev = repository.copy_targets_registered(tenant_id, connector_id)
+    if not copiers:
+        return None
+    return _targeted_response(ConnectorTargeted(connector_id, list(copiers)))
+
+
+def _targeted_response(exc: Exception):
+    return error_response(
+        409,
+        "CONNECTOR_TARGETED",
+        str(exc),
+        details=[{"connectorId": c} for c in getattr(exc, "copier_ids", [])],
+    )
+
+
+def _create_rules(connector_type: str) -> _CreateRules:
+    return _CREATE_RULES.get(connector_type, _CreateRules())
+
+
 @app.post("/connectors")
 @tracer.capture_method
 def create_connector():
@@ -638,7 +810,7 @@ def create_connector():
                 logger.info(
                     "Idempotent request — returning cached response", extra={"key": idem_key}
                 )
-                return json_response(cached, status_code=201, preserve_keys=CONNECTOR_PRESERVE_KEYS)
+                return json_response(cached, status_code=202, preserve_keys=CONNECTOR_PRESERVE_KEYS)
 
     # The type's newest version is the one provisioning deploys, so its declaration is
     # the one the settings must satisfy.
@@ -675,29 +847,20 @@ def create_connector():
     if wants_webhook and not webhook_flow.hooks_available():
         return _webhooks_unavailable()
 
-    if connector_type == "s3":
-        overlap = _overlapping_s3_connector(tenant_id, config)
-        if overlap is not None:
-            return error_response(
-                409,
-                "CONNECTOR_OVERLAP",
-                f"Connector {overlap.get('name') or overlap['connector_id']!r} already watches "
-                "this bucket under an overlapping prefix",
-                details=[
-                    {
-                        "field": "prefix",
-                        "message": "overlaps the prefix of "
-                        f"{overlap.get('name') or overlap['connector_id']!r} on this bucket",
-                    }
-                ],
-            )
+    rules = _create_rules(connector_type)
+    refused_by_type = rules.refuse(tenant_id, config)
+    if refused_by_type is not None:
+        return refused_by_type
+    copy_target_fields, refused_target = _copy_target_fields(tenant_id, declaration, config)
+    if refused_target is not None:
+        return refused_target
 
-    # Where the bucket is deployed is part of the storage identity, so it is decided
-    # before the record exists and the record (and ConnectorCreated) are complete.
+    # Where the storage is deployed is part of its identity, so it is decided before
+    # the record exists and the record (and ConnectorCreated) are complete.
     deployment_fields: dict = {}
-    if connector_type == "s3":
+    if rules.placement is not None:
         try:
-            deployment_fields = _deployment_fields(tenant_id, config)
+            deployment_fields = rules.placement(tenant_id, config)
         except UnsupportedRegionError as e:
             available = [
                 {
@@ -718,6 +881,15 @@ def create_connector():
                 ],
             )
         config = deployment_fields.pop("config", config)
+    deployment_fields.update(copy_target_fields)
+    # The record is born ``provisioning``, on step 1 of its run: the settings are saved.
+    plan_keys = plan_keys_for(declaration)
+    deployment_fields["provisioning"] = run_state.initial_block(
+        run_state.total_steps(plan_keys),
+        datetime.now(UTC),
+        run_id=new_run_id(),
+        step_keys=run_state.step_keys_for(plan_keys),
+    )
 
     # One write: the record, its storage registration and ConnectorCreated (the
     # transactional outbox). The registry refuses a race the scan above cannot see.
@@ -732,6 +904,9 @@ def create_connector():
                 "description": request.description,
                 "connector_type": connector_type,
                 "config": config,
+                # No worker exists yet, so the record takes no intake until its run ends
+                # (``lifecycle_events.ingest_state_of``).
+                "status": run_state.PROVISIONING_STATUS,
                 **(
                     {"version_retention": request.versionRetention.model_dump(mode="json")}
                     if request.versionRetention is not None
@@ -742,6 +917,20 @@ def create_connector():
             user_id,
             extra_fields=deployment_fields,
             record_events=record_created,
+        )
+    except CopyTargetOverlap as exc:
+        return error_response(
+            409,
+            "COPY_TARGET_OVERLAP",
+            str(exc),
+            field=declaration.copy_target.prefix_parameter,
+        )
+    except CopyTargetGone:
+        return error_response(
+            404,
+            "COPY_TARGET_NOT_FOUND",
+            "The target connector was deleted",
+            field=declaration.copy_target.connector_parameter,
         )
     except StorageOverlap as exc:
         return error_response(
@@ -759,48 +948,84 @@ def create_connector():
         )
     logger.info("Connector created", extra={"connector_id": item["connector_id"]})
     connector_outbox.publish(created_events)
-    if connector_type == "s3":
-        refresh_effective_version_retention(tenant_id, item, user_id)
+    rules.after_create(tenant_id, item, user_id)
 
-    # Provision per-connector infrastructure (Lambda, SQS queues, EventBridge rule).
-    # The flow lives in ``provisioning_flow`` so the asynchronous worker runs the same
-    # code rather than a copy of it; this route keeps the synchronous behaviour and
-    # the HTTP mapping it always had.
-    try:
-        provision_connector_infrastructure(
-            tenant_id=tenant_id,
-            connector_id=item["connector_id"],
-            user_id=user_id,
-            item=item,
-        )
-    except ProvisioningError as e:
-        # The record is already marked ``error`` by the flow. The status and error
-        # codes are carried on the exception so they cannot drift from what this
-        # route returned when the logic was inline.
-        return error_response(e.http_status, e.code, str(e))
-
-    if wants_webhook:
-        # Created and polling exactly as poll mode; the store webhook is set up off the
-        # request path (request steps 3-5). The answer says ``activating``.
-        try:
-            item = (
-                webhook_flow.request_activation(item, user_id=user_id, now=webhook_flow.now_utc())
-                or item
-            )
-        except WebhookTransitionRefused:  # pragma: no cover - a new record has no attempt
-            logger.error(
-                "Webhook activation not requested", extra={"connector_id": item["connector_id"]}
-            )
+    # The infrastructure (Lambda, SQS queues, EventBridge rule) takes about 30 seconds, which
+    # API Gateway's 29-second cap does not allow: the record is answered as ``provisioning``
+    # and the provisioning worker builds it, reporting each step on the record and on the
+    # tenant's realtime channel. The flow lives in ``provisioning_flow``, so the worker, the
+    # managed-intake seeder and a retry run the same code.
+    item = dispatch_run(item, user_id)
 
     detail = _to_detail(item)
 
-    # Store actual response for idempotency (phase 2)
+    # Store actual response for idempotency (second step)
     if idempotency:
         idem_key = idempotency.get_idempotency_key()
         if idem_key:
             idempotency.store_response(idem_key, detail)
 
-    return json_response(detail, status_code=201, preserve_keys=CONNECTOR_PRESERVE_KEYS)
+    return json_response(detail, status_code=202, preserve_keys=CONNECTOR_PRESERVE_KEYS)
+
+
+@app.post("/connectors/<connector_id>/provision")
+@tracer.capture_method
+def retry_provisioning(connector_id: str):
+    """Retry the provisioning of a connector whose last run failed."""
+    ctx = get_current_context()
+    tenant_id, user_id = ctx.tenant_id, ctx.user_id
+    metrics.add_metric(name="RetryProvisioning", unit=MetricUnit.Count, value=1)
+    item = repository.get_connector(connector_id, tenant_id)
+    if not item:
+        raise NotFoundError(f"Connector {connector_id} not found")
+    now = datetime.now(UTC)
+    if (
+        run_state.of(item).get("state") == run_state.RUNNING or run_state.is_provisioning(item)
+    ) and not run_state.is_stalled(item, now):
+        return _provisioning_in_progress()
+    if item.get("lambda_function_name"):
+        return error_response(
+            409,
+            "ALREADY_PROVISIONED",
+            "This connector already has its worker; nothing to provision",
+        )
+    version_entry = repository.get_latest_version(item.get("connector_type", ""))
+    if version_entry is None:
+        return error_response(
+            409,
+            "NO_WORKER_VERSION",
+            f"No published Worker version exists for connector type {item.get('connector_type')!r}",
+        )
+    declaration = declaration_of(version_entry.template)
+    plan_keys = plan_keys_for(declaration)
+    block = run_state.initial_block(
+        run_state.total_steps(plan_keys),
+        now,
+        run_id=new_run_id(),
+        step_keys=run_state.step_keys_for(plan_keys),
+    )
+    # The status and the new run in one conditional write: of two retries only one wins.
+    written = repository.update_connector(
+        tenant_id,
+        connector_id,
+        {"status": run_state.PROVISIONING_STATUS, "status_message": None, "provisioning": block},
+        user_id,
+        expected_updated_at=item.get("updated_at"),
+    )
+    if written is None:
+        return _provisioning_in_progress()
+    written = dispatch_run(written, user_id)
+    return json_response(
+        _to_detail(written), status_code=202, preserve_keys=CONNECTOR_PRESERVE_KEYS
+    )
+
+
+def _provisioning_in_progress():
+    return error_response(
+        409,
+        "CONNECTOR_PROVISIONING",
+        "This connector is still being provisioned. Wait for it to finish.",
+    )
 
 
 @app.get("/connectors/<connector_id>")
@@ -842,6 +1067,10 @@ def _apply_platform_settings(
             # A mutable integration setting (a write integration, say) names a secret the
             # worker role must be able to read: the grants follow the settings.
             refresh_connector_role_policy({**connector, "config": after})
+        # A declared worker function's concurrency cap follows its setting.
+        for fn in declaration.functions:
+            if fn.max_concurrency(before) != fn.max_concurrency(after):
+                set_worker_function_concurrency(connector, fn, after)
     changed = _route_fields_changed(before, after)
     rule_name = connector.get("event_bridge_rule_name") or ""
     subscriber_arns = connector.get("event_bridge_subscriber_arns") or ""
@@ -857,7 +1086,9 @@ def _apply_platform_settings(
         )
     if before.get("maxConcurrency") != after.get("maxConcurrency"):
         set_worker_max_concurrency(connector, after.get("maxConcurrency"))
-    if before.get("fullSyncSchedule") != after.get("fullSyncSchedule"):
+    if before.get("fullSyncSchedule") != after.get("fullSyncSchedule") and platform_schedules_sync(
+        declaration_for(connector)
+    ):
         apply_full_sync_schedule(
             tenant_id=tenant_id,
             connector_id=connector["connector_id"],
@@ -887,8 +1118,10 @@ def _apply_settings_to_worker(
     settings the other does not have. A failure while putting things back is logged —
     the original failure is the one the caller reports.
     """
-    if before.get("fullSyncSchedule") != after.get("fullSyncSchedule") and after.get(
-        "fullSyncSchedule"
+    if (
+        before.get("fullSyncSchedule") != after.get("fullSyncSchedule")
+        and after.get("fullSyncSchedule")
+        and platform_schedules_sync(declaration_for(current))
     ):
         # Checked before anything changes: a schedule this deployment cannot run must
         # not leave a worker already holding the new settings.
@@ -1071,6 +1304,8 @@ def update_connector_config(connector_id: str):
     current = repository.get_connector(connector_id, tenant_id)
     if not current:
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(current)) is not None:
+        return blocked
 
     now = webhook_flow.now_utc()
     notify = declaration_for(current).supports("notify")
@@ -1139,6 +1374,11 @@ def update_connector_config(connector_id: str):
         refused = _failed_integration_check(tenant_id, declaration, before, after)
         if refused is not None:
             return refused
+        refused_change = _create_rules(str(current.get("connector_type") or "")).refuse_change(
+            tenant_id, before, after
+        )
+        if refused_change is not None:
+            return refused_change
         if (
             _wants_webhook(declaration, after)
             and not _wants_webhook(declaration, before)
@@ -1341,6 +1581,307 @@ def update_connector_config(connector_id: str):
     return json_response(_to_detail(result), preserve_keys=CONNECTOR_PRESERVE_KEYS)
 
 
+#: ``details[].reason`` of a delete refused because the worker's clean-up failed.
+CLEANUP_FAILED = "CLEANUP_FAILED"
+
+
+def _prepare_for_delete(item: dict):
+    """Ask the worker of a ``cleanup`` type to prepare for deletion. ``None`` when the
+    delete may go on; otherwise the answer to send: ``409 CLEANUP_IN_PROGRESS`` while the
+    worker has more to do (send the delete again), or the worker's own failure."""
+    try:
+        if not (
+            declaration_for(item).supports(delete_cleanup.CLEANUP_ACTION)
+            and delete_cleanup.has_worker(item)
+        ):
+            return None
+    except Exception as e:  # noqa: BLE001 — a catalog read must not block the delete
+        logger.warning(
+            "Connector declaration unresolved for the delete cleanup",
+            extra={"connector_id": item.get("connector_id"), "error": str(e)},
+        )
+        return None
+    try:
+        progress = delete_cleanup.run(item)
+    except WorkerCallFailed as failure:
+        if failure.code == CONNECTOR_NOT_PROVISIONED:
+            return None  # its worker is gone: nothing is left to prepare
+        logger.warning(
+            "Connector cleanup failed; the delete can be retried",
+            extra={"connector_id": item.get("connector_id"), "code": failure.code},
+        )
+        return error_response(
+            failure.status,
+            failure.code,
+            f"The connector could not be prepared for deletion ({failure.message}). "
+            "Nothing was deleted; try again.",
+            # A stable marker beside the worker's own code, so a client can tell this
+            # refusal from any other and offer the forced delete.
+            details=[{"reason": CLEANUP_FAILED}],
+        )
+    if progress.done:
+        return None
+    logger.info(
+        "Connector cleanup continues",
+        extra={"connector_id": item.get("connector_id"), "phase": progress.phase},
+    )
+    return error_response(
+        409,
+        "CLEANUP_IN_PROGRESS",
+        "The connector is being cleaned up before it is deleted. This takes a few "
+        "requests for a large connector: send the delete again to continue.",
+    )
+
+
+#: Tries a transient worker failure gets during a tenant erasure before it is given up.
+ERASURE_CLEANUP_ATTEMPTS = 3
+#: Wait before the next try (seconds), doubled each time.
+ERASURE_CLEANUP_BACKOFF_SECONDS = 2.0
+
+
+def _transient(failure: WorkerCallFailed) -> bool:
+    """A failure another try may clear: throttling, a timeout, or a server-side error."""
+    return failure.status == 429 or failure.status >= 500
+
+
+def cleanup_for_erasure(
+    item: dict,
+    *,
+    time_left: Callable[[], float],
+    min_seconds: float,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Run a type's own ``cleanup`` before the tenant erasure tears the connector down.
+
+    What ``DELETE /connectors/{id}`` does first (:func:`_prepare_for_delete`), for the
+    erasure worker: a type that declares ``cleanup`` stops its work and removes what it
+    holds outside the platform (a Box connector's webhooks in the customer's Box account),
+    while the connector's credentials still exist. The worker answers in bounded calls
+    that resume where the last stopped, so this repeats until it answers ``done``.
+
+    Returns ``True`` when the cleanup is finished **or cannot be done**; ``False`` when
+    less than ``min_seconds`` is left, so the erasure continues on a fresh message.
+
+    A cleanup that fails never blocks the erasure. A transient failure (throttled, timed
+    out, a 5xx) is tried :data:`ERASURE_CLEANUP_ATTEMPTS` times; any other failure
+    (the credential was revoked, the remote side is already gone) is final at once. Either
+    way a WARNING names the connector and the erasure goes on: a revoked credential
+    cannot clean up, and the remote side is the customer's to tidy. A connector with no
+    worker left (``CONNECTOR_NOT_PROVISIONED``) has nothing to clean up.
+    """
+    connector_id = item.get("connector_id")
+    try:
+        if not (
+            declaration_for(item).supports(delete_cleanup.CLEANUP_ACTION)
+            and delete_cleanup.has_worker(item)
+        ):
+            return True
+    except Exception as e:  # noqa: BLE001 — a catalog read must not block the erasure
+        logger.warning(
+            "Connector declaration unresolved for the erasure cleanup; skipped",
+            extra={"connector_id": connector_id, "error": str(e)},
+        )
+        return True
+    attempt = 0
+    while True:
+        if time_left() < min_seconds:
+            return False
+        try:
+            progress = delete_cleanup.run(item)
+        except WorkerCallFailed as failure:
+            if failure.code == CONNECTOR_NOT_PROVISIONED:
+                return True  # its worker is gone: nothing is left to prepare
+            attempt += 1
+            if _transient(failure) and attempt < ERASURE_CLEANUP_ATTEMPTS:
+                sleep(ERASURE_CLEANUP_BACKOFF_SECONDS * 2 ** (attempt - 1))
+                continue
+            logger.warning(
+                "Connector cleanup failed during tenant erasure; erasing without it "
+                "(remote state of this connector, such as webhooks, may remain)",
+                extra={
+                    "connector_id": connector_id,
+                    "code": failure.code,
+                    "status": failure.status,
+                    "attempts": attempt,
+                    "error": failure.message,
+                },
+            )
+            return True
+        attempt = 0
+        if progress.done:
+            return True
+        logger.info(
+            "Connector cleanup continues during tenant erasure",
+            extra={"connector_id": connector_id, "phase": progress.phase},
+        )
+
+
+def _force_leftovers(item: dict) -> list[dict]:
+    """What a forced delete of ``item`` may leave outside the platform (its declaration)."""
+    try:
+        declaration = declaration_for(item)
+    except Exception as e:  # noqa: BLE001 — an unresolved catalog read must not block it
+        logger.warning(
+            "Connector declaration unresolved for a forced delete",
+            extra={"connector_id": item.get("connector_id"), "error": str(e)},
+        )
+        return force_delete.may_remain(["cleanup"], copies=False)
+    return force_delete.may_remain(
+        declaration.capabilities, copies=declaration.copy_target is not None
+    )
+
+
+def _register_retained(
+    *, tenant_id: str, connector_id: str, user_id: str, retained: list[tuple[str, str]]
+) -> None:
+    """Record for the sweeper what a forced delete could not delete (best-effort).
+
+    Each resource should already be registered when it was made; a forced delete writes the
+    row again (idempotent) so one a killed build never recorded is still swept.
+    """
+    registry = _connector_registry()
+    if registry is None:
+        return
+    for resource_type, physical_id in retained:
+        if not physical_id:
+            continue
+        try:
+            registry.register(
+                tenant_id=tenant_id,
+                service="connectors",
+                resource_type=resource_type,
+                physical_id=physical_id,
+                parent_entity_id=connector_id,
+                created_by=user_id,
+            )
+        except Exception as e:  # noqa: BLE001 — bookkeeping never fails the delete
+            logger.warning(
+                "Retained resource not registered",
+                extra={
+                    "connector_id": connector_id,
+                    "resource_type": resource_type,
+                    "physical_id": physical_id,
+                    "error": str(e),
+                },
+            )
+
+
+#: What a forced delete spends removing rows itself, under API Gateway's 29 s.
+FORCE_ROW_BUDGET_SECONDS = 8
+
+
+def _purge_rows(tenant_id: str, connector_id: str, user_id: str) -> tuple[int, bool]:
+    """Remove a forced delete's rows; ``(removed, pending)``. Rows left when the budget
+    is spent go to the provisioning worker's ``purge-rows`` (best-effort)."""
+    deadline = time.monotonic() + FORCE_ROW_BUDGET_SECONDS
+    try:
+        removed, done = repository.delete_partition_rows(
+            tenant_id,
+            connector_id,
+            keep=force_delete.keeps_row,
+            out_of_time=lambda: time.monotonic() > deadline,
+        )
+    except Exception as e:  # noqa: BLE001 — best-effort, like the rest of the teardown
+        logger.warning(
+            "Failed to remove the connector's rows on a forced delete",
+            extra={"connector_id": connector_id, "error": str(e)},
+        )
+        removed, done = 0, False
+    if done:
+        return removed, False
+    try:
+        webhook_flow.dispatch_provisioning(
+            {
+                "action": "purge-rows",
+                "tenantId": tenant_id,
+                "connectorId": connector_id,
+                "userId": user_id,
+            }
+        )
+    except Exception as e:  # noqa: BLE001 — the rows stay; a later forced purge is possible
+        logger.error(
+            "Forced delete row purge not dispatched",
+            extra={"connector_id": connector_id, "error": str(e)},
+        )
+    return removed, True
+
+
+def teardown_connector_runtime(
+    tenant_id: str, connector_id: str, item: dict, *, keep_worker: bool = False
+) -> list[tuple[str, str]]:
+    """Delete a connector's runtime resources and their registry records.
+
+    The one teardown both ``DELETE /connectors/{id}`` and the tenant erasure worker run:
+    the provisioner that can reach the connector's account and region deletes the tick
+    schedule, event source mappings, worker function and log group, EventsV2 subscribers,
+    rule, ingestion queue and DLQ, alarm, tier rules, upload CORS rule
+    and role, then the registry records of what is gone are removed.
+
+    ``keep_worker`` leaves the worker function, log group and role for a webhook-mode
+    connector's asynchronous deactivation, which deletes them itself.
+
+    A build that never finished (no worker function on the record) is also cleared from
+    the registry rows written as each resource was made.
+
+    Returns the ``(resource_type, physical_id)`` of what could not be deleted (their
+    registry records are kept, so the uninstall sweeper still finds them). Raises when the
+    provisioner cannot be reached or fails outright.
+    """
+    delete_provisioner = _provisioner_for(tenant_id, item, purpose="delete")
+
+    # ``deprovision_connector`` is a provisioner method; its argument keys
+    # still use camelCase (legacy provisioner interface). Map our
+    # snake_case storage keys to the provisioner's expected names.
+    retained = delete_provisioner.deprovision_connector(
+        connector_id,
+        {
+            "eventBridgeRuleName": item.get("event_bridge_rule_name", ""),
+            "eventBridgeSubscriberArns": item.get("event_bridge_subscriber_arns", ""),
+            "sqsQueueUrl": item.get("sqs_queue_url", ""),
+            "dlqTier1Url": item.get("dlq_tier1_url", ""),
+            "dlqTier2Url": item.get("dlq_tier2_url", ""),
+            "eventSourceMappingUUID": item.get("event_source_mapping_uuid", ""),
+            "dlqEscalatorMappingUUID": item.get("dlq_escalator_mapping_uuid", ""),
+            "bucketName": config_of(item).get("bucketName", ""),
+            "lambdaFunctionName": item.get("lambda_function_name", ""),
+            "tickScheduleName": item.get("tick_schedule_name", ""),
+            **worker_function_resources(item),
+        },
+        **({"keep_worker": True} if keep_worker else {}),
+    )
+    not_deleted = list(retained or ())
+    if not item.get("lambda_function_name"):
+        # The build never finished (killed, or failed and not retried): the record
+        # names nothing, so what it made is read from the registry rows written as
+        # each resource was made.
+        not_deleted += list(
+            clear_unfinished_build(
+                delete_provisioner,
+                tenant_id=tenant_id,
+                connector_id=connector_id,
+                bucket_name=config_of(item).get("bucketName", ""),
+            )
+        )
+    keep = set(not_deleted)
+    if keep_worker:
+        # The asynchronous deactivation deletes (and deregisters) these itself.
+        function_name = str(item.get("lambda_function_name") or "")
+        keep |= {
+            ("lambda", function_name),
+            ("log_group", f"/aws/lambda/{function_name}"),
+            ("iam_role", (item.get("connector_role_arn", "") or "").split("/")[-1]),
+        }
+    # Remove runtime-resource registry records (best-effort) — except for what
+    # could not be deleted, whose rows stay so the uninstall sweeper still finds it.
+    _deregister_connector_runtime_resources(
+        tenant_id=tenant_id,
+        connector_id=connector_id,
+        resources=item,
+        keep=keep,
+    )
+    return not_deleted
+
+
 @app.delete("/connectors/<connector_id>")
 @tracer.capture_method
 def delete_connector(connector_id: str):
@@ -1353,10 +1894,20 @@ def delete_connector(connector_id: str):
     request = parse_request_body(app, DeleteConnectorRequest)
     confirm = request.confirm
     mode = request.mode
+    force = request.force
+    # A forced delete skips the worker's clean-up: tenant administrators only, on top of
+    # the route's ``connectors:delete`` (the authorizer's).
+    if force and not ctx.has_permission(force_delete.FORCE_DELETE_PERMISSION):
+        raise ForbiddenError(
+            f"Deleting a connector anyway requires {force_delete.FORCE_DELETE_PERMISSION}"
+        )
 
     item = repository.get_connector(connector_id, tenant_id)
     if not item:
         raise NotFoundError(f"Connector {connector_id} not found")
+    # A run in progress is not interrupted; a ``failed`` one is deleted like any other.
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
     # Refused before the confirmation branch, so the UI never offers a deletion it
     # cannot perform. A managed-bucket connector is the ingest path for the intake
     # bucket the platform deploys; removing it would leave saved media landing in
@@ -1368,6 +1919,10 @@ def delete_connector(connector_id: str):
         )
     if item.get("status") == "syncing":
         raise BadRequestError("Cannot delete while syncing")
+    # A connector others copy into (a Box connector's S3 target) outlives them.
+    targeted = _refuse_targeted(tenant_id, connector_id)
+    if targeted is not None:
+        return targeted
     # Which path a webhook-mode connector's delete takes: refused while its
     # store webhook is being set up or turned off, on the preview too.
     now = webhook_flow.now_utc()
@@ -1386,8 +1941,22 @@ def delete_connector(connector_id: str):
                 "requiresConfirmation": True,
                 # Explicit per-disposition warning + the source-objects-untouched invariant.
                 **disposition_summary(mode),
+                **({"forced": True, "mayRemain": _force_leftovers(item)} if force else {}),
             }
         )
+
+    # A type that declares ``cleanup`` stops its work and removes its own state first. A
+    # worker that fails or has not finished leaves the connector as it was: send the delete
+    # again. A forced delete skips it; the platform removes the rows itself below.
+    if force:
+        logger.warning(
+            "Connector delete forced: the worker's clean-up is skipped",
+            extra={"connector_id": connector_id, "forced_by": user_id, "mode": mode},
+        )
+    else:
+        refused_cleanup = _prepare_for_delete(item)
+        if refused_cleanup is not None:
+            return refused_cleanup
 
     if path == "webhook":
         # The bounded part of the webhook delete: ``deactivating`` (a refused transaction
@@ -1432,50 +2001,24 @@ def delete_connector(connector_id: str):
             record_events=record_deleted,
             release_storage=True,
         )
+    except ConnectorTargeted as exc:
+        return _targeted_response(exc)
     except ConnectorChanged as exc:
         raise ConflictError(str(exc)) from exc
 
     # Deprovision per-connector infrastructure
+    not_deleted: list[tuple[str, str]] = []
     try:
-        # Determine if we need a cross-account provisioner for cleanup
-        delete_provisioner = _provisioner_for(tenant_id, item, purpose="delete")
-
-        # ``deprovision_connector`` is a provisioner method; its argument keys
-        # still use camelCase (legacy provisioner interface). Map our
-        # snake_case storage keys to the provisioner's expected names.
-        retained = delete_provisioner.deprovision_connector(
-            connector_id,
-            {
-                "eventBridgeRuleName": item.get("event_bridge_rule_name", ""),
-                "eventBridgeSubscriberArns": item.get("event_bridge_subscriber_arns", ""),
-                "sqsQueueUrl": item.get("sqs_queue_url", ""),
-                "dlqTier1Url": item.get("dlq_tier1_url", ""),
-                "dlqTier2Url": item.get("dlq_tier2_url", ""),
-                "eventSourceMappingUUID": item.get("event_source_mapping_uuid", ""),
-                "dlqEscalatorMappingUUID": item.get("dlq_escalator_mapping_uuid", ""),
-                "bucketName": config_of(item).get("bucketName", ""),
-                "lambdaFunctionName": item.get("lambda_function_name", ""),
-                "tickScheduleName": item.get("tick_schedule_name", ""),
-            },
-            **({"keep_worker": True} if path == "webhook" else {}),
+        not_deleted = teardown_connector_runtime(
+            tenant_id, connector_id, item, keep_worker=path == "webhook"
         )
-        keep = set(retained or ())
-        if path == "webhook":
-            # The asynchronous deactivation deletes (and deregisters) these itself.
-            function_name = str(item.get("lambda_function_name") or "")
-            keep |= {
-                ("lambda", function_name),
-                ("log_group", f"/aws/lambda/{function_name}"),
-                ("iam_role", (item.get("connector_role_arn", "") or "").split("/")[-1]),
-            }
-        # Remove runtime-resource registry records (best-effort) — except for what
-        # could not be deleted, whose rows stay so the uninstall sweeper still finds it.
-        _deregister_connector_runtime_resources(
-            tenant_id=tenant_id,
-            connector_id=connector_id,
-            resources=item,
-            keep=keep,
-        )
+        if force and not_deleted:
+            _register_retained(
+                tenant_id=tenant_id,
+                connector_id=connector_id,
+                user_id=user_id,
+                retained=not_deleted,
+            )
     except Exception as e:
         logger.warning(
             "Failed to deprovision connector infrastructure",
@@ -1505,13 +2048,44 @@ def delete_connector(connector_id: str):
             extra={"connector_id": connector_id, "error": str(e)},
         )
 
+    # The worker's skipped clean-up would have removed its state rows: the platform
+    # removes every row of the partition but the connector's record rows, within this
+    # request's time, and hands what is left to the provisioning worker.
+    rows_removed, rows_pending = 0, False
+    if force:
+        rows_removed, rows_pending = _purge_rows(tenant_id, connector_id, user_id)
+
     logger.info("Connector deleted", extra={"connector_id": connector_id, "mode": mode})
 
     # Published after deprovisioning, as before, so the assets domain acts on a
     # connector whose intake has stopped. Not sent here, the sweep sends it.
     connector_outbox.publish(deleted_events)
 
-    return json_response({"connectorId": connector_id, "status": "deleted", "mode": mode})
+    body: dict[str, Any] = {"connectorId": connector_id, "status": "deleted", "mode": mode}
+    if force:
+        # What the teardown could not delete, now registered for the sweeper. (A webhook
+        # connector's worker is deleted by its asynchronous deactivation, not listed here.)
+        listed = set(not_deleted)
+        body.update(
+            {
+                "forced": True,
+                "forcedBy": user_id,
+                "rowsRemoved": rows_removed,
+                "rowsPending": rows_pending,
+                "retained": [{"resourceType": rt, "physicalId": pid} for rt, pid in sorted(listed)],
+                "mayRemain": _force_leftovers(item),
+            }
+        )
+        logger.warning(
+            "Connector force-deleted",
+            extra={
+                "connector_id": connector_id,
+                "forced_by": user_id,
+                "rows_removed": rows_removed,
+                "retained": sorted(listed),
+            },
+        )
+    return json_response(body)
 
 
 @app.post("/connectors/<connector_id>/test")
@@ -1525,6 +2099,8 @@ def test_connectivity(connector_id: str):
     item = repository.get_connector(connector_id, tenant_id)
     if not item:
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
     # S3's test, reading S3's settings.
     if item.get("connector_type") != "s3":
         raise BadRequestError("This connector type has no connectivity test")
@@ -1609,6 +2185,8 @@ def rotate_external_id(connector_id: str):
     item = repository.get_connector(connector_id, tenant_id)
     if not item:
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
 
     # Rotate without downtime: the previous External ID stays valid for a grace window
     # (default 24h) so an in-flight assume presenting the old id is not broken.

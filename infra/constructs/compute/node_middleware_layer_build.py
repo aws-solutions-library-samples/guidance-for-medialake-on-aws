@@ -32,7 +32,7 @@ from aws_cdk import aws_iam as iam
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_assets as s3_assets
 
-from constants import CodeBuild, PipelinesService
+from constants import ArtifactsBucket, CodeBuild, PipelinesService
 
 from .._cdk import Construct
 
@@ -155,7 +155,9 @@ class _NodeMiddlewareLayerBuildBase(Construct):
     # -- Shared bits --------------------------------------------------------
 
     def _grant_permissions(self, stack: Stack) -> None:
-        self._props.artifact_bucket.grant_read_write(self._project)
+        self._props.artifact_bucket.grant_read_write(
+            self._project, f"{ArtifactsBucket.LAYERS_PREFIX}*"
+        )
         self._source_asset.grant_read(self._project)
         self._project.add_to_role_policy(
             iam.PolicyStatement(

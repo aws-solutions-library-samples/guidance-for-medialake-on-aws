@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "narrative-location",
+  "scope": "platform",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "scriptName"
+    ],
+    "keyArt": true,
+    "aspect": "16:10",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "depictions",
+      "label": "Shooting locations",
+      "chipLabel": "Shot at"
+    },
+    {
+      "id": "periods",
+      "label": "Over time",
+      "chipLabel": "Timeline"
+    },
+    {
+      "id": "scenes",
+      "label": "Scenes set here",
+      "chipLabel": "Scenes"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "where",
+      "component": "map",
+      "label": "Depicted by",
+      "placement": {
+        "rail": true
+      },
+      "style": {
+        "size": "compact"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "edgeFields": [
+          "depictionScope",
+          "startDate",
+          "endDate"
+        ],
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "scriptName",
+          "aliases",
+          "description"
+        ]
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "shooting-locations",
+      "component": "relationship-list",
+      "label": "Shooting locations",
+      "placement": {
+        "group": "depictions"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "renderer": "map-linked-cards",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "depictionScope",
+          "startDate",
+          "endDate",
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "depicted-over-time",
+      "component": "timeline",
+      "label": "How it was depicted, over time",
+      "placement": {
+        "group": "periods"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "edgeFields": [
+          "depictionScope",
+          "startDate",
+          "endDate"
+        ],
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "scenes-set-here",
+      "component": "relationship-list",
+      "label": "Scenes set here",
+      "placement": {
+        "group": "scenes"
+      },
+      "relationshipProfile": {
+        "relationshipType": "set-in",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "narrative-scene"
+        ],
+        "pageSize": 50,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

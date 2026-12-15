@@ -54,6 +54,7 @@ import {
 import type {
   ViewArrangement,
   ViewDefinitionBody,
+  ViewMapSize,
   ViewSectionDefinition,
 } from '@/features/entities/view-renderer';
 import { groupOf, isRailPlacement, spanOf, zoneOf } from '@/features/entities/view-renderer';
@@ -84,6 +85,7 @@ import {
   NAMESPACE_COMPONENTS,
   hasBindings,
   readsHelpText,
+  readsLinking,
   readsRelationshipProfile,
 } from '../model/componentCapabilities';
 import { useEntityNamespaces } from '../api/catalogs';
@@ -125,9 +127,15 @@ export interface InspectorPaneProps {
   onSetProfile: (sectionId: string, patch: Record<string, unknown>) => void;
   onSetStyle: (
     sectionId: string,
-    patch: { density?: 'compact' | 'comfortable' | null; aspect?: ViewAspect | null }
+    patch: {
+      density?: 'compact' | 'comfortable' | null;
+      aspect?: ViewAspect | null;
+      size?: ViewMapSize | null;
+    }
   ) => void;
   onSetInlineEditing: (sectionId: string, enabled: boolean) => void;
+  /** Put a section on the page's link bus, or take it off (`linking`). */
+  onSetLinking: (sectionId: string, enabled: boolean) => void;
   onSetHelpText: (
     sectionId: string,
     patch: { title?: string | null; body?: string | null }
@@ -263,6 +271,7 @@ export function InspectorPane(props: InspectorPaneProps) {
               onSetProfile={props.onSetProfile}
             />
             <HelpTextGroup section={section} onSetHelpText={props.onSetHelpText} />
+            <LinkingGroup body={body} section={section} onSetLinking={props.onSetLinking} />
             <EditingGroup section={section} onSetInlineEditing={props.onSetInlineEditing} />
             <ActionsGroup
               body={body}
@@ -553,6 +562,55 @@ function SectionSettings({
         )}
       </Group>
     </>
+  );
+}
+
+/**
+ * The Linking group — the `linking` toggle.
+ *
+ * Offered only where something reads it: a component on the link bus
+ * (`readsLinking`) that has a relationship profile, because the link key IS the profile's
+ * `(relationshipType, direction)` — a section with no relationship is never on the bus,
+ * so a toggle there would change nothing.
+ *
+ * The hint names the PEERS by relationship type: the other linkable sections in this view
+ * bound to the same relationship. Direction is derived at render from the page type, so
+ * two peers on opposite directions would not actually link; that is the rare case and the
+ * hint stays a by-type count rather than re-deriving the renderer's direction here.
+ */
+function LinkingGroup({
+  body,
+  section,
+  onSetLinking,
+}: {
+  body: ViewDefinitionBody;
+  section: ViewSectionDefinition;
+  onSetLinking: (sectionId: string, enabled: boolean) => void;
+}) {
+  const { t } = useI18n('entities');
+  const relationshipType = section.relationshipProfile?.relationshipType;
+  if (!readsLinking(section.component) || !relationshipType) return null;
+  const peers = sectionsOf(body).filter(
+    (other) =>
+      other.id !== section.id &&
+      readsLinking(other.component) &&
+      other.relationshipProfile?.relationshipType === relationshipType
+  ).length;
+  return (
+    <Group title={t('VIEW_BUILDER.INSPECTOR.LINKING_GROUP')} testId="inspector-linking-group">
+      <Switch
+        isSelected={section.linking !== false}
+        onChange={(isSelected: boolean) => onSetLinking(section.id, isSelected)}
+        data-testid="inspector-linking"
+      >
+        {t('VIEW_BUILDER.INSPECTOR.LINKING_TOGGLE')}
+      </Switch>
+      <Hint testId="inspector-linking-note">
+        {peers > 0
+          ? t('VIEW_BUILDER.INSPECTOR.LINKING_PEERS', { count: peers })
+          : t('VIEW_BUILDER.INSPECTOR.LINKING_NO_PEERS')}
+      </Hint>
+    </Group>
   );
 }
 

@@ -40,6 +40,7 @@ from provisioning_flow import (
     refresh_connector_role_policy,
     settings_for_version,
 )
+from provisioning_guard import refuse_while_provisioning
 from repository import VersionAlreadyPublished
 
 
@@ -193,6 +194,8 @@ def upgrade_connector(connector_id: str):
     connector = repository.get_connector(connector_id, tenant_id)
     if not connector:
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(connector)) is not None:
+        return blocked
 
     deployed_version = connector.get("deployed_version")
     if not deployed_version:
@@ -255,14 +258,19 @@ def upgrade_connector(connector_id: str):
         )
         return error_response(500, "ROLE_POLICY_REFRESH_FAILED", f"Failed: {e}")
     try:
-        deploy_connector_version(connector, version_entry, new_version_string, config)
+        function_fields = deploy_connector_version(
+            connector, version_entry, new_version_string, config
+        )
     except SettingsRefused as refused:
         return error_response(refused.status, refused.code, str(refused), details=refused.details)
     except (ClientError, WaiterError, RuntimeError) as e:
         logger.error("Lambda update failed", extra={"error": str(e)})
         return error_response(500, "LAMBDA_UPDATE_FAILED", f"Failed: {e}")
-    if config != config_of(connector):
-        repository.update_connector(tenant_id, connector_id, {"config": config}, user_id)
+    changed = {"config": config} if config != config_of(connector) else {}
+    # The declared worker functions the deploy built, kept or removed.
+    changed.update(function_fields or {})
+    if changed:
+        repository.update_connector(tenant_id, connector_id, changed, user_id)
 
     repository.update_connector_version(
         connector_id, new_version_string, user_id, deployed_version, tenant_id
@@ -302,6 +310,8 @@ def rollback_connector(connector_id: str):
     connector = repository.get_connector(connector_id, tenant_id)
     if not connector:
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(connector)) is not None:
+        return blocked
 
     deployed_version = connector.get("deployed_version")
     if not deployed_version:
@@ -344,14 +354,19 @@ def rollback_connector(connector_id: str):
         )
         return error_response(500, "ROLE_POLICY_REFRESH_FAILED", f"Failed: {e}")
     try:
-        deploy_connector_version(connector, version_entry, rollback_to.version, config)
+        function_fields = deploy_connector_version(
+            connector, version_entry, rollback_to.version, config
+        )
     except SettingsRefused as refused:
         return error_response(refused.status, refused.code, str(refused), details=refused.details)
     except (ClientError, WaiterError, RuntimeError) as e:
         logger.error("Rollback failed", extra={"error": str(e)})
         return error_response(500, "LAMBDA_UPDATE_FAILED", f"Failed: {e}")
-    if config != config_of(connector):
-        repository.update_connector(tenant_id, connector_id, {"config": config}, user_id)
+    changed = {"config": config} if config != config_of(connector) else {}
+    # The declared worker functions the deploy built, kept or removed.
+    changed.update(function_fields or {})
+    if changed:
+        repository.update_connector(tenant_id, connector_id, changed, user_id)
 
     repository.update_connector_version(
         connector_id, rollback_to.version, user_id, deployed_version, tenant_id

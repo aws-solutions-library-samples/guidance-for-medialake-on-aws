@@ -99,14 +99,10 @@ export const Actions = {
   /** `agents:read_run_content`: another user's recorded run content. */
   READ_RUN_CONTENT: 'read_run_content',
 
-  /**
-   * @deprecated Use sub-resource subjects instead (e.g., `can('add', 'CollectionMember')`)
-   */
-  ADD_MEMBER: 'add_member',
-  /**
-   * @deprecated Use sub-resource subjects instead (e.g., `can('remove', 'CollectionMember')`)
-   */
-  REMOVE_MEMBER: 'remove_member',
+  /** `collections.rules:write`: create, change and sync rules. */
+  WRITE: 'write',
+  /** `collections:admin`: the tenant admin views (orphaned collections). */
+  ADMIN: 'admin',
   /**
    * @deprecated Use sub-resource subjects instead (e.g., `can('add', 'CollectionItem')`)
    */
@@ -172,8 +168,10 @@ export const Subjects = {
   TEAM_INVITATION: 'TeamInvitation',
   TEAM_RESOURCE: 'TeamResource',
   TEAM_QUOTA: 'TeamQuota',
-  COLLECTION_MEMBER: 'CollectionMember',
+  COLLECTION_GRANT: 'CollectionGrant',
   COLLECTION_ITEM: 'CollectionItem',
+  COLLECTION_RULE: 'CollectionRule',
+  COLLECTION_TYPE: 'CollectionType',
   PIPELINE_EXECUTION: 'PipelineExecution',
   PIPELINE_DLQ: 'PipelineDlq',
   /** Cost attribution — grantable separately from run visibility. */
@@ -350,12 +348,28 @@ export const WorkflowStatus = {
 } as const;
 
 /**
- * Collection visibility values
+ * The caller's effective level on one collection, as the API reports it in
+ * `myPermission.level`. Ascending order; `owner` is held, never granted.
  */
-export const CollectionVisibility = {
-  PUBLIC: 'public',
-  PRIVATE: 'private',
-  SHARED: 'shared',
+export const CollectionAccessLevel = {
+  VIEWER: 'viewer',
+  CONTRIBUTOR: 'contributor',
+  EDITOR: 'editor',
+  ADMIN: 'admin',
+  OWNER: 'owner',
+} as const;
+
+/**
+ * Levels that may perform an action on a collection (mirrors `collection_access.py`).
+ * Restriction rules refuse everything else, so an unknown level fails closed.
+ */
+export const COLLECTION_LEVELS_ALLOWED = {
+  /** add or remove items */
+  contribute: ['contributor', 'editor', 'admin', 'owner'],
+  /** edit the collection and write rules */
+  edit: ['editor', 'admin', 'owner'],
+  /** manage grants */
+  share: ['admin', 'owner'],
 } as const;
 
 // Type exports derived from constants
@@ -367,8 +381,8 @@ export type Subject = (typeof Subjects)[keyof typeof Subjects];
 export type Role = (typeof Roles)[keyof typeof Roles];
 export type AssetStatusType = (typeof AssetStatus)[keyof typeof AssetStatus];
 export type WorkflowStatusType = (typeof WorkflowStatus)[keyof typeof WorkflowStatus];
-export type CollectionVisibilityType =
-  (typeof CollectionVisibility)[keyof typeof CollectionVisibility];
+export type CollectionAccessLevelType =
+  (typeof CollectionAccessLevel)[keyof typeof CollectionAccessLevel];
 
 /**
  * i18n translation key mappings
@@ -426,8 +440,8 @@ export const ActionTranslationKeys: Record<Action, string> = {
   [Actions.DEPLOY]: 'ACTIONS.DEPLOY',
   [Actions.APPROVE]: 'ACTIONS.APPROVE',
   // Deprecated compound actions
-  [Actions.ADD_MEMBER]: 'ACTIONS.ADD_MEMBER',
-  [Actions.REMOVE_MEMBER]: 'ACTIONS.REMOVE_MEMBER',
+  [Actions.WRITE]: 'ACTIONS.WRITE',
+  [Actions.ADMIN]: 'ACTIONS.ADMIN',
   [Actions.ADD_ASSET]: 'ACTIONS.ADD_ASSET',
   [Actions.REMOVE_ASSET]: 'ACTIONS.REMOVE_ASSET',
 };
@@ -457,8 +471,10 @@ export const SubjectTranslationKeys: Record<Subject, string> = {
   [Subjects.TEAM_INVITATION]: 'SUBJECTS.TEAM_INVITATION',
   [Subjects.TEAM_RESOURCE]: 'SUBJECTS.TEAM_RESOURCE',
   [Subjects.TEAM_QUOTA]: 'SUBJECTS.TEAM_QUOTA',
-  [Subjects.COLLECTION_MEMBER]: 'SUBJECTS.COLLECTION_MEMBER',
+  [Subjects.COLLECTION_GRANT]: 'SUBJECTS.COLLECTION_GRANT',
   [Subjects.COLLECTION_ITEM]: 'SUBJECTS.COLLECTION_ITEM',
+  [Subjects.COLLECTION_RULE]: 'SUBJECTS.COLLECTION_RULE',
+  [Subjects.COLLECTION_TYPE]: 'SUBJECTS.COLLECTION_TYPE',
   [Subjects.PIPELINE_EXECUTION]: 'SUBJECTS.PIPELINE_EXECUTION',
   [Subjects.PIPELINE_DLQ]: 'SUBJECTS.PIPELINE_DLQ',
   [Subjects.PIPELINE_COST]: 'SUBJECTS.PIPELINE_COST',

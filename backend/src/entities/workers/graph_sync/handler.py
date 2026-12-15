@@ -269,8 +269,6 @@ GRAPH_SYNC_EVENT_TYPES: list[str] = [
     # them all along.
     "AssetRelationshipAdded",
     "AssetRelationshipRemoved",
-    "CollectionMemberAdded",
-    "CollectionMemberRemoved",
     "ComponentCreated",
     "ComponentDeleted",
 ]
@@ -296,8 +294,6 @@ EVENT_HANDLER_MAP: dict[str, str] = {
     # asset -> ENTITY from the entities service.
     "AssetRelationshipAdded": "_handle_asset_to_asset_relationship_added",
     "AssetRelationshipRemoved": "_handle_asset_to_asset_relationship_removed",
-    "CollectionMemberAdded": "_handle_collection_member_added",
-    "CollectionMemberRemoved": "_handle_collection_member_removed",
     "ComponentCreated": "_handle_component_created",
     "ComponentDeleted": "_handle_component_deleted",
 }
@@ -744,47 +740,6 @@ def _handle_asset_to_asset_relationship_added(detail: dict[str, Any]) -> None:
             "target_asset_id": detail["target_asset_id"],
         },
     )
-
-
-def _handle_collection_member_added(detail: dict[str, Any]) -> None:
-    """MERGE CONTAINS edge between a Collection and a member (Entity/Asset).
-
-    Creates or updates a CONTAINS edge from the collection vertex to the
-    member vertex with edge metadata.
-    """
-    tenant_id = detail["tenant_id"]
-    properties: dict[str, Any] = {
-        "id": detail.get("membership_id", f"{detail['collection_id']}_{detail['member_id']}"),
-    }
-    if "added_by" in detail:
-        properties["added_by"] = detail["added_by"]
-
-    query = merge_edge(
-        from_id=detail["collection_id"],
-        to_id=detail["member_id"],
-        label="CONTAINS",
-        properties=properties,
-        tenant_id=tenant_id,
-    )
-    _run_edge_merge(
-        query,
-        tenant_id,
-        context={
-            "collection_id": detail["collection_id"],
-            "member_id": detail["member_id"],
-        },
-    )
-
-
-def _handle_collection_member_removed(detail: dict[str, Any]) -> None:
-    """DELETE CONTAINS edge between a Collection and a member.
-
-    Removes the CONTAINS edge by its id and tenant_id.
-    """
-    tenant_id = detail["tenant_id"]
-    edge_id = detail.get("membership_id", f"{detail['collection_id']}_{detail['member_id']}")
-    query = delete_edge(edge_id, tenant_id)
-    _run_query(query, tenant_id)
 
 
 def _handle_component_created(detail: dict[str, Any]) -> None:

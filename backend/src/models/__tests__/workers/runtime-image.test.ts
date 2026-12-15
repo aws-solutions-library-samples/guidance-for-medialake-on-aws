@@ -11,11 +11,14 @@ import { createHash } from 'node:crypto';
 
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DescribeEndpointCommand, SageMakerClient } from '@aws-sdk/client-sagemaker';
+import { mockClient } from 'aws-sdk-client-mock';
+import { resetServingInstanceCache } from '../../infra/serving-instance.js';
 
 import type { JobRouting, RoutePinStore } from '../../application/pinned-route.js';
 import type { RuntimeDescriptorClient, RuntimeModelView } from '../../infra/runtime-descriptors.js';
 import type { HydratedJobPayload } from '../../infra/sqs-client.js';
-import { fixtureView } from '../infra/runtime-fixture.js';
+import { singleTypeFixtureView } from '../infra/runtime-fixture.js';
 
 const submitAsyncRequest = vi.hoisted(() => vi.fn());
 const pollAsyncInference = vi.hoisted(() => vi.fn());
@@ -45,8 +48,38 @@ const DEPLOYMENT = '01JC8ZK00000000000000000FX';
 const ROOT = 's3://b/runtime/hf-flux/';
 const RESULTS = `${ROOT}async-output/results/job-1/`;
 
+
+// A pooled Deployment lists two instance types; SageMaker serves from the second.
+let pooledDeployment = false;
+const sagemakerMock = mockClient(SageMakerClient);
+function poolBilling<T extends Record<string, string | undefined>>(billing: T): T {
+    return pooledDeployment
+        ? { ...billing, instanceType: 'ml.p5.4xlarge', instanceTypes: 'ml.p5.4xlarge,ml.p4de.24xlarge' }
+        : billing;
+}
+function servedByPool() {
+    pooledDeployment = true;
+    resetServingInstanceCache();
+    sagemakerMock.reset();
+    sagemakerMock.on(DescribeEndpointCommand).resolves({
+        ProductionVariants: [
+            {
+                InstancePools: [
+                    { InstanceType: 'ml.p5.4xlarge', CurrentInstanceCount: 0 },
+                    { InstanceType: 'ml.p4de.24xlarge', CurrentInstanceCount: 1 },
+                ],
+            },
+        ],
+    });
+}
+afterEach(() => {
+    pooledDeployment = false;
+    sagemakerMock.reset();
+    resetServingInstanceCache();
+});
+
 function view(): RuntimeModelView {
-    const base = fixtureView();
+    const base = singleTypeFixtureView();
     const d = base.deployments[0]!;
     return {
         model: { ...base.model, providerModelId: MODEL },
@@ -58,6 +91,7 @@ function view(): RuntimeModelView {
                     ...d.targetDescriptor!,
                     deploymentId: DEPLOYMENT,
                     endpointName: 'ml-dev-hf-flux',
+                    billing: poolBilling(d.targetDescriptor!.billing),
                     io: {
                         bucket: 'b',
                         inputPrefix: 'runtime/hf-flux/async-input',
@@ -197,7 +231,7 @@ beforeEach(() => {
     submitAsyncRequest.mockResolvedValue({
         inferenceId: 'inf-1',
         outputLocation: HANDLE.outputS3Uri,
-        failureLocation: `${ROOT}async-failure/assigned-9.out`,
+        failureLocation: `${ROOT}async-failure/assigned-9-error.out`,
         resultPrefix: RESULTS,
         endpointName: 'ml-dev-hf-flux',
     });
@@ -261,6 +295,41 @@ describe('the first pickup', () => {
             imageUri: 's3://b/runtime/hf-flux/async-input/sources/job-1',
             strength: 0.4,
         });
+    });
+
+    it('stages a ControlNet control image and passes its mode and scale', async () => {
+        await processRuntimeImageStep(
+            payload({
+                prompt: 'a castle',
+                controlImage: { kind: 'asset', assetId: 'edges-1' },
+                options: { controlMode: 2, controlnetConditioningScale: 0.7 },
+            }),
+            STEP,
+        );
+        expect(readImage).toHaveBeenCalledWith({ kind: 'asset', assetId: 'edges-1' }, 't-1');
+        expect(puts).toEqual([
+            { bucket: 'b', key: 'runtime/hf-flux/async-input/controls/job-1', type: 'image/jpeg' },
+        ]);
+        const body = submitAsyncRequest.mock.calls[0]![0].body(RESULTS);
+        expect(body.input).toEqual({
+            prompt: 'a castle',
+            controlImageUri: 's3://b/runtime/hf-flux/async-input/controls/job-1',
+        });
+        expect(body.options).toEqual({ controlMode: 2, controlnetConditioningScale: 0.7 });
+    });
+
+    it('refuses a control image together with a source image, before any Deployment', async () => {
+        await expect(
+            processRuntimeImageStep(
+                payload({
+                    prompt: 'p',
+                    image: { kind: 'asset', assetId: 'a-1' },
+                    controlImage: { kind: 'asset', assetId: 'a-2' },
+                }),
+                STEP,
+            ),
+        ).rejects.toBeInstanceOf(RuntimeImageRequestError);
+        expect(submitAsyncRequest).not.toHaveBeenCalled();
     });
 
     it('transfers a source for a location Deployment through the broker and records it', async () => {
@@ -346,7 +415,7 @@ describe('a later pickup', () => {
         expect(outcome.outcome).toBe('pending');
         expect(pollAsyncInference).toHaveBeenCalledWith({
             outputLocation: HANDLE.outputS3Uri,
-            failureLocation: `${ROOT}async-failure/assigned-9.out`,
+            failureLocation: `${ROOT}async-failure/assigned-9-error.out`,
             resultPrefix: RESULTS,
         });
         expect(submitAsyncRequest).not.toHaveBeenCalled();
@@ -388,6 +457,37 @@ describe('a later pickup', () => {
             },
         });
         expect(outcome.providerInvocations[0]!.status).toBe('Completed');
+    });
+
+    it('reports and prices the pool that served a pooled Deployment', async () => {
+        servedByPool();
+        pollAsyncInference.mockResolvedValue({
+            status: 'succeeded',
+            resultUri: `${RESULTS}result.json`,
+        });
+        objects.set(`${RESULTS}result.json`, resultJson());
+        objects.set(`${RESULTS}images/0.png`, PNG);
+        const outcome = await processRuntimeImageStep(payload(), later);
+        if (outcome.outcome !== 'done') throw new Error('expected done');
+        expect(outcome.generated.result).toMatchObject({
+            provider: { instanceType: 'ml.p4de.24xlarge' },
+        });
+        expect(outcome.generated.pricedInstance).toMatchObject({
+            instanceType: 'ml.p4de.24xlarge',
+        });
+    });
+
+    it('does not price a single-type Deployment against the list price', async () => {
+        pollAsyncInference.mockResolvedValue({
+            status: 'succeeded',
+            resultUri: `${RESULTS}result.json`,
+        });
+        objects.set(`${RESULTS}result.json`, resultJson());
+        objects.set(`${RESULTS}images/0.png`, PNG);
+        const outcome = await processRuntimeImageStep(payload(), later);
+        if (outcome.outcome !== 'done') throw new Error('expected done');
+        expect(outcome.generated.pricedInstance).toBeUndefined();
+        expect(sagemakerMock.commandCalls(DescribeEndpointCommand)).toHaveLength(0);
     });
 
     it('copies an output over the gateway fetch limit home through the broker', async () => {

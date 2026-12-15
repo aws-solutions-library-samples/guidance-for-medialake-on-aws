@@ -84,6 +84,10 @@
           "label": "Succeed on Nth attempt"
         },
         {
+          "value": "succeed_after_redrive",
+          "label": "Fail until redriven"
+        },
+        {
           "value": "sleep_then_succeed",
           "label": "Sleep then succeed"
         },

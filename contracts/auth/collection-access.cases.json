@@ -1,0 +1,5880 @@
+{
+ "description": "Cases for the Collections access module. Shared by the Auth bundle copy and the shared_utilities copy of collection_access.py. Each case is a caller, the rows on the path (the collection first, then its ancestors), the reference time and the tenant-wide setting, and the expected decision. Levels derive the capabilities: read needs viewer, write contents contributor, edit editor, share admin; delete and transfer follow can_delete, and a deleted collection allows only delete.",
+ "version": 1,
+ "cases": [
+  {
+   "name": "empty path is not found",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "stranger on a root has nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "user owner is owner and may delete",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "owner",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant admin is admin and may delete",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant admin on a user-owned child",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "anonymous caller without user id is not found",
+   "caller": {
+    "user_id": "",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": ""
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "caller without tenant id is not found",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "is_tenant_admin must be exactly true",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": "yes",
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "row from another tenant is not found",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "tenant_id": "tenant-2"
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "row with matching tenant id is visible",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "tenant_id": "tenant-1"
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "owner",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant admin of another tenant is not found",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "tenant_id": "tenant-2"
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "ancestor from another tenant is not found",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "tenant_id": "tenant-2"
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "direct user grant viewer",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "direct user grant contributor",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "contributor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "contributor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "direct user grant editor",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "direct user grant admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "grant for another user does nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u2": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "unknown grant level confers nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "superuser"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "owner is not a grantable level",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "owner"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "grant level is case insensitive",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "Editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "malformed grant confers nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": "admin"
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team grant through membership",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "editor"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "team grant for a team the caller is not in",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t2": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "editor"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "highest of user and team grants wins",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {
+       "t1": {
+        "level": "editor"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "highest of two team grants wins",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "viewer",
+     "t2": "viewer"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "contributor"
+       },
+       "t2": {
+        "level": "admin"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "granted admin cannot delete or transfer",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "team granted admin cannot delete",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "owner"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "admin"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "future expiry is active",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "2026-07-01T00:00:00Z"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "past expiry confers nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "2026-05-01T00:00:00Z"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "expiry equal to now is expired",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "2026-06-01T12:00:00Z"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "unparseable expiry is expired",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "not-a-date"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "non-string expiry is expired",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": 12345
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "empty expiry is no expiry",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": ""
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "expiry without timezone is read as UTC",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "2026-07-01T00:00:00"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "expiry with offset is compared in absolute time",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "2026-06-01T13:00:00+02:00"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "expired team grant confers nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "editor",
+        "expiresAt": "2026-05-01T00:00:00Z"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "expired grant does not hide an active lower grant",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin",
+        "expiresAt": "2026-05-01T00:00:00Z"
+       }
+      },
+      "teams": {
+       "t1": {
+        "level": "viewer"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "expired tenant-wide grant confers nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "viewer",
+       "expiresAt": "2026-05-01T00:00:00Z"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "expired ancestor grant confers nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor",
+        "expiresAt": "2026-05-01T00:00:00Z"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "grant on parent flows to child",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "p"
+   }
+  },
+  {
+   "name": "grant on grandparent flows to grandchild",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "r",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "r",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "contributor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "contributor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "r"
+   }
+  },
+  {
+   "name": "child raises above parent",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "child grant cannot lower the inherited level",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "p"
+   }
+  },
+  {
+   "name": "nearest equal grant names the nearest source",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "stop inheriting hides ancestor grants",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": false,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "stop inheriting keeps own grants",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": false,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "stop inheriting in the middle cuts the chain there",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "r",
+     "inherit": false,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "r",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "grant on the middle node survives a cut above it",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "r",
+     "inherit": false,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "r",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "p"
+   }
+  },
+  {
+   "name": "missing inherit flag means no inheritance",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "o"
+     },
+     "parent_id": "p",
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "ancestor owner gets nothing from owning the ancestor",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "someone"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team grant on an ancestor flows down",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "viewer"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "contributor"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "contributor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "p"
+   }
+  },
+  {
+   "name": "ancestor grant does not make the caller able to delete",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "p"
+   }
+  },
+  {
+   "name": "deep path of 100 ancestors",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "n0",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n1",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n1",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n2",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n2",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n3",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n3",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n4",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n4",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n5",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n5",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n6",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n6",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n7",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n7",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n8",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n8",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n9",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n9",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n10",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n10",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n11",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n11",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n12",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n12",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n13",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n13",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n14",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n14",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n15",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n15",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n16",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n16",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n17",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n17",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n18",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n18",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n19",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n19",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n20",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n20",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n21",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n21",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n22",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n22",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n23",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n23",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n24",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n24",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n25",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n25",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n26",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n26",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n27",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n27",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n28",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n28",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n29",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n29",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n30",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n30",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n31",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n31",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n32",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n32",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n33",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n33",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n34",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n34",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n35",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n35",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n36",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n36",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n37",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n37",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n38",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n38",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n39",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n39",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n40",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n40",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n41",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n41",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n42",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n42",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n43",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n43",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n44",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n44",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n45",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n45",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n46",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n46",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n47",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n47",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n48",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n48",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n49",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n49",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n50",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n50",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n51",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n51",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n52",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n52",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n53",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n53",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n54",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n54",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n55",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n55",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n56",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n56",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n57",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n57",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n58",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n58",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n59",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n59",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n60",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n60",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n61",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n61",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n62",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n62",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n63",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n63",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n64",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n64",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n65",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n65",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n66",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n66",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n67",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n67",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n68",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n68",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n69",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n69",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n70",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n70",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n71",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n71",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n72",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n72",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n73",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n73",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n74",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n74",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n75",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n75",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n76",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n76",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n77",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n77",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n78",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n78",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n79",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n79",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n80",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n80",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n81",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n81",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n82",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n82",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n83",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n83",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n84",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n84",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n85",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n85",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n86",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n86",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n87",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n87",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n88",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n88",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n89",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n89",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n90",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n90",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n91",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n91",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n92",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n92",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n93",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n93",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n94",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n94",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n95",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n95",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n96",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n96",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n97",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n97",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n98",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n98",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "n99",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "n99",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "n99"
+   }
+  },
+  {
+   "name": "path with a gap is not found",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "q",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "path that stops before the root is not found",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "path with a gap is not found for the owner either",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "path with a gap still serves a tenant admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "rows past a cut are ignored even if they do not link",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": false,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "zzz",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "tenant-wide grant is ignored when the setting is off",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "viewer"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant-wide viewer when allowed",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "viewer"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "tenant-wide editor when allowed",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "editor"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "tenant-wide admin is capped at editor",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "admin"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "tenant-wide contributor when allowed",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "contributor"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "contributor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "tenant-wide grant on an ancestor flows down when allowed",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "viewer"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "p"
+   }
+  },
+  {
+   "name": "tenant-wide grant on an ancestor is ignored when off",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "viewer"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "direct grant above tenant-wide wins",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {
+       "level": "editor"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "empty tenant-wide grant does nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant-wide grant never gives delete",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {
+       "level": "admin"
+      }
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "team-owned, caller is team owner",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "owner"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team-owned, caller is team admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "admin"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team-owned, caller is team member",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team-owned, caller is team viewer",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "viewer"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team role is case insensitive",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "Admin"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team-owned, caller not in the team",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t2": "owner"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team-owned, unknown role",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "guest"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team viewer raised by a user grant",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "viewer"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "team member raised to admin by team grant cannot delete",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {
+       "t1": {
+        "level": "admin"
+       }
+      },
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "team admin gets delete even with lower grants",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "admin"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "owning a child's team does not carry to the parent",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "owner"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "x"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "team owner role on the parent only gives no child access",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "owner"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant-owned collection is not found for a member",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "tenant",
+      "id": "tenant-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant-owned collection is administered by a tenant admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "tenant",
+      "id": "tenant-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "tenant-owned collection with a user grant",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "tenant",
+      "id": "tenant-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "editor",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "user owner id equal to a team id is not confused",
+   "caller": {
+    "user_id": "t1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "owner with missing id gives nothing",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": ""
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted collection is not found for a stranger with a grant",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted collection is not found for a viewer",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted collection is visible to its owner for recovery",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "owner",
+    "can_delete": true,
+    "deleted": true,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted collection is visible to a tenant admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": true,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted collection is visible to the team admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "admin"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "deleted",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": true,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted collection is not found for a team member",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {
+     "t1": "member"
+    }
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "deleted",
+     "owner": {
+      "kind": "team",
+      "id": "t1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted ancestor hides the child from a granted caller",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "admin"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted ancestor is visible to the child's owner for recovery",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "owner",
+    "can_delete": true,
+    "deleted": true,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted ancestor beyond a cut still deletes the child",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": false,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "editor"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "purged collection is not found even for the owner",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "purged",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "purged collection is not found even for a tenant admin",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "purged",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "unknown status is not found",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "archived",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "missing status is not found",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {}
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "deleted ancestor with a tenant admin on a deep child",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "r",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "r",
+     "status": "deleted",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": true,
+    "source_id": null
+   }
+  },
+  {
+   "name": "row without grants is fine for the owner",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "owner",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "row with null grants maps",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "o"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": null,
+      "teams": null,
+      "tenant": null
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": true,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "row without an id is not found",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": null,
+     "inherit": true,
+     "grants": {}
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "row without an owner gives no owner access",
+   "caller": {
+    "user_id": "u1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "parent_id": null,
+     "inherit": true,
+     "grants": {
+      "users": {
+       "u1": {
+        "level": "viewer"
+       }
+      },
+      "teams": {},
+      "tenant": {}
+     }
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "viewer",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": "c"
+   }
+  },
+  {
+   "name": "a row flagged path_rewrite_blocked is not found for its owner",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "path_rewrite_blocked": true
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "a blocked ancestor hides every row below it",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "parent_id": "p",
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     }
+    },
+    {
+     "id": "p",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "path_rewrite_blocked": true
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "none",
+    "can_delete": false,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "a tenant admin still reads a blocked row so it can be repaired",
+   "caller": {
+    "user_id": "admin-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": true,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "path_rewrite_blocked": true
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "admin",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  },
+  {
+   "name": "path_rewrite_blocked false changes nothing",
+   "caller": {
+    "user_id": "owner-1",
+    "tenant_id": "tenant-1",
+    "is_tenant_admin": false,
+    "team_roles": {}
+   },
+   "rows": [
+    {
+     "id": "c",
+     "status": "active",
+     "owner": {
+      "kind": "user",
+      "id": "owner-1"
+     },
+     "inherit": true,
+     "grants": {
+      "users": {},
+      "teams": {},
+      "tenant": {}
+     },
+     "path_rewrite_blocked": false
+    }
+   ],
+   "now": "2026-06-01T12:00:00Z",
+   "tenant_wide_allowed": false,
+   "expect": {
+    "level": "owner",
+    "can_delete": true,
+    "deleted": false,
+    "source_id": null
+   }
+  }
+ ]
+}

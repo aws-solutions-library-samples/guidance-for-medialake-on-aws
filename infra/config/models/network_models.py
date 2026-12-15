@@ -19,6 +19,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from constants import VpcEndpoints as _VpcEndpoints
+
 _VPC_ID_RE = re.compile(r"^vpc-[0-9a-f]{8,17}$")
 _SUBNET_ID_RE = re.compile(r"^subnet-[0-9a-f]{8,17}$")
 
@@ -27,10 +29,10 @@ _SUBNET_ID_RE = re.compile(r"^subnet-[0-9a-f]{8,17}$")
 MIN_SUBNETS = 2
 MAX_SUBNETS = 3
 
-#: VPC endpoints Media Lake can create, by config key. Gateway endpoints attach to
-#: the private subnets' route tables; interface endpoints are placed in the private
-#: subnets with private DNS. ``endpoints: true`` means "every key in this table", so
-#: a later phase that adds a service extends ``true`` with it.
+#: Standard VPC endpoints, by config key. Gateway endpoints attach to the private
+#: subnets' route tables; interface endpoints are placed in the private subnets with
+#: private DNS. ``endpoints: true`` means "every key in this table". A Media
+#: Lake-created VPC always has them.
 ENDPOINT_SERVICES: dict[str, str] = {
     "s3": "gateway",
     "dynamodb": "gateway",
@@ -39,41 +41,79 @@ ENDPOINT_SERVICES: dict[str, str] = {
     "eventbridge_v2": "interface",
 }
 
+#: Additional interface endpoints, off by default: one for every other AWS service a
+#: workload in the private subnets calls (``constants.VpcEndpoints``). ``all: true``
+#: turns every one on; a key set to true or false overrides it for that service.
+EXTRA_ENDPOINT_SERVICES: dict[str, str] = dict.fromkeys(_VpcEndpoints.EXTRA, "interface")
+
+#: The mapping key (and the short form) that turns every additional endpoint on.
+ALL_KEY = "all"
+
 
 class EndpointsConfig(BaseModel):
     """Which VPC endpoints Media Lake creates, per service.
 
-    Written in deploy-config.yaml as ``true`` (every endpoint, the default),
-    ``false`` (none) or a mapping of service to bool. Every form is normalized
-    into this per-service model, so nothing downstream sees the short forms. A
-    service left out of a mapping is created.
+    Written in deploy-config.yaml as ``true`` (the standard endpoints, the default),
+    ``false`` (none), ``all`` (the standard and every additional endpoint) or a mapping
+    of service to bool. Every form is normalized into this per-service model, so
+    nothing downstream sees the short forms.
+
+    In a mapping, a standard service left out is created. An additional service left
+    out follows ``all`` (default false), so ``{all: true, cost_explorer: false}`` is
+    "every endpoint but Cost Explorer" and ``{sqs: true, kms: true}`` is "the standard
+    endpoints plus these two".
     """
 
-    model_config = ConfigDict(extra="forbid")
+    # Additional services are kept as extra fields (see ``_expand_short_forms``, which
+    # rejects any key that is not a service), so the table in ``constants`` is the one
+    # list of them.
+    model_config = ConfigDict(extra="allow")
 
     s3: bool = True
     dynamodb: bool = True
     secrets_manager: bool = True
     eventbridge: bool = True
     eventbridge_v2: bool = True
+    all: bool = False
 
     @model_validator(mode="before")
     @classmethod
     def _expand_short_forms(cls, value: Any) -> Any:
         if isinstance(value, bool):
             return dict.fromkeys(ENDPOINT_SERVICES, value)
+        if isinstance(value, str) and value.strip().lower() == ALL_KEY:
+            return {ALL_KEY: True}
         if isinstance(value, dict):
-            unknown = sorted(set(value) - set(ENDPOINT_SERVICES))
+            known = {*ENDPOINT_SERVICES, *EXTRA_ENDPOINT_SERVICES, ALL_KEY}
+            unknown = sorted(set(value) - known)
             if unknown:
                 raise ValueError(
                     f"network.endpoints: unknown service(s) {unknown}; "
-                    f"supported: {sorted(ENDPOINT_SERVICES)}"
+                    f"supported: {sorted(ENDPOINT_SERVICES)}, '{ALL_KEY}' and the additional "
+                    f"endpoints {sorted(EXTRA_ENDPOINT_SERVICES)}"
                 )
+            not_bool = sorted(
+                k
+                for k in set(value) & set(EXTRA_ENDPOINT_SERVICES)
+                if not isinstance(value[k], bool)
+            )
+            if not_bool:
+                raise ValueError(f"network.endpoints: {not_bool} must be true or false")
         return value
 
     def enabled(self) -> list[str]:
-        """Services Media Lake creates an endpoint for, in table order."""
+        """Standard services Media Lake creates an endpoint for, in table order."""
         return [name for name in ENDPOINT_SERVICES if getattr(self, name)]
+
+    def enabled_extra(self) -> list[str]:
+        """Additional services Media Lake creates an endpoint for, in table order."""
+        chosen = self.model_extra or {}
+        return [name for name in EXTRA_ENDPOINT_SERVICES if chosen.get(name, self.all)]
+
+    @property
+    def sets_standard(self) -> bool:
+        """Whether the config names a standard endpoint (``true``, ``false`` or a key)."""
+        return bool(self.model_fields_set & set(ENDPOINT_SERVICES))
 
 
 class ExistingVpcConfig(BaseModel):
@@ -197,7 +237,10 @@ class NetworkConfig(BaseModel):
     )
     endpoints: EndpointsConfig = Field(
         default_factory=EndpointsConfig,
-        description="true (default: every endpoint), false (none) or per service.",
+        description=(
+            "true (default: the standard endpoints), false (none), all (the standard and "
+            "every additional endpoint) or per service."
+        ),
     )
     flow_logs: bool | None = Field(
         None,
@@ -210,13 +253,22 @@ class NetworkConfig(BaseModel):
     @model_validator(mode="after")
     def _existing_only(self) -> NetworkConfig:
         # model_fields_set holds the fields the user wrote, so a new-VPC config that
-        # sets either is rejected rather than silently ignored.
-        explicit = sorted(self.model_fields_set & {"endpoints", "flow_logs"})
-        if self.existing_vpc is None and explicit:
+        # sets either is rejected rather than silently ignored. The additional
+        # endpoints are the exception: they are a choice in both kinds of VPC.
+        if self.existing_vpc is not None:
+            return self
+        explicit = []
+        if "endpoints" in self.model_fields_set and self.endpoints.sets_standard:
+            explicit.append("endpoints")
+        if "flow_logs" in self.model_fields_set:
+            explicit.append("flow_logs")
+        if explicit:
             raise ValueError(
                 f"network.{' and network.'.join(explicit)} only apply with "
-                "network.existing_vpc; a Media Lake-created VPC always gets every endpoint "
-                "and a flow log"
+                "network.existing_vpc; a Media Lake-created VPC always gets the standard "
+                f"endpoints ({', '.join(ENDPOINT_SERVICES)}) and a flow log. Without "
+                f"existing_vpc, network.endpoints may only be '{ALL_KEY}' or a mapping of "
+                f"'{ALL_KEY}' and additional endpoints"
             )
         return self
 

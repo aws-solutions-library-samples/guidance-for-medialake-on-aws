@@ -152,3 +152,107 @@ def test_image_sizes_are_read_by_digest_and_cached() -> None:
     assert sizes.size_bytes(uri) == 1_500_000_000
     assert sizes.size_bytes(uri) == 1_500_000_000 and Ecr.calls == 1
     assert EcrImageSizes(client=object()).size_bytes(uri) is None
+
+
+# ---------------------------------------------------------------------------
+# Endpoint quota headroom
+# ---------------------------------------------------------------------------
+
+
+class _Quotas:
+    def __init__(self, values: dict[str, int]) -> None:
+        self.values = values
+
+    def list_service_quotas(self, **kw: object) -> dict:
+        return {
+            "Quotas": [
+                {"QuotaName": f"{t} for endpoint usage", "Value": float(v)}
+                for t, v in self.values.items()
+            ]
+        }
+
+
+class _SageMaker:
+    """Endpoints by status: ``{name: (status, config, {variant: counts})}``."""
+
+    def __init__(self, endpoints: dict, configs: dict) -> None:
+        self.endpoints, self.configs = endpoints, configs
+
+    def list_endpoints(self, StatusEquals: str, **kw: object) -> dict:
+        return {
+            "Endpoints": [
+                {"EndpointName": n}
+                for n, (st, _c, _v) in self.endpoints.items()
+                if st == StatusEquals
+            ]
+        }
+
+    def describe_endpoint(self, EndpointName: str) -> dict:
+        _st, cfg, variants = self.endpoints[EndpointName]
+        return {"EndpointConfigName": cfg, "ProductionVariants": variants}
+
+    def describe_endpoint_config(self, EndpointConfigName: str) -> dict:
+        return {"ProductionVariants": self.configs[EndpointConfigName]}
+
+
+def test_headroom_is_the_quota_minus_what_live_endpoints_hold() -> None:
+    sagemaker = _SageMaker(
+        {
+            "single": (
+                "InService",
+                "c1",
+                [{"VariantName": "v", "CurrentInstanceCount": 1, "DesiredInstanceCount": 1}],
+            ),
+            "pooled-running": (
+                "InService",
+                "c2",
+                [
+                    {
+                        "VariantName": "v",
+                        "CurrentInstanceCount": 1,
+                        "DesiredInstanceCount": 1,
+                        "InstancePools": [
+                            {"InstanceType": "ml.b", "CurrentInstanceCount": 0},
+                            {"InstanceType": "ml.c", "CurrentInstanceCount": 1},
+                        ],
+                    }
+                ],
+            ),
+            "pooled-starting": (
+                "Creating",
+                "c3",
+                [{"VariantName": "v", "CurrentInstanceCount": 0, "DesiredInstanceCount": 1}],
+            ),
+            "gone": ("Failed", "c1", []),
+        },
+        {
+            "c1": [{"VariantName": "v", "InstanceType": "ml.a"}],
+            "c2": [{"VariantName": "v"}],
+            "c3": [
+                {
+                    "VariantName": "v",
+                    "InstancePools": [
+                        {"InstanceType": "ml.b", "Priority": 1},
+                        {"InstanceType": "ml.c", "Priority": 2},
+                    ],
+                }
+            ],
+        },
+    )
+    o = ServiceQuotaOffering(_Quotas({"ml.a": 1, "ml.b": 2, "ml.c": 1, "ml.d": 1}), sagemaker)
+    assert o.headroom(["ml.a", "ml.b", "ml.c", "ml.d", "ml.unlisted"]) == {
+        "ml.a": 0,  # held by the single-type endpoint
+        "ml.b": 1,  # the starting pool charges its first type
+        "ml.c": 0,  # the running pool holds one
+        "ml.d": 1,
+        "ml.unlisted": None,
+    }
+
+
+def test_headroom_is_unknown_when_usage_cannot_be_read() -> None:
+    class Broken(_SageMaker):
+        def list_endpoints(self, **kw: object) -> dict:
+            raise RuntimeError("AccessDenied")
+
+    o = ServiceQuotaOffering(_Quotas({"ml.a": 1}), Broken({}, {}))
+    assert o.headroom(["ml.a"]) == {"ml.a": None}

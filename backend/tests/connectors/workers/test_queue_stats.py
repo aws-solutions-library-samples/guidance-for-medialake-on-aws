@@ -139,7 +139,7 @@ class TestWorker:
                 MagicMock(),
             )
 
-        assert result == {"sampled": 1}
+        assert result == {"sampled": 1, "batchItemFailures": []}
         publish.assert_called_once()
         kwargs = publish.call_args.kwargs
         assert kwargs["channels"] == [tenant_channel("t1")]
@@ -167,7 +167,7 @@ class TestWorker:
                 MagicMock(),
             )
 
-        assert result == {"trailing_scheduled": 1}
+        assert result == {"trailing_scheduled": 1, "batchItemFailures": []}
         publish.assert_not_called()
         sent = sqs.send_message.call_args.kwargs
         assert json.loads(sent["MessageBody"]) == {
@@ -196,7 +196,7 @@ class TestWorker:
                 MagicMock(),
             )
 
-        assert result == {"sampled": 1}
+        assert result == {"sampled": 1, "batchItemFailures": []}
         # Forced acquire: cutoff == now (interval 0).
         acquire_kwargs = table.update_item.call_args_list[0].kwargs
         values = acquire_kwargs["ExpressionAttributeValues"]
@@ -224,7 +224,7 @@ class TestWorker:
                 MagicMock(),
             )
 
-        assert result == {"sampled": 1}
+        assert result == {"sampled": 1, "batchItemFailures": []}
         assert publish.call_count == 1
 
     def test_one_bad_connector_does_not_poison_batch(self) -> None:
@@ -255,8 +255,45 @@ class TestWorker:
                 MagicMock(),
             )
 
-        assert result == {"failed": 1, "sampled": 1}
+        assert result == {"failed": 1, "sampled": 1, "batchItemFailures": []}
         assert publish.call_args.kwargs["payload"]["connectorId"] == "c2"
+
+    def test_failed_connector_reports_every_message_id_that_asked_for_it(self) -> None:
+        table = MagicMock()
+        table.update_item.side_effect = [
+            RuntimeError("boom"),  # c1 acquire explodes
+            {"Attributes": {"sqs_queue_url": "q"}},  # c2 acquire wins
+            None,  # c2 stamp
+        ]
+        ddb = MagicMock()
+        ddb.Table.return_value = table
+        sqs = MagicMock()
+        sqs.get_queue_attributes.return_value = {"Attributes": {"ApproximateNumberOfMessages": "1"}}
+        records = [
+            {
+                "messageId": "m1",
+                "body": json.dumps({"detail": {"tenant_id": "t1", "connector_id": "c1"}}),
+            },
+            {
+                "messageId": "m2",
+                "body": json.dumps({"detail": {"tenant_id": "t1", "connector_id": "c2"}}),
+            },
+            {
+                "messageId": "m3",
+                "body": json.dumps({"detail": {"tenant_id": "t1", "connector_id": "c1"}}),
+            },
+        ]
+
+        with (
+            patch.object(worker, "_ddb", return_value=ddb),
+            patch.object(worker, "_sqs_client", return_value=sqs),
+            patch.object(worker, "CONNECTORS_TABLE", "ct"),
+            patch.object(worker, "publish_realtime"),
+        ):
+            result = worker.handler({"Records": records}, MagicMock())
+
+        # c2 succeeded (m2 is acknowledged); both messages behind c1 redeliver.
+        assert result["batchItemFailures"] == [{"itemIdentifier": "m1"}, {"itemIdentifier": "m3"}]
 
 
 class TestRealtimePayload:

@@ -42,6 +42,8 @@ import {
 import clsx from 'clsx';
 import { useConnectorTypeEntry } from '../api';
 import { roleDisplayName } from '../model/roleArn';
+import { hasProvisioningFailed, isProvisioning } from '../model/provisioning';
+import { ConnectorProvisioningBar } from './ConnectorProvisioningPanel';
 import { SyncConfirmDialog } from './SyncConfirmDialog';
 import { displayParameters, hasCapability, identityParameters } from '../model/settings';
 import type { Connector, ConnectorStatus, ConnectorTypeEntry } from '../types';
@@ -71,6 +73,7 @@ const statusColorMap: Record<ConnectorStatus, 'success' | 'default' | 'danger' |
   inactive: 'default',
   error: 'danger',
   syncing: 'warning',
+  provisioning: 'warning',
 };
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
@@ -78,6 +81,27 @@ type Translate = (key: string, opts?: Record<string, unknown>) => string;
 // Tab sub-components
 
 function OverviewTab({ connector, t }: { connector: Connector; t: Translate }) {
+  // A connector being created has no queue, sources or stats yet: its progress stands in.
+  if (isProvisioning(connector) && connector.provisioning) {
+    return (
+      <div className="pt-3">
+        <ConnectorProvisioningBar
+          provisioning={connector.provisioning}
+          label={t('CONNECTORS.PROVISIONING.PROGRESS_ARIA')}
+        />
+      </div>
+    );
+  }
+  if (hasProvisioningFailed(connector)) {
+    return (
+      <p
+        className="pt-3 text-sm font-medium text-status-error-text"
+        data-testid="connector-card-setup-failed"
+      >
+        {t('CONNECTORS.PROVISIONING.LIST_FAILED')}
+      </p>
+    );
+  }
   // Live gauges: sampled queueStats (stamped by the backend sampler, kept
   // fresh over the realtime subscription) with the list-enriched buffered count as
   // the pre-first-sample fallback. No stubbed values — absent data shows 0.
@@ -300,6 +324,9 @@ export function StorageConnectorCard({
   );
 
   const isActive = connector.status === 'active';
+  // While it is being created the API refuses every action but a read; a failed creation
+  // can be deleted (and retried from its page).
+  const isSettingUp = isProvisioning(connector);
   // The backend holds a sync lock while a sync runs (status ``syncing``); a second
   // request only 409s, so the button reflects the lock instead of offering it.
   const isSyncing = connector.status === 'syncing';
@@ -345,18 +372,20 @@ export function StorageConnectorCard({
               </Chip>
               {/* Pencil-next-to-title = "edit this thing"; it opens the editor
                   in place. Gated on connectors:update like every mutation. */}
-              <PermissionGate action="update" subject="Connector">
-                <Tooltip content={t('common:ACTIONS.EDIT')}>
-                  <button
-                    type="button"
-                    onClick={handleEdit}
-                    className="text-text-secondary hover:text-primary transition-colors p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    aria-label={t('common:ACTIONS.EDIT')}
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                </Tooltip>
-              </PermissionGate>
+              {!isSettingUp && (
+                <PermissionGate action="update" subject="Connector">
+                  <Tooltip content={t('common:ACTIONS.EDIT')}>
+                    <button
+                      type="button"
+                      onClick={handleEdit}
+                      className="text-text-secondary hover:text-primary transition-colors p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label={t('common:ACTIONS.EDIT')}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  </Tooltip>
+                </PermissionGate>
+              )}
             </div>
           </div>
 
@@ -447,7 +476,7 @@ export function StorageConnectorCard({
               can only 403 — and on the capability that answers it, so
               never one the connector's worker cannot answer. */}
           <div className="flex flex-wrap items-center gap-1.5 pt-3 mt-auto border-t border-border/30">
-            {onToggleActive && (
+            {onToggleActive && !isSettingUp && (
               <PermissionGate action="update" subject="Connector">
                 <Tooltip content={isActive ? t('CONNECTORS.PAUSE') : t('CONNECTORS.RESUME')}>
                   <Button
@@ -467,7 +496,7 @@ export function StorageConnectorCard({
                 </Tooltip>
               </PermissionGate>
             )}
-            {canUpgrade && (
+            {canUpgrade && !isSettingUp && (
               <PermissionGate action="update" subject="Connector">
                 <Button
                   size="sm"
@@ -481,7 +510,7 @@ export function StorageConnectorCard({
                 </Button>
               </PermissionGate>
             )}
-            {canSync && (
+            {canSync && !isSettingUp && (
               <PermissionGate action="sync" subject="Connector">
                 <Button
                   size="sm"
@@ -510,7 +539,7 @@ export function StorageConnectorCard({
                   {t('CONNECTORS.CARD.VIEW_DETAILS')}
                 </Button>
               </PermissionGate>
-              {!isManaged && (
+              {!isManaged && !isSettingUp && (
                 <PermissionGate action="delete" subject="Connector">
                   <Button
                     size="sm"

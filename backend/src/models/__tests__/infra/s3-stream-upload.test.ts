@@ -127,7 +127,7 @@ function source(chunks: Uint8Array[], failWith?: Error) {
     return { body: generate(), state };
 }
 
-const target = { bucket: 'out-bucket', key: 'tenants/t-1/jobs/j-1/stems/vocals.wav' };
+const target = { bucket: 'out-bucket', key: 'models/t-1/jobs/j-1/stems/vocals.wav' };
 
 beforeEach(() => {
     logged.length = 0;

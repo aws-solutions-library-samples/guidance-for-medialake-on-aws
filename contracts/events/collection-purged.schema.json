@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-purged.schema.json",
+  "title": "CollectionPurged",
+  "description": "Emitted by the purge worker once per collection removed from a purged subtree. Consumers drop everything they hold for the collection. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionPurged"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "root_id",
+        "purged_at"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "root_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The deleted root of the subtree this collection belongs to. Equal to collection_id for the root itself."
+        },
+        "purged_at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

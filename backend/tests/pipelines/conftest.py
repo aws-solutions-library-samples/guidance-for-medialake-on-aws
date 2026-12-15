@@ -269,3 +269,23 @@ def pytest_configure(config):
         "markers",
         "real_authz: do not stub infra.authorization grant loading (authorization tests)",
     )
+
+
+#: The deploy worker's S3 scope environment (PipelinesServiceStack sets it). The
+#: template matches the bucket names these tests use, which carry the segment but not a
+#: deployment's account; test_pipeline_role_platform_buckets.py checks a real-shaped one.
+TEST_PLATFORM_BUCKET_TEMPLATE = "arn:aws:s3:::*{name}*"
+TEST_DERIVED_BUCKET = "mlake-dev-derived"
+
+
+@pytest.fixture(autouse=True)
+def _pipeline_role_s3_scope(monkeypatch):
+    """Give every provisioner the inputs it needs to scope a pipeline role's S3 access.
+
+    Without them the role policy is refused (fail closed). A test about that refusal
+    clears these variables itself.
+    """
+    monkeypatch.setenv("PLATFORM_BUCKET_ARN_TEMPLATE", TEST_PLATFORM_BUCKET_TEMPLATE)
+    monkeypatch.setenv("DERIVED_BUCKET", TEST_DERIVED_BUCKET)
+    if not os.environ.get("RUNTIME_DATA_BUCKET"):
+        monkeypatch.setenv("RUNTIME_DATA_BUCKET", "mlake-dev-runtime-data")

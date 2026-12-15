@@ -75,6 +75,7 @@ import { Route as LayoutInterruptsInterruptIdRouteImport } from './routes/_layou
 import { Route as LayoutHelpSetupRouteImport } from './routes/_layout/help/setup'
 import { Route as LayoutHelpSplatRouteImport } from './routes/_layout/help/$'
 import { Route as LayoutCollectionsTypesRouteImport } from './routes/_layout/collections/types'
+import { Route as LayoutCollectionsOrphanedRouteImport } from './routes/_layout/collections/orphaned'
 import { Route as LayoutCollectionsAllRouteImport } from './routes/_layout/collections/all'
 import { Route as LayoutCollectionsCollectionIdRouteImport } from './routes/_layout/collections/$collectionId'
 import { Route as LayoutChatSessionIdRouteImport } from './routes/_layout/chat.$sessionId'
@@ -103,6 +104,7 @@ import { Route as LayoutPlatformObservabilityDlqRouteImport } from './routes/_la
 import { Route as LayoutPlatformObservabilityDomainRouteImport } from './routes/_layout/platform/observability.$domain'
 import { Route as LayoutMetadataSchemaFieldsRouteImport } from './routes/_layout/metadata/schema.fields'
 import { Route as LayoutMetadataEntitiesEntityIdRouteImport } from './routes/_layout/metadata/entities.$entityId'
+import { Route as LayoutIntegrationsOauthCallbackRouteImport } from './routes/_layout/integrations.oauth.callback'
 import { Route as LayoutAssetsAssetIdEditRouteImport } from './routes/_layout/assets/$assetId_.edit'
 import { Route as LayoutMetadataSchemaProfilesIndexRouteImport } from './routes/_layout/metadata/schema.profiles.index'
 import { Route as LayoutMetadataSchemaBlocksIndexRouteImport } from './routes/_layout/metadata/schema.blocks.index'
@@ -463,6 +465,12 @@ const LayoutCollectionsTypesRoute = LayoutCollectionsTypesRouteImport.update({
   path: '/types',
   getParentRoute: () => LayoutCollectionsRoute,
 } as any)
+const LayoutCollectionsOrphanedRoute =
+  LayoutCollectionsOrphanedRouteImport.update({
+    id: '/orphaned',
+    path: '/orphaned',
+    getParentRoute: () => LayoutCollectionsRoute,
+  } as any)
 const LayoutCollectionsAllRoute = LayoutCollectionsAllRouteImport.update({
   id: '/all',
   path: '/all',
@@ -628,6 +636,12 @@ const LayoutMetadataEntitiesEntityIdRoute =
     path: '/entities/$entityId',
     getParentRoute: () => LayoutMetadataRoute,
   } as any)
+const LayoutIntegrationsOauthCallbackRoute =
+  LayoutIntegrationsOauthCallbackRouteImport.update({
+    id: '/integrations/oauth/callback',
+    path: '/integrations/oauth/callback',
+    getParentRoute: () => LayoutRoute,
+  } as any)
 const LayoutAssetsAssetIdEditRoute = LayoutAssetsAssetIdEditRouteImport.update({
   id: '/$assetId_/edit',
   path: '/$assetId/edit',
@@ -728,6 +742,7 @@ export interface FileRoutesByFullPath {
   '/chat/$sessionId': typeof LayoutChatSessionIdRoute
   '/collections/$collectionId': typeof LayoutCollectionsCollectionIdRoute
   '/collections/all': typeof LayoutCollectionsAllRoute
+  '/collections/orphaned': typeof LayoutCollectionsOrphanedRoute
   '/collections/types': typeof LayoutCollectionsTypesRoute
   '/help/$': typeof LayoutHelpSplatRoute
   '/help/setup': typeof LayoutHelpSetupRoute
@@ -778,6 +793,7 @@ export interface FileRoutesByFullPath {
   '/review/': typeof LayoutReviewIndexRoute
   '/settings/': typeof LayoutSettingsIndexRoute
   '/assets/$assetId/edit': typeof LayoutAssetsAssetIdEditRoute
+  '/integrations/oauth/callback': typeof LayoutIntegrationsOauthCallbackRoute
   '/metadata/entities/$entityId': typeof LayoutMetadataEntitiesEntityIdRoute
   '/metadata/schema/fields': typeof LayoutMetadataSchemaFieldsRoute
   '/platform/observability/$domain': typeof LayoutPlatformObservabilityDomainRoute
@@ -831,6 +847,7 @@ export interface FileRoutesByTo {
   '/chat/$sessionId': typeof LayoutChatSessionIdRoute
   '/collections/$collectionId': typeof LayoutCollectionsCollectionIdRoute
   '/collections/all': typeof LayoutCollectionsAllRoute
+  '/collections/orphaned': typeof LayoutCollectionsOrphanedRoute
   '/collections/types': typeof LayoutCollectionsTypesRoute
   '/help/$': typeof LayoutHelpSplatRoute
   '/help/setup': typeof LayoutHelpSetupRoute
@@ -878,6 +895,7 @@ export interface FileRoutesByTo {
   '/review': typeof LayoutReviewIndexRoute
   '/settings': typeof LayoutSettingsIndexRoute
   '/assets/$assetId/edit': typeof LayoutAssetsAssetIdEditRoute
+  '/integrations/oauth/callback': typeof LayoutIntegrationsOauthCallbackRoute
   '/metadata/entities/$entityId': typeof LayoutMetadataEntitiesEntityIdRoute
   '/metadata/schema/fields': typeof LayoutMetadataSchemaFieldsRoute
   '/platform/observability/$domain': typeof LayoutPlatformObservabilityDomainRoute
@@ -938,6 +956,7 @@ export interface FileRoutesById {
   '/_layout/chat/$sessionId': typeof LayoutChatSessionIdRoute
   '/_layout/collections/$collectionId': typeof LayoutCollectionsCollectionIdRoute
   '/_layout/collections/all': typeof LayoutCollectionsAllRoute
+  '/_layout/collections/orphaned': typeof LayoutCollectionsOrphanedRoute
   '/_layout/collections/types': typeof LayoutCollectionsTypesRoute
   '/_layout/help/$': typeof LayoutHelpSplatRoute
   '/_layout/help/setup': typeof LayoutHelpSetupRoute
@@ -988,6 +1007,7 @@ export interface FileRoutesById {
   '/_layout/review/': typeof LayoutReviewIndexRoute
   '/_layout/settings/': typeof LayoutSettingsIndexRoute
   '/_layout/assets/$assetId_/edit': typeof LayoutAssetsAssetIdEditRoute
+  '/_layout/integrations/oauth/callback': typeof LayoutIntegrationsOauthCallbackRoute
   '/_layout/metadata/entities/$entityId': typeof LayoutMetadataEntitiesEntityIdRoute
   '/_layout/metadata/schema/fields': typeof LayoutMetadataSchemaFieldsRoute
   '/_layout/platform/observability/$domain': typeof LayoutPlatformObservabilityDomainRoute
@@ -1048,6 +1068,7 @@ export interface FileRouteTypes {
     | '/chat/$sessionId'
     | '/collections/$collectionId'
     | '/collections/all'
+    | '/collections/orphaned'
     | '/collections/types'
     | '/help/$'
     | '/help/setup'
@@ -1098,6 +1119,7 @@ export interface FileRouteTypes {
     | '/review/'
     | '/settings/'
     | '/assets/$assetId/edit'
+    | '/integrations/oauth/callback'
     | '/metadata/entities/$entityId'
     | '/metadata/schema/fields'
     | '/platform/observability/$domain'
@@ -1151,6 +1173,7 @@ export interface FileRouteTypes {
     | '/chat/$sessionId'
     | '/collections/$collectionId'
     | '/collections/all'
+    | '/collections/orphaned'
     | '/collections/types'
     | '/help/$'
     | '/help/setup'
@@ -1198,6 +1221,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/settings'
     | '/assets/$assetId/edit'
+    | '/integrations/oauth/callback'
     | '/metadata/entities/$entityId'
     | '/metadata/schema/fields'
     | '/platform/observability/$domain'
@@ -1257,6 +1281,7 @@ export interface FileRouteTypes {
     | '/_layout/chat/$sessionId'
     | '/_layout/collections/$collectionId'
     | '/_layout/collections/all'
+    | '/_layout/collections/orphaned'
     | '/_layout/collections/types'
     | '/_layout/help/$'
     | '/_layout/help/setup'
@@ -1307,6 +1332,7 @@ export interface FileRouteTypes {
     | '/_layout/review/'
     | '/_layout/settings/'
     | '/_layout/assets/$assetId_/edit'
+    | '/_layout/integrations/oauth/callback'
     | '/_layout/metadata/entities/$entityId'
     | '/_layout/metadata/schema/fields'
     | '/_layout/platform/observability/$domain'
@@ -1815,6 +1841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutCollectionsTypesRouteImport
       parentRoute: typeof LayoutCollectionsRoute
     }
+    '/_layout/collections/orphaned': {
+      id: '/_layout/collections/orphaned'
+      path: '/orphaned'
+      fullPath: '/collections/orphaned'
+      preLoaderRoute: typeof LayoutCollectionsOrphanedRouteImport
+      parentRoute: typeof LayoutCollectionsRoute
+    }
     '/_layout/collections/all': {
       id: '/_layout/collections/all'
       path: '/all'
@@ -2011,6 +2044,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutMetadataEntitiesEntityIdRouteImport
       parentRoute: typeof LayoutMetadataRoute
     }
+    '/_layout/integrations/oauth/callback': {
+      id: '/_layout/integrations/oauth/callback'
+      path: '/integrations/oauth/callback'
+      fullPath: '/integrations/oauth/callback'
+      preLoaderRoute: typeof LayoutIntegrationsOauthCallbackRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/assets/$assetId_/edit': {
       id: '/_layout/assets/$assetId_/edit'
       path: '/$assetId/edit'
@@ -2126,12 +2166,14 @@ const LayoutAssetsRouteWithChildren = LayoutAssetsRoute._addFileChildren(
 interface LayoutCollectionsRouteChildren {
   LayoutCollectionsCollectionIdRoute: typeof LayoutCollectionsCollectionIdRoute
   LayoutCollectionsAllRoute: typeof LayoutCollectionsAllRoute
+  LayoutCollectionsOrphanedRoute: typeof LayoutCollectionsOrphanedRoute
   LayoutCollectionsTypesRoute: typeof LayoutCollectionsTypesRoute
 }
 
 const LayoutCollectionsRouteChildren: LayoutCollectionsRouteChildren = {
   LayoutCollectionsCollectionIdRoute: LayoutCollectionsCollectionIdRoute,
   LayoutCollectionsAllRoute: LayoutCollectionsAllRoute,
+  LayoutCollectionsOrphanedRoute: LayoutCollectionsOrphanedRoute,
   LayoutCollectionsTypesRoute: LayoutCollectionsTypesRoute,
 }
 
@@ -2434,6 +2476,7 @@ interface LayoutRouteChildren {
   LayoutMcpServersServerIdRoute: typeof LayoutMcpServersServerIdRoute
   LayoutMeAgentsRoute: typeof LayoutMeAgentsRoute
   LayoutOauthCallbackRoute: typeof LayoutOauthCallbackRoute
+  LayoutIntegrationsOauthCallbackRoute: typeof LayoutIntegrationsOauthCallbackRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -2455,6 +2498,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutMcpServersServerIdRoute: LayoutMcpServersServerIdRoute,
   LayoutMeAgentsRoute: LayoutMeAgentsRoute,
   LayoutOauthCallbackRoute: LayoutOauthCallbackRoute,
+  LayoutIntegrationsOauthCallbackRoute: LayoutIntegrationsOauthCallbackRoute,
 }
 
 const LayoutRouteWithChildren =

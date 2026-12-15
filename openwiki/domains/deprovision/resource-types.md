@@ -72,10 +72,10 @@ The [overview](overview.md) describes the sweep as a whole.
 | `sagemaker_endpoint_config` | 58 | Name | None | |
 | `sagemaker_model` | 59 | Name | None | |
 | `scheduler_schedule` | 61 | Schedule name | None; `group_name` is optional and defaults to `default` | |
-| `s3_inventory_config` | 62 | Configuration id | `bucket_name` | |
 | `s3_lifecycle_rule` | 63 | Rule id | `bucket_name` | Removes one rule and keeps the others; deletes the configuration when it was the only rule. |
 | `secret` | 63 | Name or ARN | None | Deleted without a recovery window, so the name is free for a redeploy. |
 | `rekognition_collection` | 64 | Collection id | None | |
+| `s3_inventory_config` | 65 | Configuration id | `bucket_name` | Legacy. Not in the registry, and no producer writes it. Deployments built before the inventory configuration was removed from connectors hold these rows, one per connector bucket. The sweeper deletes them, so the rows do not fail as an unknown type. |
 | `ecs_task_definition` | 66 | `family:revision` or ARN | None | Deregisters the revision. An already inactive revision counts as deleted. |
 | `bedrock_data_source` | 67 | Data source id | `knowledge_base_id` | Deleted before its knowledge base. |
 | `bedrock_knowledge_base` | 68 | Knowledge base id | None | |
@@ -94,7 +94,7 @@ table has the producers shown.
 
 | Table | Rows written by |
 |---|---|
-| `connectors` | Connector provisioning (functions, log groups, event source mappings, rules, subscribers, queues, inventory configurations, alarms and the connector role) and the storage-tier lifecycle rules |
+| `connectors` | Connector provisioning (functions, log groups, event source mappings, rules, subscribers, queues, alarms and the connector role) and the storage-tier lifecycle rules |
 | `pipelines` | The pipeline deploy worker (roles, state machines, functions, log groups, task and job definitions, queues, event source mappings, rules, subscribers and schedules) |
 | `agents` | The agent tool registry (gateway targets, credential providers and secrets) |
 | `integrations` | The external state machine target route (a role) and the integration secrets gateway (secrets) |
@@ -118,7 +118,9 @@ resource. These probes differ.
 | `cloudwatch_alarm` | `DescribeAlarms`; `exists` when a metric or composite alarm is returned. |
 | `s3_lifecycle_rule` | `exists` when the bucket's lifecycle configuration holds a rule with the row's id; a bucket with no lifecycle configuration gives `absent`. |
 | `autoscaling_target` | A missing required `extra` field gives `unknown`. |
-| `vector_index`, `s3_inventory_config`, `bedrock_data_source`, `gateway_target`, and `s3_lifecycle_rule` as above | A missing required `extra` field gives `absent`, for each of these types. |
+| `s3_inventory_config` | `GetBucketInventoryConfiguration`. |
+| `s3_lifecycle_rule`, `s3_inventory_config` | A bucket that does not exist gives `absent`. |
+| `vector_index`, `bedrock_data_source`, `gateway_target`, `s3_lifecycle_rule` and `s3_inventory_config` as above | A missing required `extra` field gives `absent`, for each of these types. |
 | `credential_provider` | A `provider_kind` other than `api_key` or `oauth2` gives `absent`. |
 | `sqs_queue` | A queue that does not exist gives `unknown`, because the probe does not recognise the SQS not-found code. |
 
@@ -140,6 +142,7 @@ removed through `deregister` and `deregister_platform`. The registry is part of 
 | A SageMaker endpoint still present after the wait | The row is reported in `failed` and names the endpoint. |
 | The role lacks the grant for the delete | The row is reported in `failed`. This applies to every `gateway_target` and `credential_provider` row, and verify reports them as `denied`. |
 | The API reports the resource as absent | The row is reported in `already_absent`, and the registry row is kept. |
+| S3 reports `NoSuchBucket`, `NoSuchConfiguration` or `NoSuchLifecycleConfiguration` | The row is reported in `already_absent`. A connector bucket deleted before teardown takes its rules and configurations with it. |
 
 ## Limits
 

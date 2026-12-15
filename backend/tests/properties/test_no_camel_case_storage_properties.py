@@ -832,7 +832,7 @@ class TestTeamsStorageUniformity:
     @pytest.mark.xfail(
         strict=False,
         reason=(
-            "Expected RED until Phase 3.3 Teams refactor lands (task 6 in tasks.md). "
+            "Expected RED until the Teams refactor lands. "
             "TeamMetadata.to_dict currently emits camelCase keys: teamId, tenantId, "
             "memberCount, isSystem, createdAt, updatedAt, assignedPermissionSets, etc."
         ),
@@ -1601,7 +1601,7 @@ class TestAuthStorageUniformity:
     @pytest.mark.xfail(
         strict=False,
         reason=(
-            "Expected RED until Phase 3.1 Auth refactor lands (task 4 in tasks.md). "
+            "Expected RED until the Auth refactor lands. "
             "dynamodb_cache.set() writes policyIds and createdAt in camelCase."
         ),
     )
@@ -1631,7 +1631,7 @@ class TestUploadsStorageUniformity:
     @pytest.mark.xfail(
         strict=False,
         reason=(
-            "Expected RED until Phase 3.2 Uploads refactor lands (task 5 in tasks.md). "
+            "Expected RED until the Uploads refactor lands. "
             "create_upload_session writes uploadId, userId, fileName, fileSize, "
             "fileType, s3Key, isMultipart, createdAt, expiresAt, s3UploadId."
         ),

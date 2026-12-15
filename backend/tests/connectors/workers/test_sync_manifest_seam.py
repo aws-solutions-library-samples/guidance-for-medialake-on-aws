@@ -58,7 +58,7 @@ def _engine_output_for(keys: list[str]) -> dict[str, str]:
     ]
 
     with (
-        patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt"),
+        patch.object(engine, "REPORTS_BUCKET", "infra-bkt"),
         patch.object(engine, "SYNC_CHUNK_SIZE", 5),
         patch.object(engine, "s3_client") as mock_s3,
     ):
@@ -72,7 +72,7 @@ def _engine_output_for(keys: list[str]) -> dict[str, str]:
 
 
 def _manifest_rows(written: dict[str, str]) -> list[str]:
-    body = written["sync-manifests/conn-1/job-1/manifest.csv"]
+    body = written["connector-sync/sync-manifests/conn-1/job-1/manifest.csv"]
     return [line for line in body.replace("\r\n", "\n").split("\n") if line.strip()]
 
 
@@ -149,7 +149,7 @@ class TestManifestSeam:
             return {"Body": io.BytesIO(written[Key].encode("utf-8"))}
 
         with (
-            patch.object(processor, "INFRASTRUCTURE_BUCKET", "infra-bkt"),
+            patch.object(processor, "REPORTS_BUCKET", "infra-bkt"),
             patch.object(processor, "s3_client") as s3,
             patch.object(processor, "_process_object", side_effect=_capture),
             patch.object(processor, "_update_job_stats"),
@@ -188,9 +188,10 @@ class TestManifestSeam:
 
 
 # The second seam: processor -> relay -> connector Worker. The Worker parses the relayed
-# message as a real S3 event and decodes ``detail.object.key`` with ``unquote_plus``
-# (``S3Object.decode_key`` in extensions/connectors/s3/<version>/src/handler.py), because a
-# real S3 event key is URL-encoded. A key the relay forwards must survive that decode.
+# message as an EventBridge S3 event and uses ``detail.object.key`` as is, because an
+# EventBridge S3 event key is not URL-encoded (``S3Object`` in
+# extensions/connectors/s3/<version>/src has no key decoder). A key the relay
+# forwards must reach the Worker unchanged.
 SECOND_SEAM_KEYS = [
     *CORPUS_KEYS,
     "images/formats/a&b_c=d_e+f.txt.png",
@@ -201,16 +202,14 @@ SECOND_SEAM_KEYS = [
 ]
 
 
-def _worker_decode(key: str) -> str:
-    """The Worker's key decode: ``S3Object.decode_key`` is ``unquote_plus``."""
-    from urllib.parse import unquote_plus
-
-    return unquote_plus(key) if key else key
+def _worker_key(key: str) -> str:
+    """The Worker's key handling: none, the EventBridge key is used as is."""
+    return key
 
 
 class TestRelayWorkerSeam:
-    def test_the_worker_decode_is_unquote_plus(self):
-        """Pins the assumption ``_worker_decode`` makes about the shipped Worker."""
+    def test_the_worker_does_not_decode_the_key(self):
+        """Pins the assumption ``_worker_key`` makes about the shipped Worker."""
         from pathlib import Path
 
         connectors = Path(__file__).resolve().parents[4] / "extensions/connectors/s3"
@@ -218,9 +217,10 @@ class TestRelayWorkerSeam:
             (p for p in connectors.iterdir() if (p / "src/handler.py").is_file()),
             key=lambda p: tuple(int(x) for x in p.name.split(".")),
         )
-        source = (latest / "src/handler.py").read_text()
-        assert "def decode_key" in source
-        assert "return unquote_plus(v) if v else v" in source
+        # 1.1.0 splits the handler into modules: the key is read in object_ingest and friends.
+        source = "\n".join(p.read_text() for p in sorted((latest / "src").glob("*.py")))
+        assert "def decode_key" not in source
+        assert "unquote" not in source
 
     def test_a_synced_key_reaches_the_worker_byte_identical(self):
         """Engine chunk -> processor decode -> relay -> Worker decode, end to end."""
@@ -231,9 +231,12 @@ class TestRelayWorkerSeam:
 
         written = _engine_output_for(SECOND_SEAM_KEYS)
         chunk_body = "\n".join(written[k] for k in sorted(written) if "/chunks/" in k)
-        task = {"s3Bucket": "infra-bkt", "s3Key": "sync-manifests/conn-1/job-1/chunks/c.tsv"}
+        task = {
+            "s3Bucket": "infra-bkt",
+            "s3Key": "connector-sync/sync-manifests/conn-1/job-1/chunks/c.tsv",
+        }
         with (
-            patch.object(processor, "INFRASTRUCTURE_BUCKET", "infra-bkt"),
+            patch.object(processor, "REPORTS_BUCKET", "infra-bkt"),
             patch.object(processor, "s3_client") as s3,
         ):
             s3.get_object.return_value = {"Body": MagicMock(read=lambda: chunk_body.encode())}
@@ -254,7 +257,7 @@ class TestRelayWorkerSeam:
                 )
                 relay.record_handler(record)
                 sent = json.loads(mock_sqs.send_message.call_args.kwargs["MessageBody"])
-                worker_keys.append(_worker_decode(sent["detail"]["object"]["key"]))
+                worker_keys.append(_worker_key(sent["detail"]["object"]["key"]))
 
         assert worker_keys == SECOND_SEAM_KEYS, "\n".join(
             f"  sent {a!r} -> worker saw {b!r}"

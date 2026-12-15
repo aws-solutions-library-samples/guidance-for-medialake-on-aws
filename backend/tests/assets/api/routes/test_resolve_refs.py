@@ -426,6 +426,102 @@ def test_refs_form_caps_the_batch(mock_ctx, repo, lambda_context, monkeypatch):
     assert status == 400
 
 
+def _hydrate(repo, mock_ctx, monkeypatch, lambda_context, refs, *, can_read=True):
+    import api.routes.resolve_batch as rb
+
+    monkeypatch.setattr(rb, "_repository", repo)
+    monkeypatch.setattr(rb, "_lanes", repo)
+    mock_ctx.return_value = MagicMock(
+        tenant_id="t",
+        user_id="u1",
+        correlation_id="r",
+        has_permission=lambda p: can_read and p == "assets:read",
+    )
+    return _invoke(_event({"refs": refs, "include": ["display"]}), lambda_context)
+
+
+@patch("api.routes.resolve_batch.get_current_context")
+def test_hydration_mixed_batch_reports_result_and_trashed(
+    mock_ctx, repo, lambda_context, monkeypatch
+):
+    repo.add_asset("live", asset_type="video", status="active")
+    repo.add_asset("gone", asset_type="image", status="trashed")
+    repo.add_asset("dying", asset_type="image", status="purging")
+    refs = [
+        {"kind": "asset", "assetId": "live"},
+        {"kind": "asset", "assetId": "gone"},
+        {"kind": "asset", "assetId": "dying"},
+        {"kind": "asset", "assetId": "missing"},
+        {
+            "kind": "asset_segment",
+            "assetId": "live",
+            "extent": {"kind": "time_point", "time": {"value": 1, "rate": 1}},
+        },
+        {"kind": "entity", "entityId": "e"},
+    ]
+
+    status, body = _hydrate(repo, mock_ctx, monkeypatch, lambda_context, refs)
+
+    assert status == 207
+    results = body["data"]["results"]
+    assert [r.get("result") for r in results] == [
+        "found",
+        "found",
+        "not_found",
+        "not_found",
+        "found",
+        None,
+    ]
+    live = results[0]["asset"]
+    assert (live["id"], live["kind"], live["type"], live["status"], live["trashed"]) == (
+        "live",
+        "asset",
+        "video",
+        "active",
+        False,
+    )
+    assert results[1]["asset"]["trashed"] is True
+    assert results[4]["asset"]["kind"] == "asset_segment"
+    assert results[5]["decision"] == "unsupported"
+
+
+@patch("api.routes.resolve_batch.get_current_context")
+def test_hydration_without_read_permission_is_no_access_and_leaks_nothing(
+    mock_ctx, repo, lambda_context, monkeypatch
+):
+    repo.add_asset("live", asset_type="video", status="active")
+
+    status, body = _hydrate(
+        repo,
+        mock_ctx,
+        monkeypatch,
+        lambda_context,
+        [{"kind": "asset", "assetId": "live"}, {"kind": "asset", "assetId": "missing"}],
+        can_read=False,
+    )
+
+    assert status == 207
+    results = body["data"]["results"]
+    assert [r["result"] for r in results] == ["no_access", "no_access"]
+    assert all("asset" not in r for r in results)
+    assert all(r["decision"] == "denied" for r in results)
+
+
+@patch("api.routes.resolve_batch.get_current_context")
+def test_hydration_accepts_one_hundred_refs_and_rejects_one_hundred_and_one(
+    mock_ctx, repo, lambda_context, monkeypatch
+):
+    repo.add_asset("a1", asset_type="video", status="active")
+    ref = {"kind": "asset", "assetId": "a1"}
+
+    status, body = _hydrate(repo, mock_ctx, monkeypatch, lambda_context, [ref] * 100)
+    assert status == 207
+    assert len(body["data"]["results"]) == 100
+
+    status, _ = _hydrate(repo, mock_ctx, monkeypatch, lambda_context, [ref] * 101)
+    assert status == 400
+
+
 def test_time_range_end_rounds_up_for_overlap_completeness():
     """Rows are projected at millisecond grain; an extent ending part-way through a
     millisecond must still query rows that start in that millisecond."""

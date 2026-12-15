@@ -23,6 +23,11 @@ from shared_utilities.events import publish_event
 _sqs = boto3.client("sqs")
 
 
+def begin_batch() -> None:
+    """Start an SQS batch: the erasure marker is read again, once per tenant."""
+    repositories.begin_batch()
+
+
 def process_event(
     event_id: str,
     tenant_id: str,
@@ -48,7 +53,8 @@ def process_event(
     )
 
     # DynamoDB write (idempotent)
-    repositories.put_audit_record(record)
+    if repositories.put_audit_record(record) is False:
+        return  # the tenant's erasure has started: nothing else is kept or indexed
 
     # Audit-logs write (raw compliance record)
     try:

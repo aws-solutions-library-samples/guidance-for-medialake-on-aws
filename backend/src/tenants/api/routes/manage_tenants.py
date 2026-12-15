@@ -18,6 +18,7 @@ from models import (
     UpdateTenantRequest,
 )
 from domain.events import (
+    TenantDataErased,
     TenantCreated,
     TenantDeactivated,
     TenantDeleted,
@@ -93,6 +94,9 @@ def create_tenant():
     # from the repository write and thread it onto the event instead.
     tenant_data = request.model_dump(exclude={"firstAdmin"})
     tenant_data["tenant_id"] = tenant_id
+    # Who created it: the record carried ``createdBy: null`` for every tenant, so the
+    # audit trail of the platform's most consequential write named no one.
+    tenant_data["created_by"] = get_current_context().user_id or None
     tenant = repository.create_tenant(tenant_data)
     publish_event(
         TenantCreated(
@@ -198,6 +202,8 @@ def delete_tenant(tenant_id: str):
     # Publish the standardized cross-domain erasure contract + the legacy event.
     publish_event(TenantDeletionRequested(tenant_id=tenant_id, requested_by=requested_by))
     publish_event(TenantDeleted(tenant_id=tenant_id, deleted_by=requested_by))
+    # This service has already erased its own data, so it acknowledges for Audit's verification.
+    publish_event(TenantDataErased(tenant_id=tenant_id, postures_deleted=deleted_postures))
     logger.info(
         "Tenant cascade delete initiated",
         extra={"tenant_id": tenant_id, "deleted_postures": deleted_postures},
@@ -211,6 +217,53 @@ def delete_tenant(tenant_id: str):
             "cross-domain erasure dispatched.",
         }
     )
+
+
+@app.post("/tenants/<tenant_id>/erasure/redrive")
+@tracer.capture_method
+def redrive_tenant_erasure(tenant_id: str):
+    """Re-run the cascade erasure of a tenant that was deleted but never verified.
+
+    ``DELETE /tenants/{id}`` removes the tenant row and publishes
+    ``TenantDeletionRequested`` once. A domain whose worker failed, or whose queue was
+    wired wrongly at the time, never acknowledges, and nothing publishes the request
+    again. This route publishes it again. Every domain's erasure is idempotent (it deletes
+    what is left and acknowledges again), so a repeat is safe, and the audit domain
+    verifies as soon as the last missing acknowledgement arrives.
+
+    Guards: platform authority (the edge maps this route to ``platform.tenants:delete``);
+    the default tenant is refused; a tenant that still has its row is refused (delete it
+    first, with the confirmations that route needs). The request is audited: the event
+    carries ``requested_by`` and the audit domain records every bus event.
+    """
+    metrics.add_metric(name="RedriveTenantErasure", unit=MetricUnit.Count, value=1)
+
+    if not tenant_id or "#" in tenant_id:
+        raise BadRequestError("Invalid tenant id")
+    if tenant_id == "default":
+        return error_response(
+            409, "CANNOT_DELETE_DEFAULT_TENANT", "The default tenant is never erased"
+        )
+    if repository.get_tenant(tenant_id):
+        return error_response(
+            409,
+            "TENANT_NOT_DELETED",
+            "The tenant still exists; delete it first. Only a deleted tenant's erasure is re-run.",
+        )
+
+    ctx = get_current_context()
+    requested_by = ctx.user_id or "platform"
+    if (
+        publish_event(TenantDeletionRequested(tenant_id=tenant_id, requested_by=requested_by))
+        is None
+    ):
+        return error_response(
+            503, "ERASURE_REDRIVE_NOT_PUBLISHED", "The event bus did not accept the request"
+        )
+    logger.info(
+        "Tenant erasure re-driven", extra={"tenant_id": tenant_id, "requested_by": requested_by}
+    )
+    return json_response({"tenantId": tenant_id, "status": "erasure-redriven"}, status_code=202)
 
 
 @app.patch("/tenants/<tenant_id>/limits")

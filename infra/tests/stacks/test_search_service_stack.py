@@ -22,6 +22,7 @@ import pytest
 from aws_cdk import App, Environment
 from aws_cdk.assertions import Template
 
+from constants import SearchService
 from stacks.search_service_stack import SearchServiceStack, SearchServiceStackProps
 from tests._consumer_routes import consumer_template
 
@@ -85,11 +86,11 @@ class TestSearchConfigTable:
     def _table_props(self, template: Template) -> dict:
         return _table_by_construct(template, "SearchConfigTable")["Properties"]
 
-    def test_the_stack_owns_two_tables(self, template: Template) -> None:
-        """The profile read model and the result-set cache. SEPARATE on purpose: the cache
+    def test_the_stack_owns_four_tables(self, template: Template) -> None:
+        """The profile read model, the result-set cache, the saved matches and their match state. SEPARATE on purpose: the cache
         carries a TTL attribute, and a TTL on the table holding profiles means a bug that
         ever wrote `expires_at` onto a SEARCHPROFILE# row would DELETE a tenant's profile."""
-        template.resource_count_is("AWS::DynamoDB::GlobalTable", 2)
+        template.resource_count_is("AWS::DynamoDB::GlobalTable", 4)
         template.resource_count_is("AWS::DynamoDB::Table", 0)
 
     def test_table_has_pk_sk_only(self, template: Template) -> None:
@@ -331,6 +332,21 @@ class TestTheRerankSeamIsWiredAndLeastPrivilege:
         assert any(
             isinstance(r, str) and r.endswith("*/*/POST/v1/models/rerank") for r in granted
         ), f"no execute-api grant for POST /v1/models/rerank: {granted}"
+
+    def test_it_is_granted_invoke_on_get_collection_only(self, template: Template) -> None:
+        """The `collectionId` filter's readability check reads one collection and nothing else."""
+        policies = template.find_resources("AWS::IAM::Policy")
+        granted = [
+            resource
+            for policy in policies.values()
+            for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+            if "execute-api:Invoke" in str(statement.get("Action"))
+            for resource in _as_list(statement.get("Resource"))
+            if isinstance(resource, str) and "collections" in resource
+        ]
+        assert granted == [next(r for r in granted if r.endswith("*/*/GET/v1/collections/*"))], (
+            granted
+        )
 
     def test_the_grant_is_not_a_wildcard_over_every_models_route(self, template: Template) -> None:
         """`*/v1/models/*` would carry the model registry, the prompt catalog and the
@@ -765,3 +781,556 @@ class TestEveryAlarmNotifies:
         assert alarms
         for logical_id, alarm in alarms.items():
             assert alarm["Properties"].get("AlarmActions"), logical_id
+
+
+# ---------------------------------------------------------------------------
+# Saved matches (collection rules): table, registrar, re-registrar
+# ---------------------------------------------------------------------------
+
+
+def _function(template: Template, fragment: str) -> dict:
+    fns = template.find_resources("AWS::Lambda::Function")
+    matching = [r for rid, r in fns.items() if fragment in rid]
+    assert len(matching) == 1, f"expected one {fragment}, found {len(matching)}"
+    return matching[0]
+
+
+def _policy_statements(template: Template, fragment: str) -> list[dict]:
+    out: list[dict] = []
+    for rid, policy in template.find_resources("AWS::IAM::Policy").items():
+        if fragment in rid:
+            out.extend(policy["Properties"]["PolicyDocument"]["Statement"])
+    return out
+
+
+def _actions(statements: list[dict]) -> set[str]:
+    found: set[str] = set()
+    for statement in statements:
+        actions = statement.get("Action", [])
+        found.update([actions] if isinstance(actions, str) else actions)
+    return found
+
+
+class TestSavedMatchesTable:
+    def _props(self, template: Template) -> dict:
+        return _table_by_construct(template, "SearchSavedMatchesTable")["Properties"]
+
+    def test_it_is_tenant_partitioned_with_no_gsis(self, template: Template) -> None:
+        props = self._props(template)
+        assert [k["AttributeName"] for k in props["KeySchema"]] == ["PK", "SK"]
+        assert not props.get("GlobalSecondaryIndexes")
+
+    def test_it_has_no_ttl_so_a_saved_match_never_expires(self, template: Template) -> None:
+        assert "TimeToLiveSpecification" not in self._props(template)
+
+    def test_its_stream_carries_both_images(self, template: Template) -> None:
+        assert self._props(template)["StreamSpecification"]["StreamViewType"] == (
+            "NEW_AND_OLD_IMAGES"
+        )
+
+    def test_the_name_is_the_constant(self, template: Template) -> None:
+        name = self._props(template)["TableName"]
+        assert "search-saved-matches" in json.dumps(name)
+
+
+class TestTheSavedMatchWorkers:
+    def test_the_registrar_reads_the_table_stream_and_only_saved_match_rows(
+        self, template: Template
+    ) -> None:
+        mappings = template.find_resources("AWS::Lambda::EventSourceMapping")
+        streams = [
+            m["Properties"]
+            for m in mappings.values()
+            if "FunctionName" in m["Properties"]
+            and "RegisterSavedMatchFn" in json.dumps(m["Properties"]["FunctionName"])
+        ]
+        assert len(streams) == 1
+        props = streams[0]
+        assert props["StartingPosition"] == "TRIM_HORIZON"
+        assert props["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+        assert "DestinationConfig" in props
+        assert "SAVEDMATCH#" in json.dumps(props["FilterCriteria"])
+
+    def test_the_reregistrar_consumes_content_index_reconciled_through_a_queue(
+        self, template: Template
+    ) -> None:
+        rules = template.find_resources("AWS::Events::Rule")
+        matching = [
+            r["Properties"]
+            for rid, r in rules.items()
+            if "SavedMatchContentIndexReconciledRule" in rid
+        ]
+        assert len(matching) == 1
+        pattern = matching[0]["EventPattern"]
+        assert pattern["detail-type"] == ["ContentIndexReconciled"]
+        assert pattern["source"] == ["media-lake.indexes"]
+        mappings = template.find_resources("AWS::Lambda::EventSourceMapping")
+        assert any(
+            "ReregisterSavedMatchesFn" in json.dumps(m["Properties"].get("FunctionName"))
+            and "EventSourceArn" in m["Properties"]
+            for m in mappings.values()
+        )
+
+    def test_each_worker_has_its_own_function_and_runs_in_the_vpc(self, template: Template) -> None:
+        a = _function(template, "RegisterSavedMatchFn")
+        b = _function(template, "ReregisterSavedMatchesFn")
+        assert a is not b
+        for fn in (a, b):
+            assert fn["Properties"].get("VpcConfig")
+
+    def test_each_worker_has_a_role_of_its_own_not_the_query_paths(
+        self, template: Template
+    ) -> None:
+        api_role = _function(template, "SearchApiFn")["Properties"]["Role"]
+        a = _function(template, "RegisterSavedMatchFn")["Properties"]["Role"]
+        b = _function(template, "ReregisterSavedMatchesFn")["Properties"]["Role"]
+        assert len({json.dumps(r, sort_keys=True) for r in (api_role, a, b)}) == 3
+
+    def test_the_reregistrar_reads_the_table_and_may_only_mark_a_row_failed(
+        self, template: Template
+    ) -> None:
+        actions = _actions(_policy_statements(template, "ReregisterSavedMatchesFn"))
+        assert {"dynamodb:Query", "dynamodb:GetItem", "dynamodb:UpdateItem"} <= actions
+        assert not {
+            a for a in actions if a.startswith("dynamodb:") and a.endswith(("Item", "Write*"))
+        } - {
+            "dynamodb:GetItem",
+            "dynamodb:BatchGetItem",
+            "dynamodb:UpdateItem",
+        }
+
+    def test_the_registrar_may_only_mark_a_row_failed_beyond_the_stream(
+        self, template: Template
+    ) -> None:
+        actions = _actions(_policy_statements(template, "RegisterSavedMatchFn"))
+        assert "dynamodb:UpdateItem" in actions
+        assert not {"dynamodb:PutItem", "dynamodb:DeleteItem"} & actions
+
+    def test_both_workers_may_announce_a_failed_saved_match(self, template: Template) -> None:
+        for fragment in ("RegisterSavedMatchFn", "ReregisterSavedMatchesFn"):
+            assert "events:PutEvents" in _actions(_policy_statements(template, fragment))
+
+    def test_the_api_may_only_get_put_update_and_delete_saved_match_rows(
+        self, template: Template
+    ) -> None:
+        statements = [
+            s
+            for s in _policy_statements(template, "")
+            if "dynamodb:PutItem" in json.dumps(s.get("Action"))
+            and "SearchSavedMatchesTable" in json.dumps(s.get("Resource"))
+        ]
+        assert statements, "the API has no grant on the saved-match table"
+        actions = _actions(statements)
+        assert actions == {
+            "dynamodb:GetItem",
+            "dynamodb:PutItem",
+            "dynamodb:UpdateItem",
+            "dynamodb:DeleteItem",
+        }
+
+    def test_the_api_carries_the_table_name_and_the_limit_setting(self, template: Template) -> None:
+        env = _function(template, "SearchApiFn")["Properties"]["Environment"]["Variables"]
+        assert "SEARCH_SAVED_MATCHES_TABLE_NAME" in env
+        assert env["SEARCH_SAVED_MATCH_TENANT_LIMIT"] == "500"
+
+    def test_both_workers_carry_the_table_name_and_the_opensearch_endpoint(
+        self, template: Template
+    ) -> None:
+        for fragment in ("RegisterSavedMatchFn", "ReregisterSavedMatchesFn"):
+            env = _function(template, fragment)["Properties"]["Environment"]["Variables"]
+            assert "SEARCH_SAVED_MATCHES_TABLE_NAME" in env and "OPENSEARCH_ENDPOINT" in env
+
+    def test_the_api_gets_no_opensearch_grant_for_the_percolator(self, template: Template) -> None:
+        text = json.dumps(_policy_statements(template, "SearchApiFn"))
+        assert "saved-matches" not in text
+
+
+# ---------------------------------------------------------------------------
+# Saved matches: the match worker (document events -> hits and misses)
+# ---------------------------------------------------------------------------
+
+
+def _evaluator_rule(template: Template) -> dict:
+    rules = [
+        r["Properties"]
+        for rid, r in template.find_resources("AWS::Events::Rule").items()
+        if "EvaluateSavedMatchesSubscription" in rid
+    ]
+    assert len(rules) == 1, "the evaluator is fed by exactly one rule"
+    return rules[0]
+
+
+def _evaluator_mapping(template: Template) -> dict:
+    mappings = [
+        m["Properties"]
+        for m in template.find_resources("AWS::Lambda::EventSourceMapping").values()
+        if "EvaluateSavedMatchesFn" in json.dumps(m["Properties"].get("FunctionName"))
+        and "EventSourceArn" in m["Properties"]
+    ]
+    assert len(mappings) == 1
+    return mappings[0]
+
+
+class TestTheMatchWorker:
+    def test_it_consumes_document_events_from_assets_and_entities(self, template: Template) -> None:
+        pattern = _evaluator_rule(template)["EventPattern"]
+        assert sorted(pattern["detail-type"]) == ["DocumentDeleted", "DocumentIndexed"]
+        assert sorted(pattern["source"]) == ["media-lake.assets", "media-lake.entities"]
+
+    def test_it_reads_a_queue_with_partial_batch_failures_and_a_bounded_concurrency(
+        self, template: Template
+    ) -> None:
+        mapping = _evaluator_mapping(template)
+        assert mapping["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+        assert mapping["ScalingConfig"]["MaximumConcurrency"] == (
+            SearchService.SAVED_MATCH_EVALUATOR_MAX_CONCURRENCY
+        )
+
+    def test_its_queue_has_a_dead_letter_queue_and_a_backlog_alarm(
+        self, template: Template
+    ) -> None:
+        queues = template.find_resources("AWS::SQS::Queue")
+        evaluator = [
+            q["Properties"]
+            for qid, q in queues.items()
+            if "EvaluateSavedMatchesSubscription" in qid and "RedrivePolicy" in q["Properties"]
+        ]
+        assert len(evaluator) == 1
+        alarms = template.find_resources("AWS::CloudWatch::Alarm")
+        assert any(
+            "backlog-age" in json.dumps(a["Properties"].get("AlarmName", ""))
+            for a in alarms.values()
+        )
+
+    def test_it_has_a_function_and_a_role_of_its_own_in_the_vpc(self, template: Template) -> None:
+        fn = _function(template, "EvaluateSavedMatchesFn")
+        assert fn["Properties"].get("VpcConfig")
+        roles = {
+            json.dumps(_function(template, f)["Properties"]["Role"], sort_keys=True)
+            for f in (
+                "EvaluateSavedMatchesFn",
+                "BackfillSavedMatchFn",
+                "RegisterSavedMatchFn",
+                "ReregisterSavedMatchesFn",
+                "SearchApiFn",
+            )
+        }
+        assert len(roles) == 5
+
+    def test_it_can_publish_and_names_both_tables(self, template: Template) -> None:
+        env = _function(template, "EvaluateSavedMatchesFn")["Properties"]["Environment"][
+            "Variables"
+        ]
+        assert env["EVENT_BUS_NAME"]
+        assert {
+            "SEARCH_SAVED_MATCHES_TABLE_NAME",
+            "SEARCH_SAVED_MATCH_STATE_TABLE_NAME",
+            "OPENSEARCH_ENDPOINT",
+        } <= set(env)
+
+    def test_it_may_read_saved_matches_but_not_write_them(self, template: Template) -> None:
+        text = json.dumps(_policy_statements(template, "EvaluateSavedMatchesFn"))
+        actions = _actions(_policy_statements(template, "EvaluateSavedMatchesFn"))
+        assert "dynamodb:GetItem" in actions
+        assert "SearchSavedMatchesTable" in text
+        for statement in _policy_statements(template, "EvaluateSavedMatchesFn"):
+            if "SearchSavedMatchesTable" in json.dumps(statement.get("Resource")):
+                assert _actions([statement]) <= {"dynamodb:GetItem"}
+
+    def test_it_may_publish_the_hits_and_misses_it_emits(self, template: Template) -> None:
+        # Regression (dev20 check 04): the role had no events:PutEvents, so every SavedMatchHit
+        # failed to publish and the evaluation was retried until the message was dead-lettered.
+        statements = [
+            s
+            for s in _policy_statements(template, "EvaluateSavedMatchesFn")
+            if "events:PutEvents" in _actions([s])
+        ]
+        assert statements, "the evaluator cannot publish SavedMatchHit"
+        assert "event-bus" in json.dumps([s.get("Resource") for s in statements])
+
+    def test_it_may_get_put_and_delete_state_rows_only(self, template: Template) -> None:
+        for statement in _policy_statements(template, "EvaluateSavedMatchesFn"):
+            if "SearchSavedMatchStateTable" in json.dumps(statement.get("Resource")):
+                assert _actions([statement]) == {
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:DeleteItem",
+                }
+                return
+        raise AssertionError("no grant on the state table")
+
+    def test_the_state_table_is_tenant_partitioned_without_a_stream_or_gsis(
+        self, template: Template
+    ) -> None:
+        props = _table_by_construct(template, "SearchSavedMatchStateTable")["Properties"]
+        assert [k["AttributeName"] for k in props["KeySchema"]] == ["PK", "SK"]
+        assert not props.get("GlobalSecondaryIndexes")
+        assert "StreamSpecification" not in props
+        assert "search-saved-match-state" in json.dumps(props["TableName"])
+
+    def test_it_alarms_on_lag_and_on_failed_records_with_the_workers_metrics(
+        self, template: Template
+    ) -> None:
+        alarms = {
+            a["Properties"]["MetricName"]: a["Properties"]
+            for a in template.find_resources("AWS::CloudWatch::Alarm").values()
+            if a["Properties"].get("MetricName", "").startswith("SavedMatch")
+        }
+        lag = alarms["SavedMatchLagSeconds"]
+        assert (lag["Namespace"], lag["ExtendedStatistic"]) == ("MediaLake", "p99")
+        assert lag["Threshold"] == SearchService.SAVED_MATCH_LAG_ALARM_SECONDS
+        assert {"Name": "service", "Value": "evaluate-saved-matches"} in lag["Dimensions"]
+        failed = alarms["SavedMatchEventFailed"]
+        assert failed["Statistic"] == "Sum" and failed["Threshold"] == 1
+        for alarm in (lag, failed):
+            assert alarm["AlarmActions"]
+            assert alarm["TreatMissingData"] == "notBreaching"
+
+    def test_the_metric_names_are_the_ones_the_worker_emits(self) -> None:
+        import re
+        from pathlib import Path
+
+        source = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/search/workers/saved_match/handler.py"
+        ).read_text()
+        emitted = set(re.findall(r'"(SavedMatch[A-Za-z]+)"', source))
+        assert {
+            "SavedMatchEvaluations",
+            "SavedMatchHits",
+            "SavedMatchMisses",
+            "SavedMatchLagSeconds",
+            "SavedMatchEventFailed",
+        } <= emitted
+
+    def test_the_evaluators_function_name_is_its_metric_service_dimension(self) -> None:
+        assert SearchService.SAVED_MATCH_EVALUATOR_NAME == "evaluate-saved-matches"
+
+
+class TestTheBackfillWorker:
+    """The job is a table row and a chain of queue messages; the worker only reads content."""
+
+    def _queue(self, template: Template) -> dict:
+        queues = [
+            r
+            for rid, r in template.find_resources("AWS::SQS::Queue").items()
+            if "BackfillSavedMatch" in rid and "Dlq" not in rid and "DLQ" not in rid
+        ]
+        main = [q for q in queues if "RedrivePolicy" in q["Properties"]]
+        assert len(main) == 1
+        return main[0]["Properties"]
+
+    def test_a_queue_with_a_dead_letter_queue_drives_the_worker_one_message_at_a_time(
+        self, template: Template
+    ) -> None:
+        props = self._queue(template)
+        assert props["RedrivePolicy"]["maxReceiveCount"] == 5
+        # Above the function's five-minute timeout, so a running slice is not delivered twice.
+        assert props["VisibilityTimeout"] > 300
+        mappings = [
+            m["Properties"]
+            for m in template.find_resources("AWS::Lambda::EventSourceMapping").values()
+            if "BackfillSavedMatchFn" in json.dumps(m["Properties"].get("FunctionName"))
+        ]
+        assert len(mappings) == 1
+        assert mappings[0]["BatchSize"] == 1
+        assert mappings[0]["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+
+    def test_it_is_its_own_function_in_the_vpc_with_its_own_role(self, template: Template) -> None:
+        fn = _function(template, "BackfillSavedMatchFn")
+        assert fn["Properties"].get("VpcConfig")
+        role = json.dumps(fn["Properties"]["Role"], sort_keys=True)
+        for other in (
+            "EvaluateSavedMatchesFn",
+            "RegisterSavedMatchFn",
+            "ReregisterSavedMatchesFn",
+            "SearchApiFn",
+        ):
+            assert role != json.dumps(
+                _function(template, other)["Properties"]["Role"], sort_keys=True
+            )
+
+    def test_it_reads_and_updates_rows_but_never_creates_or_deletes_them(
+        self, template: Template
+    ) -> None:
+        statements = [
+            s
+            for s in _policy_statements(template, "BackfillSavedMatchFn")
+            if "SearchSavedMatchesTable" in json.dumps(s.get("Resource"))
+        ]
+        actions = _actions(statements)
+        assert {"dynamodb:GetItem", "dynamodb:UpdateItem"} <= actions
+        assert not {"dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"} & actions
+
+    def test_it_can_publish_events_and_send_the_next_message(self, template: Template) -> None:
+        actions = _actions(_policy_statements(template, "BackfillSavedMatchFn"))
+        assert "events:PutEvents" in actions and "sqs:SendMessage" in actions
+
+    def test_the_api_can_send_to_the_queue_and_both_know_its_url(self, template: Template) -> None:
+        senders = [
+            s
+            for s in _policy_statements(template, "")
+            if "sqs:SendMessage" in json.dumps(s.get("Action"))
+            and "BackfillSavedMatch" in json.dumps(s.get("Resource"))
+        ]
+        # One statement per sender: the worker's policy and the API's.
+        assert len(senders) >= 2
+        for fragment in ("SearchApiFn", "BackfillSavedMatchFn"):
+            env = _function(template, fragment)["Properties"]["Environment"]["Variables"]
+            assert "SEARCH_SAVED_MATCH_BACKFILL_QUEUE_URL" in env
+
+    def test_it_records_hits_in_the_match_state_with_writes_only(self, template: Template) -> None:
+        env = _function(template, "BackfillSavedMatchFn")["Properties"]["Environment"]["Variables"]
+        assert "SEARCH_SAVED_MATCH_STATE_TABLE_NAME" in env
+        statements = [
+            s
+            for s in _policy_statements(template, "BackfillSavedMatchFn")
+            if "SearchSavedMatchStateTable" in json.dumps(s.get("Resource"))
+        ]
+        assert _actions(statements) == {"dynamodb:UpdateItem", "dynamodb:PutItem"}
+
+    def test_it_carries_the_table_name_and_the_opensearch_endpoint(
+        self, template: Template
+    ) -> None:
+        env = _function(template, "BackfillSavedMatchFn")["Properties"]["Environment"]["Variables"]
+        assert "SEARCH_SAVED_MATCHES_TABLE_NAME" in env and "OPENSEARCH_ENDPOINT" in env
+
+
+def test_the_backfill_attempts_match_the_worker_and_the_queue() -> None:
+    import re
+    from pathlib import Path
+
+    from constants import SearchService
+
+    source = (
+        Path(__file__).resolve().parents[3]
+        / "backend/src/search/workers/backfill_saved_match/handler.py"
+    ).read_text()
+    attempts = int(re.search(r"^MAX_ATTEMPTS = (\d+)", source, re.MULTILINE).group(1))
+    assert attempts == SearchService.SAVED_MATCH_BACKFILL_MAX_ATTEMPTS
+
+
+class TestTheErasureWorker:
+    """``TenantDeletionRequested`` → queue (DLQ, alarms) → delete rows and index → acknowledge."""
+
+    NAME = "erase-saved-matches"
+
+    def test_the_rule_matches_only_tenant_deletion_requested(self, template: Template) -> None:
+        rules = [
+            r["Properties"]
+            for r in template.find_resources("AWS::Events::Rule").values()
+            if "TenantDeletionRequested" in json.dumps(r["Properties"].get("EventPattern", {}))
+            # The provider-deprovision rule is the other consumer of the event.
+            and "EraseSavedMatches" in json.dumps(r["Properties"]["Targets"])
+        ]
+        assert len(rules) == 1
+        assert rules[0]["EventPattern"]["source"] == ["media-lake.tenants"]
+        assert rules[0]["EventPattern"]["detail-type"] == ["TenantDeletionRequested"]
+        (target,) = rules[0]["Targets"]
+        assert "Queue" in json.dumps(target["Arn"])
+
+    def test_the_queue_has_a_dead_letter_queue_and_room_to_resume(self, template: Template) -> None:
+        queues = {
+            r["Properties"]["QueueName"]: r["Properties"]
+            for r in template.find_resources("AWS::SQS::Queue").values()
+            if "QueueName" in r["Properties"]
+        }
+        main = f"{_PREFIX}-{_ENV}-{self.NAME}"
+        assert main in queues and f"{main}-dlq" in queues
+        assert queues[main]["RedrivePolicy"]["maxReceiveCount"] >= 10
+        # Above the function's timeout, so a running erasure is not delivered twice.
+        assert (
+            queues[main]["VisibilityTimeout"]
+            > _function(template, "EraseSavedMatchesFn")["Properties"]["Timeout"]
+        )
+
+    def test_it_takes_one_tenant_per_invocation_and_reports_partial_failures(
+        self, template: Template
+    ) -> None:
+        mappings = [
+            m["Properties"]
+            for m in template.find_resources("AWS::Lambda::EventSourceMapping").values()
+            if "EraseSavedMatchesFn" in json.dumps(m["Properties"].get("FunctionName"))
+        ]
+        assert len(mappings) == 1
+        assert mappings[0]["BatchSize"] == 1
+        assert mappings[0]["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+
+    def test_the_dead_letter_queue_is_alarmed(self, template: Template) -> None:
+        alarms = {
+            r["Properties"]["AlarmName"]
+            for r in template.find_resources("AWS::CloudWatch::Alarm").values()
+            if "AlarmName" in r["Properties"]
+        }
+        assert f"{_PREFIX}-{_ENV}-{self.NAME}-dlq-depth" in alarms
+
+    def test_it_is_its_own_function_in_the_vpc_with_its_own_role(self, template: Template) -> None:
+        fn = _function(template, "EraseSavedMatchesFn")
+        assert fn["Properties"].get("VpcConfig")
+        role = json.dumps(fn["Properties"]["Role"], sort_keys=True)
+        for other in (
+            "EvaluateSavedMatchesFn",
+            "RegisterSavedMatchFn",
+            "ReregisterSavedMatchesFn",
+            "BackfillSavedMatchFn",
+            "SearchApiFn",
+        ):
+            assert role != json.dumps(
+                _function(template, other)["Properties"]["Role"], sort_keys=True
+            )
+
+    def test_it_knows_both_tables_and_the_domain(self, template: Template) -> None:
+        env = _function(template, "EraseSavedMatchesFn")["Properties"]["Environment"]["Variables"]
+        assert "SEARCH_SAVED_MATCHES_TABLE_NAME" in env
+        assert "SEARCH_SAVED_MATCH_STATE_TABLE_NAME" in env
+        assert "SEARCH_CONFIG_TABLE_NAME" in env
+        assert "OPENSEARCH_ENDPOINT" in env and env["EVENT_BUS_NAME"]
+
+    @pytest.mark.parametrize(
+        "table", ["SearchSavedMatchesTable", "SearchSavedMatchStateTable", "SearchConfigTable"]
+    )
+    def test_it_queries_and_deletes_each_table_and_never_writes_or_reads_by_scan(
+        self, template: Template, table: str
+    ) -> None:
+        statements = [
+            s
+            for s in _policy_statements(template, "EraseSavedMatchesFn")
+            if table in json.dumps(s.get("Resource"))
+        ]
+        assert _actions(statements) == {
+            "dynamodb:Query",
+            "dynamodb:BatchWriteItem",
+            "dynamodb:DeleteItem",
+        }
+        for statement in statements:
+            # No index: both tables are read by their own key.
+            assert "/index/" not in json.dumps(statement["Resource"])
+
+    def test_it_can_publish_the_acknowledgement(self, template: Template) -> None:
+        assert "events:PutEvents" in _actions(_policy_statements(template, "EraseSavedMatchesFn"))
+
+    def test_no_other_saved_match_worker_can_delete_match_state(self, template: Template) -> None:
+        for fragment in (
+            "RegisterSavedMatchFn",
+            "ReregisterSavedMatchesFn",
+            "BackfillSavedMatchFn",
+            "SearchApiFn",
+        ):
+            statements = [
+                s
+                for s in _policy_statements(template, fragment)
+                if "SearchSavedMatchStateTable" in json.dumps(s.get("Resource"))
+            ]
+            assert "dynamodb:BatchWriteItem" not in _actions(statements), fragment
+
+    def test_the_names_match_the_worker(self) -> None:
+        from pathlib import Path
+
+        assert SearchService.SAVED_MATCH_ERASURE_NAME == self.NAME
+        source = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/search/workers/tenant_erasure/handler.py"
+        ).read_text()
+        assert 'SAVED_MATCHES_TABLE_ENV = "SEARCH_SAVED_MATCHES_TABLE_NAME"' in source
+        assert 'MATCH_STATE_TABLE_ENV = "SEARCH_SAVED_MATCH_STATE_TABLE_NAME"' in source
+        assert 'SEARCH_CONFIG_TABLE_ENV = "SEARCH_CONFIG_TABLE_NAME"' in source

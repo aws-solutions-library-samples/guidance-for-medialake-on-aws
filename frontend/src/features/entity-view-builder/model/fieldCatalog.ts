@@ -139,3 +139,27 @@ export function fieldOptionsForTypes(
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * The fields a relationship's links carry, as picker options — or `null` when the catalog
+ * does not say.
+ *
+ * `null` is a contract the catalog names without a field summary (a row projected before
+ * the publish events carried one) or no contract at all: the author types names and
+ * `ENTITYVIEW-028` judges them at save. A closed vocabulary reports `enum` whatever its
+ * declared carrier type, because that is what a map legend and a timeline colour by.
+ * Declared order is kept — it is the order the contract's author gave, and the category a
+ * legend reads is the FIRST closed-vocabulary field among those chosen.
+ */
+export function edgeFieldOptionsFor(
+  relationship:
+    | { edgeFields?: readonly { name: string; type: string; allowedValues: string[] | null }[] }
+    | undefined
+): FieldOption[] | null {
+  const fields = relationship?.edgeFields;
+  if (fields === undefined) return null;
+  return fields.map((field) => ({
+    name: field.name,
+    type: field.allowedValues && field.allowedValues.length > 0 ? 'enum' : field.type,
+  }));
+}

@@ -1,6 +1,6 @@
 //! MediaLake node middleware — Rust port.
 //!
-//! The node contract for Rust pipeline nodes. Phase 1 lands the load-bearing,
+//! The node contract for Rust pipeline nodes. This crate provides the load-bearing,
 //! cross-runtime-critical pieces:
 //!
 //! * [`canonical_json`] — byte-exact canonical JSON + `sha256:<hex>` digests,

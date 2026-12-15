@@ -49,6 +49,11 @@ export function UploadModal({ isOpen, onClose }: UploadModalProps) {
     if (isOpen && isUploading) closeButtonRef.current?.focus();
   }, [isOpen, isUploading]);
 
+  // Every staged file landed (none failed): the batch is done, and pressing Upload
+  // again would send nothing, so the button must not still look like the next step.
+  const allComplete =
+    files.length > 0 && files.every((f) => f.progress?.uploadComplete && !f.error);
+
   const handleClose = () => {
     // Closing during an upload no longer cancels it: the batch keeps running on
     // the app-wide manager and the UploadTray becomes the progress surface
@@ -135,6 +140,7 @@ export function UploadModal({ isOpen, onClose }: UploadModalProps) {
               isUploading={isUploading}
               progress={totalProgress}
               fileCount={files.length}
+              isComplete={allComplete}
             />
           </div>
         </div>

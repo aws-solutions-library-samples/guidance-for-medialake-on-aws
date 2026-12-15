@@ -22,8 +22,8 @@ sources:
   resource: ../../../layers/domain-tenants/pyproject.toml
 provenance:
   extracted:
-  - '27 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '13 event class(es) defined in domain/events.py; 13 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '29 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '14 event class(es) defined in domain/events.py; 14 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class.'
   - 'CDK detail_type patterns in the service stack: ContentIndexReconciled.'
   - '1 worker directory/directories with handler.py.'
@@ -116,19 +116,19 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (27 routes, verified from decorators)
+## HTTP API (29 routes, verified from decorators)
 
-- **GET** (8): `/tenants`, `/tenants/<tenant_id>`, `/tenants/<tenant_id>/delegation`, `/tenants/<tenant_id>/display`, `/tenants/<tenant_id>/invitations`, `/tenants/<tenant_id>/members`, `/tenants/<tenant_id>/summary`, `/tenants/displays`
-- **POST** (10): `/invitations/accept`, `/tenants`, `/tenants/<tenant_id>/deactivate`, `/tenants/<tenant_id>/invitations`, `/tenants/<tenant_id>/invitations/<email>/resend`, `/tenants/<tenant_id>/members`, `/tenants/<tenant_id>/members/<user_id>/reactivate`, `/tenants/<tenant_id>/members/<user_id>/suspend`, `/tenants/<tenant_id>/reactivate`, `/tenants/<tenant_id>/suspend`
+- **GET** (9): `/tenants`, `/tenants/<tenant_id>`, `/tenants/<tenant_id>/delegation`, `/tenants/<tenant_id>/display`, `/tenants/<tenant_id>/invitations`, `/tenants/<tenant_id>/members`, `/tenants/<tenant_id>/settings`, `/tenants/<tenant_id>/summary`, `/tenants/displays`
+- **POST** (11): `/invitations/accept`, `/tenants`, `/tenants/<tenant_id>/deactivate`, `/tenants/<tenant_id>/erasure/redrive`, `/tenants/<tenant_id>/invitations`, `/tenants/<tenant_id>/invitations/<email>/resend`, `/tenants/<tenant_id>/members`, `/tenants/<tenant_id>/members/<user_id>/reactivate`, `/tenants/<tenant_id>/members/<user_id>/suspend`, `/tenants/<tenant_id>/reactivate`, `/tenants/<tenant_id>/suspend`
 - **PUT** (1): `/tenants/<tenant_id>/delegation/<capability>`
 - **PATCH** (5): `/tenants/<tenant_id>`, `/tenants/<tenant_id>/branding`, `/tenants/<tenant_id>/features`, `/tenants/<tenant_id>/limits`, `/tenants/<tenant_id>/members/<user_id>/role`
 - **DELETE** (3): `/tenants/<tenant_id>`, `/tenants/<tenant_id>/invitations/<email>`, `/tenants/<tenant_id>/members/<user_id>`
 
 ## Events
 
-Defined in `domain/events.py` (13): `TenantCreated`, `TenantUpdated`, `TenantDeleted`, `TenantDeletionRequested`, `TenantDeactivated`, `TenantReactivated`, `TenantSuspended`, `MemberAdded`, `MemberSuspended`, `MemberReactivated`, `MemberRemoved`, `MemberRoleUpdated`, `TenantActivated`.
+Defined in `domain/events.py` (14): `TenantCreated`, `TenantUpdated`, `TenantDeleted`, `TenantDeletionRequested`, `TenantDataErased`, `TenantDeactivated`, `TenantReactivated`, `TenantSuspended`, `MemberAdded`, `MemberSuspended`, `MemberReactivated`, `MemberRemoved`, `MemberRoleUpdated`, `TenantActivated`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (13): `MemberAdded`, `MemberReactivated`, `MemberRemoved`, `MemberRoleUpdated`, `MemberSuspended`, `TenantActivated`, `TenantCreated`, `TenantDeactivated`, `TenantDeleted`, `TenantDeletionRequested`, `TenantReactivated`, `TenantSuspended`, `TenantUpdated`.
+Confirmed emitted via direct `publish_event(Class(...))` (14): `MemberAdded`, `MemberReactivated`, `MemberRemoved`, `MemberRoleUpdated`, `MemberSuspended`, `TenantActivated`, `TenantCreated`, `TenantDataErased`, `TenantDeactivated`, `TenantDeleted`, `TenantDeletionRequested`, `TenantReactivated`, `TenantSuspended`, `TenantUpdated`.
 
 ## Consumed events (registry)
 

@@ -1,0 +1,71 @@
+{
+  "namespace": "entity.feature",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Feature",
+  "description": "A feature film or other long-form creative work (OMC Creative Work).",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+      "name": "aliases"
+    },
+    {
+      "fieldId": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis"
+    },
+    {
+      "fieldId": "fld-62616203-0966-4d95-b2d8-7555045b17f5",
+      "name": "releaseYear"
+    },
+    {
+      "fieldId": "fld-93b0451f-e342-4458-b3cb-bb9f8a74ec03",
+      "name": "runtimeMinutes"
+    },
+    {
+      "fieldId": "fld-d23b40d4-1b35-4417-ad61-0a140cdda122",
+      "name": "productionCompany"
+    },
+    {
+      "fieldId": "fld-720af401-e39b-43aa-affb-ce7e1f35507e",
+      "name": "keyArt"
+    },
+    {
+      "fieldId": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds"
+    }
+  ],
+  "presentation": {
+    "icon": "popcorn",
+    "color": "amber",
+    "pluralDisplayName": "Features",
+    "titleField": "name",
+    "subtitleField": "releaseYear",
+    "thumbnailField": "keyArt",
+    "listColumns": [
+      "name",
+      "releaseYear",
+      "runtimeMinutes",
+      "productionCompany"
+    ],
+    "facetOrder": [
+      "releaseYear",
+      "productionCompany"
+    ],
+    "ontologyRefs": [
+      "omc:CreativeWork"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

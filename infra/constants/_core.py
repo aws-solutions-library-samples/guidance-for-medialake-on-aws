@@ -481,7 +481,7 @@ class ResourceNames:
         Pattern: {resource_prefix}-{environment}-{purpose}-{accountId}-{region}
 
         Args:
-            purpose: Resource purpose (e.g., 'connector-artifacts', 'pipeline-io',
+            purpose: Resource purpose (e.g., 'artifacts', 'pipeline-io',
                      'satellite-bus', 'satellite-fwd-dlq', 'satellite-redrive')
             account_id: 12-digit AWS account ID of the satellite
             region: AWS region of the satellite (e.g., 'eu-west-1')

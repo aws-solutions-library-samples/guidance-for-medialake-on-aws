@@ -153,6 +153,16 @@ export interface ViewSurface {
   eraseEntity?: () => void;
   /** Merge the entity into another (callers with `entities:transition`; absent otherwise). */
   mergeEntity?: () => void;
+  /** Edit the entity's name and aliases. Absent when the caller may not. */
+  editEntity?: () => void;
+  /**
+   * Start a link from the header's `⋯` menu. `openLinkRelationship` above is always
+   * present because an empty section gates it on the server's capability itself; this
+   * one is the MENU's, so it is absent when the caller may not link.
+   */
+  linkRelationship?: () => void;
+  /** Open the view builder for this entity's type. Absent unless there is no designed page. */
+  designPage?: () => void;
 }
 
 const INERT_SURFACE: ViewSurface = {
@@ -201,6 +211,9 @@ export function ViewSurfaceProvider({
   trashEntity,
   eraseEntity,
   mergeEntity,
+  editEntity,
+  linkRelationship,
+  designPage,
   children,
 }: ViewSurface & { children: ReactNode }) {
   // Destructured into its two primitives so a caller passing a fresh object literal
@@ -220,6 +233,9 @@ export function ViewSurfaceProvider({
       trashEntity,
       eraseEntity,
       mergeEntity,
+      editEntity,
+      linkRelationship,
+      designPage,
     }),
     [
       openVersionHistory,
@@ -234,6 +250,9 @@ export function ViewSurfaceProvider({
       trashEntity,
       eraseEntity,
       mergeEntity,
+      editEntity,
+      linkRelationship,
+      designPage,
     ]
   );
   return <ViewSurfaceContext.Provider value={value}>{children}</ViewSurfaceContext.Provider>;

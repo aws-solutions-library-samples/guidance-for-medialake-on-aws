@@ -11,6 +11,7 @@ The client comes from the opensearch-client Lambda layer attached to the API fun
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from aws_lambda_powertools import Logger
@@ -914,6 +915,7 @@ def _section_rows(
     page_size: int,
     search_after: list[Any] | None,
     text: dict[str, Any] | None = None,
+    must_not: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[Any] | None, int]:
     """Shared search mechanics for the two section-row readers.
 
@@ -936,7 +938,13 @@ def _section_rows(
     body: dict[str, Any] = {
         "size": page_size,
         "track_total_hits": True,
-        "query": {"bool": {"filter": filters, **({"must": [text]} if text else {})}},
+        "query": {
+            "bool": {
+                "filter": filters,
+                **({"must": [text]} if text else {}),
+                **({"must_not": must_not} if must_not else {}),
+            }
+        },
         "sort": [
             {mapped_field: {"order": sort_order}},
             {"relationship_id": {"order": "asc"}},
@@ -1018,6 +1026,106 @@ def section_relationship_rows(
         page_size=page_size,
         search_after=search_after,
     )
+
+
+#: How many first-hop counterparts a two-hop section starts from. The second hop is ONE
+#: ``terms`` query over their ids, so this bounds that query's clause count; a page entity
+#: with more first-hop neighbours than this reads the oldest ones and says so
+#: (``first_hop_truncated``) rather than silently dropping the rest.
+VIA_FIRST_HOP_LIMIT = 100
+
+#: The endpoint a direction's rows are read FROM, per hop — the same pair as the one-hop
+#: reader, named for the far side the second hop faces.
+_DIRECTION_FAR_ID = {"outgoing": "target_id", "incoming": "source_id"}
+
+
+@dataclass(frozen=True)
+class ViaSectionPage:
+    """One page of a two-hop section, plus what the route needs to shape it.
+
+    ``intermediates`` maps each first-hop counterpart id to its display block, so a row can
+    name the entity it was reached through. ``first_hop_truncated`` is ``True`` when the
+    page entity had more first-hop counterparts than :data:`VIA_FIRST_HOP_LIMIT`.
+    """
+
+    rows: list[dict[str, Any]]
+    next_search_after: list[Any] | None
+    total: int
+    intermediates: dict[str, dict[str, Any]]
+    first_hop_truncated: bool
+
+
+def section_via_rows(
+    tenant_id: str,
+    entity_id: str,
+    relationship_type: str,
+    direction: str,
+    via_relationship_type: str,
+    via_direction: str,
+    *,
+    sort_field: str = "created_at",
+    sort_order: str = "desc",
+    page_size: int,
+    search_after: list[Any] | None = None,
+    counterpart_types: list[str] | None = None,
+) -> ViaSectionPage:
+    """One page of a two-hop (``relationshipProfile.via``) section — two searches, bounded.
+
+    First hop: up to :data:`VIA_FIRST_HOP_LIMIT` edges of ``relationship_type`` in
+    ``direction`` from the page entity, oldest first, read with the SAME filters as a
+    one-hop section (so the intermediates are exactly what that section would list).
+    Second hop: ONE ``terms`` query for edges of ``via_relationship_type`` whose
+    ``via_direction`` endpoint is one of those counterparts, paginated exactly like a
+    one-hop section (sort whitelist, ``relationship_id`` tiebreak, ``search_after``) — so
+    the cursor and the ``total`` are the second hop's. ``counterpart_types`` narrows the
+    SECOND hop's far side: the rows the section shows.
+
+    The page entity is never its own second-hop counterpart (a symmetric contract would
+    otherwise route straight back to it). An empty first hop issues no second query.
+    """
+    for value in (direction, via_direction):
+        if value not in _DIRECTION_ENDPOINT_FIELD:
+            raise ValueError(f"direction must be one of {sorted(_DIRECTION_ENDPOINT_FIELD)}")
+
+    first_rows, _next, first_total = section_relationship_rows(
+        tenant_id,
+        entity_id,
+        relationship_type,
+        direction,
+        sort_field="created_at",
+        sort_order="asc",
+        page_size=VIA_FIRST_HOP_LIMIT,
+    )
+    far_id = _DIRECTION_FAR_ID[direction]
+    far_display = _DIRECTION_COUNTERPART_DISPLAY[direction]
+    intermediates: dict[str, dict[str, Any]] = {}
+    for row in first_rows:
+        counterpart_id = row.get(far_id)
+        if counterpart_id and counterpart_id not in intermediates:
+            intermediates[str(counterpart_id)] = dict(row.get(far_display) or {})
+    truncated = first_total > len(first_rows)
+    if not intermediates:
+        return ViaSectionPage([], None, 0, {}, truncated)
+
+    filters: list[dict[str, Any]] = [
+        _ENTITY_EDGE,
+        {"terms": {_DIRECTION_ENDPOINT_FIELD[via_direction]: sorted(intermediates)}},
+        {"term": {"relationship_type": via_relationship_type}},
+    ]
+    via_display = _DIRECTION_COUNTERPART_DISPLAY[via_direction]
+    if counterpart_types:
+        filters.append({"terms": {f"{via_display}.type": list(counterpart_types)}})
+    rows, next_search_after, total = _section_rows(
+        tenant_id,
+        filters,
+        title_sort_path=f"{via_display}.title.keyword",
+        sort_field=sort_field,
+        sort_order=sort_order,
+        page_size=page_size,
+        search_after=search_after,
+        must_not=[{"term": {_DIRECTION_FAR_ID[via_direction]: entity_id}}],
+    )
+    return ViaSectionPage(rows, next_search_after, total, intermediates, truncated)
 
 
 def section_asset_rows(

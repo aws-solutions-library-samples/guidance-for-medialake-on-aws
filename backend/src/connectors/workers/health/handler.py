@@ -83,7 +83,7 @@ def _process_alarm(alarm_message: dict[str, Any]) -> dict[str, str]:
 
     now = datetime.now(UTC).isoformat()
 
-    # Conditional update: skip if connector is inactive (manual override)
+    # Conditional update: skip if connector is inactive (manual override) or still provisioning
     try:
         pk = connector_pk(tenant_id, connector_id)
         # Build SET assignments and REMOVE targets separately so the final
@@ -95,6 +95,7 @@ def _process_alarm(alarm_message: dict[str, Any]) -> dict[str, str]:
             ":now": now,
             ":inactive": "inactive",
             ":deleted": "deleted",
+            ":provisioning": "provisioning",
         }
         expr_names = {"#s": "status"}
 
@@ -118,7 +119,12 @@ def _process_alarm(alarm_message: dict[str, Any]) -> dict[str, str]:
             UpdateExpression=update_expr,
             ExpressionAttributeNames=expr_names,
             ExpressionAttributeValues=expr_values,
-            ConditionExpression=("attribute_exists(PK) AND #s <> :inactive AND #s <> :deleted"),
+            # A connector still being built is not judged by an alarm: its own run
+            # decides what status it leaves ``provisioning`` for.
+            ConditionExpression=(
+                "attribute_exists(PK) AND #s <> :inactive AND #s <> :deleted "
+                "AND #s <> :provisioning"
+            ),
         )
 
         logger.info(

@@ -190,7 +190,6 @@ export type { ModelRef } from "./models.ts";
 export { AssetAccessor } from "./assets.ts";
 export {
     MANAGED_DERIVED,
-    MANAGED_MEDIA_ASSETS,
     MANAGED_PIPELINE_DATA,
     StorageRoots,
     UnknownStorageBucketError,
@@ -973,7 +972,7 @@ export function nodeHandler(
         const startedAt = new Date().toISOString();
         const nodeRunId = mintNodeRunId();
 
-        // ---- Phase 1: extract + validate the context block ----
+        // ---- Extract and validate the context block ----
         const block: SfnContextBlock = extractContextBlock(event);
         const missing = REQUIRED_CONTEXT_FIELDS.filter((field) => !block[field]);
         if (missing.length > 0) {
@@ -987,7 +986,7 @@ export function nodeHandler(
         }
         const correlationId = resolveCorrelationId(block);
 
-        // ---- Phase 2: build the NodeContext ----
+        // ---- Build the NodeContext ----
         const ctx = buildNodeContext(block, {
             nodeRunId,
             correlationId,
@@ -1046,7 +1045,7 @@ export function nodeHandler(
     };
 }
 
-/** Phases 3 onward, for a built context (inside `runWithLogger`). */
+/** Everything after context construction, for a built context (inside `runWithLogger`). */
 async function runBuilt(
     fn: HandlerFn,
     ctx: NodeContext,
@@ -1068,7 +1067,7 @@ async function runBuilt(
         lambdaRequestId: ctx.lambda_request_id || undefined,
     });
 
-    // ---- Phase 3: NodeRunStarted (best-effort) ----
+    // ---- NodeRunStarted (best-effort) ----
     // BEFORE config resolution, matching Python: a run that fails resolving
     // its references still leaves identity and log coordinates on the step row.
     // Consumed refs are taken from the pre-substitution config.
@@ -1123,9 +1122,9 @@ async function runBuilt(
         originalError = err;
     };
 
-    // ---- Phase 4: resolve the subject, then every config reference ----
-    // One pass, in dependency order, and every failure is fatal — Python's
-    // Phase 2.5. The subject resolves first because config may reference
+    // ---- Resolve the subject, then every config reference ----
+    // One pass, in dependency order, and every failure is fatal — same as
+    // the Python peer's subject and config resolution. The subject resolves first because config may reference
     // {{subject.*}}. {{nodes.*}} runs even with no aliases, because the same
     // resolver is what REFUSES `{{prev.*}}`.
     // {{secrets.*}} first: a secret can appear anywhere a reference can. A
@@ -1181,7 +1180,7 @@ async function runBuilt(
         }
     }
 
-    // ---- Phase 4.5: defensive replay re-check (Python's Phase 3.5) ----
+    // ---- Defensive replay re-check (the Python peer's replay re-check) ----
     // After input assembly, so the identity is computed against the same
     // inputs.data the handler would see. Only when the ASL threaded a `replay`
     // block (allow_reuse nodes). FAILS OPEN: any error means "execute".
@@ -1229,7 +1228,7 @@ async function runBuilt(
         }
     }
 
-    // ---- Phase 5: run the handler under the timeout guard ----
+    // ---- Run the handler under the timeout guard ----
     if (errorClass === null) {
         // Aborted when the guard fires: the handler sees it as ctx.signal, and its
         // writes through ctx.s3 are refused from then on (runAsHandler).
@@ -1264,7 +1263,7 @@ async function runBuilt(
     let status = "failed";
     if (recording) await persistCalls(ctx, callRecorder.stop());
 
-    // ---- Phase 6: persist ----
+    // ---- Persist ----
     // resolved-config.json on BOTH paths — most valuable when it failed.
     await persistResolvedConfig(ctx);
 
@@ -1300,7 +1299,7 @@ async function runBuilt(
     failureMessage = redaction.scrub(failureMessage);
     errorDetail = redaction.redact(errorDetail);
 
-    // ---- Phase 6.5: replay bookkeeping on SUCCESS only ----
+    // ---- Replay bookkeeping on SUCCESS only ----
     // Reference-form step manifest + forward-only pointer advance. Failed steps
     // never write pointers. Best-effort: never fails a successful run.
     if (replayIdentity !== null && errorClass === null && output !== null && canPersist(ctx)) {
@@ -1374,7 +1373,7 @@ async function runBuilt(
         logNodeFailure(ctx, eventError, errorClass, originalError);
     }
 
-    // ---- Phase 7: metrics + events (best-effort) ----
+    // ---- Metrics + events (best-effort) ----
     try {
         emitMetrics(ctx.node_id, status, durationMs, errorClass);
     } catch {
@@ -1405,7 +1404,7 @@ async function runBuilt(
         /* best-effort */
     }
 
-    // ---- Phase 8: throw on failure (no-swallow) or return ----
+    // ---- Throw on failure (no-swallow) or return ----
     if (errorClass !== null) {
         raiseContractError(
             errorClass,

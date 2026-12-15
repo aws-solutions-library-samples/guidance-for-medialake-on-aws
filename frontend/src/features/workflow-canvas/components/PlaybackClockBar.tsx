@@ -1,6 +1,14 @@
 /**
  * PlaybackClockBar — the recorded-time transport control for canvas Playback.
  *
+ * There is no separate "playback mode": a finished run always shows this bar.
+ * The recorded events behind it are heavy (every page of a run's timeline), so
+ * they are fetched on FIRST USE — the first press of Play or drag of the slider —
+ * not when the page opens. Until then the bar is fully drawn but `engaged` is
+ * false, and the first interaction asks the parent for the recording
+ * (`onEngage`). A Play press that triggered the load starts playing by itself
+ * once the recording arrives (`autoPlay`).
+ *
  * Renders scrub/play when the gate is `scrub` — every finished run with a
  * recording, and verified-complete ones — with the coverage badge alongside,
  * so a partial recording plays back labeled as partial. A run that is still
@@ -35,6 +43,18 @@ export interface PlaybackClockBarProps {
   /** Coverage evidence for the badge (absent = unverified/pending). */
   playback?: PlaybackCoverageSummary | null;
   terminal: boolean;
+  /**
+   * Whether the recorded events are loaded. While false, the first interaction
+   * calls `onEngage` instead of acting, because there is nothing to play yet.
+   * Defaults to true so a caller with the recording in hand needs no extra prop.
+   */
+  engaged?: boolean;
+  /** Ask the parent to load the recording; `play` says the press was on Play. */
+  onEngage?: (intent: { play: boolean }) => void;
+  /** Start playing from the beginning as soon as this bar mounts. */
+  autoPlay?: boolean;
+  /** Called once an `autoPlay` bar has started, so the parent can drop the request. */
+  onAutoPlayStarted?: () => void;
 }
 
 export function PlaybackClockBar({
@@ -44,9 +64,13 @@ export function PlaybackClockBar({
   onPositionChange,
   playback,
   terminal,
+  engaged = true,
+  onEngage,
+  autoPlay = false,
+  onAutoPlayStarted,
 }: PlaybackClockBarProps) {
   const { t } = useI18n('workflows');
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(autoPlay);
   // The speed follows the recording's length until the user picks one, so a
   // two-second run is not over in 400 ms of wall time (see defaultPlaybackSpeed).
   const [chosenSpeed, setChosenSpeed] = useState<number | null>(null);
@@ -59,6 +83,17 @@ export function PlaybackClockBar({
   useEffect(() => {
     positionRef.current = positionMs;
   }, [positionMs]);
+  // A play that waited for the recording starts from the beginning, once.
+  const autoPlayedRef = useRef(false);
+  useEffect(() => {
+    if (!autoPlay || autoPlayedRef.current || !bounds) return;
+    autoPlayedRef.current = true;
+    // Written directly as well: the next animation frame must not read the old
+    // end position and finish the play before it starts.
+    positionRef.current = bounds.startMs;
+    onPositionChange(bounds.startMs);
+    onAutoPlayStarted?.();
+  }, [autoPlay, bounds, onPositionChange, onAutoPlayStarted]);
   const speedRef = useRef(speed);
   useEffect(() => {
     speedRef.current = speed;
@@ -133,6 +168,7 @@ export function PlaybackClockBar({
         isDisabled={atStart && !playing}
         onPress={() => {
           stop();
+          if (!engaged) onEngage?.({ play: false });
           onPositionChange(bounds.startMs);
         }}
       >
@@ -147,6 +183,12 @@ export function PlaybackClockBar({
         onPress={() => {
           if (playing) {
             stop();
+            return;
+          }
+          // Nothing to play until the recording is here: ask for it, and start
+          // as soon as it arrives rather than making the reader press again.
+          if (!engaged) {
+            onEngage?.({ play: true });
             return;
           }
           // Replaying from the verified end restarts from the beginning.
@@ -166,6 +208,7 @@ export function PlaybackClockBar({
         value={positionMs}
         onChange={(value) => {
           stop();
+          if (!engaged) onEngage?.({ play: false });
           onPositionChange(value as number);
         }}
       />

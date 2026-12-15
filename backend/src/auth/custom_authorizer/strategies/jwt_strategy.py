@@ -95,7 +95,8 @@ class JWTStrategy(BaseAuthStrategy):
                     tenant_id = ""
                 else:
                     logger.warning(
-                        "No tenant_id in JWT claims — rejecting request",
+                        "No tenant_id in JWT claims — rejecting request "
+                        "(a new tenant's first admin has none until the tenant is active)",
                         extra={"user_id": user_id},
                     )
                     raise InvalidTokenError(
@@ -143,6 +144,11 @@ class JWTStrategy(BaseAuthStrategy):
                     "exp": claims.exp,
                 },
             )
+
+        except InvalidTokenError:
+            # Already a decided 401 (for example a token minted before the tenant's claims
+            # exist, as for a new tenant's first admin while it provisions): not a fault.
+            raise
 
         except jwt.ExpiredSignatureError:
             logger.warning("JWT token expired")

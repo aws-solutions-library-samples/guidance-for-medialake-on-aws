@@ -1,0 +1,151 @@
+{
+  "api": {
+    "cardData": {
+      "base_model": "black-forest-labs/FLUX.1-dev",
+      "license": "other",
+      "license_link": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+      "license_name": "flux-1-dev-non-commercial-license",
+      "tags": [
+        "Text-to-Image",
+        "ControlNet",
+        "Diffusers",
+        "Stable Diffusion"
+      ]
+    },
+    "config": {},
+    "gated": false,
+    "id": "InstantX/FLUX.1-dev-Controlnet-Union",
+    "library_name": "diffusers",
+    "private": false,
+    "securityRepoStatus": {
+      "filesWithIssues": [],
+      "scansDone": false
+    },
+    "sha": "4f32d6f2b220f8873d49bb8acc073e1df180c994",
+    "siblings": [
+      {
+        "blobId": "a8e6fddc7faba96ec320fdf917c5212063fe4de5",
+        "rfilename": ".gitattributes",
+        "size": 1654
+      },
+      {
+        "blobId": "cefac5cd5ab149aff2244ed0da0fa0c32558b31c",
+        "rfilename": "README.md",
+        "size": 4910
+      },
+      {
+        "blobId": "55c25321fdd0a9129107160b3597198ad21978b0",
+        "rfilename": "config.json",
+        "size": 422
+      },
+      {
+        "blobId": "9c140525f67857232599f59250cc9cee98f30f23",
+        "lfs": {
+          "pointerSize": 135,
+          "sha256": "2cd23f9da9f2f24d75ded22c0c2596782312aa0b88e05076b4b8621a0b1fa9d1",
+          "size": 6603953920
+        },
+        "rfilename": "diffusion_pytorch_model.safetensors",
+        "size": 6603953920
+      },
+      {
+        "blobId": "34a352bf06a172f86d19b22c40a61f610cddf67b",
+        "rfilename": "images/blur.jpg",
+        "size": 69839
+      },
+      {
+        "blobId": "fe0eca62f291b596679922d44ae3e088be559d15",
+        "rfilename": "images/canny.jpg",
+        "size": 196368
+      },
+      {
+        "blobId": "eb2d961ceab5fe7d3d2ad3b65526edb8269e8158",
+        "rfilename": "images/depth.jpg",
+        "size": 18059
+      },
+      {
+        "blobId": "cbc123503e7ad680274b271db30644924498b8c0",
+        "rfilename": "images/gray.jpg",
+        "size": 117556
+      },
+      {
+        "blobId": "676fb35e5434fc21dc11c45793a3c8df458d0eb9",
+        "rfilename": "images/image_demo_blur.jpg",
+        "size": 232968
+      },
+      {
+        "blobId": "d266791e5432d5e41301527f9d5143565d57d5ec",
+        "rfilename": "images/image_demo_canny.jpg",
+        "size": 384682
+      },
+      {
+        "blobId": "ceb1b99417698a095fe1c120cfebe1fb4dbe633e",
+        "rfilename": "images/image_demo_depth.jpg",
+        "size": 138736
+      },
+      {
+        "blobId": "f1ac79ad1cba158129006ce42f611e4aace9cbf5",
+        "rfilename": "images/image_demo_gray.jpg",
+        "size": 231118
+      },
+      {
+        "blobId": "65c578d7af7d0300f969bff521cd8045a2d44757",
+        "rfilename": "images/image_demo_lq.jpg",
+        "size": 260016
+      },
+      {
+        "blobId": "40e11f55cad7efd2bdc2eee6ec819089f9fc50af",
+        "rfilename": "images/image_demo_pose.jpg",
+        "size": 119472
+      },
+      {
+        "blobId": "89dd13903b7fa2acf99014883f6d4973cb854957",
+        "rfilename": "images/image_demo_tile.jpg",
+        "size": 258922
+      },
+      {
+        "blobId": "38bbe8af9fc1d5cb96cdddd375173f5f00a0a8ff",
+        "lfs": {
+          "pointerSize": 132,
+          "sha256": "3ac82836ef383a3aecc6ed91d77acba92ea94bb7dbfe16a2931124cb104cbc51",
+          "size": 5583902
+        },
+        "rfilename": "images/image_union.png",
+        "size": 5583902
+      },
+      {
+        "blobId": "2b1bafbe0ace09ca9165900dcae66e2ed4603131",
+        "rfilename": "images/images_flux_controlnet_union.drawio",
+        "size": 2172689
+      },
+      {
+        "blobId": "215f1b7315c96e384415af889248c40651d27185",
+        "rfilename": "images/lq.jpg",
+        "size": 106494
+      },
+      {
+        "blobId": "2a3c7a4fbc35ab1523f809f2a9b52a66512167ca",
+        "rfilename": "images/pose.jpg",
+        "size": 21970
+      },
+      {
+        "blobId": "0fa59aaa2eb0f5c89e81e9aacef1acec1f966234",
+        "rfilename": "images/tile.jpg",
+        "size": 104876
+      }
+    ]
+  },
+  "api_version": "medialake.hub-snapshot/v1",
+  "files": {
+    "config.json": {
+      "content": "{\n  \"_class_name\": \"FluxControlNetModel\",\n  \"_diffusers_version\": \"0.30.0.dev0\",\n  \"_name_or_path\": \"/mnt/wangqixun/\",\n  \"attention_head_dim\": 128,\n  \"axes_dims_rope\": [\n    16,\n    56,\n    56\n  ],\n  \"guidance_embeds\": true,\n  \"in_channels\": 64,\n  \"joint_attention_dim\": 4096,\n  \"num_attention_heads\": 24,\n  \"num_layers\": 5,\n  \"num_mode\": 10,\n  \"num_single_layers\": 10,\n  \"patch_size\": 1,\n  \"pooled_projection_dim\": 768\n}\n",
+      "git_sha1": "55c25321fdd0a9129107160b3597198ad21978b0",
+      "sha256": "05cd689a748d650e9a5c2858ce5cff2230f807325ad6f92247b19565cdebce6f"
+    }
+  },
+  "recorded_at": "2026-12-10",
+  "request": {
+    "repo": "InstantX/FLUX.1-dev-Controlnet-Union",
+    "revision": "4f32d6f2b220f8873d49bb8acc073e1df180c994"
+  }
+}

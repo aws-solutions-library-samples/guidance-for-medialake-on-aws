@@ -16,7 +16,7 @@ import { cn } from '@/shared/utils/cn';
 
 // Types
 
-export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full' | 'panel';
+export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'wide' | 'full' | 'panel';
 export type DialogPlacement = 'center' | 'left' | 'right';
 
 export interface DialogProps {
@@ -49,6 +49,9 @@ const sizeClasses: Record<DialogSize, string> = {
   xl: 'max-w-[min(36rem,calc(100vw-2rem))]',
   // Two-column content (card grids) — wide enough for two readable columns.
   '2xl': 'max-w-[min(64rem,calc(100vw-2rem))]',
+  // A detail drawer with a tab row (the run panel): wide enough that seven step
+  // tabs sit on one line, where `xl` wrapped them to three.
+  wide: 'max-w-[min(56rem,calc(100vw-2rem))]',
   full: 'w-[95vw] h-[92vh]',
   // The node settings panel: 40rem wide and a FIXED height, so the frame does not
   // jump as its tabs change length. Like `full`, the content lays out its own

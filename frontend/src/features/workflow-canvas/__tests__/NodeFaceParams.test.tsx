@@ -18,7 +18,12 @@ import type { NodeFieldDescriptor, TextFieldDescriptor } from '../api/nodeTypes'
 vi.mock('@/i18n', () => ({
   useI18n: () => ({
     t: (key: string, opts?: Record<string, unknown>) =>
-      opts?.label ? `${key}:${opts.label}` : key,
+      // One real translation, for the label a manifest gives as a key.
+      key === 'CONDITIONAL_BRANCH.FIELD.LABEL'
+        ? 'Branch Rules'
+        : opts?.label
+          ? `${key}:${opts.label}`
+          : key,
     i18n: { language: 'en', dir: () => 'ltr', changeLanguage: vi.fn() },
   }),
 }));
@@ -62,6 +67,26 @@ describe('NodeFaceParams', () => {
     expect(screen.getByText('prompt')).toBeTruthy();
     expect(screen.getByText('style')).toBeTruthy();
     expect(screen.queryByText('hidden_param')).toBeNull();
+  });
+
+  it('translates a label a manifest gives as a workflows key', () => {
+    // conditional-branch declares `label: "WORKFLOWS.CONDITIONAL_BRANCH.FIELD.LABEL"`.
+    // The settings form draws that field itself; the chip printed the raw key.
+    const fields: NodeFieldDescriptor[] = [
+      { ...textField('branches', true), label: 'WORKFLOWS.CONDITIONAL_BRANCH.FIELD.LABEL' },
+      // A key nothing translates is left as written rather than blanked.
+      { ...textField('other', true), label: 'WORKFLOWS.NOT.A.REAL.KEY' },
+    ];
+    render(
+      <NodeFaceParams
+        fields={fields}
+        fieldValues={{ branches: 'x', other: 'y' }}
+        onCommit={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Branch Rules')).toBeTruthy();
+    expect(screen.queryByText('WORKFLOWS.CONDITIONAL_BRANCH.FIELD.LABEL')).toBeNull();
+    expect(screen.getByText('WORKFLOWS.NOT.A.REAL.KEY')).toBeTruthy();
   });
 
   it('renders nothing when no field declares face: true', () => {

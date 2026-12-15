@@ -1,0 +1,41 @@
+# Standalone resource: Import Screenplay (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: screenplay-import-pipeline
+  name: Import Screenplay
+  kind: pipeline
+  description: >-
+    Run on a Fountain or Final Draft screenplay to write its narrative graph — scenes,
+    speaking characters, story places and the links between them — optionally under the
+    feature or episode it belongs to.
+  category: content-model
+  tags: [screenplay, script, fountain, fdx, omc, narrative, scenes, characters]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/screenplay-import-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: screenplay_import_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, and the
+      # package ships two pipelines, which would otherwise receive one name and fail
+      # PIPE_003 duplicate-name.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Import-Screenplay
+      description: Display name for the instantiated pipeline.
+    - name: import_mode
+      type: string
+      required: false
+      default: write
+      enum: [write, dry_run, off]
+      description: >-
+        write imports the narrative graph; dry_run runs the import as a report without
+        storing anything (a way to check a script before committing to it); off parses only.
+  dependencies: []

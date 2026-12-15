@@ -69,19 +69,20 @@ def _catalog_entry(
     *,
     status: str = "available",
     declared: bool = True,
+    template_version: str = "1.0.0",
 ) -> _models.VersionCatalogEntry:
-    """A catalog row; a declared one carries S3 4.0.0's real template."""
+    """A catalog row; a declared one carries a shipped S3 template (1.0.0 unless named)."""
     key = f"connectors/s3/{version}/{digest}/handler.zip"
     return _models.VersionCatalogEntry(
         connector_type="s3",
         version=version,
         release_date="2026-08-21T00:00:00Z",
         status="available",
-        s3_location=f"s3://connector-artifacts/{key}",
-        s3_bucket="connector-artifacts",
+        s3_location=f"s3://artifacts/{key}",
+        s3_bucket="artifacts",
         s3_key=key,
         s3_hash=f"sha256:{digest}",
-        template=template("s3", "1.0.0") if declared else {"name": "s3-connector"},
+        template=template("s3", template_version) if declared else {"name": "s3-connector"},
     )
 
 
@@ -162,7 +163,7 @@ def test_upgrade_uses_the_catalogs_content_addressed_artifact() -> None:
 
     lambda_client.update_function_code.assert_called_once_with(
         FunctionName=FUNCTION_NAME,
-        S3Bucket="connector-artifacts",
+        S3Bucket="artifacts",
         S3Key="connectors/s3/4.0.0/upgrade-digest/handler.zip",
     )
     # The version marker and the settings the target version declares, in one update.
@@ -329,7 +330,7 @@ def test_rollback_uses_the_retained_catalog_artifact() -> None:
 
     lambda_client.update_function_code.assert_called_once_with(
         FunctionName=FUNCTION_NAME,
-        S3Bucket="connector-artifacts",
+        S3Bucket="artifacts",
         S3Key="connectors/s3/4.0.0/rollback-digest/handler.zip",
     )
     lambda_client.update_function_configuration.assert_called_once_with(
@@ -835,4 +836,115 @@ def test_an_upgrade_reapplies_the_hooks_queue_visibility_from_the_worker_timeout
     regional.worker_timeout_seconds.assert_called_once_with(FUNCTION_NAME)
     regional.set_hooks_visibility_timeout.assert_called_once_with(
         "https://sqs.eu-west-1.amazonaws.com/1/h.fifo", 90
+    )
+
+
+# ---------------------------------------------------------------------------
+# S3 1.0.0 -> 1.1.0: the reorganised worker, upgraded in place
+# ---------------------------------------------------------------------------
+
+#: The only Lambda calls an in-place upgrade or rollback of a worker may make. Anything
+#: that created, renamed, deleted or re-pointed a resource would show up outside this set.
+IN_PLACE_LAMBDA_CALLS = {
+    "get_function_configuration",
+    "update_function_code",
+    "update_function_configuration",
+    "get_waiter",
+}
+
+
+def _lambda_calls(lambda_client: MagicMock) -> set[str]:
+    return {call[0].split(".", 1)[0] for call in lambda_client.method_calls}
+
+
+def _s3_1_0_0_connector() -> dict:
+    return {
+        "deployed_version": "s3#1.0.0",
+        "lambda_function_name": FUNCTION_NAME,
+        "config": VALIDATED,
+    }
+
+
+def test_an_s3_1_0_0_connector_upgrades_to_1_1_0_without_renaming_anything() -> None:
+    """The existing upgrade route moves a 1.0.0 worker onto the 1.1.0 package: same
+    function, same settings, same environment; only the code and the version marker change."""
+    repository = MagicMock()
+    repository.get_connector.return_value = _s3_1_0_0_connector()
+    repository.get_version_from_catalog.return_value = _catalog_entry(
+        "1.1.0", "split-digest", template_version="1.1.0"
+    )
+    lambda_client = _successful_lambda_client()
+    refresh = MagicMock(return_value=True)
+
+    with ExitStack() as stack:
+        for route_patch in _patch_route(repository, lambda_client):
+            stack.enter_context(route_patch)
+        stack.enter_context(patch.object(manage_versions, "refresh_connector_role_policy", refresh))
+        stack.enter_context(
+            patch.object(
+                manage_versions,
+                "parse_request_body",
+                return_value=_models.UpgradeRequest(targetVersion="1.1.0"),
+            )
+        )
+        response = manage_versions.upgrade_connector(CONNECTOR_ID)
+
+    assert response["body"]["previousVersion"] == "s3#1.0.0"
+    assert response["body"]["newVersion"] == "s3#1.1.0"
+    # The same function gets the new package.
+    lambda_client.update_function_code.assert_called_once_with(
+        FunctionName=FUNCTION_NAME,
+        S3Bucket="artifacts",
+        S3Key="connectors/s3/1.1.0/split-digest/handler.zip",
+    )
+    # The environment is the running one (no variable added, renamed or dropped except the
+    # pre-declared-model leftover the route always drops) with the new version marker and the
+    # settings unchanged: 1.1.0 declares exactly what 1.0.0 declared.
+    environment = lambda_client.update_function_configuration.call_args.kwargs["Environment"]
+    assert environment["Variables"]["CONNECTOR_CONFIG"] == ENCODED
+    assert environment["Variables"]["DEPLOYED_VERSION"] == "s3#1.1.0"
+    assert environment["Variables"]["EXISTING_SETTING"] == "preserved"
+    assert "PREFIX_FILTER" not in environment["Variables"]
+    assert lambda_client.update_function_configuration.call_args.kwargs["FunctionName"] == (
+        FUNCTION_NAME
+    )
+    # No resource is created, renamed or deleted: the function is updated, nothing else.
+    assert _lambda_calls(lambda_client) <= IN_PLACE_LAMBDA_CALLS
+    lambda_client.put_function_concurrency.assert_not_called()
+    # The role keeps its name; its policy is re-applied for the version being deployed.
+    assert refresh.call_args.args[0]["lambda_function_name"] == FUNCTION_NAME
+    assert refresh.call_args.args[0]["deployed_version"] == "s3#1.1.0"
+    # The settings already satisfy 1.1.0, so the connector record keeps its config.
+    repository.update_connector.assert_not_called()
+    repository.update_connector_version.assert_called_once_with(
+        CONNECTOR_ID, "s3#1.1.0", USER_ID, "s3#1.0.0", TENANT_ID
+    )
+    repository.increment_deployment_count.assert_called_once_with("s3", "1.1.0")
+
+
+def test_an_s3_1_1_0_connector_rolls_back_to_1_0_0_in_place() -> None:
+    repository = MagicMock()
+    repository.get_connector.return_value = {
+        **_s3_1_0_0_connector(),
+        "deployed_version": "s3#1.1.0",
+    }
+    repository.get_previous_versions.return_value = [
+        _models.PreviousVersion(
+            version="s3#1.0.0", deployed_at="2026-12-09T00:00:00Z", deployed_by="u"
+        )
+    ]
+    repository.get_version_from_catalog.return_value = _catalog_entry("1.0.0", "initial-digest")
+    lambda_client = _successful_lambda_client()
+
+    _rollback_with(repository, lambda_client, MagicMock(return_value=True))
+
+    lambda_client.update_function_code.assert_called_once_with(
+        FunctionName=FUNCTION_NAME,
+        S3Bucket="artifacts",
+        S3Key="connectors/s3/1.0.0/initial-digest/handler.zip",
+    )
+    assert _lambda_calls(lambda_client) <= IN_PLACE_LAMBDA_CALLS
+    repository.update_connector.assert_not_called()
+    repository.update_connector_version.assert_called_once_with(
+        CONNECTOR_ID, "s3#1.0.0", USER_ID, "s3#1.1.0", TENANT_ID
     )

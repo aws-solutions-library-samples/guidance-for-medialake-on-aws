@@ -5,5 +5,5 @@ change_kind: feature
 breaking: false
 notes: |
   Initial release. MOSS-Transcribe-Diarize 0.9B transcription + native diarization for the
-  self-hosted speech-models SageMaker async GPU path (phase 1). Same /ping + /invocations
+  self-hosted speech-models SageMaker async GPU path. Same /ping + /invocations
   contract as demucs-serving.

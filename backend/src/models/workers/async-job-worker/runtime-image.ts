@@ -56,6 +56,7 @@ import {
     sagemakerAcceptanceOf,
     submitAsyncRequest,
     type SageMakerEndpointEntry,
+    failureLocationFor,
 } from '../../infra/drivers/sagemaker-async.js';
 import {
     getJobRouting,
@@ -82,6 +83,7 @@ import {
     type TargetDescriptor,
 } from '../../infra/runtime-descriptors.js';
 import type { HydratedJobPayload } from '../../infra/sqs-client.js';
+import { resolveServingInstance, type PricedInstance } from '../../infra/serving-instance.js';
 import {
     runProviderTask,
     type ProviderTaskAdapter,
@@ -187,9 +189,17 @@ export function _resetRuntimeImageDeps(): void {
     deps = DEFAULT_DEPS;
 }
 
+/** The dependencies in force, for the sibling video path that shares this lifecycle. */
+export function runtimeImageDeps(): RuntimeImageDeps {
+    return deps;
+}
+
 // ─── Request ─────────────────────────────────────────────────────────────
 
-type ImageRequestPayload = StoredImageRequest & { image?: InputImageRef };
+type ImageRequestPayload = StoredImageRequest & {
+    image?: InputImageRef;
+    controlImage?: InputImageRef;
+};
 
 /** Validate the request with stand-in locations: no Deployment is chosen for a bad one. */
 function checkRequest(payload: HydratedJobPayload): ImageRequestPayload {
@@ -200,6 +210,7 @@ function checkRequest(payload: HydratedJobPayload): ImageRequestPayload {
             jobId: payload.jobId,
             request,
             ...(request.image ? { imageUri: 's3://check/source' } : {}),
+            ...(request.controlImage ? { controlImageUri: 's3://check/control' } : {}),
             resultPrefix: 's3://check/results/',
         });
     } catch (error) {
@@ -210,7 +221,7 @@ function checkRequest(payload: HydratedJobPayload): ImageRequestPayload {
     return request;
 }
 
-async function modelView(payload: HydratedJobPayload): Promise<RuntimeModelView> {
+export async function modelView(payload: HydratedJobPayload): Promise<RuntimeModelView> {
     const client = deps.descriptors();
     if (!client) {
         throw new SageMakerNotConfiguredError(
@@ -231,7 +242,7 @@ async function modelView(payload: HydratedJobPayload): Promise<RuntimeModelView>
     return view;
 }
 
-async function pinnedTarget(
+export async function pinnedTarget(
     payload: HydratedJobPayload,
     handle: ProviderInvocationHandle,
 ): Promise<TargetDescriptor> {
@@ -255,18 +266,21 @@ async function pinnedTarget(
 }
 
 /** Stage the source image under the Deployment's async-input prefix (its role reads only that). */
-async function stageSource(
+export async function stageSource(
     payload: HydratedJobPayload,
     entry: SageMakerEndpointEntry,
     image: InputImageRef,
+    kind: 'source' | 'control' = 'source',
+    /** Reads the media; a video source passes `readInputVideo`. */
+    read: typeof readInputImage = (...args) => deps.readImage(...args),
 ): Promise<string> {
     let source: { bytes: Uint8Array; contentType: string };
     try {
-        source = await deps.readImage(image, payload.tenantId);
+        source = await read(image, payload.tenantId);
     } catch (error) {
         throw new RuntimeImageRequestError(error instanceof Error ? error.message : String(error));
     }
-    const target = parseS3Uri(`${entry.inputPrefix.replace(/\/$/, '')}/sources/${payload.jobId}`);
+    const target = parseS3Uri(`${entry.inputPrefix.replace(/\/$/, '')}/${kind === 'control' ? 'controls' : 'sources'}/${payload.jobId}`);
     await deps.s3.send(
         new PutObjectCommand({
             Bucket: target.bucket,
@@ -283,19 +297,22 @@ async function stageSource(
  * then copied into the location by the broker, which checks the job's recorded routing and
  * residency decision first. The transfer is recorded on the job.
  */
-async function transferSource(
+export async function transferSource(
     payload: HydratedJobPayload,
     decision: RouteDecision,
     image: InputImageRef,
+    kind: 'source' | 'control' = 'source',
+    /** Reads the media; a video source passes `readInputVideo`. */
+    read: typeof readInputImage = (...args) => deps.readImage(...args),
 ): Promise<string> {
     let source: { bytes: Uint8Array; contentType: string };
     try {
-        source = await deps.readImage(image, payload.tenantId);
+        source = await read(image, payload.tenantId);
     } catch (error) {
         throw new RuntimeImageRequestError(error instanceof Error ? error.message : String(error));
     }
     const bucket = deps.stagingBucket();
-    const key = `${TRANSFER_STAGING_ROOT}/${payload.tenantId}/${payload.jobId}/source`;
+    const key = `${TRANSFER_STAGING_ROOT}/${payload.tenantId}/${payload.jobId}/${kind}`;
     await deps.s3.send(
         new PutObjectCommand({
             Bucket: bucket,
@@ -335,12 +352,18 @@ async function submit(
         : entry.gateway
           ? await transferSource(payload, decision, request.image)
           : await stageSource(payload, entry, request.image);
+    const controlImageUri = !request.controlImage
+        ? undefined
+        : entry.gateway
+          ? await transferSource(payload, decision, request.controlImage, 'control')
+          : await stageSource(payload, entry, request.controlImage, 'control');
     const submission = await submitAsyncRequest({
         target,
         jobId: payload.jobId,
         logFields: {
             profile: DIFFUSERS_ASYNC_PROFILE,
             imageToImage: Boolean(imageUri),
+            controlNet: Boolean(controlImageUri),
         },
         body: (resultPrefix) =>
             buildDiffusersRequest({
@@ -348,6 +371,7 @@ async function submit(
                 jobId: payload.jobId,
                 request,
                 ...(imageUri ? { imageUri } : {}),
+                ...(controlImageUri ? { controlImageUri } : {}),
                 resultPrefix,
             }),
     });
@@ -360,7 +384,7 @@ async function submit(
     };
 }
 
-function locationsFor(
+export function locationsFor(
     handle: ProviderInvocationHandle,
     entry: SageMakerEndpointEntry,
     jobId: string,
@@ -371,16 +395,14 @@ function locationsFor(
         outputLocation:
             handle.outputS3Uri ||
             `${entry.outputPrefix.replace(/\/$/, '')}/${handle.invocationArn}.out`,
-        failureLocation: `${entry.failurePrefix.replace(/\/$/, '')}/${
-            assigned || `${handle.invocationArn}.out`
-        }`,
+        failureLocation: failureLocationFor(entry.failurePrefix, assigned || `${handle.invocationArn}.out`),
         resultPrefix: resultPrefixFor(entry, jobId),
         ...(entry.gateway ? { gateway: entry.gateway } : {}),
     };
 }
 
 type Done = { resultUri: string };
-interface Pinned {
+export interface Pinned {
     entry: SageMakerEndpointEntry;
     routing: HandleRouting;
 }
@@ -455,7 +477,7 @@ function task(
 
 // ─── Result ──────────────────────────────────────────────────────────────
 
-async function readObject(
+export async function readObject(
     bucket: string,
     key: string,
     maxBytes: number,
@@ -488,11 +510,12 @@ async function readObject(
  * copies it into home's transfer prefix, the job records the transfer, and it is read from
  * home. The caller still checks it against the recorded SHA-256 and size.
  */
-async function readCopiedHome(
+export async function readCopiedHome(
     payload: HydratedJobPayload,
     pinned: Pinned,
     bucket: string,
     key: string,
+    maxBytes: number = MAX_GENERATED_IMAGE_BYTES,
 ): Promise<Buffer> {
     const routing = await deps.pinStore(payload).read();
     if (!routing || routing.routingDecisionId !== pinned.routing.routingDecisionId) {
@@ -514,7 +537,7 @@ async function readCopiedHome(
         transfer as unknown as Record<string, unknown>,
     );
     const home = parseS3Uri(transfer.targetUri);
-    return readObject(home.bucket, home.key, MAX_GENERATED_IMAGE_BYTES);
+    return readObject(home.bucket, home.key, maxBytes);
 }
 
 async function readResult(resultUri: string, entry: SageMakerEndpointEntry, jobId: string) {
@@ -542,6 +565,8 @@ async function readResult(resultUri: string, entry: SageMakerEndpointEntry, jobI
 }
 
 export interface RuntimeImageGenerated {
+    /** Set when a pool of instance types served the job: the type to price at. */
+    pricedInstance?: PricedInstance;
     result: Record<string, unknown>;
     mediaOutputs: Record<string, unknown>[];
     usage: {
@@ -559,6 +584,7 @@ async function storeImages(
     pinned: Pinned,
     handle: ProviderInvocationHandle,
 ): Promise<RuntimeImageGenerated> {
+    const serving = await resolveServingInstance(pinned.entry, result.hardware);
     const mediaOutputs: Record<string, unknown>[] = [];
     let megapixels = 0;
     for (const [index, image] of result.images.entries()) {
@@ -603,6 +629,7 @@ async function storeImages(
         megapixels += (image.width * image.height) / 1_000_000;
     }
     return {
+        ...(serving.priced ? { pricedInstance: serving.priced } : {}),
         result: {
             imageCount: mediaOutputs.length,
             prompt: request.prompt,
@@ -619,9 +646,7 @@ async function storeImages(
                 inferenceId: handle.invocationArn,
                 deploymentId: pinned.routing.deploymentId,
                 locationId: pinned.routing.locationId,
-                ...(pinned.entry.billing.instanceType
-                    ? { instanceType: pinned.entry.billing.instanceType }
-                    : {}),
+                ...(serving.instanceType ? { instanceType: serving.instanceType } : {}),
                 ...(pinned.entry.billing.region ? { region: pinned.entry.billing.region } : {}),
             },
         },

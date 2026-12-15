@@ -31,7 +31,16 @@ import yaml
 from tests.shipped_templates import packages_root, resources_root
 
 PACKAGE_ID = "episodic-package"
-PACKAGE_VERSION = "1.0.0"
+#: The NEWEST release — the one an import installs. Derived rather than written down, so
+#: cutting a release cannot leave these rows asserting a superseded manifest.
+PACKAGE_VERSION = max(
+    (
+        p.name
+        for p in (packages_root() / PACKAGE_ID).iterdir()
+        if p.is_dir() and p.name[0].isdigit()
+    ),
+    key=lambda name: tuple(int(part) for part in name.split(".")),
+)
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -431,7 +440,10 @@ class TestTheHierarchyContractDoesNotCollideWithThePlatformSeeded:
         )
         blocks = {b["namespace"]: b for b in json.loads(manifest.read_text())["blocks"]}
         assert "relationship.part-of" in blocks
-        assert blocks["relationship.part-of"]["relationship"]["source_types"] == ["location"]
+        assert blocks["relationship.part-of"]["relationship"]["source_types"] == [
+            "location",
+            "production-location",
+        ]
 
     def test_the_hierarchy_contract_is_target_is_parent(self, package, releases) -> None:
         """`hierarchy: true` is what makes the ancestry chain and the breadcrumb

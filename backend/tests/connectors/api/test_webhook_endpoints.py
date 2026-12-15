@@ -113,3 +113,14 @@ def test_a_failure_is_raised(endpoints) -> None:
     client.result = HttpServerError("x", upstream_status_code=503)
     with pytest.raises(module.EndpointCallFailed):
         module.delete_endpoint("t", "ep_1")
+
+
+def test_a_profile_is_sent_only_when_one_is_named(endpoints) -> None:
+    module, client, _ = endpoints
+    client.result = _answer(201, VIEW)
+    module.create_endpoint(
+        "tenant-a", connector_id="c1", queue_url="q", secret_arn="arn:s", profile="box"
+    )
+    assert json.loads(client.sent["data"])["profile"] == "box"
+    module.create_endpoint("tenant-a", connector_id="c1", queue_url="q", secret_arn="arn:s")
+    assert "profile" not in json.loads(client.sent["data"])

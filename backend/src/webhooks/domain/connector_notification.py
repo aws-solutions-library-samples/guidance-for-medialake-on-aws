@@ -38,6 +38,7 @@ __all__ = [
     "build_hint",
     "build_message",
     "deduplication_id",
+    "received_at_wire",
 ]
 
 #: The secret ref and header of a connector endpoint's system-assigned ``bearer`` policy:
@@ -186,7 +187,7 @@ def build_hint(body: bytes, content_type: str) -> Hint:
     )
 
 
-def _received_at(received: datetime) -> str:
+def received_at_wire(received: datetime) -> str:
     return received.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
@@ -204,7 +205,7 @@ def build_message(
         "endpointId": endpoint.endpoint_id,
         "tenantId": endpoint.tenant_id,
         "connectorId": endpoint.target.connector_id,
-        "receivedAt": _received_at(received),
+        "receivedAt": received_at_wire(received),
         "hint": hint.to_wire(),
     }
 

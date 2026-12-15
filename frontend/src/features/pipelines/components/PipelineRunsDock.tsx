@@ -40,7 +40,7 @@ import {
 } from '@/shared/components/filters';
 import { surfaceClasses } from '@/config/surface';
 import { useI18n } from '@/i18n';
-import { formatDateTime, formatDuration, formatRelativeTime } from '@/shared/utils/format';
+import { formatDuration, formatRelativeTime } from '@/shared/utils/format';
 import {
   EXECUTIONS_STALE_TIME_MS,
   useExecutionFacets,
@@ -48,6 +48,8 @@ import {
 } from '../api/executions';
 import { useExecutionWebSocket } from '../hooks/useExecutionWebSocket';
 import { StatusPill } from './StatusPill';
+import { formatRunTimestamp } from './runStepModel';
+import { formatTriggerSource } from './triggerSourceLabel';
 import {
   DOCK_STATUS_VALUES,
   dockListFilters,
@@ -64,6 +66,13 @@ interface PipelineRunsDockProps {
   pipelineId: string;
   isOpen: boolean;
   onClose: () => void;
+  /**
+   * Start with test runs listed. Off unless the host says otherwise, the same as
+   * the Executions page — the two used to open with opposite defaults, so one
+   * pipeline showed different run counts in each. A host that is itself showing
+   * a test run turns it on, so that run is in its own list.
+   */
+  defaultIncludeTest?: boolean;
 }
 
 /** Same windows the Executions page offers, so the two surfaces read alike. */
@@ -82,15 +91,12 @@ const DOCK_PAGE_SIZE = 50;
 /** Statuses surfaced as clickable counts in the stats strip. */
 const STAT_STATUSES: readonly ExecutionStatus[] = ['succeeded', 'failed', 'running'];
 
-const ROW_TIME_FORMAT: Intl.DateTimeFormatOptions = {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-};
-
-export function PipelineRunsDock({ pipelineId, isOpen, onClose }: PipelineRunsDockProps) {
+export function PipelineRunsDock({
+  pipelineId,
+  isOpen,
+  onClose,
+  defaultIncludeTest = false,
+}: PipelineRunsDockProps) {
   const { t } = useI18n(['workflows', 'common']);
 
   return (
@@ -106,12 +112,26 @@ export function PipelineRunsDock({ pipelineId, isOpen, onClose }: PipelineRunsDo
     >
       {/* Mounted only while open, so nothing fetches, polls or subscribes for a
           hidden panel. */}
-      {isOpen && <RunsDockBody pipelineId={pipelineId} onClose={onClose} />}
+      {isOpen && (
+        <RunsDockBody
+          pipelineId={pipelineId}
+          onClose={onClose}
+          defaultIncludeTest={defaultIncludeTest}
+        />
+      )}
     </Dialog>
   );
 }
 
-function RunsDockBody({ pipelineId, onClose }: { pipelineId: string; onClose: () => void }) {
+function RunsDockBody({
+  pipelineId,
+  onClose,
+  defaultIncludeTest,
+}: {
+  pipelineId: string;
+  onClose: () => void;
+  defaultIncludeTest: boolean;
+}) {
   const { t } = useI18n(['workflows', 'common']);
   const navigate = useNavigate();
   const { executionId: currentExecutionId } = useSearch({ strict: false }) as {
@@ -121,10 +141,9 @@ function RunsDockBody({ pipelineId, onClose }: { pipelineId: string; onClose: ()
   const [statuses, setStatuses] = useState<string[]>([]);
   const [range, setRange] = useState<string>(DEFAULT_RANGE);
   const [customRange, setCustomRange] = useState<CustomDateRange>({});
-  // On by default here (unlike the Executions page): on the canvas you are usually
-  // iterating on this pipeline, and a run started from the Test dialog is exactly the
-  // one you want to open.
-  const [includeTest, setIncludeTest] = useState(true);
+  // Off by default, like the Executions page, unless the host asked for them
+  // (see `defaultIncludeTest`).
+  const [includeTest, setIncludeTest] = useState(defaultIncludeTest);
   const [sortOrder, setSortOrder] = useState<DockSortOrder>('desc');
 
   // Resolved only when the selection changes: a relative preset against `Date.now()`
@@ -201,11 +220,14 @@ function RunsDockBody({ pipelineId, onClose }: { pipelineId: string; onClose: ()
       },
     });
   }
-  if (!includeTest) {
+  // The chip marks a departure from how the panel opened, whichever way that is.
+  if (includeTest !== defaultIncludeTest) {
     chips.push({
-      id: 'exclude_test',
-      label: t('CANVAS.RUNS_DOCK.EXCLUDING_TEST'),
-      onRemove: () => setIncludeTest(true),
+      id: includeTest ? 'include_test' : 'exclude_test',
+      label: includeTest
+        ? t('PIPELINES.EXECUTIONS.FILTERS.INCLUDING_TEST')
+        : t('CANVAS.RUNS_DOCK.EXCLUDING_TEST'),
+      onRemove: () => setIncludeTest(defaultIncludeTest),
     });
   }
   const isFiltered = chips.length > 0;
@@ -226,7 +248,11 @@ function RunsDockBody({ pipelineId, onClose }: { pipelineId: string; onClose: ()
 
   const openInExecutions = () => {
     onClose();
-    navigate({ to: '/workflows/executions', search: { pipelineId } });
+    // The Executions filter is by pipeline LINEAGE. Every run listed here is this
+    // pipeline's, so any of them names it; a pipeline with no runs has nothing to
+    // filter, and for a hand-made pipeline the lineage is the pipeline id anyway.
+    const lineageId = runs.find((run) => run.pipelineLineageId)?.pipelineLineageId ?? pipelineId;
+    navigate({ to: '/workflows/executions', search: { pipelines: lineageId } });
   };
 
   return (
@@ -465,9 +491,11 @@ function RunRow({
   const { t } = useI18n(['workflows', 'common']);
   const duration = runDurationSeconds(run, now);
   const durationText = duration === null ? '—' : formatDuration(duration);
-  const started = run.startTime ? formatDateTime(run.startTime, ROW_TIME_FORMAT) : '—';
+  const started = run.startTime ? formatRunTimestamp(run.startTime) : '—';
   const relative = run.startTime ? formatRelativeTime(run.startTime) : '';
-  const trigger = run.triggerSource || run.triggerDetailType;
+  // Read the way the Executions list reads it ("Connectors — Object ingested"),
+  // with the stored token on hover.
+  const trigger = formatTriggerSource(run.triggerSource || run.triggerDetailType);
   const version = run.pipelineVersion;
 
   return (
@@ -496,9 +524,24 @@ function RunRow({
             : durationText}
         </span>
       </span>
+      {/* The file the run worked on, when the run recorded it: the one thing that
+          tells two runs of this pipeline apart besides their start time. */}
+      {run.subjectName && (
+        <span
+          className="w-full truncate text-sm text-text"
+          title={run.subjectName}
+          data-testid="runs-dock-file"
+        >
+          {run.subjectName}
+        </span>
+      )}
       <span className="flex w-full items-center gap-2 text-xs text-text-secondary">
         {relative && <span>{relative}</span>}
-        {trigger && <span className="truncate">· {trigger}</span>}
+        {trigger.label && (
+          <span className="truncate" title={trigger.title || undefined}>
+            · {trigger.label}
+          </span>
+        )}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {run.isTest && (
             <span className="rounded border border-border px-1 text-micro-2 uppercase">

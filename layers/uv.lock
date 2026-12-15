@@ -634,6 +634,12 @@ requires-dist = [
 name = "domain-collections"
 version = "1.0.0"
 source = { virtual = "domain-collections" }
+dependencies = [
+    { name = "jsonschema" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "jsonschema", specifier = ">=4.26,<5" }]
 
 [[package]]
 name = "domain-config"

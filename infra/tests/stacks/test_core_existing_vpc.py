@@ -18,7 +18,9 @@ M = ["subnet-0bbbbbbbbbbbbbbb1", "subnet-0bbbbbbbbbbbbbbb2", "subnet-0bbbbbbbbbb
 ALL_ENDPOINTS = ["s3", "dynamodb", "secrets_manager", "eventbridge", "eventbridge_v2"]
 
 
-def _template(region: str = "us-east-1", **existing) -> Template:
+def _template(
+    region: str = "us-east-1", extra_endpoints: tuple[str, ...] = (), **existing
+) -> Template:
     kwargs = {"vpc_id": VPC_ID, "private_subnet_ids": P, "endpoints": ALL_ENDPOINTS}
     kwargs.update(existing)
     stack = CoreStack(
@@ -28,6 +30,7 @@ def _template(region: str = "us-east-1", **existing) -> Template:
             environment="dev",
             resource_prefix="m2v",
             existing_network=ExistingNetworkProps(**kwargs),
+            extra_endpoints=list(extra_endpoints),
         ),
         env=Environment(account="123456789012", region=region),
     )
@@ -192,6 +195,54 @@ class TestEndpoints:
     def test_none(self):
         template = _template(endpoints=[])
         template.resource_count_is("AWS::EC2::VPCEndpoint", 0)
+
+
+class TestAdditionalEndpoints:
+    """``network.endpoints`` additional endpoints in a customer VPC."""
+
+    @pytest.fixture(scope="class")
+    def with_extras(self) -> Template:
+        return _template(extra_endpoints=("sqs", "kms"))
+
+    def test_none_by_default(self, created_model):
+        created_model.resource_count_is("Custom::MediaLakeEndpointSubnets", 0)
+        created_model.resource_count_is("AWS::EC2::VPCEndpoint", 5)
+
+    def test_created_beside_the_standard_ones_in_the_same_group(self, with_extras):
+        with_extras.resource_count_is("AWS::EC2::VPCEndpoint", 7)
+        groups = with_extras.find_resources(
+            "AWS::EC2::SecurityGroup",
+            {"Properties": {"GroupDescription": Match.string_like_regexp("interface endpoints")}},
+        )
+        assert len(groups) == 1
+        with_extras.has_resource_properties(
+            "AWS::EC2::VPCEndpoint",
+            {
+                "ServiceName": "com.amazonaws.us-east-1.kms",
+                "VpcId": VPC_ID,
+                "SubnetIds": {"Fn::Split": [",", {"Fn::GetAtt": ["EndpointSubnets0", "Kms"]}]},
+            },
+        )
+
+    def test_the_vpc_lookup_checks_them_too(self, with_extras):
+        with_extras.has_resource_properties(
+            "Custom::MediaLakeNetworkLookup",
+            {"Endpoints": [*ALL_ENDPOINTS, "sqs", "kms"]},
+        )
+
+    def test_placed_only_after_the_vpc_lookup_has_passed(self, with_extras):
+        placement = with_extras.find_resources("Custom::MediaLakeEndpointSubnets")
+        assert len(placement) == 1
+        assert "NetworkLookup" in next(iter(placement.values()))["DependsOn"]
+        with_extras.has_resource_properties("Custom::MediaLakeEndpointSubnets", {"SubnetIds": P})
+
+    def test_without_standard_interface_endpoints_the_group_still_exists(self):
+        template = _template(endpoints=["s3"], extra_endpoints=("sqs",))
+        template.resource_count_is("AWS::EC2::VPCEndpoint", 2)
+        template.has_resource_properties(
+            "AWS::EC2::SecurityGroup",
+            {"GroupDescription": Match.string_like_regexp("interface endpoints")},
+        )
 
 
 class TestEgressProbe:

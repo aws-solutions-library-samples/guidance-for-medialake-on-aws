@@ -499,7 +499,7 @@ describe("parity — the injected context surface", () => {
         "time",
         "events",
         "http",
-        // Map/Reduce Phase 1 is Python-only: the map-items
+        // Inline Map/Reduce is Python-only: the map-items
         // node is Python and only Python processors are wired end-to-end. A JS
         // processor would need these before becoming Map-eligible.
         "invocation_phase",

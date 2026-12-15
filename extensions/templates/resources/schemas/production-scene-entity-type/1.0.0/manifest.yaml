@@ -1,0 +1,24 @@
+# Standalone resource: Production Scene (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: production-scene-entity-type
+  name: Production Scene
+  kind: schema
+  description: >-
+    A scene as the production shoots it (MovieLabs OMC Production Scene) — the unit the
+    schedule, the locations and the slates refer to.
+  category: ontology
+  tags: [entity, ontology, omc, production]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/production-scene-entity-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

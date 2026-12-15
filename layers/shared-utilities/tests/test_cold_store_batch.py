@@ -426,6 +426,15 @@ class TestEqualityDelete:
         with pytest.raises(ValueError):
             _store().delete_where(column="whatever", value="x")
 
+    def test_kept_values_are_spared(self) -> None:
+        client = FakeAthena()
+        _store(client).delete_where(column="tenant_id", value="t-1", keep=("status", ("A", "B'C")))
+        assert client.queries[0].endswith("AND \"status\" NOT IN ('A', 'B''C')")
+
+    def test_an_undeclared_keep_column_is_refused(self) -> None:
+        with pytest.raises(ValueError):
+            _store().delete_where(column="tenant_id", value="x", keep=("nope", ("a",)))
+
     def test_the_value_is_a_quoted_literal(self) -> None:
         client = FakeAthena()
         _store(client).delete_where(column="tenant_id", value="x' OR '1'='1")

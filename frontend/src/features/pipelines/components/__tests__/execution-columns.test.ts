@@ -44,15 +44,24 @@ describe('column layout', () => {
     }
   });
 
-  it('gives Pipeline and Trigger the flexible tracks and bounds the rest', () => {
-    // At an equal 1fr share both wrapped to two lines, which is what put every row at
-    // 67px; the low-information columns give up their surplus instead.
+  it('gives Pipeline, File and Error the flexible tracks and bounds the rest', () => {
+    // The columns whose text varies in length share what is left; the columns
+    // whose text has a known width get exactly that width, so none of them wraps
+    // a row to two lines.
     expect(meta('pipeline').width).toBe('minmax(0, 2.5fr)');
-    expect(meta('trigger').width).toBe('minmax(0, 2fr)');
-    for (const id of ['pipelineVersion', 'assets', 'status', 'duration']) {
+    expect(meta('file').width).toBe('minmax(0, 2fr)');
+    expect(meta('error').width).toBe('minmax(0, 2fr)');
+    for (const id of ['pipelineVersion', 'assets', 'status']) {
       expect(typeof meta(id).width).toBe('number');
       expect(meta(id).width as number).toBeLessThanOrEqual(128);
     }
+  });
+
+  it('sizes Duration for its sortable header and Trigger for its longest label', () => {
+    // Measured on dev4: the "DURATION" header with its sort icon was cut at 128px,
+    // and "Connectors — Object ingested" is 200px plus 32px of cell padding.
+    expect(meta('duration').width).toBe(152);
+    expect(meta('trigger').width).toBe(236);
   });
 
   it('sizes Started/Ended for a timestamp WITH seconds', () => {

@@ -1,0 +1,11 @@
+{
+  "detail-type": "TeamDeleted",
+  "source": "media-lake.teams",
+  "detail": {
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "timestamp": "2026-12-08T10:00:00Z",
+    "team_id": "team-1",
+    "deleted_by": "user-789",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

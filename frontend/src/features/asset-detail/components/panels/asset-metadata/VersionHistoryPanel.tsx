@@ -34,7 +34,7 @@ import { StructuredDiffGrid } from '@/shared/components/diff';
 import type { DiffVersion } from '@/shared/diff/structuredDiff';
 import { formatDate } from '@/shared/utils';
 import { logger } from '@/utils/logger';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { GenerationSource } from '../../metadata/GenerationSource';
 import { ProvenanceBadge, ProvenanceDisclosure } from '../../metadata/ProvenanceDisclosure';
 import { VersionProvenanceDetails } from '../../metadata/VersionProvenanceDetails';

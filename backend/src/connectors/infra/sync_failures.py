@@ -54,8 +54,9 @@ def record(table: Any, job_id: str, failures: dict[str, str], *, now: str | None
 
 def record_retry_failure(
     table: Any, job_id: str, key: str, reason: str, *, now: str | None = None
-) -> None:
-    table.update_item(
+) -> int:
+    """Record one failure and answer the row's attempt count (``1`` for a new row)."""
+    response = table.update_item(
         Key={"PK": f"JOB#{job_id}", "SK": sort_key(key)},
         UpdateExpression=(
             "SET #s = :failed, reason = :reason, failed_at = :at, "
@@ -70,7 +71,85 @@ def record_retry_failure(
             ":one": 1,
             ":key": key,
         },
+        ReturnValues="UPDATED_NEW",
     )
+    attributes = response.get("Attributes") if isinstance(response, dict) else None
+    try:
+        return int((attributes or {}).get("attempts") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+class SyncJobGone(RuntimeError):
+    """The sync's job row is deleted or cancelled: no failure row may be written for it."""
+
+
+def _job_row_key(job_id: str) -> dict[str, str]:
+    return {"PK": f"JOB#{job_id}", "SK": "INFO"}
+
+
+def record_failure_of_live_job(
+    table: Any, job_id: str, key: str, reason: str, *, now: str | None = None
+) -> int:
+    """:func:`record_retry_failure` that writes only while the job row exists and is not
+    ``cancelled``, in one transaction with a condition check on that row.
+
+    A tenant erasure cancels a sync and then deletes the job's partition; a report in
+    flight at that moment would otherwise write a row after the delete. The check and the
+    write are atomic, so no row can appear once the job is cancelled or gone. Raises
+    :class:`SyncJobGone` then. Answers ``1`` for a first failure of the key, else the
+    attempt count read before the write (a transaction returns no values; the count only
+    feeds the job's error tally).
+
+    shortcut: the prior attempt count is a separate read, so two concurrent reports of
+    the same key can both count a first failure; upgrade if the error tally must be exact.
+    """
+    row_key = {"PK": f"JOB#{job_id}", "SK": sort_key(key)}
+    existing = table.get_item(Key=row_key, ConsistentRead=True, ProjectionExpression="attempts")
+    previous = int((existing.get("Item") or {}).get("attempts") or 0)
+    try:
+        table.meta.client.transact_write_items(
+            TransactItems=[
+                {
+                    "ConditionCheck": {
+                        "TableName": table.name,
+                        "Key": _job_row_key(job_id),
+                        "ConditionExpression": "attribute_exists(PK) AND #s <> :cancelled",
+                        "ExpressionAttributeNames": {"#s": "status"},
+                        "ExpressionAttributeValues": {":cancelled": "cancelled"},
+                    }
+                },
+                {
+                    "Update": {
+                        "TableName": table.name,
+                        "Key": row_key,
+                        "UpdateExpression": (
+                            "SET #s = :failed, reason = :reason, failed_at = :at, "
+                            "attempts = if_not_exists(attempts, :zero) + :one, #k = :key"
+                        ),
+                        "ExpressionAttributeNames": {"#s": "status", "#k": "key"},
+                        "ExpressionAttributeValues": {
+                            ":failed": "failed",
+                            ":reason": reason[:500],
+                            ":at": _now(now),
+                            ":zero": 0,
+                            ":one": 1,
+                            ":key": key,
+                        },
+                    }
+                },
+            ]
+        )
+    except ClientError as err:
+        reasons = err.response.get("CancellationReasons") or []
+        if (
+            err.response.get("Error", {}).get("Code") == "TransactionCanceledException"
+            and reasons
+            and reasons[0].get("Code") == "ConditionalCheckFailed"
+        ):
+            raise SyncJobGone(job_id) from err
+        raise
+    return previous + 1
 
 
 def clear(table: Any, job_id: str, keys: list[str]) -> None:
@@ -262,6 +341,43 @@ def page_failed(
         and (not prefix or str(i.get("key", "")).startswith(prefix))
     ]
     return keys, resp.get("LastEvaluatedKey")
+
+
+def record_each(
+    table: Any, job_id: str, failures: dict[str, str], *, now: str | None = None
+) -> int:
+    """Record failures one ``UpdateItem`` each, in parallel: a first failure makes its row
+    with one attempt, a failed retry counts one more.
+
+    For a caller granted single-row writes only (the API, reporting a worker sync):
+    unlike :func:`record`, no ``BatchWriteItem``. Answers how many keys had no row before
+    (a first failure), which is how many the job's error count grows by.
+
+    Each write is conditional on the job row (:func:`record_failure_of_live_job`): a job
+    that is cancelled or gone refuses it with :class:`SyncJobGone`.
+    """
+    at = _now(now)
+
+    def _one(item: tuple[str, str]) -> int:
+        return record_failure_of_live_job(table, job_id, item[0], item[1], now=at)
+
+    with _Pool(max_workers=min(_CLAIM_WORKERS, max(len(failures), 1))) as pool:
+        attempts = list(pool.map(_one, failures.items()))
+    return sum(1 for count in attempts if count == 1)
+
+
+def clear_each(table: Any, job_id: str, keys: list[str]) -> int:
+    """Delete recovered rows one ``DeleteItem`` each, in parallel (no ``BatchWriteItem``).
+    Answers how many rows existed, which is how many the job's error count shrinks by."""
+
+    def _one(key: str) -> int:
+        response = table.delete_item(
+            Key={"PK": f"JOB#{job_id}", "SK": sort_key(key)}, ReturnValues="ALL_OLD"
+        )
+        return 1 if isinstance(response, dict) and response.get("Attributes") else 0
+
+    with _Pool(max_workers=min(_CLAIM_WORKERS, max(len(keys), 1))) as pool:
+        return sum(pool.map(_one, keys))
 
 
 def claim_keys(table: Any, job_id: str, keys: list[str], *, now: str | None = None) -> list[str]:

@@ -5,11 +5,11 @@ Verifies the post-architecture:
 * Permissions boundary + provisioner role are created, with Scheduler
   and IAM-list statements on the provisioner role.
 * A single Deploy Lambda runs under the HEAVY profile (4096 MB / 900 s)
-  and carries the new env vars (``PIPELINE_DATA_BUCKET``,
+  and carries the new env vars (``RUNTIME_DATA_BUCKET``,
   ``NODE_MIDDLEWARE_*_LAYER_ARN``).
 * No Step Functions state machine is created by the stack — the
   PipelineCreator SFN has been removed entirely.
-* The API Lambda has ``DEPLOY_PIPELINE_FN_ARN`` + ``PIPELINE_DATA_BUCKET``
+* The API Lambda has ``DEPLOY_PIPELINE_FN_ARN`` + ``RUNTIME_DATA_BUCKET``
   env vars and can invoke the Deploy Lambda.
 * The stale-provisioning detector and the test-resource cleanup Lambdas
   each have an EventBridge ``Rule`` firing every 5 minutes.
@@ -181,7 +181,7 @@ class TestDynamoDBTables:
         overflow = [
             stmt
             for stmt in _all_boundary_statements(template)
-            if "/pipeline-state/*" in json.dumps(stmt["Resource"])
+            if "/pipeline-state/*" in json.dumps(stmt.get("Resource"))
         ]
         assert overflow, "the boundary does not allow the pipeline-state overflow delete"
         assert all(
@@ -357,7 +357,7 @@ class TestDeployWorker:
                 "Environment": {
                     "Variables": Match.object_like(
                         {
-                            "PIPELINE_DATA_BUCKET": Match.any_value(),
+                            "RUNTIME_DATA_BUCKET": Match.any_value(),
                             "NODE_MIDDLEWARE_PYTHON_LAYER_ARN": Match.any_value(),
                             "NODE_MIDDLEWARE_JS_LAYER_ARN": Match.any_value(),
                             "PIPELINES_TABLE": Match.any_value(),
@@ -439,7 +439,7 @@ class TestApiLambdaWiring:
                     "Variables": Match.object_like(
                         {
                             "DEPLOY_PIPELINE_FN_ARN": Match.any_value(),
-                            "PIPELINE_DATA_BUCKET": Match.any_value(),
+                            "RUNTIME_DATA_BUCKET": Match.any_value(),
                         }
                     ),
                 },
@@ -2199,7 +2199,7 @@ class TestBoundaryMediaConvertAndCompletionBuffer:
 
     def test_job_and_queue_reads_are_not_granted_on_star(self, template):
         for stmt in _all_boundary_statements(template):
-            if "*" in _as_list(stmt["Resource"]):
+            if "*" in _as_list(stmt.get("Resource")):
                 assert not set(self._SCOPED) & set(_as_list(stmt["Action"])), stmt
 
     def test_job_and_queue_reads_are_granted_on_the_account_arns(self, template):
@@ -2207,7 +2207,7 @@ class TestBoundaryMediaConvertAndCompletionBuffer:
             grants = [
                 _as_list(stmt["Resource"])
                 for stmt in _all_boundary_statements(template)
-                if action in _as_list(stmt["Action"])
+                if action in _as_list(stmt["Action"]) and "Resource" in stmt
             ]
             # One statement holds the job and queue ARNs; each action only ever
             # matches an ARN of its own resource type, so the pairing adds nothing.
@@ -2240,7 +2240,8 @@ class TestBoundaryMediaConvertAndCompletionBuffer:
                     # matches a table ARN.
                     continue
                 assert text.endswith(suffix), text
-                assert text.startswith("arn:aws:s3:::<token>/"), text
+                # The runtime-data bucket by name (any region), then the prefix.
+                assert re.match(r"^arn:aws:s3:::mlake-dev-runtime-data-\d{7}-\*/", text), text
 
     def test_the_boundary_prefix_matches_the_provisioner_constant(self):
         assert _completion_buffer_prefix() == "completion-buffer/"

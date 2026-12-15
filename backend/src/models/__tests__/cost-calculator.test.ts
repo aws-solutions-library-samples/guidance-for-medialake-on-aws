@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { calculateCost, accumulateCosts } from '../domain/cost-calculator.js';
+import { calculateCost, accumulateCosts, sumMoney } from '../domain/cost-calculator.js';
 import type { CostResult, ModelPricing, ResolvedModel } from '../domain/models.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -481,5 +481,60 @@ describe('accumulateCosts', () => {
             0.007,
             6,
         );
+    });
+});
+
+// ── Float money math ──────────────────────────────────────────────────
+
+describe('money sums are free of float drift', () => {
+    it('adds two token charges to exactly 0.3 (0.1 + 0.2 is 0.30000000000000004 in floats)', () => {
+        const result = calculateCost(makeModel({ inputPer1kTokens: 0.1, outputPer1kTokens: 0.2 }), {
+            inputTokens: 1000,
+            outputTokens: 1000,
+        });
+
+        expect(result.totalCost).toBe(0.3);
+    });
+
+    it('adds 0.1 + 0.7 to exactly 0.8 (floats give 0.7999999999999999)', () => {
+        const result = calculateCost(makeModel({ inputPer1kTokens: 0.1, outputPer1kTokens: 0.7 }), {
+            inputTokens: 1000,
+            outputTokens: 1000,
+        });
+
+        expect(result.totalCost).toBe(0.8);
+    });
+
+    it('accumulates ten 0.1 attempts to exactly 1', () => {
+        const costs: CostResult[] = Array.from({ length: 10 }, () => ({
+            totalCost: 0.1,
+            currency: 'USD',
+        }));
+
+        expect(accumulateCosts(costs).totalCost).toBe(1);
+    });
+
+    it('accumulates 0.1 + 0.2 to exactly 0.3', () => {
+        const costs: CostResult[] = [
+            { totalCost: 0.1, currency: 'USD' },
+            { totalCost: 0.2, currency: 'USD' },
+        ];
+
+        expect(accumulateCosts(costs).totalCost).toBe(0.3);
+    });
+
+    it('keeps a sub-cent charge intact and a zero sum at zero', () => {
+        expect(sumMoney([0.000003, 0.0000045])).toBe(0.0000075);
+        expect(sumMoney([])).toBe(0);
+        expect(sumMoney([0, 0])).toBe(0);
+    });
+
+    it('does not lose a tiny charge next to a large one', () => {
+        expect(sumMoney([1e6, 0.000001, -1e6])).toBe(0.000001);
+    });
+
+    it('passes a non-finite amount through rather than hiding it', () => {
+        expect(sumMoney([1, Infinity])).toBe(Infinity);
+        expect(sumMoney([1, NaN])).toBeNaN();
     });
 });

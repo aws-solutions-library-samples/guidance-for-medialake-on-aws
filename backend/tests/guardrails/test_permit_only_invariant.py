@@ -3,7 +3,7 @@
 v2 is a **permit-only** authorization model. Access is additive: some grant must
 permit an action, and nothing subtracts. The *only* deny in the whole system is
 the single structural tenant-isolation ``forbid`` in the Cedar policy set
-(other tests harden its semantics; this one locks that it is the ONLY forbid).
+(other tests harden its semantics; this one locks the set of forbids: it and the Collection no-access forbid).
 
 The ``PermissionSet`` data model reserves a ``False`` (deny) effect in
 ``permissions: dict[str, bool]`` for a future v3, but nothing in v2 may emit or
@@ -112,8 +112,8 @@ def _count_effect(statement: str, effect: str) -> int:
 
 
 class TestNoExtraCedarForbid:
-    def test_exactly_one_forbid_across_all_policies(self):
-        """Exactly ONE ``forbid(`` statement exists — the tenant-isolation one."""
+    def test_exactly_two_forbids_across_all_policies(self):
+        """Exactly TWO ``forbid(`` statements exist: tenant isolation and collection no-access."""
         statements = _cedar_statements()
         # Sanity: the extractor actually found the policy set (guards against a
         # silent parse regression turning this into a vacuous pass).
@@ -122,21 +122,24 @@ class TestNoExtraCedarForbid:
         )
 
         forbid_total = sum(_count_effect(s, "forbid") for s in statements)
-        assert forbid_total == 1, (
-            f"permit-only invariant broken: expected exactly ONE Cedar forbid "
-            f"(the tenant-isolation policy), found {forbid_total}. No user-authored "
-            f"deny policies are allowed in v2."
+        assert forbid_total == 2, (
+            f"permit-only invariant broken: expected exactly TWO Cedar forbids "
+            f"(tenant isolation and the Collection no-access forbid), found {forbid_total}. "
+            f"No user-authored deny policies are allowed in v2."
         )
 
-    def test_the_single_forbid_is_tenant_isolation(self):
-        """The one forbid keys off a tenant_id mismatch (tenant isolation)."""
+    def test_the_forbids_are_tenant_isolation_and_collection_no_access(self):
+        """One forbid keys off a tenant_id mismatch; the other only ever touches Collection."""
         statements = _cedar_statements()
         forbids = [s for s in statements if _count_effect(s, "forbid") >= 1]
-        assert len(forbids) == 1
-        forbid = forbids[0]
-        # It is the cross-tenant deny: principal.tenant_id != resource.tenant_id.
-        assert "tenant_id" in forbid
-        assert "!=" in forbid
+        assert len(forbids) == 2
+        isolation = [f for f in forbids if "principal.tenant_id != resource.tenant_id" in f]
+        assert len(isolation) == 1
+        (no_access,) = [f for f in forbids if f not in isolation]
+        # Scoped to the Collection type in the policy head, so it cannot reach another type.
+        assert "resource is MediaLake::Collection" in no_access
+        assert "access_level" in no_access
+        assert "route_scoped" in no_access
 
     def test_all_non_forbid_policies_are_permit(self):
         """Every statement that is not the forbid contains a ``permit(``."""

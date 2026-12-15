@@ -100,6 +100,8 @@ export interface ModelCatalog {
     text: Record<string, unknown> | null;
     /** A segmentation model's contract: `{task, prompts, max_instances}` (sam-async). */
     segmentation: Record<string, unknown> | null;
+    /** An upscaling model's contract: `{family, tasks, max_frames, max_scale}` (seedvr-async). */
+    upscale: Record<string, unknown> | null;
     trust: string | null;
     /** The test-set evidence behind `trust: tested`, or null. */
     trustEvidence: Record<string, unknown> | null;
@@ -436,6 +438,7 @@ export function parseModelDescriptor(raw: unknown, at = 'descriptor'): ModelDesc
             vision: plainObject(catalog.value('vision')),
             text: plainObject(catalog.value('text')),
             segmentation: plainObject(catalog.value('segmentation')),
+            upscale: plainObject(catalog.value('upscale')),
             trust: catalog.optStr('trust'),
             trustEvidence: plainObject(catalog.value('trust_evidence')),
             source: parseSource(catalog.optObj('source')),

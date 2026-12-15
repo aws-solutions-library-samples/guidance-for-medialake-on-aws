@@ -54,6 +54,8 @@ asset's side of an asset-to-entity link lives in the asset partition `TENANT#{te
 | Sort key | Record |
 |---|---|
 | `CORE` | The entity: type, name, aliases, external ids, status, identity fields, version, trash fields. |
+| `SEQ` | The search sequence: one counter, `doc_seq`, that `index_entities` increments atomically before each reindex. It is the external version of the entity's OpenSearch document, so an older rebuild cannot overwrite a newer one. It is not on `CORE`, so a reindex never rewrites `CORE`. |
+| `COLLECTIONS` | The entity's local copy of the collections that hold it: `collection_items`, a map from `{collectionId}\|ENTITY#{entityId}` to `{c, v, p}` (collection id, the item's `itemVersion`, present). Written by `collection_ids`, last writer wins on `v`. The `collection_ids` of the search document are the distinct collections with a present entry. It is not on `CORE`, so a membership change writes no core version and no Activity row. |
 | `CORE#V#{version}` | An immutable snapshot of `CORE`, written in the same transaction as every change to it. The version is zero-padded to 12 digits. |
 | `META#V#{namespace}#{version}` | One immutable version of a metadata namespace. |
 | `META#A#{namespace}` | The alias row that names the production, latest and candidate versions of a namespace. |

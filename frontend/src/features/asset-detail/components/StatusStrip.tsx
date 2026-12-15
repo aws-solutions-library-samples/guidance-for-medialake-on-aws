@@ -53,7 +53,7 @@ export const StatusStrip = memo(function StatusStrip({
   // the strip honest while names load or when a collection is unknown.
   const { data: collectionList } = useCollections();
   const nameById = new Map<string, string>(
-    (collectionList ?? []).map((c) => [c.collectionId, c.name] as [string, string])
+    (collectionList ?? []).map((c) => [c.id, c.name] as [string, string])
   );
   const resolve = (id: string) => nameById.get(id) || id;
 

@@ -325,8 +325,7 @@ sweeper's IAM name glob covers it. See the [shared utilities layer](../../concep
 | `DeregisterRuntimeModelScaling`, `DescribeRuntimeModelScaling` | Scalable targets in the stack's account and Region; the describe actions on `*`. |
 | `DeleteRuntimeModelAlarms` | Alarms named `{prefix}-{env}-model-*`. |
 | `DeleteRuntimeLogGroups` | Log groups under `/aws/lambda/{prefix}-{env}-*` and `/aws/vendedlogs/states/{prefix}-{env}-*` in any Region, and groups named `{prefix}-{env}-model-*` in the stack's Region. |
-| `DeleteRuntimeInventoryConfigs` | `s3:PutInventoryConfiguration` and `s3:GetInventoryConfiguration` on `*`, because the bucket is the connector's source bucket. |
-| `DeleteRuntimeLifecycleRules` | `s3:GetLifecycleConfiguration` and `s3:PutLifecycleConfiguration` on `*`. |
+| `DeleteRuntimeLifecycleRules` | `s3:GetLifecycleConfiguration`, `s3:PutLifecycleConfiguration`, `s3:GetInventoryConfiguration` and `s3:PutInventoryConfiguration` on any bucket outside the platform's own. The inventory actions remove legacy `s3_inventory_config` rows. |
 | `DeleteRuntimeVectorIndexes` | S3 Vectors buckets named `{prefix}-{env}-*` and their indexes. |
 | `DeleteRuntimeSecrets` | Secrets named `{prefix}-{env}-*` and secrets under the path `{prefix}-{env}/`. |
 | `DeleteRuntimeFaceCollections` | Rekognition collections named `{prefix}-{env}-*`. |
@@ -335,8 +334,8 @@ sweeper's IAM name glob covers it. See the [shared utilities layer](../../concep
 | `DeleteRuntimePolicies` | Customer-managed policies named `{prefix}-{env}-*`. |
 | `DetachRuntimePoliciesFromEntities` | Detach and boundary-clear actions on any user or group. |
 
-For a source bucket in another account, the inventory and lifecycle grants are necessary but not
-sufficient. The bucket's own policy must also allow the sweeper role, and those configurations are
+For a source bucket in another account, the lifecycle grant is necessary but not
+sufficient. The bucket's own policy must also allow the sweeper role, and those rules are
 otherwise removed by the connector's own delete path.
 
 ## Limits

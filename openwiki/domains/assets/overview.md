@@ -211,6 +211,7 @@ service.
 - [Versions](versions.md)
 - [Lifecycle](lifecycle.md)
 - [Metadata](metadata.md)
+- [Identifiers and relationship sets](identifiers.md)
 - [Segments](segments.md)
 - [Delivery](delivery.md)
 - [Downloads](downloads.md)

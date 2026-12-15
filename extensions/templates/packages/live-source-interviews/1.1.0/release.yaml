@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-14
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Installs the Organization and Topic Entity Pages (1.1.0 of each), so those two types open
+  on a designed page instead of the generic fallback.

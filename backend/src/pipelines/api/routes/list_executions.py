@@ -107,6 +107,7 @@ def _filters_from_query(
     *,
     status: list[str] | None,
     pipeline_id: list[str] | None,
+    pipeline: list[str] | None,
     trigger_source: list[str] | None,
     environment: list[str] | None,
     start_time_after: str | None,
@@ -126,6 +127,8 @@ def _filters_from_query(
     return ExecutionFilters(
         status=_clean(status, param="status"),
         pipeline_id=_clean(pipeline_id, param="pipeline_id"),
+        # Pipelines by lineage: the axis the pipeline filter offers and sends.
+        pipeline=_clean(pipeline, param="pipeline"),
         trigger_source=_clean(trigger_source, param="trigger_source"),
         environment_slug=_clean(environment, param="environment"),
         start_time_from=start_time_after,
@@ -175,6 +178,7 @@ def register_list_executions_route(app: APIGatewayRestResolver) -> None:
         q: str | None = Query(default=None),
         status: list[str] | None = Query(default=None),
         pipeline_id: list[str] | None = Query(default=None),
+        pipeline: list[str] | None = Query(default=None),
         trigger_source: list[str] | None = Query(default=None),
         environment: list[str] | None = Query(default=None),
         start_time_after: str | None = Query(default=None, alias="startTimeAfter"),
@@ -209,10 +213,13 @@ def register_list_executions_route(app: APIGatewayRestResolver) -> None:
         ``status``, ``pipeline_id``, and the facets ``trigger_source`` and
         ``environment``. ``_clean`` does the splitting and collapses an empty selection
         back to ``None`` so a cleared filter widens to "all" rather than matching
-        nothing. ``pipeline_id`` accepts several ids because the Executions Hub's
-        pipeline filter is a multi-select — "compare these two pipelines' runs" — and
-        the list renders a Pipeline column, so a mixed list still says which pipeline
-        each row belongs to. The single-pipeline lenses pass one id and are unchanged.
+        nothing.
+
+        TWO pipeline filters, which mean different things. ``pipeline`` takes pipeline
+        LINEAGE ids and is the axis the Executions Hub's multi-select offers and
+        sends: a default pipeline that was installed again has a new id and the same
+        lineage, so it stays one option. ``pipeline_id`` is one exact incarnation, the
+        filter a pipeline's own canvas uses; nothing offers a list of those.
 
         SINGLE-VALUE, deliberately: ``runGroupId`` names ONE bin launch's group by
         construction, so there is no multi-select in front of it to drop selections
@@ -245,6 +252,7 @@ def register_list_executions_route(app: APIGatewayRestResolver) -> None:
         filters = _filters_from_query(
             status=status,
             pipeline_id=pipeline_id,
+            pipeline=pipeline,
             trigger_source=trigger_source,
             environment=environment,
             start_time_after=start_time_after,
@@ -302,6 +310,7 @@ def register_execution_facets_route(app: APIGatewayRestResolver) -> None:
         q: str | None = Query(default=None),
         status: list[str] | None = Query(default=None),
         pipeline_id: list[str] | None = Query(default=None),
+        pipeline: list[str] | None = Query(default=None),
         trigger_source: list[str] | None = Query(default=None),
         environment: list[str] | None = Query(default=None),
         start_time_after: str | None = Query(default=None, alias="startTimeAfter"),
@@ -347,6 +356,7 @@ def register_execution_facets_route(app: APIGatewayRestResolver) -> None:
         filters = _filters_from_query(
             status=status,
             pipeline_id=pipeline_id,
+            pipeline=pipeline,
             trigger_source=trigger_source,
             environment=environment,
             start_time_after=start_time_after,

@@ -22,6 +22,7 @@ from domain.identity import (
     UNVERIFIED,
     IdentityTransitionError,
     initial_lifecycle_state,
+    require_identity_bearing,
     validate_identity_kind,
 )
 from handler import app, logger, tracer
@@ -51,7 +52,13 @@ def _origin_for(ctx) -> str:
     return _ORIGIN_BY_PRINCIPAL.get(getattr(ctx, "principal_type", "user"), "manual")
 
 
-def _entity_id_for(tenant_id: str, mint_key: str | None) -> str:
+#: The ``origin`` of an entity a bulk import created from someone else's records. A
+#: person may have started the import, but nobody entered these values by hand — which
+#: is the question ``origin`` exists to answer.
+ORIGIN_IMPORT = "import"
+
+
+def entity_id_for(tenant_id: str, mint_key: str | None) -> str:
     """Derive the entity id — deterministic when a mint key is supplied.
 
     An unattended mint must converge on retry: a
@@ -64,6 +71,10 @@ def _entity_id_for(tenant_id: str, mint_key: str | None) -> str:
     means the conditional write below is self-sufficient: the second attempt
     collides on the same key and reads back the winner. Same technique, and same
     reason, as ``deterministic_segment_id`` on the segment plane.
+
+    Public because a caller holding a mint key can ask whether its entity already
+    exists without minting: the OMC import resolves every identifier in a payload
+    against the tenant in one batched read before it writes anything.
     """
     if not mint_key:
         return f"entity-{new_id()}"
@@ -81,7 +92,11 @@ def create_entity():
 
 
 def mint_entity(
-    ctx: Any, req: CreateEntityRequest, *, follow_merges: bool = True
+    ctx: Any,
+    req: CreateEntityRequest,
+    *,
+    follow_merges: bool = True,
+    origin: str | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Create one entity from a validated request: ``(item, 201)``, or ``(existing, 200)``.
 
@@ -96,6 +111,9 @@ def mint_entity(
     mint with identity keys (``identity:v1:...``), and the key of a merged entity keeps
     deriving the merged id forever: without this every later run would link new
     evidence to an entity a human already merged away.
+
+    ``origin`` overrides the principal-derived value for a caller that knows better —
+    a bulk import is ``import`` even when a person started it. Never request-settable.
     """
     if req.identity_kind is not None:
         try:
@@ -103,7 +121,15 @@ def mint_entity(
         except IdentityTransitionError as exc:
             raise ValidationError(str(exc)) from exc
 
-    entity_id = _entity_id_for(ctx.tenant_id, req.mint_key)
+    entity_id = entity_id_for(ctx.tenant_id, req.mint_key)
+
+    if req.identity_kind is not None:
+        # An identityKind is what starts an identity history (the lifecycle and
+        # verification states below), and a character or a story place cannot have
+        # one — the fourth way a role could otherwise become an identity, beside the
+        # three transition routes that refuse it. No
+        # entity id: the one minted above names nothing the caller can look up.
+        require_identity_bearing({"entity_type_id": req.entity_type_id})
 
     # Validate all inline links up-front (no writes) so a bad link fails the
     # request before the entity is created. Track in-batch counts so cardinality
@@ -151,7 +177,7 @@ def mint_entity(
         "external_ids": req.external_ids,
         "metadata": req.metadata,
         "status": "active",
-        "origin": _origin_for(ctx),
+        "origin": origin or _origin_for(ctx),
         "created_at": now,
         "created_by": ctx.user_id,
         "updated_at": now,

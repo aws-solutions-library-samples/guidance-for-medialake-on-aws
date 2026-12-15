@@ -77,6 +77,8 @@ from routes import (  # noqa: E402, F401, I001 — order is significant: literal
     face_collection,
     # Literal POST /entities/batch; before any dynamic /entities/<entity_id> route.
     batch,
+    # Literal POST /entities/batch-get (read by ids), same reason.
+    read_by_ids,
     # Literal POST /entities/resolve, same reason (person-resolution).
     person_resolve,
     person_split,
@@ -103,6 +105,9 @@ from routes import (  # noqa: E402, F401, I001 — order is significant: literal
     identity_agreements,
     maps_proxy,
     geo_places,
+    # Literal POST /entities/import/omc — registered with the literal block for the
+    # same reason as the routes above, though no dynamic POST matcher shadows it today.
+    omc_import,
     platform_face_indexes,
     asset_relationships,
     context_summary,

@@ -50,16 +50,16 @@ beforeEach(() => {
 
 describe('CollectionToolbar', () => {
   it('offers only sort fields the list route accepts', () => {
-    // The route accepts name, created_at, updated_at and asset_count. Anything else is
-    // now a 400 rather than a silent default.
-    expect(COLLECTION_SORT_FIELDS).toEqual(['name', 'dateCreated', 'dateModified', 'assetCount']);
+    // The route accepts name, createdAt and updatedAt (each optionally descending).
+    // Anything else is a 400 rather than a silent default.
+    expect(COLLECTION_SORT_FIELDS).toEqual(['name', 'dateCreated', 'dateModified']);
   });
 
   it('restricts the shared sort control to those fields', () => {
     render(<CollectionToolbar {...baseProps} />);
     expect(screen.getByTestId('sort')).toHaveAttribute(
       'data-fields',
-      'name,dateCreated,dateModified,assetCount'
+      'name,dateCreated,dateModified'
     );
   });
 
@@ -84,9 +84,7 @@ describe('CollectionToolbar', () => {
   });
 
   it('reports how many filters are active so one is never invisible', () => {
-    render(
-      <CollectionToolbar {...baseProps} filters={{ collectionTypeId: 'default', rootOnly: true }} />
-    );
+    render(<CollectionToolbar {...baseProps} filters={{ typeId: 'default', rootOnly: true }} />);
     expect(screen.getByTestId('collections-filters-trigger')).toHaveTextContent('2');
   });
 

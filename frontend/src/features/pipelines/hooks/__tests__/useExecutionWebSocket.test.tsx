@@ -1,76 +1,102 @@
 /**
- * useExecutionWebSocket — transport wiring tests.
+ * useExecutionWebSocket — invalidation coalescing.
  *
- * Verifies the hook subscribes to the right channel over the shared WS
- * send-bridge, invalidates execution queries on an execution message, and
- * degrades to paused on socket close.
+ * A bucket sync of thousands of objects sends thousands of step frames a minute.
+ * Each one used to refetch every loaded page of every execution list, which on a
+ * test deployment sent the list query ~33 times a second and tripped the WAF's
+ * per-IP rate limit, locking the user out of the site. These tests pin that a
+ * burst of frames costs one refresh per window, that a quiet spell refreshes at
+ * once, and that a resubscribe is never held back.
  */
 
-import { renderHook, act } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockUseAuthUser } = vi.hoisted(() => ({ mockUseAuthUser: vi.fn() }));
-vi.mock('@/features/auth', () => ({ useAuthUser: () => mockUseAuthUser() }));
+const { invalidateMock, channelMock } = vi.hoisted(() => ({
+  invalidateMock: vi.fn(),
+  channelMock: vi.fn(),
+}));
 
-import { useExecutionWebSocket } from '../useExecutionWebSocket';
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: invalidateMock }),
+}));
+vi.mock('@/features/auth', () => ({ useAuthUser: () => ({ tenantId: 't1' }) }));
+vi.mock('@/shared/realtime', () => ({
+  useRealtimeChannel: (...args: unknown[]) => {
+    channelMock(...args);
+    return { isLive: true, status: 'live', refetching: false, showPausedIndicator: false };
+  },
+}));
 
-function wrapper({ children }: { children: React.ReactNode }) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-}
+import { INVALIDATE_WINDOW_MS, useExecutionWebSocket } from '../useExecutionWebSocket';
 
-describe('useExecutionWebSocket', () => {
+type Handlers = { onMessage: () => void; onResubscribe: () => void };
+const handlers = () => channelMock.mock.calls[channelMock.mock.calls.length - 1][1] as Handlers;
+/** Each refresh invalidates two keys (lists and details). */
+const refreshes = () => invalidateMock.mock.calls.length / 2;
+
+describe('useExecutionWebSocket — coalescing', () => {
   beforeEach(() => {
-    mockUseAuthUser.mockReturnValue({ tenantId: 't-1' });
-    vi.restoreAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-11T00:00:00Z'));
+    invalidateMock.mockReset();
+    channelMock.mockReset();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('refreshes at once for the first frame after a quiet spell', () => {
+    renderHook(() => useExecutionWebSocket());
+    handlers().onMessage();
+    expect(refreshes()).toBe(1);
   });
 
-  it('sends a tenant-hub subscribe frame on mount (no pipelineId)', () => {
-    const sent: unknown[] = [];
-    const onSend = (e: Event) => sent.push((e as CustomEvent).detail);
-    window.addEventListener('realtime-ws-send', onSend);
+  it('folds a burst of 500 frames into the first refresh and one at the end of the window', () => {
+    renderHook(() => useExecutionWebSocket());
+    for (let i = 0; i < 500; i += 1) handlers().onMessage();
+    expect(refreshes()).toBe(1);
 
-    renderHook(() => useExecutionWebSocket(), { wrapper });
+    vi.advanceTimersByTime(INVALIDATE_WINDOW_MS);
+    expect(refreshes()).toBe(2);
 
-    window.removeEventListener('realtime-ws-send', onSend);
-    expect(sent).toContainEqual({ type: 'subscribe', channel: 'executions:tenant:t-1' });
+    // Nothing else is owed once the burst has been folded in.
+    vi.advanceTimersByTime(INVALIDATE_WINDOW_MS * 5);
+    expect(refreshes()).toBe(2);
   });
 
-  it('sends a pipeline-scoped subscribe frame when given a pipelineId', () => {
-    const sent: unknown[] = [];
-    const onSend = (e: Event) => sent.push((e as CustomEvent).detail);
-    window.addEventListener('realtime-ws-send', onSend);
-
-    renderHook(() => useExecutionWebSocket('p-9'), { wrapper });
-
-    window.removeEventListener('realtime-ws-send', onSend);
-    expect(sent).toContainEqual({ type: 'subscribe', channel: 'executions:pipeline:p-9' });
+  it('keeps a steady stream to one refresh per window', () => {
+    renderHook(() => useExecutionWebSocket());
+    // 30 seconds of a frame every 50 ms: 600 frames.
+    for (let i = 0; i < 600; i += 1) {
+      handlers().onMessage();
+      vi.advanceTimersByTime(50);
+    }
+    vi.advanceTimersByTime(INVALIDATE_WINDOW_MS);
+    // About one per window, never one per frame.
+    expect(refreshes()).toBeLessThanOrEqual(30_000 / INVALIDATE_WINDOW_MS + 2);
+    expect(refreshes()).toBeGreaterThanOrEqual(30_000 / INVALIDATE_WINDOW_MS - 1);
   });
 
-  it('goes live on open and paused on close', () => {
-    const { result } = renderHook(() => useExecutionWebSocket(), { wrapper });
-    act(() => {
-      window.dispatchEvent(new CustomEvent('realtime-ws-open'));
-    });
-    expect(result.current.isConnected).toBe(true);
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent('realtime-ws-close'));
-    });
-    expect(result.current.isConnected).toBe(false);
-    expect(result.current.showPausedIndicator).toBe(true);
+  it('reuses a refetch in flight instead of cancelling and restarting it', () => {
+    renderHook(() => useExecutionWebSocket());
+    handlers().onMessage();
+    for (const call of invalidateMock.mock.calls) {
+      expect(call[1]).toEqual({ cancelRefetch: false });
+    }
   });
 
-  it('ignores non-execution messages', () => {
-    const { result } = renderHook(() => useExecutionWebSocket(), { wrapper });
-    act(() => {
-      window.dispatchEvent(new CustomEvent('realtime-ws-open'));
-      window.dispatchEvent(
-        new CustomEvent('theme-ws-message', { detail: { type: 'ThemeUpdated' } })
-      );
-    });
-    // Still live; a non-execution message doesn't flip resilience state.
-    expect(result.current.isConnected).toBe(true);
+  it('never holds back a resubscribe, which may have missed frames', () => {
+    renderHook(() => useExecutionWebSocket());
+    handlers().onMessage();
+    handlers().onResubscribe();
+    expect(refreshes()).toBe(2);
+  });
+
+  it('drops a scheduled refresh when the page goes away', () => {
+    const { unmount } = renderHook(() => useExecutionWebSocket());
+    handlers().onMessage();
+    handlers().onMessage(); // scheduled for the end of the window
+    unmount();
+    vi.advanceTimersByTime(INVALIDATE_WINDOW_MS);
+    expect(refreshes()).toBe(1);
   });
 });

@@ -38,6 +38,9 @@ class SageMakerObserved(Observed):
     endpoint_status: str | None = None
     endpoint_config_name: str | None = None
     failure_kind: FailureKind | None = None
+    #: A ``Creating`` endpoint that started no instance within its launch deadline: a
+    #: ``waiting_for_capacity`` failure the dispatcher also deletes the endpoint for.
+    capacity_stall: bool = False
     #: Physical names of planned resources that exist (a ``Failed`` endpoint does not count).
     present: list[str] = Field(default_factory=list)
     #: Every scaling policy of the plan exists.

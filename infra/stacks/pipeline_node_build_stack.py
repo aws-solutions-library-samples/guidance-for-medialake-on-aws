@@ -145,9 +145,9 @@ class PipelineNodeBuildStack(Stack):
 
     The stack:
 
-    1. Resolves the pipeline-data S3 bucket name from SSM (published by
+    1. Resolves the runtime-data S3 bucket name from SSM (published by
        ``DataPlaneStack`` via
-       :meth:`constants.SSMPaths.pipeline_data_bucket_name`).
+       :meth:`constants.SSMPaths.runtime_data_bucket_name`).
     2. Bundles the repository root as an :class:`aws_s3_assets.Asset`,
        scoped to the exclude list on
        :attr:`PipelineNodeBuild._DEFAULT_ASSET_EXCLUDES`.
@@ -172,10 +172,10 @@ class PipelineNodeBuildStack(Stack):
             raise ValueError("PipelineNodeBuildStackProps is required")
         self._props = props
 
-        # 1. Resolve the pipeline-data bucket name from SSM and import it.
+        # 1. Resolve the runtime-data bucket name from SSM and import it.
         artifact_bucket_name = ssm.StringParameter.value_for_string_parameter(
             self,
-            SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment),
+            SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment),
         )
         artifact_bucket = s3.Bucket.from_bucket_name(self, "ArtifactBucket", artifact_bucket_name)
 

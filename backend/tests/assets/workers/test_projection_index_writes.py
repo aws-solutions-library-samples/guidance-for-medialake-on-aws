@@ -260,13 +260,13 @@ class TestBothKindsWriteTheDeclaredAccessDimensions:
                 "tenant_id": "t1",
                 "asset_id": "a1",
                 "projects": ["p1"],
-                "collections": ["c1"],
                 "sensitivity": "restricted",
             }
         )
         # Assets have no sensitivity level any more, so a stale core attribute is
-        # never projected as a classification.
-        assert doc["access"] == {"project_ids": ["p1"], "collection_ids": ["c1"]}
+        # never projected as a classification. Collection membership is not part of the
+        # envelope: it is the top-level `collection_ids`.
+        assert doc["access"] == {"project_ids": ["p1"]}
 
     def test_every_key_the_asset_document_writes_is_mapped(self):
         """The regression that matters: an unmapped key is silently unindexed."""
@@ -277,7 +277,6 @@ class TestBothKindsWriteTheDeclaredAccessDimensions:
                 "tenant_id": "t1",
                 "asset_id": "a1",
                 "projects": ["p1"],
-                "collections": ["c1"],
                 "sensitivity": "restricted",
             }
         )
@@ -286,7 +285,7 @@ class TestBothKindsWriteTheDeclaredAccessDimensions:
     def test_every_key_the_segment_document_writes_is_mapped(self):
         from domain.access_envelope import build_access_envelope
 
-        envelope = build_access_envelope(projects=["p1"], collections=["c1"])
+        envelope = build_access_envelope(projects=["p1"])
         assert set(envelope) <= self._mapped_dimensions()
 
     def test_the_segment_envelope_no_longer_writes_the_undeclared_keys(self):
@@ -295,7 +294,7 @@ class TestBothKindsWriteTheDeclaredAccessDimensions:
         as unmapped."""
         from domain.access_envelope import build_access_envelope
 
-        envelope = build_access_envelope(projects=["p1"], collections=["c1"])
+        envelope = build_access_envelope(projects=["p1"])
         for dead_key in ("tenant_id", "asset_id", "status", "sensitivity"):
             assert dead_key not in envelope
 
@@ -311,11 +310,10 @@ class TestBothKindsWriteTheDeclaredAccessDimensions:
                 "tenant_id": "t1",
                 "asset_id": "a1",
                 "projects": ["p1", "p2"],
-                "collections": ["c1"],
                 "sensitivity": "internal",
             }
         )
-        segment_envelope = build_access_envelope(projects=["p1", "p2"], collections=["c1"])
+        segment_envelope = build_access_envelope(projects=["p1", "p2"])
         assert asset_doc["access"] == segment_envelope
 
     def test_absent_dimensions_are_omitted_not_written_empty(self):

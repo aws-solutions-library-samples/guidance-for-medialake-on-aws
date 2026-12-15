@@ -13,9 +13,9 @@ const navigate = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 const m = vi.hoisted(() => ({
   bulkAdd: vi.fn(async () => ({
-    added: { count: 1, items: [] },
-    skipped: { count: 0, items: [] },
-    failed: { count: 0, items: [] },
+    summary: { added: 1, removed: 0, skipped: 0, failed: 0 },
+    results: [],
+    items: [],
   })),
 }));
 const view = vi.hoisted(() => ({
@@ -85,10 +85,10 @@ vi.mock('../api/runGroups', () => ({
 }));
 vi.mock('@/features/collections/api', () => ({
   useCollections: () => ({
-    data: [{ collectionId: 'col-1', name: 'Reel', assetCount: 0 }],
+    data: [{ id: 'col-1', name: 'Reel', counts: { itemCount: 0 } }],
     isLoading: false,
   }),
-  useBulkAddItemsToCollection: () => ({ mutateAsync: m.bulkAdd }),
+  useAddItems: () => ({ mutateAsync: m.bulkAdd }),
 }));
 vi.mock('../components/PipelinePicker', () => ({
   PipelinePicker: ({
@@ -230,7 +230,7 @@ describe('AssetBinPanel mixed assets and entities', () => {
     await waitFor(() => expect(m.bulkAdd).toHaveBeenCalledTimes(1));
     expect(m.bulkAdd).toHaveBeenCalledWith({
       collectionId: 'col-1',
-      items: [{ ref: { kind: 'asset', assetId: 'shared-id' } }],
+      data: { items: [{ kind: 'asset', assetId: 'shared-id' }] },
     });
   });
 

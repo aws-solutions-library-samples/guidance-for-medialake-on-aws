@@ -84,6 +84,7 @@ def api(monkeypatch):
         "tams-cuts": declaration.declaration_of(cut_sources_template()),
         "tams-events": declaration.declaration_of(template("tams", "1.0.0")),
         "s3": declaration.declaration_of(template("s3", "1.0.0")),
+        "box": declaration.declaration_of(template("box", "1.0.0")),
     }
     repository = MagicMock()
     repository.get_connector.return_value = dict(CONNECTOR)

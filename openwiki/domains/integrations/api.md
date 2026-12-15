@@ -39,11 +39,13 @@ hand. The permission each route requires is defined in
 | PATCH | `/integrations/<integration_id>` | Update integration with optimistic locking. | path: `integration_id`<br>body: `UpdateIntegrationRequest` | 200; standard envelope |
 | DELETE | `/integrations/<integration_id>` | Soft-delete integration and schedule secret deletion. | path: `integration_id` | 200; standard envelope |
 | GET | `/integrations/<integration_id>/audit` | Query audit logs for a specific integration. | path: `integration_id`<br>query: `cursor` | defined by return path; delegated/direct |
+| POST | `/integrations/<integration_id>/oauth/authorize` | Start a sign-in; the caller opens the returned ``authorizeUrl``. | path: `integration_id`<br>body: `StartSignInRequest` | 200; standard envelope |
 | POST | `/integrations/<integration_id>/resolve` | Resolve an integration id → secret ARN for a consumer service. | path: `integration_id` | 200; standard envelope |
 | POST | `/integrations/<integration_id>/reveal` | Return the decrypted credential values for an integration. | path: `integration_id` | 200; standard envelope |
 | POST | `/integrations/<integration_id>/rotate` | Rotate integration credentials. | path: `integration_id`<br>body: `RotateCredentialsRequest` | 200; standard envelope |
 | POST | `/integrations/<integration_id>/test` | Test an integration's connection with its provider's probe. | path: `integration_id`<br>body: `TestConnectionRequest` | 200; standard envelope |
 | GET | `/integrations/audit` | Query all audit logs for the tenant. | query: `cursor` | defined by return path; delegated/direct |
+| POST | `/integrations/oauth/complete` | Finish a sign-in with the one-time ``code`` and the ``state`` it came with. | body: `CompleteSignInRequest` | 200; standard envelope |
 | POST | `/integrations/resolve` | Resolve an integration *name* → secret ARN. | body: `ResolveByNameRequest` | 200; standard envelope |
 | GET | `/integrations/sfn-targets` | List registered SFN targets for the tenant. | none | 200; standard envelope |
 | POST | `/integrations/sfn-targets` | Register an external SFN target (admin only). | body: `RegisterSfnTargetRequest` | 201; standard envelope |
@@ -225,6 +227,39 @@ Implementation result: `paginated_response(items=items, next_cursor=next_cursor,
 </details>
 
 <details>
+<summary><code>POST /integrations/&lt;integration_id&gt;/oauth/authorize</code> — request/response example</summary>
+
+Source: `backend/src/integrations/api/routes/oauth_sign_in.py`
+
+**Request**
+
+```http
+POST /integrations/integration-id-123/oauth/authorize HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"redirectUri":"<redirect_uri>"}
+```
+
+Body model: `StartSignInRequest` from `backend/src/integrations/api/routes/oauth_sign_in.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'authorizeUrl': started.authorize_url, 'expiresAt': started.expires_at.isoformat()}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'authorizeUrl': started.authorize_url, 'expiresAt': started.expires_at.isoformat()}`.
+
+</details>
+
+<details>
 <summary><code>POST /integrations/&lt;integration_id&gt;/resolve</code> — request/response example</summary>
 
 Source: `backend/src/integrations/api/routes/resolve_credential.py`
@@ -369,6 +404,39 @@ Content-Type: application/json
 ```
 
 Implementation result: `paginated_response(items=items, next_cursor=next_cursor, has_more=next_cursor is not None, page_siz…`.
+
+</details>
+
+<details>
+<summary><code>POST /integrations/oauth/complete</code> — request/response example</summary>
+
+Source: `backend/src/integrations/api/routes/oauth_sign_in.py`
+
+**Request**
+
+```http
+POST /integrations/oauth/complete HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"code":"<code>","state":"<state>"}
+```
+
+Body model: `CompleteSignInRequest` from `backend/src/integrations/api/routes/oauth_sign_in.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'integrationId': done.integration_id, 'account': {'id': done.account.id, 'login': done.account.log\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'integrationId': done.integration_id, 'account': {'id': done.account.id, 'login': done.account.log…`.
 
 </details>
 

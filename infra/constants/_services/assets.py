@@ -59,6 +59,9 @@ class AssetService:
         # A representation version's history row removed or marked unrestorable; the
         # document carries no version history.
         "RepresentationVersionPruned",
+        # The tenant erasure worker's acknowledgement to Audit; the tenant's documents
+        # are erased by the Indexes domain, so nothing is left to rebuild.
+        "TenantDataErased",
     )
 
     #: The ``index_assets`` rule's ``detail-type`` list. Kept sorted; the mirror test

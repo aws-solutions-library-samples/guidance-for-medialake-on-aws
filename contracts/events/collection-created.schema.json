@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-created.schema.json",
+  "title": "CollectionCreated",
+  "description": "Emitted by the Collections relay from the table stream when a collection is created. Carries ids, the owner, the type and the row version; consumers (Audit, pipeline triggers) read anything else from the API. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionCreated"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "version",
+        "owner"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The core row's optimistic-lock version. Consumers apply last-writer-wins on it."
+        },
+        "owner": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "The owner. kind is user, team or tenant; id is that user, team or tenant id.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "tenant"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "parent_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Parent collection id; null for a root."
+        },
+        "type_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Collection type id; null when untyped."
+        },
+        "performed_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -875,7 +875,7 @@ def _repaired_source(ctx: NodeContext, source, log):
     if not plan.needed:
         return source, None
 
-    bucket = ctx.data_bucket or os.environ.get("MEDIA_ASSETS_BUCKET", "")
+    bucket = ctx.data_bucket
     token = hashlib.sha256(f"{source.s3_uri}:{etag}".encode()).hexdigest()[:16]
     key = (
         f"{ctx.execution_prefix.rstrip('/')}/nodes/{ctx.instance_id}/repaired-source/"
@@ -1005,12 +1005,9 @@ def _resolve_output_location(ctx: NodeContext, _source) -> tuple[str, str]:
     run's execution prefix, keeping the transcode working area transient
     (the managed copy + register happens against those keys).
     """
-    bucket = ctx.data_bucket or os.environ.get("MEDIA_ASSETS_BUCKET", "")
+    bucket = ctx.data_bucket
     if not bucket:
-        msg = (
-            "Cannot determine output bucket: NodeContext.data_bucket is empty "
-            "and MEDIA_ASSETS_BUCKET is not set."
-        )
+        msg = "Cannot determine output bucket: NodeContext.data_bucket is empty."
         raise ValueError(msg)
     prefix = f"{ctx.execution_prefix.rstrip('/')}/nodes/{ctx.instance_id}/mediaconvert"
     return bucket, prefix

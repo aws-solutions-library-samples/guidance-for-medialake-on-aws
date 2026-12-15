@@ -26,8 +26,8 @@ sources:
 provenance:
   extracted:
   - '2 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '3 event class(es) defined in domain/events.py; 2 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
-  - 'Emission mechanisms detected: direct_publish_event_class, publish_event(variable).'
+  - '3 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - 'Emission mechanisms detected: none detected via known patterns, publish_event(variable).'
   - 'CDK detail_type patterns in the service stack: TenantDataErased, TenantDeletionRequested.'
   - 'DynamoDB table_name values declared in the service stack: "audit", ColdTier.AUDIT_EVENTS_TABLE.'
   - '5 worker directory/directories with handler.py.'
@@ -71,7 +71,7 @@ bus, the workers that write the stores, and the erasure worker that reads and wr
 `AuditServiceStack` deploys the service. The Audit API (`backend/src/audit/api/`) serves every
 route under `/audit` in one function behind the shared REST API. The API function and the four
 Lambda workers `index_audit_events`, `retry_index`, `purge_old_events` and `deprovision_tenant` run with
-the shared activity-audit role. Only the API, `index_audit_events` and `retry_index` call OpenSearch.
+the shared activity-audit role. Only the API, `index_audit_events`, `retry_index` and `deprovision_tenant` (tenant erasure) call OpenSearch.
 The archiver runs with its own role, has no OpenSearch access and does not use the audit table.
 
 ## Workers
@@ -92,8 +92,8 @@ both write to the `audit-index-retry` queue.
 | Store | Declared as | Used by |
 |---|---|---|
 | Audit table | DynamoDB table `audit`, customer-managed KMS key, no time-to-live attribute | The API and every worker except the archiver |
-| `audit-logs` index | Aliases `audit-logs-write` and `audit-logs-read`, lifecycle policy `audit-logs-policy` | Ingest and retry workers write; the API reads |
-| `activity-logs` index | Alias `activity-logs-write`, lifecycle policy `activity-logs-policy` | Ingest and retry workers write |
+| `audit-logs` index | Aliases `audit-logs-write` and `audit-logs-read`, lifecycle policy `audit-logs-policy` | Ingest and retry workers write; the API reads; the erasure worker deletes a deleted tenant's documents |
+| `activity-logs` index | Alias `activity-logs-write`, lifecycle policy `activity-logs-policy` | Ingest and retry workers write; the erasure worker deletes a deleted tenant's documents |
 | Iceberg `events` table | S3 Tables, audit namespace, schema in `backend/src/audit/infra/cold_mappings.py` | The archiver writes; the erasure worker deletes |
 
 The data model and retention of each store are in [overview](overview.md#data-model).
@@ -120,13 +120,13 @@ Every section from here to the end of the page is derived from the code by
 
 Defined in `domain/events.py` (3): `FgacDenial`, `TenantDataErased`, `TenantErasureVerified`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (2): `TenantDataErased`, `TenantErasureVerified`.
+No direct `publish_event(Class(...))` call was found.
 
 > Emission also uses indirection (publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 
 ## Consumed events (registry)
 
-`contracts/consumers.json` registers this domain as consuming: `agent-audit-recorded`. Corroborate with the domain CDK rule before treating as live.
+`contracts/consumers.json` registers this domain as consuming: `agent-audit-recorded`, `collection-created`, `collection-deleted`, `collection-grant-revoked`, `collection-granted`, `collection-item-added`, `collection-item-removed`, `collection-owner-changed`, `collection-purged`, `collection-recovered`, `collection-updated`. Corroborate with the domain CDK rule before treating as live.
 
 ## CDK EventBridge detail-type patterns
 
@@ -140,9 +140,9 @@ Literal/symbolic patterns from the service stack; symbolic constants are not rew
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (4)
+## Python domain modules (5)
 
-`erasure_verification`, `events`, `exceptions`, `models`
+`erasure_records`, `erasure_verification`, `events`, `exceptions`, `models`
 
 ## DynamoDB tables (declared in service stack)
 

@@ -5,6 +5,9 @@
  * a filterable list plus a detail view with the full credential lifecycle —
  * connection test (the provider's probe and what it checked), rotate, edit,
  * delete, and the audit trail.
+ *
+ * `?integration=<id>` opens that integration's detail (where Connect / Reconnect is), so a
+ * notice about a lost sign-in can link straight to it.
  */
 
 import { useMemo, useState } from 'react';
@@ -21,7 +24,7 @@ import {
   Dialog,
 } from '@/shared/components/ui/primitives';
 import { FeatureErrorBoundary } from '@/shared/components/errors';
-import { Plus, Plug, RotateCw, Trash2, Pencil } from 'lucide-react';
+import { Plus, Plug, RotateCw, Trash2, Pencil, LogIn } from 'lucide-react';
 import { IntegrationsTable } from './IntegrationsTable';
 import {
   IntegrationFilterBar,
@@ -37,7 +40,12 @@ import {
   RotateCredentialsDialog,
   EditIntegrationDialog,
 } from '@/shared/components/integrations';
-import { useTestConnection, useDeleteIntegration, useIntegration } from '../api';
+import {
+  useTestConnection,
+  useDeleteIntegration,
+  useIntegration,
+  useStartOAuthSignIn,
+} from '../api';
 import { toast } from '@/shared/toast';
 import type { ConnectionTestResult, Integration, IntegrationFilters } from '../types';
 import type { BadgeVariant } from '@/shared/components/ui/primitives/Badge';
@@ -59,15 +67,38 @@ function getHealthVariant(health: string): BadgeVariant {
 
 // Component
 
-export function IntegrationsPage() {
+export interface IntegrationsPageProps {
+  /** The integration to open (`?integration=<id>`); its detail is read by id. */
+  integrationId?: string;
+  /** Called with the integration opened, or null on Back, so the address can follow. */
+  onIntegrationChange?: (integrationId: string | null) => void;
+}
+
+export function IntegrationsPage({
+  integrationId,
+  onIntegrationChange,
+}: IntegrationsPageProps = {}) {
   const { t } = useI18n(['integrations', 'common']);
 
   const [selectedIntegration, setSelectedIntegration] = useState<Integration | null>(null);
+  // Back from the linked integration: the list, even while the address still names it.
+  const [linkDismissed, setLinkDismissed] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [filters, setFilters] = useState<IntegrationFilterValues>(EMPTY_FILTERS);
+  const linkedId = linkDismissed ? null : (integrationId ?? null);
+  const linkedQuery = useIntegration(linkedId);
+  const linked = linkedId ? (linkedQuery?.data ?? null) : null;
+  const shown = selectedIntegration ?? linked;
 
-  const handleSelect = (integration: Integration) => setSelectedIntegration(integration);
-  const handleBack = () => setSelectedIntegration(null);
+  const handleSelect = (integration: Integration) => {
+    setSelectedIntegration(integration);
+    onIntegrationChange?.(integration.integrationId);
+  };
+  const handleBack = () => {
+    setSelectedIntegration(null);
+    setLinkDismissed(true);
+    onIntegrationChange?.(null);
+  };
 
   // Type/status go to the API; the free-text search is applied client-side by the
   // table (the list endpoint has no name query).
@@ -83,11 +114,9 @@ export function IntegrationsPage() {
       {({ reset }) => (
         <FeatureErrorBoundary feature="Integrations" onReset={reset}>
           <div className="mx-auto max-w-screen-2xl px-6 py-6 space-y-6">
-            {selectedIntegration && (
-              <IntegrationDetail integration={selectedIntegration} onBack={handleBack} t={t} />
-            )}
+            {shown && <IntegrationDetail integration={shown} onBack={handleBack} t={t} />}
 
-            {!selectedIntegration && (
+            {!shown && (
               <Surface variant="panel">
                 <Surface.Header>
                   <div className="flex items-center justify-between">
@@ -146,6 +175,7 @@ function IntegrationDetail({
 
   const deleteIntegration = useDeleteIntegration();
   const testConnection = useTestConnection();
+  const startSignIn = useStartOAuthSignIn();
 
   // The row captured at selection time goes stale the moment an edit or rotation
   // succeeds, so re-read the record and prefer the fresh copy. Without this the
@@ -158,6 +188,10 @@ function IntegrationDetail({
   const statusKey = current.status.toUpperCase();
   const typeKey = current.type.toUpperCase();
   const authKey = current.authMethod.toUpperCase();
+  const isOAuth = current.authMethod === 'oauth2_authorization_code';
+  const authorization = current.oauthState?.authorizationStatus;
+  const connected = authorization === 'authorized';
+  const lost = !!authorization && authorization !== 'authorized' && authorization !== 'pending';
 
   const handleTestConnection = () => {
     testConnection.mutate(
@@ -177,6 +211,23 @@ function IntegrationDetail({
           }
         },
         onError: () => toast.error(t('ERRORS.CHECK_ACCESS_FAILED')),
+      }
+    );
+  };
+
+  // The provider's own sign-in page takes over the tab; it returns to the callback page.
+  const handleConnect = () => {
+    startSignIn.mutate(
+      { id: integration.integrationId },
+      {
+        onSuccess: ({ authorizeUrl }) => {
+          if (new URL(authorizeUrl).protocol !== 'https:') {
+            toast.error(t('ERRORS.CONNECT_FAILED'));
+            return;
+          }
+          window.location.assign(authorizeUrl);
+        },
+        onError: () => toast.error(t('ERRORS.CONNECT_FAILED')),
       }
     );
   };
@@ -229,6 +280,19 @@ function IntegrationDetail({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {/* Signing in again is always offered: it is how an integration gets the
+                  provider's current scopes, or moves to a fresh grant. */}
+              {isOAuth && (
+                <Button
+                  variant={connected ? 'ghost' : 'primary'}
+                  size="sm"
+                  onPress={handleConnect}
+                  isDisabled={startSignIn.isPending}
+                >
+                  <LogIn className="w-4 h-4 mr-1" />
+                  {connected || lost ? t('ACTIONS.RECONNECT') : t('ACTIONS.CONNECT')}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -284,6 +348,19 @@ function IntegrationDetail({
                       <RotationBadge integration={current} />
                     </div>
                   </DetailField>
+                  {isOAuth && (
+                    <DetailField label={t('DETAIL.AUTHORIZATION')}>
+                      <Badge variant={connected ? 'success' : lost ? 'danger' : 'default'}>
+                        {connected
+                          ? current.oauthState?.account?.login
+                            ? t('DETAIL.CONNECTED_AS', { login: current.oauthState.account.login })
+                            : t('DETAIL.CONNECTED')
+                          : lost
+                            ? t('DETAIL.AUTHORIZATION_LOST')
+                            : t('DETAIL.NOT_CONNECTED')}
+                      </Badge>
+                    </DetailField>
+                  )}
                   <DetailField label={t('COLUMNS.HEALTH')}>
                     <Badge variant={getHealthVariant(current.health.status)}>
                       {t(`common:HEALTH.BAND.${healthKey}`)}

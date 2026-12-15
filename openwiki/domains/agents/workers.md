@@ -121,7 +121,7 @@ dead-letter queue engage.
 
 When a terminal run's row expires, the dispatcher forwards the removal. The archiver first drops
 the record when the tenant's `ERASED#` marker stands. It then writes the run's tombstone, so the
-documents route keeps answering `retained: false`, and last deletes `runs/{tenantId}/{runId}/`
+documents route keeps answering `retained: false`, and last deletes `agent-runs/{tenantId}/{runId}/`
 from the run store. A crash between the steps leaves content behind and never a run without a
 tombstone. No cold write happens here, because the run reached the invocation export while it
 ran.
@@ -134,13 +134,15 @@ in this order, and each step is idempotent:
 
 1. Writes the `ERASED#` marker, which stops the run archiver from accepting the tenant's runs.
 2. Deletes the tenant's partitions in the agents table.
-3. Deletes the run store objects under `runs/{tenantId}/`.
+3. Deletes the run store objects under `agent-runs/{tenantId}/`.
 4. Deletes the tenant's rows in the invocation cold export.
 5. Deletes the tenant's rows in the cost cold tier.
 6. Deletes the tenant's AgentCore Memory events and records.
 
-It then publishes exactly one `TenantDataErased` event with `domain` set to `agents`. A cold
-store with no workgroup configured is skipped.
+It then publishes exactly one `TenantDataErased` event with `domain` set to `agents`, through
+`shared_utilities.events.publish_detail` so it reaches the EventsV2 bus audit listens on. A bus
+that does not accept the event fails the record, which retries. A cold store with no workgroup
+configured is skipped.
 
 ## Interfaces
 

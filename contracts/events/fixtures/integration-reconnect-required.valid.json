@@ -1,0 +1,21 @@
+{
+  "detail-type": "IntegrationReconnectRequired",
+  "source": "media-lake.connectors",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "integration_id": "int-0123456789ab",
+    "integration_name": "example-box",
+    "provider": "box",
+    "reason": "invalid_grant",
+    "account_login": "user@example.com",
+    "occurred_at": "2026-12-03T10:16:00Z",
+    "connector_count": 2,
+    "connectors": [
+      { "connector_id": "con-0123456789ab", "name": "Marketing footage" },
+      { "connector_id": "con-ba9876543210", "name": "Press kit" }
+    ],
+    "event_id": "reconnect:evt-01J8Z4K2QZ",
+    "timestamp": "2026-12-03T10:16:01Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

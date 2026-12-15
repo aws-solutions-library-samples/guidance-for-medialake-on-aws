@@ -62,6 +62,8 @@ _NODE_FIELDS = (
     "parent_execution_id",
     "environment_slug",
     "is_test",
+    # The file the run worked on, so a chain's cards can be told apart by it.
+    "subject_name",
 )
 
 

@@ -1,42 +1,50 @@
 /**
  * Collection Restriction Rules
  *
- * Defines instance-level restrictions for Collection resources.
- * Grant logic is handled by definePermissionSetRules (permission-set-driven).
+ * Grant logic is handled by definePermissionSetRules (permission-set-driven, type level).
+ * These are the instance-level restrictions, keyed on what the API reports about the caller
+ * on one collection (`myPermission`), not on a visibility field:
  *
- * Visibility-based read access and member management are now granted
- * via permission sets using sub-resource subjects (CollectionMember, CollectionItem).
+ * - `myLevel` (viewer, contributor, editor, admin, owner) comes from grants, inheritance,
+ *   ownership and team roles, all resolved by the server's one access rule.
+ * - `canDelete` is true only for the owner, the owning team's admin and a tenant admin.
+ *   A grant never confers it.
+ *
+ * The thresholds mirror `auth/custom_authorizer/collection_access.py`: contributor adds and
+ * removes items, editor edits and writes rules, admin manages grants. The rules are
+ * cannot-only and fail closed: an instance without `myLevel` matches every `$nin` and so is
+ * refused. Reading needs no restriction, because the server returns only readable collections.
+ *
+ * The sub-resource subjects (CollectionItem, CollectionRule, CollectionGrant) are matched
+ * with instances whose `__typename` is that subject; see `asSubject` in the hook.
  */
 
 import type { AbilityBuilder } from '@casl/ability';
-import { Actions, Subjects, CollectionVisibility } from '../constants';
-import type { MediaLakeUser, AppAbility } from '../types';
+import { Actions, Subjects, COLLECTION_LEVELS_ALLOWED } from '../constants';
+import type { AppAbility } from '../types';
 
-/**
- * Defines collection restriction rules (cannot-only).
- *
- * These restrictions enforce visibility constraints on collections.
- *
- * @param builder - The ability builder to define rules on
- * @param user - The user to define rules for
- */
-export function defineCollectionRestrictions(
-  builder: AbilityBuilder<AppAbility>,
-  user: MediaLakeUser
-): void {
+export function defineCollectionRestrictions(builder: AbilityBuilder<AppAbility>): void {
   const { cannot } = builder;
-  const { tenantId, userId } = user;
+  const notAllowed = (levels: readonly string[]) => ({ myLevel: { $nin: [...levels] } });
 
-  // Private collections cannot be read by non-owners
-  cannot(Actions.READ, Subjects.COLLECTION, {
-    tenantId,
-    visibility: CollectionVisibility.PRIVATE,
-  });
+  // Edit the collection, move it, change its metadata and cover.
+  cannot(Actions.UPDATE, Subjects.COLLECTION, notAllowed(COLLECTION_LEVELS_ALLOWED.edit));
 
-  // Re-allow owners to read their own private collections
-  // (this is a grant that overrides the restriction above)
-  builder.can(Actions.READ, Subjects.COLLECTION, {
-    tenantId,
-    ownerId: userId,
-  });
+  // Delete and recover are never derived from a grant.
+  cannot(Actions.DELETE, Subjects.COLLECTION, { canDelete: { $ne: true } });
+
+  // Items: contributor and up.
+  cannot(Actions.ADD, Subjects.COLLECTION_ITEM, notAllowed(COLLECTION_LEVELS_ALLOWED.contribute));
+  cannot(
+    Actions.REMOVE,
+    Subjects.COLLECTION_ITEM,
+    notAllowed(COLLECTION_LEVELS_ALLOWED.contribute)
+  );
+
+  // Rules: editor and up.
+  cannot(Actions.WRITE, Subjects.COLLECTION_RULE, notAllowed(COLLECTION_LEVELS_ALLOWED.edit));
+
+  // Grants: admin and up.
+  cannot(Actions.ADD, Subjects.COLLECTION_GRANT, notAllowed(COLLECTION_LEVELS_ALLOWED.share));
+  cannot(Actions.REMOVE, Subjects.COLLECTION_GRANT, notAllowed(COLLECTION_LEVELS_ALLOWED.share));
 }

@@ -39,7 +39,7 @@ spec:
     # so a 10-minute 24 fps clip (14,400 frames) is ~5-9 h at half and ~35-50 min
     # at quarter. `half` is the quality default (a 4K mezzanine from 8K); choose
     # `quarter` (2K from 8K, 1440p from 6K — still above the 1080p proxy) when
-    # turnaround matters more than a 4K master. Phase 2 (GPU) removes the trade.
+    # turnaround matters more than a 4K master. GPU processing, when added, removes the trade.
     - name: prores_profile
       type: string
       required: false

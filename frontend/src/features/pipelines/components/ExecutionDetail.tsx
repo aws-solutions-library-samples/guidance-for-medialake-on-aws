@@ -4,16 +4,22 @@
  * Simplified V1.0 implementation with basic step display.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
-import { ArrowLeft, ArrowUpRight, ChevronRight, GitBranch, Network } from 'lucide-react';
-import { Surface, Badge, Spinner } from '@/shared/components/ui/primitives';
+import { ArrowLeft, ArrowUpRight, ChevronRight, GitBranch, Network, X } from 'lucide-react';
+import { Surface, Badge, Button, Spinner, Switch } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
-import { formatDateTime } from '@/shared/utils';
-import { useExecution, useExecutionTimeline } from '../api/executions';
+import { formatElapsed } from '@/shared/utils/format';
+import {
+  useBranchesTaken,
+  useExecution,
+  useExecutionSnapshot,
+  useExecutionTimeline,
+} from '../api/executions';
+import { useAssetTitles } from '@/features/entities/api/assetTitles';
 import { ExecutionStatusBadge } from './ExecutionStatusBadge';
-import { StepTimeline } from './StepTimeline';
+import { StepTimeline, type TimelineFocus } from './StepTimeline';
 import { usePipelinePermissions } from '@/authorization/hooks/usePipelinePermissions';
 import { ExecutionCostPanel } from './ExecutionCostPanel';
 import { StepErrorDisplay } from './StepErrorDisplay';
@@ -21,6 +27,14 @@ import { ExecutionErrorMessage } from './ExecutionErrorMessage';
 import { StepInspectorPanel } from './StepInspectorPanel';
 import { InvolvedAssets, type AssetRef } from './InvolvedAssets';
 import { childExecutionIdForStep } from './executionDetailModel';
+import {
+  branchLabelFor,
+  countInternalSteps,
+  formatRunTimestamp,
+  rootFailedStep,
+  stepMetaFromConfiguration,
+  visibleSteps,
+} from './runStepModel';
 import type { TimelineEntry } from '../types';
 
 /** Step statuses that surface failure legibility (error class + logs). */
@@ -67,6 +81,12 @@ interface ExecutionDetailProps {
    * subject and its registrations are the point.
    */
   scopedAssetId?: string;
+  /**
+   * Close the panel hosting this view. When given, the header carries a close
+   * button — a drawer could otherwise only be left with Escape or a click on the
+   * backdrop, neither of which is visible on the screen.
+   */
+  onClose?: () => void;
 }
 
 export function ExecutionDetail({
@@ -76,6 +96,7 @@ export function ExecutionDetail({
   stepName,
   tab,
   scopedAssetId,
+  onClose,
 }: ExecutionDetailProps) {
   // Composition drill-through: walking into a child execution
   // pushes onto this stack; the breadcrumb pops back to the parent. The child
@@ -97,6 +118,7 @@ export function ExecutionDetail({
       // opened; a child execution may register artifacts on entirely different
       // assets, and hiding their ids there would leave unlabelled rows.
       scopedAssetId={drillStack.length > 0 ? undefined : scopedAssetId}
+      onClose={onClose}
       isChildView={drillStack.length > 0}
       onDrillIn={(childId) => setDrillStack((s) => [...s, childId])}
       onDrillBack={() => setDrillStack((s) => s.slice(0, -1))}
@@ -117,6 +139,7 @@ function ExecutionDetailView({
   stepName,
   tab,
   scopedAssetId,
+  onClose,
   isChildView,
   onDrillIn,
   onDrillBack,
@@ -127,6 +150,54 @@ function ExecutionDetailView({
   // Poll the timeline while the run may still be in-flight; stop once terminal.
   const isLive = !!execution && !TERMINAL_STATUSES.has(execution.status);
   const { data: timeline, isLoading: timelineLoading } = useExecutionTimeline(executionId, isLive);
+  // The as-ran definition: it is what names a step the way the canvas does (the
+  // node's label rather than its alias) and says which steps are conditional.
+  const { data: snapshot } = useExecutionSnapshot(executionId);
+  const stepMeta = useMemo(
+    () => stepMetaFromConfiguration(snapshot?.configuration),
+    [snapshot?.configuration]
+  );
+  // Compiler plumbing (choice, join and error-handler states) is recorded like any
+  // other state. Hidden until asked for: it doubled the list without saying
+  // anything the authored steps do not.
+  const [showInternal, setShowInternal] = useState(false);
+  const internalCount = useMemo(() => countInternalSteps(timeline ?? []), [timeline]);
+  const branchStepNames = useMemo(
+    () =>
+      (timeline ?? [])
+        .filter((step) => (stepMeta.get(step.stepName)?.branches.length ?? 0) > 0)
+        .map((step) => step.stepName),
+    [timeline, stepMeta]
+  );
+  const branchesTaken = useBranchesTaken(execution?.pipelineId, executionId, branchStepNames);
+  const listedSteps = useMemo(
+    () =>
+      visibleSteps(timeline ?? [], showInternal).map((step) => {
+        const handle = branchesTaken.get(step.stepName);
+        if (!handle || step.branchTaken) return step;
+        return { ...step, branchTaken: branchLabelFor(stepMeta.get(step.stepName), handle) };
+      }),
+    [timeline, showInternal, branchesTaken, stepMeta]
+  );
+  // The file this run worked on. New runs carry its name; for an older run the
+  // input asset's title is read once, so the panel never shows only an id.
+  const inputAssetId = execution?.inputSubjects?.[0]?.assetId ?? execution?.involvedAssets?.[0];
+  const assetTitles = useAssetTitles(
+    execution && !execution.subjectName && inputAssetId ? [inputAssetId] : []
+  );
+  const fileName = execution?.subjectName ?? (inputAssetId ? assetTitles[inputAssetId] : undefined);
+  // A step the reader followed an Upstream link to: revealed, scrolled to and
+  // opened. The nonce lets the same step be asked for twice.
+  const [focus, setFocus] = useState<TimelineFocus | null>(null);
+  // Every step a link has landed on, with the nonce of its last landing. It
+  // keys that step's panel, so the panel opens on arrival and then STAYS as the
+  // reader left it when they follow another link onward.
+  const [landedOn, setLandedOn] = useState<Record<string, number>>({});
+  const goToStep = (name: string) => {
+    const nonce = (focus?.nonce ?? 0) + 1;
+    setFocus({ stepName: name, nonce });
+    setLandedOn((previous) => ({ ...previous, [name]: nonce }));
+  };
 
   if (isLoading) {
     return (
@@ -140,7 +211,16 @@ function ExecutionDetailView({
     return null;
   }
 
-  const hasFailed = execution.status === 'failed';
+  const hasFailed = execution.status === 'failed' || execution.status === 'timed_out';
+  // The step the run failed at, and that step's own error. The run-level message
+  // is the state machine's ("Node 'x' failed during execution."), which names the
+  // step but never the reason.
+  const failedStep = hasFailed
+    ? rootFailedStep(timeline ?? [], execution.failedStateName)
+    : undefined;
+  const failedStepLabel = failedStep
+    ? (stepMeta.get(failedStep.stepName)?.label ?? failedStep.stepName)
+    : undefined;
 
   // Involved assets: inputs (identity only) + catalog registrations. Fall
   // back to the flat involved-asset ids as inputs when the structured refs are
@@ -234,11 +314,41 @@ function ExecutionDetailView({
                   {t('PIPELINES.EXECUTIONS.DETAIL.VIEW_ON_CANVAS')}
                 </Link>
                 <ExecutionStatusBadge status={execution.status} />
+                {onClose && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                    onPress={onClose}
+                    aria-label={t('common:ACCESSIBILITY.CLOSE_PANEL')}
+                    data-testid="execution-detail-close"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                )}
               </div>
             </div>
           </Surface.Header>
           <Surface.Body>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+              {fileName && (
+                <div className="col-span-2">
+                  <dt className="text-text-secondary">{t('PIPELINES.EXECUTIONS.TABLE.FILE')}</dt>
+                  <dd className="mt-0.5 break-all text-text" data-testid="execution-file-name">
+                    {inputAssetId ? (
+                      <Link
+                        to="/assets/$assetId"
+                        params={{ assetId: inputAssetId }}
+                        className="text-primary hover:underline"
+                      >
+                        {fileName}
+                      </Link>
+                    ) : (
+                      fileName
+                    )}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-text-secondary">
                   {t('PIPELINES.EXECUTIONS.TABLE.EXECUTION_ID')}
@@ -270,21 +380,23 @@ function ExecutionDetailView({
               <div>
                 <dt className="text-text-secondary">{t('PIPELINES.EXECUTIONS.TABLE.STARTED')}</dt>
                 <dd className="text-text mt-0.5">
-                  {execution.startTime ? formatDateTime(execution.startTime) : '—'}
+                  {execution.startTime ? formatRunTimestamp(execution.startTime) : '—'}
                 </dd>
               </div>
               <div>
                 <dt className="text-text-secondary">{t('PIPELINES.EXECUTIONS.TABLE.DURATION')}</dt>
                 <dd className="text-text mt-0.5">
-                  {execution.durationSeconds != null ? `${execution.durationSeconds}s` : '—'}
+                  {execution.durationSeconds != null
+                    ? formatElapsed(execution.durationSeconds * 1000)
+                    : '—'}
                 </dd>
               </div>
             </dl>
           </Surface.Body>
         </Surface>
 
-        {/* Error details */}
-        {hasFailed && (execution.errorType || execution.errorMessage) && (
+        {/* Error details: the failed step and ITS error first. */}
+        {hasFailed && (failedStep || execution.errorType || execution.errorMessage) && (
           <Surface variant="card">
             <Surface.Header>
               <h3 className="text-base font-medium text-text">
@@ -293,7 +405,42 @@ function ExecutionDetailView({
             </Surface.Header>
             <Surface.Body>
               <dl className="space-y-2 text-sm">
-                {execution.errorType && (
+                {failedStep && (
+                  <div data-testid="execution-failed-step">
+                    <dt className="text-text-secondary">
+                      {t('PIPELINES.EXECUTIONS.DETAIL.FAILED_STEP')}
+                    </dt>
+                    <dd className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => goToStep(failedStep.stepName)}
+                        className="font-medium text-primary hover:underline"
+                        data-testid="execution-go-to-failed-step"
+                      >
+                        {failedStepLabel}
+                      </button>
+                      {failedStep.errorType && (
+                        <Badge variant="danger">{failedStep.errorType}</Badge>
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {failedStep?.errorMessage && (
+                  <div>
+                    <dt className="text-text-secondary">
+                      {t('PIPELINES.EXECUTIONS.DETAIL.ERROR_MESSAGE')}
+                    </dt>
+                    <dd className="mt-0.5" data-testid="execution-failed-step-message">
+                      <ExecutionErrorMessage
+                        raw={failedStep.errorMessage}
+                        outerErrorType={failedStep.errorType}
+                      />
+                    </dd>
+                  </div>
+                )}
+                {/* The run-level record. Shown in full when no step explains the
+                    failure; otherwise kept, smaller, as what the run itself reported. */}
+                {!failedStep?.errorMessage && execution.errorType && (
                   <div>
                     <dt className="text-text-secondary">
                       {t('PIPELINES.EXECUTIONS.DETAIL.ERROR_TYPE')}
@@ -303,7 +450,7 @@ function ExecutionDetailView({
                     </dd>
                   </div>
                 )}
-                {execution.errorMessage && (
+                {!failedStep?.errorMessage && execution.errorMessage && (
                   <div>
                     <dt className="text-text-secondary">
                       {t('PIPELINES.EXECUTIONS.DETAIL.ERROR_MESSAGE')}
@@ -317,6 +464,14 @@ function ExecutionDetailView({
                         raw={execution.errorMessage}
                         outerErrorType={execution.errorType}
                       />
+                    </dd>
+                  </div>
+                )}
+                {failedStep?.errorMessage && (execution.errorType || execution.errorMessage) && (
+                  <div className="text-xs text-text-secondary" data-testid="execution-run-error">
+                    <dt className="inline">{t('PIPELINES.EXECUTIONS.DETAIL.RUN_REPORTED')} </dt>
+                    <dd className="inline">
+                      {[execution.errorType, execution.errorMessage].filter(Boolean).join(': ')}
                     </dd>
                   </div>
                 )}
@@ -406,20 +561,36 @@ function ExecutionDetailView({
         {/* Step timeline — populated from SFN history. */}
         <Surface variant="card">
           <Surface.Header>
-            <h3 className="text-base font-medium text-text">
-              {t('PIPELINES.EXECUTIONS.DETAIL.STEPS')}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-medium text-text">
+                {t('PIPELINES.EXECUTIONS.DETAIL.STEPS')}
+              </h3>
+              {internalCount > 0 && (
+                <Switch
+                  isSelected={showInternal}
+                  onChange={setShowInternal}
+                  data-testid="show-internal-steps"
+                >
+                  <span className="text-xs text-text-secondary">
+                    {t('PIPELINES.EXECUTIONS.DETAIL.SHOW_INTERNAL_STEPS', { count: internalCount })}
+                  </span>
+                </Switch>
+              )}
+            </div>
           </Surface.Header>
           <Surface.Body>
             {timelineLoading ? (
               <div className="flex items-center justify-center py-6">
                 <Spinner size="md" />
               </div>
-            ) : timeline && timeline.length > 0 ? (
+            ) : listedSteps.length > 0 ? (
               <StepTimeline
-                steps={timeline}
+                steps={listedSteps}
+                stepMeta={stepMeta}
                 anchorStepName={stepName}
+                focus={focus}
                 renderRowBody={(step: TimelineEntry) => {
+                  const landed = landedOn[step.stepName];
                   const childExecutionId = childExecutionIdForStep(step);
                   const failed = FAILED_STEP_STATUSES.has(step.status);
                   const reusedFrom = step.reusedFromExecutionId;
@@ -438,11 +609,15 @@ function ExecutionDetailView({
                       {/* Logs, documents and upstream links for this step. Lazy:
                           nothing is fetched until the row is expanded. */}
                       <StepInspectorPanel
+                        // Remounted when a link lands here, so it opens: the
+                        // reader followed the link to read this step.
+                        key={landed !== undefined ? `landed-${landed}` : 'row'}
                         pipelineId={execution.pipelineId}
                         executionId={execution.executionId}
                         step={step}
-                        defaultOpen={step.stepName === stepName}
-                        defaultTab={tab}
+                        defaultOpen={landed !== undefined || step.stepName === stepName}
+                        defaultTab={landed !== undefined ? undefined : tab}
+                        onSelectStep={goToStep}
                       />
                       {/* "reused from" provenance: the
                           honest answer to "where did this output actually

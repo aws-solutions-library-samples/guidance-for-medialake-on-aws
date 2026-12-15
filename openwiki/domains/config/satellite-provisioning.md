@@ -76,7 +76,7 @@ manager publishes `SatelliteProvisioningFailed` with the failed step, and the ex
 | Step | Action |
 |---|---|
 | 1 | Assume the satellite's provisioning role (one hour) when the satellite has one; same-account satellites use the manager's own credentials. |
-| 2 | Create two buckets, `{prefix}-{env}-connector-artifacts-{account}-{region}` and `{prefix}-{env}-pipeline-io-{account}-{region}`. Each gets default encryption with SSE-S3 and a full public access block; a failure to set the block stops provisioning. |
+| 2 | Create two buckets, `{prefix}-{env}-artifacts-{account}-{region}` and `{prefix}-{env}-pipeline-io-{account}-{region}`. Each gets default encryption with SSE-S3 and a full public access block; a failure to set the block stops provisioning. |
 | 3 | Copy `latest.zip` of the `shared-utilities` layer from the primary artifact bucket and publish it as a Lambda layer for Python 3.13. A missing ZIP fails provisioning. |
 | 4 | Create the event bus `{prefix}-{env}-satellite-bus-{account}-{region}`. |
 | 5 | Create the forwarding dead-letter queue `…-satellite-fwd-dlq-…` with a 14-day retention, a 300-second visibility timeout and a queue policy that lets only the satellite's forwarding rule send to it. |

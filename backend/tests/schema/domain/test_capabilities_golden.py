@@ -1,4 +1,4 @@
-"""The capabilities document built from blocks matches the Phase-0 golden for system types.
+"""The capabilities document built from blocks matches the golden for system types.
 
 `fixtures/capabilities-system-types.golden.json` was captured while the legacy type seeder
 still existed (tasks.md): what `GET /schemas/capabilities` answered for `person`,
@@ -58,7 +58,8 @@ def document() -> dict:
 
 #: Families the golden predates. `representation` lists the fields of the seeded
 #: representation-scope blocks (the embedded facets), which the legacy seeder never had.
-_NEW_FAMILIES = {"representation"}
+#: The three production-model entity types were added to the seeded set afterwards.
+_NEW_FAMILIES = {"representation", "narrative-location", "character", "production-location"}
 
 
 def test_the_same_families_are_listed(document):

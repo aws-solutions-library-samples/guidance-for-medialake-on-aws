@@ -39,8 +39,17 @@ describe('formatMetadataValue', () => {
     expect(out).not.toContain('[object Object]');
   });
 
-  it('JSON-stringifies arrays', () => {
-    expect(formatMetadataValue(['a', 'b'])).toBe('["a","b"]');
+  it('renders a list of plain values as a list, not as JSON', () => {
+    expect(formatMetadataValue(['a', 'b'])).toBe('a, b');
+    expect(formatMetadataValue([1, true])).toBe('1, true');
+  });
+
+  it('renders an empty list as unset, like a missing value', () => {
+    expect(formatMetadataValue([])).toBe('—');
+  });
+
+  it('JSON-stringifies a nested array', () => {
+    expect(formatMetadataValue([{ role: 'Lead' }])).toBe('[{"role":"Lead"}]');
   });
 
   it('falls back to String() on a circular value rather than throwing', () => {

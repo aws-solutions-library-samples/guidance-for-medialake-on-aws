@@ -15,7 +15,7 @@ representation prefix and skip the copy. In practice:
 The rule now: stage every produced byte in the node's own step folder, then
 publish to the managed location by server-side copy, via
 ``S3Helpers.publish_managed_bytes`` / ``copy_to_managed``. The staged copy
-expires with the pipeline-data bucket's 90-day lifecycle; the managed copy stays
+expires with the runtime-data bucket's 90-day lifecycle; the managed copy stays
 canonical.
 
 Scope note: node version directories are immutable published artifacts, so these

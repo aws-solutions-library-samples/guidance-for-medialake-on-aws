@@ -101,7 +101,7 @@ beforeEach(() => {
         },
         () => now,
     );
-    store.mockResolvedValue({ bucket: 'b', key: 'tenants/t-1/jobs/job-1/media/image-0.webp' });
+    store.mockResolvedValue({ bucket: 'b', key: 'models/t-1/jobs/job-1/media/image-0.webp' });
     mint.mockResolvedValue('https://hooks.example.com/hooks/whk_a');
 });
 afterEach(() => {

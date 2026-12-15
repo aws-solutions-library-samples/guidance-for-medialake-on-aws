@@ -170,8 +170,32 @@ describe('CorrelationView', () => {
     render(<CorrelationView correlationId="corr-1" />);
     expect(screen.getByTestId('correlation-final')).toBeInTheDocument();
     expect(screen.queryByTestId('correlation-notices')).not.toBeInTheDocument();
-    expect(screen.getByTestId('correlation-live')).toBeInTheDocument();
+    // A finished chain has nothing left to arrive, so it does not also say "Live".
+    expect(screen.queryByTestId('correlation-live')).not.toBeInTheDocument();
     expect(screen.getByTestId('canvas-stub')).toBeInTheDocument();
+  });
+
+  it('says updates are live while the chain is still running', () => {
+    graphMock.mockReturnValue(state({ data: graph({ final: false }) }));
+    render(<CorrelationView correlationId="corr-1" />);
+    expect(screen.getByTestId('correlation-live')).toBeInTheDocument();
+  });
+
+  it('opens a one-run chain as the table, and a longer one as the graph', () => {
+    const one = graph({});
+    graphMock.mockReturnValue(
+      state({
+        data: {
+          ...one,
+          nodes: one.nodes.slice(0, 1),
+          edges: [],
+          counts: { ...one.counts, executions: 1 },
+        },
+      })
+    );
+    render(<CorrelationView correlationId="corr-1" />);
+    expect(screen.getByTestId('correlation-table')).toBeInTheDocument();
+    expect(screen.queryByTestId('canvas-stub')).not.toBeInTheDocument();
   });
 
   it('says in words what the picture could not show', () => {
@@ -219,6 +243,8 @@ describe('CorrelationView', () => {
       refetching: true,
       showPausedIndicator: true,
     });
+    // Only a chain still in progress has updates to miss.
+    graphMock.mockReturnValue(state({ data: graph({ final: false }) }));
     render(<CorrelationView correlationId="corr-1" />);
     expect(screen.getByTestId('correlation-paused')).toBeInTheDocument();
   });
@@ -288,9 +314,14 @@ describe('CorrelationView', () => {
     expect(screen.getByTestId('execution-detail-stub')).toHaveTextContent('consumer');
   });
 
-  it('opens a deep-linked run on mount', () => {
-    render(<CorrelationView correlationId="corr-1" initialExecutionId="producer" />);
-    expect(screen.getByTestId('execution-detail-stub')).toHaveTextContent('producer');
+  it('marks a deep-linked run without opening its panel over the chain', () => {
+    // "View run chain" is pressed from that run's panel. Reopening the panel here
+    // covered the chain, and its own "View run chain" led straight back.
+    render(
+      <CorrelationView correlationId="corr-1" initialExecutionId="producer" initialView="table" />
+    );
+    expect(screen.queryByTestId('execution-detail-stub')).not.toBeInTheDocument();
+    expect(screen.getByTestId('correlation-row-producer')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('reports an unknown story rather than an empty canvas', () => {

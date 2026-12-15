@@ -110,6 +110,7 @@ PROBE_BYTES = 2 * 1024 * 1024
 PROBE_TIMEOUT_SECONDS = 10
 PROBE_TTL_SECONDS = 300
 PROBE_CACHE_MAX_ENTRIES = 256
+WINDOW_CACHE_MAX_ENTRIES = 256
 #: The window's answer when the media cannot be described for the player.
 MEDIA_UNDESCRIBED = "PREVIEW_MEDIA_UNDESCRIBED"
 #: The namespace of a synthesized member's id (``uuid5`` of ``{root}:{essence}``).
@@ -234,7 +235,7 @@ class _Preview(_Store, PlaybackScope):
     def __init__(self, integration_id: str, source_ref: str) -> None:
         _Store.__init__(self, integration_id)
         self.source_ref = _source_ref(source_ref)
-        self.window = _find_window(self)
+        self.window = _cached_window(self)
         self.open = self.window.live
         self.closed = not self.window.live
         # No media: nothing may play (every range clips to empty).
@@ -387,6 +388,34 @@ def _window_flow(preview: _Preview) -> dict[str, Any] | None:
 
 def _segments_age(flow: dict[str, Any]) -> float | None:
     return store_age_seconds(flow.get("segments_updated"), now=datetime.now(UTC))
+
+
+_open_windows = source_reads.WindowCache(
+    ttl_seconds=tams_store.OPEN_TTL_SECONDS, max_entries=WINDOW_CACHE_MAX_ENTRIES
+)
+_closed_windows = source_reads.WindowCache(
+    ttl_seconds=tams_store.CLOSED_TTL_SECONDS, max_entries=WINDOW_CACHE_MAX_ENTRIES
+)
+
+
+def clear_caches() -> None:
+    """Test seam."""
+    _open_windows.clear()
+    _closed_windows.clear()
+    _probes.clear()
+
+
+def _cached_window(preview: _Preview) -> Window:
+    """:func:`_find_window`, remembered 2 s while live and 60 s once stopped."""
+    key = (preview.tenant_id, preview.integration_id, preview.source_ref.lower())
+    for cache in (_open_windows, _closed_windows):
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
+    window = _find_window(preview)
+    # Not found or empty is cached as closed too (404-like answers need no store re-read).
+    (_open_windows if window.live else _closed_windows).put(key, window)
+    return window
 
 
 def _find_window(preview: _Preview) -> Window:

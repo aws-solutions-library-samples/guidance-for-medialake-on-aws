@@ -253,6 +253,7 @@ The runtime reads `ENTITIES_DATA_TABLE_NAME`, `ENTITIES_CONTROL_TABLE_NAME`, `EN
 - [Browse](browse.md)
 - [Graph](graph.md)
 - [Views](views.md)
+- [Story places, characters and depictions](narrative.md)
 - [Events](events.md)
 - [Architecture](architecture.md)
 - [API](api.md)

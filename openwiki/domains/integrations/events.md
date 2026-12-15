@@ -36,10 +36,14 @@ sources:
 
 ## Overview
 
-The Integrations service publishes events with the source `media-lake.integrations`. None of them
-has a schema in `contracts/events/`, and `contracts/consumers.json` registers no consumer for them,
-so the classes in `backend/src/integrations/domain/events.py` and the worker code define the
-payloads. The service subscribes to no events: no event-pattern rule targets its functions or its queue. Only a daily schedule starts a function. The Audit service records every event whose source starts
+The Integrations service publishes events with the source `media-lake.integrations`. Only
+`IntegrationAuthorizationLost` has a schema in `contracts/events/`; the other events are defined by
+the classes in `backend/src/integrations/domain/events.py` and the worker code. The connectors
+service consumes `IntegrationAuthorizationLost`, and a `CredentialRotated` whose `reason` is
+`oauth_sign_in` (registered in `contracts/consumers.json`, see
+[connector health](../connectors/health.md#integration-authorization)). It then publishes
+`IntegrationReconnectRequired` with the connectors that use the integration, and the notifications
+service tells the tenant's administrators to reconnect. The integrations service subscribes to no events: no event-pattern rule targets its functions or its queue. Only schedules start a function: the daily reminder and the 5-minute token refresh schedule. The Audit service records every event whose source starts
 with `media-lake.`, which includes these.
 
 The event bus groups events of this source by the payload field `integration_id`. The events that carry `integrationId` instead, those published by the two workers, are each their own group.
@@ -54,6 +58,7 @@ The event bus groups events of this source by the payload field `integration_id`
 | `CredentialRotated` | A secret gets a new value, through rotation or an update that carries credentials. | The API function. |
 | `CredentialRotated` | The token refresh worker renews an access token. | The token refresh worker. |
 | `RotationReminderDue` | A rotation is due within a reminder threshold, or is past due. | The rotation reminder worker. |
+| `IntegrationAuthorizationLost` | A provider refuses an integration's refresh token for good (`invalid_grant`), or its new tokens could not be stored (`token_storage_failed`). | The token refresh worker. |
 | `SfnTargetRegistryMutated` | A state machine target is registered, ensured or deactivated. | The API function. |
 
 ### Payloads
@@ -66,8 +71,9 @@ Every event also carries the platform envelope: `event_id`, `timestamp`, `tenant
 | `IntegrationCreated` | `integration_id`, `integration_name`, `type`, `auth_method`, `occurred_at` |
 | `IntegrationUpdated` | `integration_id`, `integration_name`, `changed_fields`, `occurred_at` |
 | `IntegrationDeleted` | `integration_id`, `integration_name`, `occurred_at` |
-| `CredentialRotated` (API function) | `integration_id`, `previous_version`, `new_version`, `occurred_at` |
+| `CredentialRotated` (API function) | `integration_id`, `previous_version`, `new_version`, `occurred_at`, `reason` (`oauth_sign_in` after a sign-in, otherwise empty) |
 | `CredentialRotated` (token refresh worker) | `tenantId`, `integrationId`, `previousVersion`, `newVersion`, `performedBy`, `occurredAt` |
+| `IntegrationAuthorizationLost` | `tenant_id`, `integration_id`, `integration_name`, `provider`, `reason` (`invalid_grant` or `token_storage_failed`), `account_login` when known, `occurred_at`. Schema: `contracts/events/integration-authorization-lost.schema.json`. No secret. |
 | `RotationReminderDue` | `tenantId`, `integrationId`, `integrationName`, `daysUntilRotation`, `nextRotationAt`, `performedBy`, `occurredAt` |
 | `SfnTargetRegistryMutated` | `action` (`register`, `ensure` or `deactivate`), `tenant_id`, `user_id`, `target_id`, `name`, `account_id`, `timestamp` |
 

@@ -188,6 +188,22 @@ class DeploymentSection(BaseModel):
         "max_comments_per_asset", "Comments across every subject of one asset."
     )
 
+    @model_validator(mode="after")
+    def _opensearch_domain_name_fits(self) -> DeploymentSection:
+        """Reject a prefix and environment too long for the OpenSearch domain name.
+
+        The domain is named ``{resource_prefix}-{environment}-search`` and OpenSearch
+        allows 28 characters, which leaves 20 for the prefix and environment together.
+        """
+        name = f"{self.resource_prefix}-{self.environment}-search"
+        if len(name) > 28:
+            raise ValueError(
+                f"resource_prefix and environment make the OpenSearch domain name "
+                f"'{name}' ({len(name)} characters); the limit is 28, so "
+                f"len(resource_prefix) + len(environment) must be at most 20"
+            )
+        return self
+
 
 class OpenSearchConfig(BaseModel):
     """OpenSearch infrastructure configuration.
@@ -1430,7 +1446,7 @@ class FacesConfig(BaseModel):
         run_artifact_ttl_days: How long a run's artifact prefix survives past run
             completion. This is the **only** retention clock for
             pre-identity evidence — detections, crops, candidate records — and it
-            is deliberately not the pipeline-data bucket's 90-day lifecycle: the
+            is deliberately not the runtime-data bucket's 90-day lifecycle: the
             prefix holds face crops, so an unbounded lifetime there is a privacy
             liability rather than a storage bill. Lower it and reviews that
             outlive the window lose their evidence (review creation COPIES the

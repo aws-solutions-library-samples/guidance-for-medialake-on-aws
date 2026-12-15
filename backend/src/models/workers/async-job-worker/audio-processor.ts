@@ -56,6 +56,7 @@ import { routeContextFor } from '../../infra/route-context.js';
 import { Logger } from '@aws-lambda-powertools/logger';
 import type { ProviderInvocationHandle } from '../../infra/invocation-repository.js';
 import type { HydratedJobPayload } from '../../infra/sqs-client.js';
+import { resolveServingInstance, type PricedInstance } from '../../infra/serving-instance.js';
 import type { UsageQuantities, UsageUnit } from '../../domain/models.js';
 import {
     AUDIO_MAX_POLL_ATTEMPTS,
@@ -77,6 +78,7 @@ import {
     sagemakerAcceptanceOf,
     submitAsyncInference,
     type SageMakerEndpointEntry,
+    failureLocationFor,
 } from '../../infra/drivers/sagemaker-async.js';
 import {
     RUNTIME_TABLE_ENV,
@@ -111,6 +113,8 @@ export type AudioOutcome =
           usage: UsageQuantities;
           /** Units whose recorded quantity is an estimate, not the billable total. */
           incomplete?: UsageUnit[];
+          /** Set when a pool of instance types served the job: the type to price at. */
+          pricedInstance?: PricedInstance;
           providerInvocations: ProviderInvocationHandle[];
       };
 
@@ -265,9 +269,7 @@ function locationsFor(handle: ProviderInvocationHandle, entry: SageMakerEndpoint
     return {
         outputLocation:
             outputLocation || `${entry.outputPrefix.replace(/\/$/, '')}/${inferenceId}.out`,
-        failureLocation: `${entry.failurePrefix.replace(/\/$/, '')}/${
-            assignedName || `${inferenceId}.out`
-        }`,
+        failureLocation: failureLocationFor(entry.failurePrefix, assignedName || `${inferenceId}.out`),
         resultPrefix: `${entry.outputPrefix.replace(/\/$/, '')}/results/${jobId}/`,
     };
 }
@@ -446,12 +448,13 @@ export async function processAudioAnalysis(
 
     // The pinned Deployment and the billing facts it ran on: instance type and
     // region come from THIS Deployment, which can differ per location.
+    const serving = await resolveServingInstance(entry);
     const provider = {
         endpointName: entry.endpointName,
         inferenceId: handle.invocationArn,
         deploymentId: current.routing.deploymentId,
         locationId: current.routing.locationId,
-        ...(entry.billing.instanceType ? { instanceType: entry.billing.instanceType } : {}),
+        ...(serving.instanceType ? { instanceType: serving.instanceType } : {}),
         ...(entry.billing.region ? { region: entry.billing.region } : {}),
     };
 
@@ -468,6 +471,8 @@ export async function processAudioAnalysis(
             // hour without inventing a duration the model did not state.
             usage: transcriptionUsage(outcome.output.summary, computeSeconds),
             incomplete,
+            ...(serving.priced ? { pricedInstance: serving.priced } : {}),
+
             providerInvocations: [{ ...handle, status: 'Completed' }],
         };
     }
@@ -484,6 +489,8 @@ export async function processAudioAnalysis(
         // token counts for a GPU separation run would be inventing them.
         usage: { computeSeconds },
         incomplete,
+        ...(serving.priced ? { pricedInstance: serving.priced } : {}),
+
         providerInvocations: [{ ...handle, status: 'Completed' }],
     };
 }

@@ -27,7 +27,7 @@ Delivery & isolation mirror the Derived bucket:
   segment is a wildcard. The OAC read grant is attached by the owning stack via
   :meth:`DisplayBucket.grant_cloudfront_oac_read`, not here.
 * **Writes** are tenant-isolated by the same principal-tag policy as Derived
-  (the ``pipeline-data`` pattern), keyed on the ``tenant/`` prefix.
+  (the ``runtime-data`` pattern), keyed on the ``tenant/`` prefix.
 
 Storage class: **S3 Standard, deliberately NOT Intelligent-Tiering.** Derived
 transitions to Intelligent-Tiering on day 0, and copying that here would be a
@@ -199,7 +199,7 @@ class DisplayBucket(Construct):
         Derived bucket uses.
 
         The threat is concrete: ``PipelineExecutionPolicy`` grants each
-        per-pipeline role ``s3:PutObject`` on ``NotResource = [pipeline-data
+        per-pipeline role ``s3:PutObject`` on ``NotResource = [runtime-data
         bucket]`` — every other bucket in the account, at arbitrary keys, because
         connector and derived buckets hold user media at keys that cannot be
         path-scoped (``pipelines/infra/provisioner.py::_build_s3_data_statements``).
@@ -258,7 +258,7 @@ class DisplayBucket(Construct):
         )
 
         # Statement B — pipeline roles have broad PutObject on every bucket but
-        # pipeline-data; keep them out of presentation art entirely.
+        # runtime-data; keep them out of presentation art entirely.
         self._bucket.add_to_resource_policy(
             iam.PolicyStatement(
                 sid="DenyPipelineRoleDisplayWrite",

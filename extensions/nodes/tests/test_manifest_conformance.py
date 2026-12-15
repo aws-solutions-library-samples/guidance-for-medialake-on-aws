@@ -141,6 +141,10 @@ EXTENSION_NODES = [
     "text-proxy",
     # Subtitle chain: parses/validates a subtitle file into text.subtitles cues.
     "subtitle-parse",
+    # A screenplay into the narrative graph, and its
+    # scenes onto a cut's timeline.
+    "screenplay-parse",
+    "script-align",
 ]
 
 ALL_NODES = PYTHON_MEDIA_NODES + JS_NODES + EXTENSION_NODES
@@ -303,6 +307,13 @@ EXPECTED_DETERMINISM = {
     # cues, report and WebVTT. The staged intermediate is execution-scoped and
     # content-derived, so reusing a prior step's output is exactly right.
     "subtitle-parse": True,
+    # Writes the narrative graph through the OMC import. The same script imported twice
+    # must CONVERGE through the mint keys, not be skipped as cached — a cached step would
+    # report entity ids for a graph that a deletion in between had removed.
+    "screenplay-parse": False,
+    # Reads the cut's CURRENT transcript and shots lanes, so a re-run after a re-cut or a
+    # re-transcription must see them rather than a cached placement of the old ones.
+    "script-align": False,
 }
 
 

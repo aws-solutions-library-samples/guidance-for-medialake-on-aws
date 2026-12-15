@@ -10,11 +10,9 @@ the audit verifier can confirm completion (``EXPECTED_ERASURE_DOMAINS``).
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any
 
-import boto3
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.metrics import MetricUnit
 
@@ -33,14 +31,13 @@ from infra.run_archive import TenantColdEraser
 from infra.run_store import RunStore
 
 from shared_utilities import background_middleware
+from shared_utilities.events import publish_detail
 from shared_utilities.tenant_keys import TENANT_PREFIX
 from shared_utilities.time_utils import utc_iso
 
 logger = Logger()
 tracer = Tracer()
 metrics = Metrics()
-
-_EVENT_BUS_ENV = "EVENT_BUS_NAME"
 
 # Cold-tier config (same env names the archivers / purge worker read). When a
 # workgroup is unset the cold deletes are skipped — there is no cold tier to
@@ -54,18 +51,10 @@ _COST_COLD_TABLE = os.environ.get("COST_COLD_TABLE", "cost_facts")
 _COST_COLD_WORKGROUP = os.environ.get("COST_COLD_WORKGROUP", "")
 _COST_COLD_CATALOG = os.environ.get("COST_COLD_CATALOG", "s3tablescatalog")
 
-_events_client = None
 _run_repo: RunRepository | None = None
 _run_store: RunStore | None = None
 _memory: MemoryGateway | None = None
 _fabric_eraser: TenantFabricEraser | None = None
-
-
-def _events():
-    global _events_client
-    if _events_client is None:
-        _events_client = boto3.client("events")
-    return _events_client
 
 
 def _repo() -> RunRepository:
@@ -108,7 +97,7 @@ class _Eraser:
       the ``ERASED#`` marker and deletes every Fabric row of the tenant
       (run partitions, sessions/messages, prefs, registry/policy/outbox/
       idempotency) with tenant-scoped Queries + BatchWrite, never a scan.
-    * ``delete_run_store`` — deletes the ``runs/{tenant}/`` S3 prefix.
+    * ``delete_run_store`` — deletes the ``agent-runs/{tenant}/`` S3 prefix.
     * ``delete_invocation_archive`` / ``delete_cost_cold_tier`` — the per-tenant Athena
       ``DELETE WHERE tenant_id = <literal>`` on each cold table, run only when a
       workgroup is configured (otherwise the environment has no cold tier and the
@@ -150,7 +139,7 @@ class _Eraser:
         store = _store()
         s3 = store.s3
         bucket = store._bucket  # noqa: SLF001
-        prefix = f"runs/{tenant_id}/"
+        prefix = f"agent-runs/{tenant_id}/"
         deleted = 0
         continuation: str | None = None
         while True:
@@ -215,18 +204,29 @@ def _erase(tenant_id: str) -> dict[str, Any]:
     return result.event
 
 
+class AckNotPublishedError(RuntimeError):
+    """The bus did not accept the ``TenantDataErased`` acknowledgement."""
+
+
 def _publish(event: dict[str, Any]) -> None:
-    """Publish the ``TenantDataErased`` ack to the deployment bus."""
-    _events().put_events(
-        Entries=[
-            {
-                "Source": event["source"],
-                "DetailType": event["detail-type"],
-                "Detail": json.dumps(event["detail"], default=str),
-                "EventBusName": os.environ.get(_EVENT_BUS_ENV, ""),
-            }
-        ]
+    """Publish the ``TenantDataErased`` ack through the shared publisher (EventsV2 bus).
+
+    Raises when the bus does not accept it, so the record fails and is redelivered:
+    an erasure whose acknowledgement never reaches the audit verifier would leave
+    the tenant unverified with nothing to say why.
+    """
+    detail = dict(event["detail"])
+    event_id = publish_detail(
+        event["source"],
+        event["detail-type"],
+        detail,
+        tenant_id=str(detail.get("tenant_id") or ""),
     )
+    if event_id is None:
+        raise AckNotPublishedError(
+            f"TenantDataErased (domain=agents) for tenant {detail.get('tenant_id')} "
+            "was not accepted by the event bus"
+        )
 
 
 @background_middleware(logger, tracer, metrics)

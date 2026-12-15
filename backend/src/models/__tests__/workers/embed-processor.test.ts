@@ -73,7 +73,7 @@ function handle(overrides: Partial<ProviderInvocationHandle> = {}): ProviderInvo
         itemIndex: 0,
         itemId: 'a-1',
         invocationArn: 'arn:aws:bedrock:us-east-1:1:async-invoke/existing',
-        outputS3Uri: 's3://out/tenants/t-1/embed/job-1/0/',
+        outputS3Uri: 's3://out/models/t-1/embed/job-1/0/',
         status: 'InProgress',
         ...overrides,
     };
@@ -91,7 +91,7 @@ beforeEach(() => {
     process.env.MEDIA_BUCKET_OWNER_ACCOUNT_ID = '123456789012';
     startAsyncInvoke.mockResolvedValue({
         invocationArn: 'arn:aws:bedrock:us-east-1:1:async-invoke/new',
-        outputS3Uri: 's3://out/tenants/t-1/embed/job-1/0/',
+        outputS3Uri: 's3://out/models/t-1/embed/job-1/0/',
     });
     markProcessing.mockResolvedValue(null);
 });

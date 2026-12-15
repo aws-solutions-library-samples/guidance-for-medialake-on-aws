@@ -18,6 +18,9 @@ vi.mock('../../api/executions', () => ({
   useExecutionsInfinite: mockHook,
   useExecution: mockUseExecution,
   useExecutionTimeline: mockUseExecutionTimeline,
+  // The run panel's own reads (as-ran definition, branch taken): nothing known here.
+  useExecutionSnapshot: () => ({ data: undefined }),
+  useBranchesTaken: () => new Map(),
   // Filter options come from an OpenSearch aggregation over the executions, not from
   // the loaded rows. Mocked at the post-`select` shape (keyed by axis).
   useExecutionFacets: mockUseExecutionFacets,
@@ -39,6 +42,10 @@ const liveState = {
 };
 vi.mock('../../hooks/useExecutionWebSocket', () => ({
   useExecutionWebSocket: () => liveState,
+}));
+// The run panel reads its input asset's title; no query client here.
+vi.mock('@/features/entities/api/assetTitles', () => ({
+  useAssetTitles: () => ({}),
 }));
 // The detail drawer's "View on canvas" Link needs a router; stub to an anchor.
 // `useSearch` backs the `?executionId=…` deep-link (no drawer open by default).
@@ -129,8 +136,8 @@ function makeFacets(over: Partial<FacetAxes> = {}) {
       ],
       truncated: false,
     },
-    pipeline_id: {
-      axis: 'pipeline_id',
+    pipeline: {
+      axis: 'pipeline',
       values: [
         { value: 'p1', count: 5, label: 'Ingest Pipeline' },
         { value: 'p2', count: 3, label: 'Transcode Pipeline' },
@@ -274,6 +281,10 @@ describe('ExecutionList (data-grid server mode)', () => {
     // `end_time` was in the API's allowlist all along but unreachable from the UI:
     // sortability lived in a lookup map that had drifted from the columns' own
     // `enableSorting`. It now comes off `meta.sortField`, so the two cannot disagree.
+    // Ended is hidden by default (Started plus Duration imply it), so show it first.
+    await userEvent.click(screen.getByRole('button', { name: /columns/i }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /ended/i }));
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('columnheader', { name: /ended/i }));
     expect(mockHook).toHaveBeenLastCalledWith(
       {
@@ -292,7 +303,7 @@ describe('ExecutionList (data-grid server mode)', () => {
     // No `meta.sortField` -> not sortable, without a second `enableSorting` flag
     // to keep in sync. Pipeline is NOT in this list any more: it sorts on
     // `pipeline_name`, which is the companion to filtering by pipeline.
-    for (const name of [/assets/i, /trigger/i]) {
+    for (const name of [/^file$/i, /trigger/i, /^error$/i]) {
       expect(screen.getByRole('columnheader', { name })).not.toHaveAttribute('aria-sort');
     }
   });
@@ -396,37 +407,71 @@ describe('ExecutionList — filter bar', () => {
     return calls[calls.length - 1]?.[0] as Record<string, unknown>;
   };
 
-  it('starts filtered to the pipeline named by ?pipelineId= (canvas Runs dock link)', () => {
-    routerSearch.current = { pipelineId: 'pipe-42', executionId: 'e-1' };
-    render(<ExecutionList />);
-    expect(lastFilters()).toMatchObject({ pipeline_id: 'pipe-42' });
-    // Consumed: dropped from the URL so a reload after clearing the filter does not
-    // bring the pipeline back. Other search params survive.
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
-    const call = mockNavigate.mock.calls[0]?.[0] as {
+  /** The search params the list last asked the router for, given the current ones. */
+  const lastUrl = () => {
+    const { calls } = mockNavigate.mock;
+    const call = calls[calls.length - 1]?.[0] as {
       replace: boolean;
       search: (prev: Record<string, unknown>) => Record<string, unknown>;
     };
     expect(call.replace).toBe(true);
-    expect(call.search(routerSearch.current)).toEqual({
-      pipelineId: undefined,
-      executionId: 'e-1',
-    });
+    return call.search(routerSearch.current);
+  };
+
+  it('starts filtered to the pipelines named by ?pipelines= (canvas Runs dock link)', () => {
+    routerSearch.current = { pipelines: 'template:default-video', executionId: 'e-1' };
+    render(<ExecutionList />);
+    // The values are pipeline LINEAGE ids, sent as the `pipeline` axis.
+    expect(lastFilters()).toMatchObject({ pipeline: 'template:default-video' });
+    const next = lastUrl();
+    expect(next.pipelines).toBe('template:default-video');
+    expect(next.executionId).toBe('e-1');
   });
 
   it('filters to one fan-out group from ?fanOutGroupId= and keeps it in the URL', () => {
     routerSearch.current = { fanOutGroupId: 'fo_abc' };
     render(<ExecutionList />);
     expect(lastFilters()).toMatchObject({ fanOutGroupId: 'fo_abc' });
-    // Not consumed like pipelineId: it is what a shared link shows.
-    expect(mockNavigate).not.toHaveBeenCalled();
+    // It is what a shared link shows.
+    expect(lastUrl().fanOutGroupId).toBe('fo_abc');
     expect(screen.getByText(/fan-out group: fo_abc/i)).toBeInTheDocument();
   });
 
-  it('starts unfiltered by pipeline without the deep link, and leaves the URL alone', () => {
+  it('starts unfiltered without a deep link, and writes no filter into the URL', () => {
     render(<ExecutionList />);
-    expect(lastFilters()).not.toHaveProperty('pipeline_id');
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(lastFilters()).not.toHaveProperty('pipeline');
+    const next = lastUrl();
+    for (const key of ['q', 'status', 'pipelines', 'trigger', 'environment', 'range', 'test']) {
+      expect(next[key]).toBeUndefined();
+    }
+    expect(next.executionId).toBeUndefined();
+  });
+
+  it('opens filtered by what the URL names, so a filtered view can be shared', () => {
+    // `?status=FAILED` used to be ignored: the filters lived only in component state,
+    // so a reload or a pasted link always showed the unfiltered list.
+    routerSearch.current = { status: 'FAILED,timed_out,bogus', q: 'hap.mov', test: true };
+    render(<ExecutionList />);
+    expect(lastFilters()).toMatchObject({
+      status: 'failed,timed_out',
+      q: 'hap.mov',
+      include_test: true,
+    });
+  });
+
+  it('writes the open run and the chosen filters into the URL', async () => {
+    render(<ExecutionList />);
+    // The pipeline name appears in the filter's option list as well as the row.
+    await userEvent.click(screen.getAllByRole('gridcell', { name: 'Ingest Pipeline' })[0]);
+    await waitFor(() => expect(lastUrl().executionId).toBe('e-1'));
+  });
+
+  it('says nothing matches, not that nothing has run, when filters hide every run', () => {
+    routerSearch.current = { status: 'failed' };
+    mockHook.mockReturnValue(makeQuery([]));
+    render(<ExecutionList />);
+    expect(screen.getByTestId('executions-no-match')).toBeInTheDocument();
+    expect(screen.queryByText(/no executions yet/i)).not.toBeInTheDocument();
   });
 
   it('keeps the whole filter bar on one row', () => {
@@ -677,7 +722,33 @@ describe('ExecutionList — pipeline filter', () => {
 
     // ...but the id is what goes on the wire. A name is neither stable across a rename
     // nor unique between pipelines, so filtering by it would be wrong twice over.
-    await waitFor(() => expect(lastFilters().pipeline_id).toBe('p1'));
+    await waitFor(() => expect(lastFilters().pipeline).toBe('p1'));
+  });
+
+  it('filters a re-installed pipeline by its lineage, as one option', async () => {
+    // A default pipeline that is installed again gets a new pipeline id and keeps its
+    // lineage. The server groups by lineage, so there is one option, and its one
+    // value is what goes on the wire: no ids are merged in the browser.
+    mockUseExecutionFacets.mockReturnValue(
+      makeFacets({
+        pipeline: {
+          axis: 'pipeline',
+          values: [
+            { value: 'template:default-video', count: 189, label: 'Default-Video-Pipeline' },
+            { value: 'p2', count: 60, label: 'Transcode Pipeline' },
+          ],
+          truncated: false,
+        },
+      })
+    );
+    render(<ExecutionList />);
+    await openPipelines();
+
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Default-Video-Pipeline, 189' })
+    );
+    await waitFor(() => expect(lastFilters().pipeline).toBe('template:default-video'));
+    expect(lastFilters()).not.toHaveProperty('pipeline_id');
   });
 
   it('sends several pipelines comma-joined for the API to OR', async () => {
@@ -688,13 +759,13 @@ describe('ExecutionList — pipeline filter', () => {
 
     // This is the whole point of the multi-select: comparing two pipelines' runs. The
     // endpoint rejected two ids with a 422 before it was widened.
-    await waitFor(() => expect(lastFilters().pipeline_id).toBe('p1,p2'));
+    await waitFor(() => expect(lastFilters().pipeline).toBe('p1,p2'));
   });
 
   it('sends no pipeline filter while nothing is picked', () => {
     render(<ExecutionList />);
     // An empty selection must widen to "all", never to a filter matching nothing.
-    expect(lastFilters().pipeline_id).toBeUndefined();
+    expect(lastFilters().pipeline).toBeUndefined();
   });
 
   it('names its chip with the pipeline, not the id a reader cannot place', async () => {
@@ -713,12 +784,12 @@ describe('ExecutionList — pipeline filter', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Transcode Pipeline, 3' }));
     await userEvent.keyboard('{Escape}');
 
-    await waitFor(() => expect(lastFilters().pipeline_id).toBe('p1,p2'));
+    await waitFor(() => expect(lastFilters().pipeline).toBe('p1,p2'));
     await userEvent.click(
       await screen.findByRole('button', { name: /remove filter pipeline: ingest pipeline/i })
     );
 
-    await waitFor(() => expect(lastFilters().pipeline_id).toBe('p2'));
+    await waitFor(() => expect(lastFilters().pipeline).toBe('p2'));
   });
 
   it('is reset by clear all', async () => {
@@ -726,10 +797,10 @@ describe('ExecutionList — pipeline filter', () => {
     await openPipelines();
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Ingest Pipeline, 5' }));
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(lastFilters().pipeline_id).toBe('p1'));
+    await waitFor(() => expect(lastFilters().pipeline).toBe('p1'));
 
     await userEvent.click(await screen.findByRole('button', { name: /clear all/i }));
-    await waitFor(() => expect(lastFilters().pipeline_id).toBeUndefined());
+    await waitFor(() => expect(lastFilters().pipeline).toBeUndefined());
   });
 
   it('asks for facets with the same narrowing filters as the rows', async () => {
@@ -767,8 +838,8 @@ describe('ExecutionList — pipeline filter', () => {
     // as a chip, and impossible to untick from the control that set it.
     mockUseExecutionFacets.mockReturnValue(
       makeFacets({
-        pipeline_id: {
-          axis: 'pipeline_id',
+        pipeline: {
+          axis: 'pipeline',
           values: [{ value: 'p2', count: 3, label: 'Transcode Pipeline' }],
           truncated: false,
         },
@@ -778,25 +849,25 @@ describe('ExecutionList — pipeline filter', () => {
     await openPipelines();
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Transcode Pipeline, 3' }));
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(lastFilters().pipeline_id).toBe('p2'));
+    await waitFor(() => expect(lastFilters().pipeline).toBe('p2'));
 
     // Now the facet drops it entirely.
     mockUseExecutionFacets.mockReturnValue(
       makeFacets({
-        pipeline_id: { axis: 'pipeline_id', values: [], truncated: false },
+        pipeline: { axis: 'pipeline', values: [], truncated: false },
       })
     );
     await userEvent.click(screen.getByRole('button', { name: /remove filter/i }));
 
     // It was still tickable — the chip removal proves the selection stayed reachable.
-    await waitFor(() => expect(lastFilters().pipeline_id).toBeUndefined());
+    await waitFor(() => expect(lastFilters().pipeline).toBeUndefined());
   });
 
   it('admits when the server capped the option list', async () => {
     mockUseExecutionFacets.mockReturnValue(
       makeFacets({
-        pipeline_id: {
-          axis: 'pipeline_id',
+        pipeline: {
+          axis: 'pipeline',
           values: [{ value: 'p1', count: 5, label: 'Ingest Pipeline' }],
           truncated: true,
         },
@@ -831,7 +902,7 @@ describe('ExecutionList — pipeline filter', () => {
     render(<ExecutionList />);
     await openPipelines();
 
-    expect(await screen.findByText(/no values on this axis yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no values yet/i)).toBeInTheDocument();
   });
 
   it('counts statuses with no runs as zero, not as unknown', async () => {

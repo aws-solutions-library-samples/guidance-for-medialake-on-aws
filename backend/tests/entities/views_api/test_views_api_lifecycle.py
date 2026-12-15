@@ -1526,16 +1526,17 @@ class TestTheSemanticStageIsWiredIntoEveryWritePath:
         """422 / ENTITYVIEW-010 as the envelope, each rule as its own code inside.
 
         Two unrelated mistakes in one document — an inert ``relationshipProfile``
-        on a ``timeline`` and a placement naming a group that was never declared
+        on a ``field-group`` and a placement naming a group that was never declared
         — must both come back from one call, because the editor marks every
-        failing control at once.
+        failing control at once. (A ``timeline`` used to be the inert example; it now
+        reads a profile as its relationship source.)
         """
         definition = _definition(
             "person",
             sections=[
                 {
                     "id": "sec-time",
-                    "component": "timeline",
+                    "component": "field-group",
                     "placement": {"group": "nope"},
                     "relationshipProfile": {"relationshipType": "appearsIn"},
                 }
@@ -1569,7 +1570,7 @@ class TestTheSemanticStageIsWiredIntoEveryWritePath:
             sections=[
                 {
                     "id": "sec-time",
-                    "component": "timeline",
+                    "component": "field-group",
                     "placement": {"rail": True},
                     "relationshipProfile": {"relationshipType": "appearsIn"},
                 }

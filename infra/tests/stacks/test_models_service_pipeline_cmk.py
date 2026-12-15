@@ -238,7 +238,17 @@ class TestThePollCanTellMissingFromForbidden:
     """
 
     def _list_statements(self, template: Template) -> list[dict]:
-        return [s for s in _statements(template) if "s3:ListBucket" in _actions(s)]
+        # Two other list grants are not this class's concern: the reports bucket's own
+        # (the cold-tier Athena results prefix, covered by the reports guard) and the
+        # async-output list (``models/`` prefix, covered in ``test_models_service_stack``).
+        # This class is about the runtime-model poll.
+        return [
+            s
+            for s in _statements(template)
+            if "s3:ListBucket" in _actions(s)
+            and "-reports-" not in str(s.get("Resource"))
+            and s.get("Sid") != "ModelsAsyncOutputList"
+        ]
 
     def test_list_bucket_is_granted(self, audio_only: Template) -> None:
         assert self._list_statements(audio_only), (
@@ -429,6 +439,24 @@ class TestTheRuntimeModelGrants:
             f"arn:aws:lambda:us-east-1:123456789012:function:{RUNTIME_PREFIX}*:live"
         ]
 
+    def test_the_worker_alone_may_describe_the_namespace_endpoints(
+        self, any_config: Template
+    ) -> None:
+        """A pooled Deployment's serving instance type is read with DescribeEndpoint,
+        on the same namespace pattern, by the async job worker and nothing else."""
+        for fragment in RUNTIME_INVOKERS:
+            statements = _role_statements(any_config, fragment)
+            described = [st for st in statements if "sagemaker:DescribeEndpoint" in _actions(st)]
+            if "AsyncJobWorker" not in fragment:
+                assert described == [], fragment
+                continue
+            (describe,) = described
+            assert describe["Sid"] == "DescribeRuntimeModelEndpoints"
+            assert _actions(describe) == ["sagemaker:DescribeEndpoint"]
+            assert _resources(describe) == [
+                f"arn:aws:sagemaker:us-east-1:123456789012:endpoint/{RUNTIME_PREFIX}*"
+            ]
+
     def test_there_is_no_per_endpoint_grant(self, any_config: Template) -> None:
         """Every SageMaker invoke in the stack is the namespace pattern — nothing is
         derived from a configured model any more."""
@@ -518,3 +546,48 @@ class TestTheIntakeGrantIsScopedToo:
         """
         for statement in _intake_encrypt_statements(audio_only):
             assert "kms:Decrypt" not in _actions(statement)
+
+
+class TestAsyncOutputLivesUnderModelsInTheRuntimeDataBucket:
+    """Bedrock async output and job payloads use ``models/`` of the shared bucket.
+
+    No bucket of their own, no ``tenants/`` (per-pipeline roles hold a grant there), and
+    a grant on that prefix only, with the platform key named so Bedrock can write with it.
+    """
+
+    def test_no_bucket_of_its_own(self, unwired: Template) -> None:
+        names = json.dumps(
+            [
+                b["Properties"].get("BucketName")
+                for b in unwired.find_resources("AWS::S3::Bucket").values()
+            ]
+        )
+        assert "async-output" not in names
+
+    def test_the_api_and_the_worker_are_pointed_at_the_shared_bucket_and_key(
+        self, unwired: Template
+    ) -> None:
+        envs = [
+            fn["Properties"]["Environment"]["Variables"]
+            for fn in unwired.find_resources("AWS::Lambda::Function").values()
+            if "MODELS_ASYNC_OUTPUT_BUCKET" in json.dumps(fn["Properties"].get("Environment", {}))
+        ]
+        assert len(envs) == 2, "the API and the async worker, and no one else"
+        for env in envs:
+            assert "MODELS_ASYNC_OUTPUT_KMS_KEY_ARN" in env
+            assert "models-async-output" not in json.dumps(env)
+
+    def test_object_access_is_confined_to_models(self, unwired: Template) -> None:
+        objects = [s for s in _statements(unwired) if s.get("Sid") == "ModelsAsyncOutputObjects"]
+        assert len(objects) == 2
+        for statement in objects:
+            assert set(_actions(statement)) <= {
+                "s3:GetObject",
+                "s3:PutObject",
+                "s3:AbortMultipartUpload",
+            }
+            assert json.dumps(statement["Resource"]).endswith('/models/*"]]}')
+        listing = [s for s in _statements(unwired) if s.get("Sid") == "ModelsAsyncOutputList"]
+        assert len(listing) == 2
+        for statement in listing:
+            assert statement["Condition"] == {"StringLike": {"s3:prefix": ["models/*"]}}

@@ -9,6 +9,7 @@ from domain.lifecycle import lifecycle_view
 from domain.media_timeline import live_source_fields
 from domain.metadata_service import resolve_metadata_read
 from domain.original_source import derive_original_source
+from domain.source_facts import wire as source_facts_wire
 from domain.source_location import in_trash
 from domain.source_renditions import covered_range, covers_range, source_renditions_playable
 from domain.summary_media import proxy_path_from_rows, thumbnail_path_from_rows
@@ -33,6 +34,12 @@ _METADATA_PRESERVE_KEYS = frozenset({"metadata", "value"})
 #: What a provider said is shown as it said it (``{provider, schema, data}``): its keys
 #: and its store tags are never re-cased.
 _FACTS_PRESERVE_KEYS = frozenset({"providerFacts", "provider_facts"})
+
+
+def _source_facts_field(core: dict) -> dict:
+    """``sourceFacts`` for an asset copied from another system; omitted otherwise."""
+    facts = source_facts_wire(core)
+    return {} if facts is None else {"sourceFacts": facts}
 
 
 def _summary_wire(core: dict) -> dict | None:
@@ -262,6 +269,7 @@ def get_asset(asset_id: str):
     # source its connector serves it from (``connectorId`` + ``sourceRef`` are what the
     # media Lambda passes to the connector's read route). Omitted for any other asset.
     payload.update(live_source_fields(tree, now_iso=utc_iso()))
+    payload.update(_source_facts_field(tree))
 
     # A watched source's renditions.
     payload.update(_rendition_fields(ctx.tenant_id, tree))
@@ -313,4 +321,5 @@ def _core_only(tenant_id: str, asset_id: str):
     payload.pop("relationships", None)
     payload.update(lifecycle_view(core))
     payload.update(live_source_fields(core, now_iso=utc_iso()))
+    payload.update(_source_facts_field(core))
     return json_response(data=payload)

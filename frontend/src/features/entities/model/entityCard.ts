@@ -155,10 +155,11 @@ const IMAGE_ART: EntityCardArt = { kind: 'image', assetId: null };
  *
  * For a location the place itself is the most identifying picture; a linked photo
  * or video is usually footage shot THERE, which says less about which place this
- * card is. Only the seeded `location` type — every other type keeps "a photo beats
- * the map", with the map replacing only the monogram.
+ * card is. Only the two seeded place types: `location` and `production-location` (a real
+ * place a production uses, whose linked assets are its plates and scout photos). Every
+ * other type keeps "a photo beats the map", with the map replacing only the monogram.
  */
-const MAP_DEFAULT_TYPE_SLUGS: ReadonlySet<string> = new Set(['location']);
+const MAP_DEFAULT_TYPE_SLUGS: ReadonlySet<string> = new Set(['location', 'production-location']);
 
 /**
  * Whether a person chose this entity's key art (image or the map sentinel).

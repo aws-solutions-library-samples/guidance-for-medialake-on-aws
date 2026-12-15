@@ -43,7 +43,6 @@ resource_type                required ``extra``
 ============================ ==========================================
 ``eventbridge_rule``         ``event_bus_name`` (custom-bus rules only;
                              falls back to the recorded ``arn``)
-``s3_inventory_config``      ``bucket_name``
 ``vector_index``             ``vector_bucket_name``
 ``scheduler_schedule``       ``group_name`` (non-default groups)
 ``sqs_queue``                ``queue_url`` (optional — falls back to
@@ -158,7 +157,6 @@ class ResourceType(StrEnum):
     STATE_MACHINE = "state_machine"
     CLOUDWATCH_ALARM = "cloudwatch_alarm"
     SCHEDULER_SCHEDULE = "scheduler_schedule"
-    S3_INVENTORY_CONFIG = "s3_inventory_config"
     #: One Media Lake-managed lifecycle rule on a connector bucket (asset-storage-tiering).
     #: Identified by ``(bucket, rule id)``; removed by a merge that keeps the
     #: customer's own rules, never by ``DeleteBucketLifecycle`` alone.
@@ -288,7 +286,6 @@ DELETION_ORDER: dict[ResourceType, int] = {
     ResourceType.SAGEMAKER_ENDPOINT_CONFIG: 58,
     ResourceType.SAGEMAKER_MODEL: 59,
     ResourceType.SCHEDULER_SCHEDULE: 61,
-    ResourceType.S3_INVENTORY_CONFIG: 62,
     ResourceType.S3_LIFECYCLE_RULE: 63,
     # Secrets and Rekognition collections are leaves — nothing depends on them —
     # but they are read BY the runtime Lambdas, so they go after those.

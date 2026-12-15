@@ -426,6 +426,25 @@ export function formatMilliseconds(ms: number | null | undefined): string {
 }
 
 /**
+ * Format how long something took, from milliseconds, at whatever resolution the
+ * length deserves: `450ms`, `3.3s`, `1m 5s`, `2h 4m`.
+ *
+ * One function for every "this step / this run took" readout. The pipeline views
+ * had four of their own — `3.3s`, `1:05`, `1m 5s` and a bare `65s` — so the same
+ * step read differently on the run page, the canvas and the test panel. Under a
+ * minute it defers to {@link formatMilliseconds} (sub-second precision is what a
+ * reader compares there); from a minute up it defers to {@link formatDuration},
+ * whose two units keep `1m 5s` from rounding to `1m`.
+ *
+ * Returns an empty string for nullish/non-finite input, like its two delegates.
+ */
+export function formatElapsed(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms)) return '';
+  if (Math.abs(ms) < 60_000) return formatMilliseconds(ms);
+  return formatDuration(ms / 1000);
+}
+
+/**
  * Milliseconds → a timecode: `mm:ss`, widening to `h:mm:ss` past the hour.
  *
  * Deliberately NOT locale-formatted, unlike everything else in this module: a timecode

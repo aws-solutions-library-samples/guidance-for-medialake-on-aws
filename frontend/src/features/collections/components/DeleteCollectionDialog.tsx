@@ -1,33 +1,27 @@
 /**
  * DeleteCollectionDialog — soft-delete, with an explicit choice about children.
  *
- * Two behaviours of the API drive this dialog, and both are deliberate:
- *
- * 1. **A parent with sub-collections is refused** (`400 HAS_CHILDREN`) unless
- *    `cascade=true`. Cascading destroys more than the user pointed at, so it must
- *    be chosen, not defaulted. When the collection has children the dialog says
- *    how many and requires the checkbox before the button enables.
- * 2. **Assets are never deleted.** Removing a collection removes grouping, not
- *    media. Users reliably fear the opposite, so the copy says so outright.
- *
- * The delete is a soft delete with a recovery window, which the dialog also
- * states — it changes how alarming the action reads.
+ * The API soft-deletes the collection together with its sub-collections, and the owner or
+ * an admin can recover it. Items and assets are never deleted: removing a collection removes
+ * grouping, not media. The dialog says both, and when there are sub-collections it says how
+ * many go with it.
  */
 
-import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Button, Checkbox, Dialog, toast } from '@/shared/components/ui/primitives';
+import { Button, Dialog, toast } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
-import { useDeleteCollectionWithCascade } from '../api';
+import { useDeleteCollection } from '../api';
 
 export interface DeleteCollectionDialogProps {
   isOpen: boolean;
   onClose: () => void;
   collectionId: string | null;
   collectionName?: string;
-  /** Drives the cascade prompt; 0 means a plain delete is enough. */
+  /** When above 0 the dialog says the sub-collections are deleted with it. */
   subCollectionCount?: number;
   onDeleted?: () => void;
+  /** Say that only this collection is flagged and its descendants go with it (tree). */
+  explainRootOnly?: boolean;
 }
 
 /** Keyed remount resets the cascade choice; see CollectionFormDialog for why. */
@@ -42,30 +36,23 @@ function DeleteCollectionBody({
   collectionName,
   subCollectionCount = 0,
   onDeleted,
+  explainRootOnly = false,
 }: DeleteCollectionDialogProps) {
   const { t } = useI18n(['collections', 'common']);
-  const deleteCollection = useDeleteCollectionWithCascade();
-  const [cascade, setCascade] = useState(false);
+  const deleteCollection = useDeleteCollection();
 
   const hasChildren = subCollectionCount > 0;
 
-  // With children, cascade is REQUIRED — without it the API refuses, so enabling
-  // the button would just produce an error the user cannot act on.
-  const canDelete = !hasChildren || cascade;
-
   const handleDelete = () => {
-    if (!collectionId || !canDelete) return;
-    deleteCollection.mutate(
-      { collectionId, cascade: hasChildren ? true : cascade },
-      {
-        onSuccess: () => {
-          toast.success(t('DELETE.SUCCESS'));
-          onDeleted?.();
-          onClose();
-        },
-        onError: () => toast.error(t('DELETE.ERROR')),
-      }
-    );
+    if (!collectionId) return;
+    deleteCollection.mutate(collectionId, {
+      onSuccess: () => {
+        toast.success(t('DELETE.SUCCESS'));
+        onDeleted?.();
+        onClose();
+      },
+      onError: () => toast.error(t('DELETE.ERROR')),
+    });
   };
 
   return (
@@ -94,15 +81,14 @@ function DeleteCollectionBody({
             <p className="text-sm text-[var(--color-text)]">
               {t('DELETE.HAS_CHILDREN', { count: subCollectionCount })}
             </p>
-            <div className="mt-2">
-              <Checkbox
-                isSelected={cascade}
-                onChange={setCascade}
-                data-testid="delete-cascade-checkbox"
+            {explainRootOnly && (
+              <p
+                className="mt-1 text-sm text-[var(--color-text-secondary)]"
+                data-testid="delete-root-only"
               >
-                {t('DELETE.CASCADE_CONFIRM', { count: subCollectionCount })}
-              </Checkbox>
-            </div>
+                {t('TREE_TOOLS.DELETE_ROOT_ONLY')}
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -114,7 +100,7 @@ function DeleteCollectionBody({
         <Button
           variant="danger"
           onPress={handleDelete}
-          isDisabled={!canDelete || deleteCollection.isPending}
+          isDisabled={!collectionId || deleteCollection.isPending}
           isPending={deleteCollection.isPending}
           data-testid="delete-collection-confirm"
         >

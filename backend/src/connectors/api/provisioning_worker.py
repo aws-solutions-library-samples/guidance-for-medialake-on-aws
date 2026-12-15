@@ -19,10 +19,12 @@ exists, so the worker runs on the 5-minute background profile.
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 from typing import Any
 
 from aws_lambda_powertools import Logger, Tracer
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain import provisioning as run_state
 from domain.settings_migration import (
     LEGACY_ATTRIBUTES,
     OWNERSHIP_VALUES,
@@ -34,14 +36,18 @@ from domain.worker_settings import config_of
 
 from handler import _publish_event, extract_version_info, repository
 from provisioning_flow import (
+    ConnectorErased,
     ProvisioningError,
+    ProvisioningRun,
     SettingsRefused,
     apply_full_sync_schedule,
     as_deploying,
     deploy_connector_version,
+    new_run_id,
     provision_connector_infrastructure,
     refresh_connector_role_policy,
     refresh_worker_runtime,
+    request_webhook_activation,
     settings_for_version,
     worker_provisioner,
 )
@@ -88,9 +94,12 @@ def upgrade(event: dict[str, Any]) -> dict[str, Any]:
         }
     # The role the target version needs, not the one the running version has.
     refresh_connector_role_policy(as_deploying(connector, new_version, config))
-    deploy_connector_version(connector, version_entry, new_version, config)
-    if config != config_of(connector):
-        repository.update_connector(tenant_id, connector_id, {"config": config}, user_id)
+    function_fields = deploy_connector_version(connector, version_entry, new_version, config)
+    changed = {"config": config} if config != config_of(connector) else {}
+    # The declared worker functions the deploy built, kept or removed.
+    changed.update(function_fields or {})
+    if changed:
+        repository.update_connector(tenant_id, connector_id, changed, user_id)
     repository.update_connector_version(
         connector_id, new_version, user_id, deployed_version, tenant_id
     )
@@ -267,6 +276,56 @@ def migrate_settings(event: dict[str, Any]) -> dict[str, Any]:
     return {**result, "status": "migrated"}
 
 
+#: ``purge-rows`` stops this long before its Lambda's timeout and sends itself again.
+_PURGE_MARGIN_MS = 60_000
+
+
+def purge_rows(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
+    """``{"action": "purge-rows", tenantId, connectorId, userId}``: a forced delete's rows.
+
+    The rest of the sweep the route started (``domain.force_delete``) when its request ran
+    out of time. Only for a deleted connector: a stray event never removes a live one's
+    rows. Sends itself again when its own time runs out.
+    """
+    from domain import force_delete  # noqa: PLC0415 — this action only
+
+    from webhook_flow import dispatch_provisioning  # noqa: PLC0415 — this action only
+
+    tenant_id = str(event.get("tenantId") or "")
+    connector_id = str(event.get("connectorId") or "")
+    if not tenant_id or not connector_id:
+        return {"status": "rejected", "reason": "MISSING_IDENTIFIERS"}
+    if not repository.is_deleted(tenant_id, connector_id):
+        logger.error(
+            "Row purge refused: the connector is not deleted",
+            extra={"connector_id": connector_id},
+        )
+        return {"connectorId": connector_id, "status": "rejected", "reason": "NOT_DELETED"}
+    remaining = getattr(context, "get_remaining_time_in_millis", None)
+    removed, done = repository.delete_partition_rows(
+        tenant_id,
+        connector_id,
+        keep=force_delete.keeps_row,
+        out_of_time=(lambda: remaining() < _PURGE_MARGIN_MS) if remaining else (lambda: False),
+    )
+    if not done:
+        dispatch_provisioning(dict(event))
+    logger.info(
+        "Forced delete rows purged",
+        extra={
+            "connector_id": connector_id,
+            "removed": removed,
+            "done": done,
+            "forced_by": event.get("userId"),
+        },
+    )
+    return {
+        "connectorId": connector_id,
+        "status": "purged" if done else "continued",
+        "removed": removed,
+    }
+
+
 @tracer.capture_lambda_handler
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
     """Provision one connector's infrastructure (or, with ``action=upgrade``, upgrade
@@ -291,6 +350,8 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
         from webhook_flow import run_deactivate  # noqa: PLC0415 — webhook mode only
 
         return run_deactivate(event, context)
+    if event.get("action") == "purge-rows":
+        return purge_rows(event, context)
 
     tenant_id = event.get("tenantId") or event.get("tenant_id") or ""
     connector_id = event.get("connectorId") or event.get("connector_id") or ""
@@ -363,6 +424,25 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
             "layersRefreshed": layers_refreshed,
         }
 
+    # At-least-once delivery, and Lambda retries a crashed run: only the delivery the
+    # record's run id names may run, and only once.
+    run_id = str(event.get("runId") or "")
+    now = datetime.now(UTC)
+    if not repository.claim_provisioning(
+        tenant_id,
+        connector_id,
+        run_id=run_id,
+        now_iso=now.isoformat(),
+        fresh_block=run_state.initial_block(0, now, run_id=new_run_id()),
+    ):
+        logger.info(
+            "Provisioning run not claimable (already running, ended or replaced)",
+            extra={"connector_id": connector_id, "run_id": run_id},
+        )
+        return {"status": "skipped", "reason": "NOT_CLAIMED", "connectorId": connector_id}
+    # The record as claimed: it carries the run's id, start and claim.
+    item = repository.get_connector(connector_id, tenant_id) or item
+
     try:
         infra = provision_connector_infrastructure(
             tenant_id=tenant_id,
@@ -370,36 +450,48 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
             user_id=user_id,
             item=item,
         )
+    except ConnectorErased:
+        # The tenant was erased while the run was going: the flow deleted what it built.
+        logger.warning(
+            "Connector erased during provisioning; the run stopped and cleaned up",
+            extra={"connector_id": connector_id, "tenant_id": tenant_id},
+        )
+        return {"status": "skipped", "reason": "CONNECTOR_ERASED", "connectorId": connector_id}
     except ProvisioningError as e:
-        if not e.retryable:
-            # A prerequisite is absent (no published or declared version) or the
-            # settings are invalid: retrying would fail identically twice more and bury
-            # the reason on a DLQ.
-            repository.update_connector(
-                tenant_id,
-                connector_id,
-                {"status": "error", "status_message": str(e)},
-                user_id,
-            )
-            logger.error(
-                "Provisioning abandoned",
-                extra={"connector_id": connector_id, "code": e.code, "error": str(e)},
-            )
-            return {"status": "failed", "reason": e.code, "connectorId": connector_id}
-        # Provisioning rolled its own resources back, so a retry starts clean. Record
-        # the reason first — the caller has no other channel — then re-raise so Lambda
-        # retries and, if it keeps failing, the invocation lands on the DLQ.
+        # The flow marked the run ``failed`` (status ``error``, the error on the block)
+        # and rolled its resources back. The message stays on ``status_message`` as well.
         repository.update_connector(
             tenant_id,
             connector_id,
             {"status": "error", "status_message": str(e)},
             user_id,
         )
-        logger.exception(
-            "Connector provisioning failed",
-            extra={"connector_id": connector_id},
+        if e.retryable and not run_id:
+            # A caller without a run id (the managed-intake seeder) has no retry route:
+            # raise so Lambda retries and, if it keeps failing, the invocation lands on
+            # the DLQ. The claim lets a ``failed`` run start again.
+            logger.exception(
+                "Connector provisioning failed",
+                extra={"connector_id": connector_id},
+            )
+            raise
+        # A run the API started is retried by the user (``POST /connectors/{id}/provision``),
+        # so Lambda does not: a retry would be refused by the claim anyway.
+        logger.error(
+            "Provisioning failed",
+            extra={"connector_id": connector_id, "code": e.code, "error": str(e)},
         )
-        raise
+        return {"status": "failed", "reason": e.code, "connectorId": connector_id}
+    except Exception as exc:  # noqa: BLE001 — the record must not stay ``provisioning``
+        logger.exception("Provisioning crashed", extra={"connector_id": connector_id})
+        ProvisioningRun(
+            tenant_id=tenant_id, connector_id=connector_id, user_id=user_id, item=item, plan_keys=[]
+        ).failed(ProvisioningError.code, "Connector infrastructure could not be set up.")
+        if not run_id:
+            raise
+        return {"status": "failed", "reason": type(exc).__name__, "connectorId": connector_id}
+
+    request_webhook_activation(item, user_id)
 
     # ConnectorCreated was recorded with the connector itself (transactional outbox).
 

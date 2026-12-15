@@ -83,6 +83,9 @@ holds, revision and a mirror of its production metadata.
 | `rev` | The command revision. Every lifecycle command and core edit names the `rev` it read and increments it. |
 | `metadata` | A mirror of each namespace's production metadata value. See [metadata](metadata.md). |
 | `purge_at` | The table's time-to-live attribute. Set only for a trashed asset with no holds. |
+| `collection_items` | The asset's local copy of the collections that hold it: a map from `{collectionId}\|{refKey}` to `{c, v, p}` (collection id, the item's `itemVersion`, present). One entry per item, so an asset and each of its segments count separately. The `collection_ids` of the search document are the distinct collections with a present entry. Written only by `collection_ids`, last writer wins on `v`. There is no free-string `collections` list. |
+| `source_facts` | Where the asset's bytes were copied from in another system, and what that system says about them. Absent for an asset that was not copied. Fields: `system`, `connector_id`, `file_id`, `version_id` (from the copy tags at registration), then `name`, `path`, `owner`, `created_at`, `modified_at`, `description`, `removed_at_source`, `removed_at`, `on_removed`, `follow_name` and `sequence` (from the connector's reports). See [ingest](ingest.md#source-facts). |
+| `source_facts_rev` | The revision of `source_facts`. Its writes are conditioned on it, so they never contend with the core's `rev`. |
 
 ### Representation, component and location
 

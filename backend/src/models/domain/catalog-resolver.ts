@@ -228,6 +228,8 @@ export function deriveCapabilities(pm: ProviderModel, declared?: Capability): Ca
     if (pm.vision) caps.push('vision');
     // `segment` too: a mask per instance is no modality pair.
     if (pm.segmentation) caps.push('segment');
+    // `upscale` too: an enlarged clip is no modality pair.
+    if (pm.upscale) caps.push('upscale');
     // `rerank` is DECLARED too, and for a sharper reason than media-embedding's: it is not
     // merely un-inferable, it is actively INDISTINGUISHABLE from `chat` by modality. A
     // cross-encoder takes text and returns text, so deriving it would hand the rerank
@@ -310,6 +312,7 @@ async function hydratePointer(
         ...(pm.audioAnalysis ? { audioAnalysis: pm.audioAnalysis } : {}),
         ...(pm.vision ? { vision: pm.vision } : {}),
         ...(pm.segmentation ? { segmentation: pm.segmentation } : {}),
+        ...(pm.upscale ? { upscale: pm.upscale } : {}),
         ...(pm.huggingface ? { huggingface: pm.huggingface } : {}),
         // Carried so the invoke path can refuse a capability the model lacks
         // (`diarize` against `diarization: 'none'`) with a typed 422 from facts

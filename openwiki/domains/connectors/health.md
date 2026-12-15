@@ -21,6 +21,12 @@ sources:
 - id: health-worker
   title: backend/src/connectors/workers/health/handler.py
   resource: ../../../backend/src/connectors/workers/health/handler.py
+- id: integration-authorization-worker
+  title: backend/src/connectors/workers/integration_authorization/handler.py
+  resource: ../../../backend/src/connectors/workers/integration_authorization/handler.py
+- id: integration-authorization-domain
+  title: backend/src/connectors/domain/integration_authorization.py
+  resource: ../../../backend/src/connectors/domain/integration_authorization.py
 - id: queue-stats-worker
   title: backend/src/connectors/workers/queue_stats/handler.py
   resource: ../../../backend/src/connectors/workers/queue_stats/handler.py
@@ -74,7 +80,16 @@ It scores them with the shared health vocabulary (`contracts/health/health-bands
 keeps its computed band suppressed and reports its lifecycle separately. The response carries
 `band`, `lifecycle`, `connectorStatus`, `metrics` (`messagesVisible`, `messagesInFlight`,
 `dlqMessagesVisible`, `oldestMessageAge`, `humanReviewPending`, `realtimeErrorRate`), `issues`,
-`breaker`, `lastHealthCheck` and `lastSuccessfulIngest`. An unreadable queue reads as zero.
+`breaker`, `lastHealthCheck` and `lastSuccessfulIngest`. An unreadable queue reads as zero. A connector
+whose record carries an `authorization` marker (below) is at least in the `error` band and has an
+`integration_authorization_lost` issue, with `since` set to when the authorization was lost.
+
+`queues` lists the other dead-letter queues the record declares, as `{queueName, kind, depth}`:
+the webhook queue's (`kind: hooks_dlq`, from `hooks_dlq_url`) and each declared worker function's
+(`kind: function_dlq`, the name `ConnectorResourceNames.worker_function_dlq` gives, found among
+`worker_function_queue_urls`). A queue that cannot be read has `depth: null` and is not scored. A
+depth above zero adds a `degraded` issue `queue_dlq_backlog` naming the queue and its depth,
+except while the lifecycle suppresses health (paused). A connector with none answers `queues: []`.
 
 ### Asset service circuit breaker
 
@@ -179,6 +194,45 @@ and publishes `ConnectorHealthChanged` with `previousState`, `newState`, `newSta
 `alarmName` and `reason`. The connector id and tenant come from the alarm description,
 `connector_id={id},tenant_id={id}`.
 
+### Integration authorization
+
+A connector's settings can name an integration (an `integration_reference` setting, such as a Box
+connector's integration). When that integration's OAuth authorization is lost, the connector must
+show "reconnect". One buffered subscription on the central bus (an SQS queue with a dead-letter queue,
+read by `connector-integration-authorization` with partial-batch reporting) delivers:
+
+- `IntegrationAuthorizationLost` from `media-lake.integrations`;
+- `CredentialRotated` from `media-lake.integrations` whose `reason` is `oauth_sign_in`, meaning the
+  user signed in again.
+
+The subscription's filter is on the `reason` field (`invalid_grant`, `token_storage_failed`,
+`oauth_sign_in`), so the token refresh worker's own `CredentialRotated` events do not reach it. A
+record that fails is retried and then dead-lettered into the failed-message inbox.
+
+On a loss the worker lists the tenant's connectors (GSI1, paged, deleted ones skipped) and sets
+`authorization = {state: "lost", integration_id, at}` on each one whose top-level settings hold the
+integration id (alone or in a list). It does not know the connector's declaration, so it matches
+by value; an integration id is a generated unique value. On a sign-in it removes the marker from
+each connector that carries it for that integration. Both writes are conditional on the event's
+`occurred_at`: an older event never replaces or clears a newer marker, and a repeat is harmless.
+Each change publishes `ConnectorHealthChanged` (`newState` `RECONNECT` or `OK`). The connector's
+`status` is not changed, because its Worker keeps running on the access token until it expires.
+The marker is returned on the connector's summary and detail as `authorization`
+(`state`, `integrationId`, `at`) and carries no secret.
+
+On a loss the worker also publishes `IntegrationReconnectRequired` (`media-lake.connectors`), once
+per loss, whether or not any connector uses the integration. It carries the integration's id, name,
+provider and signed-in account, the reason, `occurred_at`, the number of connectors that use the
+integration and up to 50 of them (id and name, sorted by name). Its `event_id` is `reconnect:` plus
+the loss event's id, so a redelivery of the same loss is the same notice. If the bus rejects it the
+record fails and is retried; the marking is conditional, so the retry changes nothing twice. The
+notifications service turns it into a notice to each tenant administrator with a link to
+reconnect; see [notifications bridges](../notifications/bridges.md#integration-authorization-bridge).
+Schema: `contracts/events/integration-reconnect-required.schema.json`.
+
+One marker is kept per connector, and a "signed in again" that arrives before an older "lost" does
+not undo it.
+
 ### Dead letters
 
 A connector's Tier-1 dead-letter queue is the redrive target of its ingestion queue after three
@@ -212,6 +266,7 @@ result as a health gauge. It requires `platform.observability:read`.
 | A metric read fails | The series is empty; the route answers `200`. |
 | The health worker cannot update the record | The error is raised and the invocation is retried. |
 | A connector is `inactive` or `deleted` when its alarm fires | The status is left unchanged. |
+| An authorization event names no connector | Nothing is written and nothing is published. |
 
 ## Limits
 

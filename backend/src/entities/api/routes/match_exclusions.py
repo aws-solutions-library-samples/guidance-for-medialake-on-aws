@@ -33,6 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
+from domain.identity import require_identity_bearing
 from handler import app, logger, tracer
 from infra.identity_repository import IdentityRepository
 from infra.person_resolution_repository import PersonResolutionRepository
@@ -227,13 +228,14 @@ def _assert_both_exist(tenant_id: str, entity_a: str, entity_b: str) -> None:
     the identity somebody meant. Two reads on the write path of a rare call is a cheap
     price for a row nobody can debug later.
     """
-    missing = [
-        entity_id
-        for entity_id in (entity_a, entity_b)
-        if _entities.get(tenant_id, entity_id) is None
-    ]
+    rows = [(entity_id, _entities.get(tenant_id, entity_id)) for entity_id in (entity_a, entity_b)]
+    missing = [entity_id for entity_id, row in rows if row is None]
     if missing:
         raise NotFoundError(
             "cannot record a keep-distinct constraint naming "
             f"{', '.join(missing)}: no such identity in this tenant"
         )
+    # "These are different people" is a fact about two real identities; a character or
+    # story place is refused at either end.
+    for _entity_id, row in rows:
+        require_identity_bearing(row)

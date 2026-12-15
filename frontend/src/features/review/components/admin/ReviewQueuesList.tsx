@@ -11,7 +11,7 @@ import { Pencil, Trash2, Users } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Badge, Button, Spinner, Surface } from '@/shared/components/ui/primitives';
 import { useReviewQueues } from '../../api';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import type { ReviewQueue } from '../../types/review';
 
 export interface ReviewQueuesListProps {

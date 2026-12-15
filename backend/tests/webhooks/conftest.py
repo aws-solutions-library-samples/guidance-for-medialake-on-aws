@@ -7,7 +7,8 @@ import pytest
 from moto import mock_aws
 
 TABLE = "ml2-dev-webhooks"
-BUCKET = "ml2-dev-webhook-bodies"
+BUCKET = "ml2-dev-runtime-data"
+BODY_KEY = "arn:aws:kms:us-east-1:111122223333:key/11111111-2222-3333-4444-555555555555"
 BUS = "ml2-dev-bus"
 
 

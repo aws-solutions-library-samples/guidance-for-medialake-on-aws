@@ -5,10 +5,14 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { MapTileProps } from '../MapTile';
 
 vi.mock('../MapTileImpl', () => ({
-  MapTileImpl: (props: { sectionId: string; lat: number; lon: number; zoom: number }) => (
-    <div data-testid={`impl-${props.sectionId}`}>{`${props.lat},${props.lon}@${props.zoom}`}</div>
+  MapTileImpl: (props: MapTileProps) => (
+    <div data-testid={`impl-${props.sectionId}`}>
+      {props.markers.map((marker) => `${marker.id}:${marker.lat},${marker.lon}`).join(' ')}
+      {`@${props.zoom}`}
+    </div>
   ),
 }));
 
@@ -18,16 +22,25 @@ describe('MapTile (lazy boundary)', () => {
   it('shows the loading fill, then the implementation with its props', async () => {
     render(
       <MapTile
-        {...({ sectionId: 'loc', lat: 48.85, lon: 2.35, zoom: 12 } as Parameters<
-          typeof MapTile
-        >[0])}
+        sectionId="loc"
+        markers={[
+          { id: 'anchor', lat: 48.85, lon: 2.35, label: 'Paris', anchor: true },
+          { id: 'stage', lat: 48.86, lon: 2.36, label: 'Stage', index: 1 },
+        ]}
+        styleUrl="/v1/entities/maps/style"
+        zoom={12}
+        onZoomChange={() => {}}
       />
     );
     // Either the Suspense fill or (if already resolved) the implementation.
     expect(
       screen.queryByTestId('map-gl-loading-loc') ?? (await screen.findByTestId('impl-loc'))
     ).toBeTruthy();
-    await waitFor(() => expect(screen.getByTestId('impl-loc')).toHaveTextContent('48.85,2.35@12'));
+    await waitFor(() =>
+      expect(screen.getByTestId('impl-loc')).toHaveTextContent(
+        'anchor:48.85,2.35 stage:48.86,2.36@12'
+      )
+    );
     expect(screen.queryByTestId('map-gl-loading-loc')).toBeNull();
   });
 });

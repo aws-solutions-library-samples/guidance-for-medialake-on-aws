@@ -12,7 +12,7 @@ metadata:
   description: >-
     Hierarchy: this entity is part of its target (episode of a season, season of a series).
   category: ontology
-  tags: [relationship, ontology, episodic]
+  tags: [relationship, ontology, episodic, omc]
 spec:
   source:
     repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws

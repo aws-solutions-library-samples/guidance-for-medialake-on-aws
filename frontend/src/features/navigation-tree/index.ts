@@ -9,15 +9,16 @@
 export { TreePanel } from './TreePanel';
 export type { TreePanelProps } from './TreePanel';
 export { NavigationTree } from './NavigationTree';
+export type { NavigationTreeHandlers } from './NavigationTree';
 export type { NavigationTreeProps } from './NavigationTree';
 
 export { useTreeStore } from './tree-store';
 export type { NodeId, TreeNodeEntity, TreeState } from './tree-store';
 
 export { useTreeCommands, toEntity } from './tree-commands';
-export { useRevealNode, useTreeRoots, useLoadChildren } from './tree-selectors';
+export { useRevealNode, useTreeRoots, useLoadChildren, useRefreshTree } from './tree-selectors';
 
 // Exported for tests and for any future picker that needs the same rules.
-export { validateMove, planFromDrop, MAX_DEPTH } from './tree-dnd-policy';
+export { validateMove, planFromDrop, TREE_DISPLAY_LIMIT } from './tree-dnd-policy';
 export type { MovePlan, ValidationResult } from './tree-dnd-policy';
 export { projectTree, ancestorsOf, isSelfOrDescendant } from './tree-model';

@@ -33,7 +33,7 @@
  */
 
 import { formatDate } from '@/shared/utils';
-import { isYearOnlyPart } from './relationships/relationshipSectionModel';
+import { isYearOnlyPart, type EdgeCell } from './relationships/relationshipSectionModel';
 import { localCalendarDate } from './support/supportSectionModel';
 
 /** One date part, formatted at the precision the payload stated. */
@@ -41,4 +41,26 @@ export function edgeDateText(part: string | null | undefined): string {
   if (part === null || part === undefined) return '';
   if (isYearOnlyPart(part)) return part;
   return formatDate(localCalendarDate(part) ?? part) || part;
+}
+
+/**
+ * One classified edge value as display TEXT — what a card's summary row shows.
+ *
+ * The card counterpart of `EdgeValue` (which renders a table or list CELL): the same
+ * classification, the same date precision guard, but a string, because a card's summary
+ * rows are label/value text. `null` for a value no row can show, which the card renders
+ * as a miss — the row exists because the author named the field.
+ */
+export function edgeCellText(cell: EdgeCell): string | null {
+  switch (cell.kind) {
+    case 'date':
+      return edgeDateText(cell.parts[0]) || null;
+    case 'date-range':
+      return `${edgeDateText(cell.parts[0])}\u2013${edgeDateText(cell.parts[1])}`;
+    case 'tag':
+    case 'text':
+      return cell.parts[0] ?? null;
+    default:
+      return null;
+  }
 }

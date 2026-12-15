@@ -16,8 +16,8 @@ Three things live here, all pure (no AWS calls):
   consumer goes through those two, never the dict directly.
 * :class:`Framing` — a discriminated union over how the source is fitted into the
   target shape. ``center_crop`` / ``anchored_crop`` / ``letterbox`` / ``smart_crop``
-  are the phase-1 kinds; ``crop_plan`` is reserved for phase 2 (crop boxes produced by
-  Elemental Inference and reviewed or drawn by a user). Phase 1 renders a one-box plan
+  are the supported kinds today; ``crop_plan`` is reserved for later (crop boxes produced by
+  Elemental Inference and reviewed or drawn by a user). Today it renders a one-box plan
   as a static MediaConvert ``Crop``; a multi-box plan is refused by name.
 * :func:`expand_reframe` — turns the ``reframe`` block (one ratio list, one framing,
   one encode template) into concrete ``reframed_video`` outputs so a pipeline can let

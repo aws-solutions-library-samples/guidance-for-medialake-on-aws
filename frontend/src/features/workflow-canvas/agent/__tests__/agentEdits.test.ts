@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { planAgentEdits, type AgentEdit, type CanvasNode } from '../agentEdits';
+import { deserializePipeline, serializePipeline } from '../../services/pipelineSerializer';
 
 const CATALOG = [
   {
@@ -161,6 +162,55 @@ describe('editing what is already on the canvas', () => {
     expect(p.results[0].ok).toBe(true);
     const node = p.nodes.find((n) => n.data.label === 'Analyze Image')!;
     expect(node.data.fieldValues).toEqual({ model: 'm' });
+  });
+
+  describe('a node loaded from a saved pipeline (both parameter copies set)', () => {
+    // The loader puts a step's parameters in `configuration` and `fieldValues`; the
+    // serializer spreads `configuration` first and `fieldValues` over it. A key removed
+    // from `fieldValues` only came back from `configuration` on save.
+    const loaded = () =>
+      deserializePipeline({
+        nodes: [
+          {
+            nodeType: 'save-metadata',
+            instanceId: 'n1',
+            alias: 'save_metadata',
+            category: 'utility',
+            executionPattern: 'lambda',
+            label: 'Save Metadata',
+            version: '1.0.0',
+            configuration: { metadata: { source: 'old' }, mode: 'merge' },
+          },
+        ],
+        edges: [],
+      } as unknown as Parameters<typeof deserializePipeline>[0]).nodes as unknown as CanvasNode[];
+
+    const saved = (nodes: CanvasNode[]) =>
+      serializePipeline(nodes as unknown as Parameters<typeof serializePipeline>[0], [])
+        .configuration.nodes[0].configuration;
+
+    it('a null setting is gone from the saved pipeline, not restored from the old copy', () => {
+      const p = planAgentEdits({
+        nodes: loaded(),
+        edges: [],
+        catalog: CATALOG,
+        edits: [{ op: 'update_node', node: 'n1', settings: { metadata: null } }],
+      });
+      expect(p.results[0].ok).toBe(true);
+      expect(p.nodes[0].data.fieldValues).toEqual({ mode: 'merge' });
+      expect(p.nodes[0].data.configuration).toEqual({ mode: 'merge' });
+      expect(saved(p.nodes)).toEqual({ mode: 'merge' });
+    });
+
+    it('a changed setting is saved with its new value', () => {
+      const p = planAgentEdits({
+        nodes: loaded(),
+        edges: [],
+        catalog: CATALOG,
+        edits: [{ op: 'update_node', node: 'n1', settings: { mode: 'replace' } }],
+      });
+      expect(saved(p.nodes)).toEqual({ metadata: { source: 'old' }, mode: 'replace' });
+    });
   });
 
   it('refuses an ambiguous label rather than guessing', () => {

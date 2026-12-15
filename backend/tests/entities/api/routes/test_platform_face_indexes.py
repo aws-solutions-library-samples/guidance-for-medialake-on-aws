@@ -107,7 +107,7 @@ def identity():
     with patch("routes.platform_face_indexes._identity") as mock:
         mock.get_tenant_lifecycle.return_value = {"status": "active"}
         mock.list_collections.return_value = [_default_row(), _custom_row()]
-        mock.list_type_routes.return_value = {"character": CUSTOM_ID}
+        mock.list_type_routes.return_value = {"contestant": CUSTOM_ID}
         mock.page_profiles_by_collection.return_value = ([{"entity_id": "e-1"}], None)
         mock.get_collection_by_slug.side_effect = lambda _t, slug: {
             "default": _default_row(),
@@ -121,7 +121,7 @@ def entities():
     with patch("routes.platform_face_indexes._entities") as mock:
         mock.list_entity_types.return_value = [
             {"entity_type_id": "person"},
-            {"entity_type_id": "character"},
+            {"entity_type_id": "contestant"},
             {"entity_type_id": "mascot"},
         ]
         yield mock
@@ -156,7 +156,7 @@ class TestList:
         assert status == 200
         assert [i["indexSlug"] for i in body["items"]] == ["default", "newsroom"]
         newsroom = body["items"][1]
-        assert newsroom["associatedEntityTypes"] == ["character"]
+        assert newsroom["associatedEntityTypes"] == ["contestant"]
         assert newsroom["identityCount"] == 1
         assert body["maxCustomIndexes"] == 10
         assert body["customIndexCount"] == 1
@@ -280,17 +280,38 @@ class TestPatch:
     def test_reassigns_routes(self, identity, entities):
         status, _ = _call(
             _event(
-                "PATCH", f"{BASE}/newsroom", body={"associatedEntityTypes": ["mascot", "character"]}
+                "PATCH",
+                f"{BASE}/newsroom",
+                body={"associatedEntityTypes": ["mascot", "contestant"]},
             )
         )
         assert status == 200
-        identity.set_type_routes.assert_called_once_with(TENANT, CUSTOM_ID, ["mascot", "character"])
+        identity.set_type_routes.assert_called_once_with(
+            TENANT, CUSTOM_ID, ["mascot", "contestant"]
+        )
 
     def test_person_cannot_be_routed_on_patch_either(self, identity, entities):
         status, _ = _call(
             _event("PATCH", f"{BASE}/newsroom", body={"associatedEntityTypes": ["person"]})
         )
         assert status == 422
+
+    @pytest.mark.parametrize("narrative_type", ["character", "narrative-location"])
+    def test_a_narrative_type_cannot_be_routed(self, identity, entities, narrative_type):
+        """A character or a story place carries no faces at all — the face routes refuse
+        the type — so a route for one would be configuration
+        nothing can ever use, read by an admin as a promise that it works."""
+        status, body = _call(
+            _event(
+                "PATCH",
+                f"{BASE}/newsroom",
+                body={"associatedEntityTypes": ["mascot", narrative_type]},
+            )
+        )
+        assert status == 422
+        assert "FACE_INDEX_TYPE_NOT_ROUTABLE" in json.dumps(body)
+        assert narrative_type in json.dumps(body)
+        identity.set_type_routes.assert_not_called()
 
     def test_is_default_is_not_a_field(self, identity, entities):
         status, _ = _call(_event("PATCH", f"{BASE}/newsroom", body={"isDefault": True}))

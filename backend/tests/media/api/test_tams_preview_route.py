@@ -213,6 +213,7 @@ def env(monkeypatch):
     monkeypatch.setattr(boto3, "resource", no_aws)
     service_urls.reset_cache()
     tams_store.clear_caches()
+    _clear_windows()
     api = FakeApi()
     monkeypatch.setattr(source_reads, "transport", api)
     secrets = MagicMock()
@@ -239,6 +240,7 @@ def env(monkeypatch):
     monkeypatch.setattr(tams_store, "client_factory", factory)
     yield api, template, secrets
     tams_store.clear_caches()
+    _clear_windows()
     service_urls.reset_cache()
 
 
@@ -276,11 +278,25 @@ def get(path, query=None, **kw):
     return response["statusCode"], headers, json.loads(body) if body else None
 
 
+def _clear_windows():
+    import routes.tams_preview
+
+    routes.tams_preview.clear_caches()
+
+
+def clear_pages_only():
+    import tams_store
+
+    tams_store._open_pages.clear()
+    tams_store._closed_pages.clear()
+
+
 def clear_pages():
     import tams_store
 
     tams_store._open_pages.clear()
     tams_store._closed_pages.clear()
+    _clear_windows()
 
 
 def window(**kw):
@@ -429,6 +445,53 @@ class TestPerAssetSurfaceUnchanged:
 
 
 # ---------------------------------------------------------------- the window
+
+
+class TestWindowCache:
+    def test_a_second_request_does_not_read_the_store_again(self, env):
+        _, store, _ = env
+        edge = now_media() - 5 * W
+        muxed(store, edge - 3 * W, edge, updated_ago=5 * W)
+        first = window()
+        # Page caches are emptied so only the window cache can answer.
+        import tams_store
+
+        tams_store._open_pages.clear()
+        tams_store._closed_pages.clear()
+        reads = lambda: [c for c in store.calls if c[0].endswith("/segments")]  # noqa: E731
+        before = len(reads())
+        assert window() == first
+        assert len(reads()) == before
+
+    def test_a_live_window_is_remembered_for_the_short_time_only(self, env, monkeypatch):
+        _, store, _ = env
+        import routes.tams_preview as tp
+        import tams_store
+
+        clock = [1000.0]
+        monkeypatch.setattr(
+            tp,
+            "_open_windows",
+            tp.source_reads.WindowCache(
+                ttl_seconds=tams_store.OPEN_TTL_SECONDS, max_entries=8, clock=lambda: clock[0]
+            ),
+        )
+        edge = now_media() - 3
+        muxed(store, edge - 3 * W, edge, updated_ago=5)
+        first = window()
+        store.segments[FLOW].append((edge, edge + SEG))
+        clear_pages_only()
+        assert window() == first  # inside the 2 s
+        clock[0] += tams_store.OPEN_TTL_SECONDS + 0.1
+        assert window()["timerange"] != first["timerange"]
+
+    def test_another_source_or_integration_is_not_served_the_cached_window(self, env):
+        _, store, _ = env
+        edge = now_media() - 5 * W
+        muxed(store, edge - 3 * W, edge, updated_ago=5 * W)
+        window()
+        other = f"/media/tams/preview/{INTEGRATION}/aedfa17e-0000-4000-8000-0000000000ff/window"
+        assert get(other)[2]["timerange"] is None
 
 
 class TestWindow:

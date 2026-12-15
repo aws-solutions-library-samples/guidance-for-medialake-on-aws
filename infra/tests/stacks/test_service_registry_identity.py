@@ -341,6 +341,24 @@ class TestTheSearchServiceCanRunSemanticRetrieval:
         assert route_permissions[("POST", "models/embed")] == "models:invoke"
         assert route_permissions[("GET", "models/jobs/*")] == "models:read"
 
+    def test_it_can_read_a_collection_for_the_collection_filter(self, registry):
+        """`GET /collections/{id}` on the searching user's behalf (the readability check)."""
+        from constants import ServiceIdentity
+
+        assert _route_permissions()[("GET", "collections/*")] in set(registry["search-service"])
+        assert "search-service" in ServiceIdentity.ON_BEHALF_OF_SERVICES
+        for capability in ("collections:update", "collections:delete", "collections:create"):
+            assert capability not in set(registry["search-service"])
+
+    def test_it_can_assert_a_relayed_tenant_admin_and_nothing_wider(self, registry):
+        """`X-On-Behalf-Of-Admin` becomes `collections:admin` only inside this ceiling."""
+        granted = set(registry["search-service"])
+        assert "collections:admin" in granted
+        assert not {c for c in granted if c.startswith("collections:")} - {
+            "collections:read",
+            "collections:admin",
+        }
+
     def test_it_can_read_vectors_but_never_write_them(self, registry):
         """A query path must not be able to mutate the corpus it reads."""
         granted = set(registry["search-service"])

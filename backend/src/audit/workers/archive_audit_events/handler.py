@@ -25,6 +25,7 @@ from typing import Any
 
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain.erasure_records import admit_after_erasure, erasure_marker_key
 from infra.cold_mappings import EVENTS_COLUMN_TYPES, EVENTS_KEY_COLUMNS, EVENTS_TABLE
 
 from shared_utilities import background_middleware
@@ -54,6 +55,39 @@ def cold_store() -> Any:
             catalog=os.environ["COLD_CATALOG"],
         )
     return _cold_store
+
+
+_table: Any = None
+
+
+def _erasing(tenant_id: str, cache: dict[str, bool]) -> bool:
+    """True when the tenant's erasure marker is in the audit table (read once per batch).
+
+    The cold MERGE cannot be conditional on another store, so this is a check, not a
+    guarantee: an event that passed the check just before the marker was written
+    is removed by the erasure's own cold delete, and the erasure runs that delete
+    again when it verifies the whole cascade.
+    """
+    global _table
+    if tenant_id not in cache:
+        if _table is None:
+            import boto3
+
+            _table = boto3.resource("dynamodb").Table(os.environ["AUDIT_TABLE_NAME"])
+        cache[tenant_id] = bool(
+            _table.get_item(Key=erasure_marker_key(tenant_id), ConsistentRead=True).get("Item")
+        )
+    return cache[tenant_id]
+
+
+def _admit(row: dict[str, str], cache: dict[str, bool]) -> dict[str, str] | None:
+    """The row to write, scrubbed when it is an erasure event of an erasing tenant; or None."""
+    if not _erasing(row["tenant_id"], cache):
+        return row
+    detail = admit_after_erasure(row["detail_type"], json.loads(row["detail"]))
+    if detail is None:
+        return None
+    return {**row, "detail": json.dumps(detail, sort_keys=True, separators=(",", ":"), default=str)}
 
 
 def row_of(body: str) -> dict[str, str]:
@@ -112,6 +146,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
     failures: list[dict[str, str]] = []
     rows: dict[tuple[str, str], dict[str, str]] = {}
     message_ids: list[str] = []
+    erasing: dict[str, bool] = {}
     for record in event.get("Records", []):
         message_id = record.get("messageId", "")
         try:
@@ -123,7 +158,16 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
             )
             failures.append({"itemIdentifier": message_id})
             continue
-        rows[(row["tenant_id"], row["event_id"])] = row
+        try:
+            admitted = _admit(row, erasing)
+        except Exception:
+            logger.exception("Erasure check failed; the batch will be redelivered")
+            return {
+                "batchItemFailures": [{"itemIdentifier": r["messageId"]} for r in event["Records"]]
+            }
+        if admitted is None:
+            continue  # the tenant's erasure has started: only erasure events are kept
+        rows[(row["tenant_id"], row["event_id"])] = admitted
         message_ids.append(message_id)
     if rows:
         try:

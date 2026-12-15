@@ -29,8 +29,8 @@ from .placement import PlacementMember, PlacementPolicy, PlacementSelector
 from .rollout_waves import resolve_waves
 
 __all__ = [
+    "DEFAULT_HOME_DRIVERS",
     "HOME_DRIVER_CANDIDATES",
-    "PHASE1_HOME_DRIVERS",
     "freeze_resolution",
     "installable_home_drivers",
     "resolve_members",
@@ -41,7 +41,7 @@ __all__ = [
 #: Drivers that run outside home: their platform calls go to the location's agent.
 REMOTE_DRIVERS: frozenset[str] = frozenset({"sagemaker-async"})
 #: The default when a caller passes no set: the driver accepted at the first release gate.
-PHASE1_HOME_DRIVERS: frozenset[str] = frozenset({"sagemaker-async"})
+DEFAULT_HOME_DRIVERS: frozenset[str] = frozenset({"sagemaker-async"})
 #: Drivers single-home placement may ever accept; each also has to be installable.
 #: Mirrors ``ModelRuntime.HOME_DRIVER_CANDIDATES``, which decides what ``LOCATION#home``
 #: lists, so a placement and the home record agree.
@@ -217,7 +217,7 @@ def validate_placement(
     members: list[PlacementMember],
     *,
     locations: Mapping[str, Location],
-    accepted_home_drivers: Collection[str] = PHASE1_HOME_DRIVERS,
+    accepted_home_drivers: Collection[str] = DEFAULT_HOME_DRIVERS,
 ) -> None:
     """Refuse a placement this deployment cannot run. ``members`` is the resolved set.
 

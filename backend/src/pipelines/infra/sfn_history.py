@@ -98,6 +98,23 @@ _LIFECYCLE_EVENT_TYPES: dict[str, str] = {
     "FailStateEntered": "TaskFailed",
 }
 
+#: The kind of state each ``*StateEntered`` opens; a nameless cancellation is
+#: matched to an open state of its own kind.
+_STATE_KIND: dict[str, str] = {
+    "ParallelStateEntered": "parallel",
+    "MapStateEntered": "map",
+}
+
+#: Nameless events that end a state Step Functions cancelled or failed from
+#: outside, by the kind of state they end.
+_CANCEL_EVENT_KIND: dict[str, str] = {
+    "TaskStateAborted": "task",
+    "ParallelStateAborted": "parallel",
+    "ParallelStateFailed": "parallel",
+    "MapStateAborted": "map",
+    "MapStateFailed": "map",
+}
+
 #: Failure tokens a later ``TaskSucceeded`` in the same attempt supersedes (Retry).
 _RETRYABLE_FAILURE_TOKENS: frozenset[str] = frozenset({"TaskFailed", "TaskTimedOut"})
 
@@ -302,6 +319,18 @@ def _reduce_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if ev_type.endswith("StateEntered") and name:
             current_state = name
         step_name = name or owner.get(previous) or current_state
+        if not name and ev_type in _CANCEL_EVENT_KIND:
+            # previousEventId does NOT lead back to the cancelled state here:
+            # seen live, both TaskStateAborted events of a failed Parallel and
+            # its ParallelStateFailed pointed at the failing branch's
+            # FailStateEntered. Following it put every cancellation on the
+            # failing branch and left the cancelled ones "entered", so the
+            # terminal sweep marked them failed with the other branch's error.
+            step_name = _open_state(
+                acc, epoch, _CANCEL_EVENT_KIND[ev_type], prefer=owner.get(previous)
+            )
+            if step_name and event_id:
+                owner[event_id] = step_name
         if not step_name:
             continue
 
@@ -310,6 +339,8 @@ def _reduce_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if cur is None:
             cur = {"step_name": step_name, "status": token, "epoch": epoch}
             acc[(step_name, epoch)] = cur
+        if ev_type.endswith("StateEntered") and name:
+            cur["_kind"] = _STATE_KIND.get(ev_type, "task")
 
         # Advance the status token only to a STRICTLY higher-ranked
         # transition, so an equal-rank later event (e.g. TaskStateExited
@@ -380,4 +411,36 @@ def _reduce_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     for cur in acc.values():
         cur.pop("_evidence_rank", None)
+        cur.pop("_kind", None)
     return list(acc.values())
+
+
+def _open_state(
+    acc: dict[tuple[str, int], dict[str, Any]],
+    epoch: int,
+    kind: str,
+    *,
+    prefer: str | None,
+) -> str | None:
+    """The state of ``kind`` a nameless cancellation belongs to.
+
+    A state is open when it was entered in this epoch and has seen nothing
+    beyond that. ``prefer`` (the previousEventId owner) wins when it is itself
+    open and of that kind; otherwise the most recently entered open state does,
+    so the next cancellation lands on the next open one, and a nested Parallel
+    fails before the one around it.
+    """
+
+    def is_open(cur: dict[str, Any] | None) -> bool:
+        return (
+            cur is not None
+            and cur.get("_kind") == kind
+            and _ENTRY_RANK.get(cur["status"], 0) == _ENTRY_RANK["TaskStateEntered"]
+        )
+
+    if prefer and is_open(acc.get((prefer, epoch))):
+        return prefer
+    for (step_name, ep), cur in reversed(list(acc.items())):
+        if ep == epoch and is_open(cur):
+            return step_name
+    return None

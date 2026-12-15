@@ -119,7 +119,7 @@ class TestForwarding:
         env = mod._node_service_env()
         assert env["RESOURCE_PREFIX"] == os.environ["RESOURCE_PREFIX"]
         assert env["ENVIRONMENT"] == os.environ["ENVIRONMENT"]
-        assert env["PIPELINE_DATA_BUCKET"]
+        assert env["RUNTIME_DATA_BUCKET"]
 
 
 class TestMediaConvertQueueForwarding:

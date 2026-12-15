@@ -76,8 +76,8 @@ def test_the_offload_writes_under_the_runs_own_prefix(server, monkeypatch):
         server, "_s3", lambda: types.SimpleNamespace(put_object=lambda **kw: puts.append(kw))
     )
     offload = server.offload_for({"tenantId": "t-1", "runId": "run-9"})
-    assert offload(b"{}") == "runs/t-1/run-9/events/1.json"
-    assert puts[0]["Bucket"] == "bucket-1" and puts[0]["Key"] == "runs/t-1/run-9/events/1.json"
+    assert offload(b"{}") == "agent-runs/t-1/run-9/events/1.json"
+    assert puts[0]["Bucket"] == "bucket-1" and puts[0]["Key"] == "agent-runs/t-1/run-9/events/1.json"
 
 
 def test_no_offload_without_a_bucket_or_tenant(server, monkeypatch):

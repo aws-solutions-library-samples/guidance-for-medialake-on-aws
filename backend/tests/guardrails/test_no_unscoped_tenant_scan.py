@@ -115,16 +115,6 @@ _ALLOWLISTED_SCANS: frozenset[str] = frozenset(
         # location's desired-state table (keys DEPLOYMENT#<id>, no tenant partition) to
         # prove the location holds nothing before cleanup empties it.
         "backend/src/models/runtime/location_code/modelctl_agent/handler.py",
-        # Collections scheduled-sweep enumeration. A bare EventBridge schedule
-        # carries no tenant, so rule evaluation and the soft-delete purge need to
-        # enumerate work across tenants. This module is the ONLY cross-tenant
-        # reader in the service and is deliberately fenced: a separate class from
-        # the tenant-scoped CollectionsRepository, importable only by workers
-        # (enforced by tests/collections/test_sweep_isolation.py), returning an
-        # identifier-only projection (no names, metadata, or sharing maps), and
-        # yielding the tenant read off each row so every resulting read/write runs
-        # inside one tenant's scope.
-        "backend/src/collections/infra/sweep.py",
         "backend/src/pipelines/workers/stale_detector/handler.py",
         "backend/src/connectors/workers/sync/completion/handler.py",
         "backend/src/audit/workers/purge_old_events/handler.py",
@@ -708,16 +698,6 @@ _KNOWN_REQUEST_PATH_SCANS: dict[str, str] = {
         "Connector deletion finds the connector's assets with a tenant-filtered scan. Spec "
         "task 6.1 replaces it with the sparse GSI3 (TENANT#{t}#CONNECTOR#{c})."
     ),
-    "backend/src/collections/infra/repositories.py::_scan_filtered": (
-        "Collections list fallback, tenant-filtered; outside this spec."
-    ),
-    "backend/src/collections/infra/repositories.py::list_collection_types": (
-        "Collection types catalogue; outside this spec."
-    ),
-    "backend/src/collections/infra/sweep.py::iter_collections": (
-        "Worker-only sweep enumeration that happens to live under infra/; fenced by "
-        "tests/collections/test_sweep_isolation.py."
-    ),
     "backend/src/entities/infra/views_repository.py::list_active_view_partitions": (
         "Scheduled sweep discovery (partition list, PK-only projection); see the sibling "
         "allowlist's rationale."
@@ -742,8 +722,7 @@ _KNOWN_REQUEST_PATH_SCANS: dict[str, str] = {
         "config/workers/satellite_manager/decommission.py to find whether another live "
         "satellite still shares a region/account foundation before deleting it. There is "
         "no index by account+region and no caller tenant (a platform-infrastructure "
-        "question), and it projects only satellite ids/owners/status. Same shape as "
-        "collections/infra/sweep.py::iter_collections above."
+        "question), and it projects only satellite ids/owners/status."
     ),
 }
 

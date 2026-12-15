@@ -9,7 +9,7 @@ api_version: medialake.model-runtime-drivers/v1
 drivers:
   - id: sagemaker-async
     version: 1.0.0
-    # Accepted at the Phase 1 gate; see sagemaker-async/acceptance.md.
+    # Accepted at the acceptance gate; see sagemaker-async/acceptance.md.
     acceptance: accepted
     config_schema: sagemaker-async/1.schema.json
     # Relative to backend/src/models/runtime/ (the control adapter, task 1.3).
@@ -31,7 +31,7 @@ drivers:
       storage: {ebsVolumeGB: per-config}
   - id: lambda-container
     version: 1.0.0
-    # accepted at the Phase 4 gate; record: lambda-container/acceptance.md.
+    # accepted at the acceptance gate; record: lambda-container/acceptance.md.
     acceptance: accepted
     config_schema: lambda-container/1.schema.json
     control_adapter: .drivers.lambda_container:LambdaContainerDriver

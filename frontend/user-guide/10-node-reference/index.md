@@ -33,6 +33,7 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | Node | What it does |
 |---|---|
 | [Agent Task](agent-task.md) | Execute an AI agent task — the agent evaluates content, produces structured output or verdicts, and returns results downstream. Supports Prompts Service integration or inline instructions. |
+| [Align Script to Cut](script-align.md) | Places a screenplay's scenes on a cut from their dialogue — and, with a picture pass, the scenes dialogue cannot — snaps to shot cuts, and stages structure.scenes rows naming each narrative scene. |
 | [Align Words](align-words.md) | Collects a finished wav2vec2 forced-alignment job and emits the timed WORD LIST the sentence splitter consumes. Pair it with Submit Word Alignment across a Wait For Async Job step. |
 | [Align Words (Collect Windows)](align-window-collect.md) | Gathers every batch's finished forced alignment after a map-items fan-out of Submit Alignment Window and emits the timed word list the sentence splitter reads, with Align Words' outputs. |
 | [Analyze Image](analyze-image.md) | Sends an image to a multimodal (vision) model with a prompt compiled by the Prompt Service to extract topics, summarize, describe, classify, or caption. |
@@ -107,7 +108,7 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 
 | Node | What it does |
 |---|---|
-| [Agent Workflow](agent-workflow.md) | Run a multi-step AI agent workflow (Phase 3 — placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships. |
+| [Agent Workflow](agent-workflow.md) | Run a multi-step AI agent workflow (placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships. |
 | [Generate Text](generate-text.md) | Generates text (write, rewrite, draft, template) from a prompt or structured input by invoking a model via the Models Service with a prompt compiled by the Prompt Service. |
 | [Image Generation](image-generation.md) | Generate an image from a prompt through the Models Service, or edit a source image (image-to-image) on a model that takes one. |
 
@@ -118,8 +119,10 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Dedupe Items](dedupe-items.md) | Keeps one entry per identity in a list: matches items on the first key field with a value, merges their fields by rule and maps every input item to its entry. |
 | [Export Segment Transcript](export-segment-transcript.md) | Writes an asset's transcript segment lane as the rich JSON transcript (sentences with start, end, speaker_id, text and confidence) that Load Output reads, and outputs its s3:// uri. |
 | [List Operations](list-ops.md) | Filters, sorts, limits, de-duplicates, flattens or groups a list and emits it as 'items', the list Map Items reads by default. |
+| [Parse Screenplay](screenplay-parse.md) | Reads a Fountain or Final Draft screenplay and writes its narrative graph (scenes, characters, story places and their links) through the OMC import; stages the dialogue for script-align. |
 | [Pipeline Usage Tracking](pipeline-usage-tracking.md) | Prices the current pipeline execution per Step Functions state. |
 | [Plan Time Windows](plan-time-windows.md) | Splits a long timeline into bounded windows and emits them as 'items', the list the Map Items node fans out over. |
+| [Read Edit Decision List](edl-parse.md) | Reads a CMX3600 EDL, finds each event's source asset by clip name, file name or reel, and makes the cut's DERIVED_FROM edges from that list exactly the sources it names. |
 | [Transform](transform.md) | Builds a new payload from upstream outputs with one JSONata expression: rename, reshape, default, format, calculate, filter and map. |
 | [Web Search](web-search.md) | Searches the web with AgentCore Web Search and returns citations per query (URL, title, date, domain), optionally with a model's answer. Never stores result text. |
 
@@ -205,6 +208,7 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Stage Media Range](stage-media-range.md) | Stages one range of an asset's media as an audio stem (AAC or 16 kHz WAV) and/or MP4 clip placed on its timeline: a live source's range through its connector's read route, a file's cut from the file. |
 | [Streaming Transcode](streaming-transcode.md) | Encodes a video while its multipart upload is still arriving: MP4 analysis clips announced as each closes, then a full MP4 viewing proxy once the upload completes. |
 | [Text Proxy & Thumbnail](text-proxy.md) | Publishes a plain-text source (txt, markdown, csv, html, xml, json, captions) as a viewable asset: copies the source bytes verbatim to the managed Derived bucket as the viewing proxy (only managed… |
+| [Video Mezzanine (ProRes)](video-mezzanine.md) | Transcodes a video MediaConvert cannot read (FFV1, UT Video, MagicYUV, FFVHuff, Snow, ZMBV, ProRes in MKV) to an Apple ProRes .mov working copy with PCM audio. |
 
 ## Review
 

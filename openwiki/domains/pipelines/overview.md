@@ -218,6 +218,17 @@ and delete. The decision loads the caller's active permission sets live, matches
 pipeline's tags and id, and denies by default. When Verified Permissions evaluation is enabled, decisions
 go to `BatchIsAuthorized` in chunks of 30, and any error denies.
 
+A service caller takes a shorter path. The Templates service and the Collections service may name a user with
+`X-On-Behalf-Of-User` (`ON_BEHALF_OF_SERVICES`), and the effective permissions are the service's ceiling
+intersected with the permissions the call names for that user. For a service principal `authorize` maps the actions
+view, edit, deploy, delete and trigger to `pipelines:read`, `pipelines:update`, `pipelines:execute`,
+`pipelines:delete` and `pipelines:execute`, and denies every other action. Per-pipeline grants are not read on this
+path. The team-scope boundary still applies: a team-scoped pipeline is refused unless the call relays the
+owning team in `X-On-Behalf-Of-Teams` (see [strategies](../auth/strategies.md)), which a call without that header
+does not. Collections uses `trigger` to run a collection type's pipeline action as the caller
+(`POST /collections/<id>/actions/<actionId>/run`) and relays the caller's team ids, so a team member can run an
+action whose pipeline belongs to their team. The admin flag is not relayed on this call.
+
 Execution reads use two lenses. A viewer who can read the pipeline gets the full lens. A viewer who can
 read only a subject asset gets a restricted projection with no step timeline and no graph. A viewer who
 can read neither does not see the execution.

@@ -587,6 +587,11 @@
           "lifecycleState",
           "role",
           "name"
+        ],
+        "geo_field": null,
+        "ontology_refs": [
+          "omc:Person",
+          "ec:Person"
         ]
       },
       "key_policy": [
@@ -645,6 +650,167 @@
           "country",
           "region",
           "name"
+        ],
+        "geo_field": "coordinates",
+        "ontology_refs": [
+          "omc:Location",
+          "ec:Location"
+        ]
+      },
+      "key_policy": [
+        "slug",
+        "name"
+      ],
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "block_id": "blk-71d51c98-afc7-47b0-8df3-64bde78afb2e",
+      "namespace": "entity.production-location",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+        "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+        "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+        "fld-c0ac5ef2-ffae-42a8-b521-70b1055d7e34",
+        "fld-24f3946f-af9e-48c0-b1e0-96e7d2c71791",
+        "fld-518019f0-2a97-4756-b3d1-a5d423effee8",
+        "fld-8a13e335-2c96-4c76-bc62-6e6024b34f8d",
+        "fld-8c69e4e5-3185-4d4e-840e-fd0622baf673",
+        "fld-c03b790f-973b-4d07-a695-9add051171c5",
+        "fld-ff1e32d7-c892-4642-a198-eb138e3e7d01",
+        "fld-e8aadbaa-8030-481d-b278-0f68801a801f",
+        "fld-d992ea24-4b0c-4849-a85e-d14768622103",
+        "fld-f93fdee1-81fa-49db-9246-b282731a6751",
+        "fld-5dc91581-ed54-4193-bc39-7c09c2fad4cb",
+        "fld-def76e64-dfd5-4eb7-b295-503154984866",
+        "fld-e0682fff-89ce-4929-a113-5f0d8a9a7af6",
+        "fld-fc0c0864-c49b-4178-8734-912a4fc1df8c",
+        "fld-febe878c-f779-478c-a468-f64fc0965f38",
+        "fld-4a0dc976-23b7-4555-9885-3c5ea538a61a",
+        "fld-89378669-2685-4615-a053-a0d8088a63b9",
+        "fld-720af401-e39b-43aa-affb-ce7e1f35507e"
+      ],
+      "scope": "entity",
+      "display_name": "Production Location",
+      "description": "System production location entity type: a real place a production uses.",
+      "presentation": {
+        "icon": "map-pinned",
+        "color": "amber",
+        "plural_display_name": "Production Locations",
+        "title_field": "name",
+        "subtitle_field": "locationType",
+        "thumbnail_field": "keyArt",
+        "geo_field": "coordinates",
+        "list_columns": [
+          "name",
+          "locationType",
+          "locality"
+        ],
+        "facet_order": [
+          "locationType",
+          "countryCode",
+          "region",
+          "name"
+        ],
+        "ontology_refs": [
+          "omc:ProductionLocation"
+        ]
+      },
+      "key_policy": [
+        "slug",
+        "name"
+      ],
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "block_id": "blk-01cae983-211c-4d7d-ae81-c0ea03e5bac8",
+      "namespace": "entity.narrative-location",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+        "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+        "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+        "fld-ec20b44d-24c6-4ace-820e-971747ecb9fe",
+        "fld-720af401-e39b-43aa-affb-ce7e1f35507e"
+      ],
+      "scope": "entity",
+      "display_name": "Narrative Location",
+      "description": "System narrative location entity type: a place in a story, realised by real locations.",
+      "presentation": {
+        "icon": "clapperboard",
+        "color": "violet",
+        "plural_display_name": "Narrative Locations",
+        "title_field": "name",
+        "subtitle_field": "scriptName",
+        "thumbnail_field": "keyArt",
+        "list_columns": [
+          "name",
+          "scriptName",
+          "aliases"
+        ],
+        "facet_order": [
+          "name"
+        ],
+        "geo_field": null,
+        "ontology_refs": [
+          "omc:NarrativeLocation"
+        ]
+      },
+      "key_policy": [
+        "slug",
+        "name"
+      ],
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "block_id": "blk-2a3ee003-7e7a-48aa-ab19-9600d93b8986",
+      "namespace": "entity.character",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+        "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+        "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+        "fld-ec20b44d-24c6-4ace-820e-971747ecb9fe",
+        "fld-41a76f5e-797e-4c71-aa75-132ec8fede94",
+        "fld-720af401-e39b-43aa-affb-ce7e1f35507e"
+      ],
+      "scope": "entity",
+      "display_name": "Character",
+      "description": "System character entity type: a role in a story, portrayed by people or things.",
+      "presentation": {
+        "icon": "drama",
+        "color": "rose",
+        "plural_display_name": "Characters",
+        "title_field": "name",
+        "subtitle_field": "scriptName",
+        "thumbnail_field": "keyArt",
+        "list_columns": [
+          "name",
+          "scriptName",
+          "species"
+        ],
+        "facet_order": [
+          "species",
+          "name"
+        ],
+        "geo_field": null,
+        "ontology_refs": [
+          "omc:Character"
         ]
       },
       "key_policy": [
@@ -668,55 +834,25 @@
       "description": "System hierarchy relationship type (the target is the parent).",
       "relationship": {
         "source_types": [
-          "location"
+          "location",
+          "production-location"
         ],
         "target_types": [
           "location"
         ],
         "cardinality": "many_to_one",
         "reverse_label": "hasPart",
-        "hierarchy": true
-      }
-    },
-    {
-      "block_id": "blk-f2052e96-ca67-418a-ae7c-6307d2c6fe74",
-      "namespace": "relationship.portrays",
-      "major": 1,
-      "plane": "asset",
-      "field_ids": [
-        "fld-6985c466-851d-48b4-b881-a8164bf05982",
-        "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420"
-      ],
-      "scope": "relationship",
-      "display_name": "Portrays",
-      "description": "A human person portrays a fictional or animated character.",
-      "relationship": {
-        "source_types": [
-          "person"
-        ],
-        "target_types": [
-          "person"
-        ],
-        "reverse_label": "portrayedBy",
-        "endpoint_constraints": {
-          "source": {
-            "entity_type_id": "person",
-            "fields": {
-              "identityKind": [
-                "human_person"
-              ]
-            }
+        "hierarchy": true,
+        "endpoint_pairs": [
+          {
+            "source": "location",
+            "target": "location"
           },
-          "target": {
-            "entity_type_id": "person",
-            "fields": {
-              "identityKind": [
-                "fictional_character",
-                "animated_character"
-              ]
-            }
+          {
+            "source": "production-location",
+            "target": "location"
           }
-        }
+        ]
       }
     },
     {
@@ -739,7 +875,13 @@
         "target_types": [
           "person"
         ],
-        "reverse_label": "sameAs"
+        "reverse_label": "sameAs",
+        "endpoint_pairs": [
+          {
+            "source": "person",
+            "target": "person"
+          }
+        ]
       }
     },
     {
@@ -753,15 +895,125 @@
       ],
       "scope": "relationship",
       "display_name": "Based In",
-      "description": "A person is based at a location.",
+      "description": "A person or a character is based at a place.",
       "relationship": {
         "source_types": [
-          "person"
+          "person",
+          "character"
         ],
         "target_types": [
-          "location"
+          "location",
+          "narrative-location"
         ],
-        "reverse_label": "baseOf"
+        "reverse_label": "baseOf",
+        "endpoint_pairs": [
+          {
+            "source": "person",
+            "target": "location"
+          },
+          {
+            "source": "character",
+            "target": "location"
+          },
+          {
+            "source": "character",
+            "target": "narrative-location"
+          }
+        ]
+      }
+    },
+    {
+      "block_id": "blk-e6c8e47a-d8a9-4b58-b183-79195c1d1646",
+      "namespace": "relationship.depicts",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-fdeec27e-8f27-41a4-9616-b7b7e5900e77",
+        "fld-6f2821c1-3d13-432b-ae52-1f1082528831",
+        "fld-fe8ee26f-43a1-4430-bd63-83d5c0e9babe",
+        "fld-0ba67433-147b-4a40-b837-b70de2d89911",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-6985c466-851d-48b4-b881-a8164bf05982",
+        "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420"
+      ],
+      "scope": "relationship",
+      "display_name": "Depicts",
+      "description": "A production location, person or thing stands in for a narrative one (OMC Depiction).",
+      "presentation": {
+        "ontology_refs": [
+          "omc:Depiction"
+        ]
+      },
+      "relationship": {
+        "source_types": [
+          "production-location",
+          "person",
+          "asset",
+          "production-object",
+          "costume",
+          "production-set"
+        ],
+        "target_types": [
+          "narrative-location",
+          "character",
+          "narrative-object",
+          "narrative-wardrobe"
+        ],
+        "cardinality": "many_to_many",
+        "reverse_label": "depictedBy",
+        "allow_circular": false,
+        "endpoint_constraints": {},
+        "endpoint_pairs": [
+          {
+            "source": "production-location",
+            "target": "narrative-location",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "person",
+            "target": "character",
+            "edge_values": {
+              "depictionType": "portrayal"
+            }
+          },
+          {
+            "source": "asset",
+            "target": "character",
+            "edge_values": {
+              "depictionType": "portrayal"
+            }
+          },
+          {
+            "source": "production-object",
+            "target": "narrative-object",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "asset",
+            "target": "narrative-object",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "costume",
+            "target": "narrative-wardrobe",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "production-set",
+            "target": "narrative-location",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          }
+        ]
       }
     }
   ]

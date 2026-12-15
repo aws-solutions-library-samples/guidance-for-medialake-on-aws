@@ -100,7 +100,7 @@ correlation_id_strategy = st.from_regex(r"corr-[a-z0-9]{8,16}", fullmatch=True)
 task_token_strategy = st.from_regex(r"AQC[a-zA-Z0-9]{20,60}", fullmatch=True)
 
 # Data bucket names
-data_bucket_strategy = st.from_regex(r"mlake-[a-z]+-pipeline-data", fullmatch=True)
+data_bucket_strategy = st.from_regex(r"mlake-[a-z]+-runtime-data", fullmatch=True)
 
 # Execution prefix
 execution_prefix_strategy = st.builds(

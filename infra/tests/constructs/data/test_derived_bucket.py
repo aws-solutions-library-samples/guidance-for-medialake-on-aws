@@ -256,6 +256,21 @@ class TestDerivedBucketTenantWriteIsolation:
         ):
             assert not any(fnmatchcase(role, p) for p in patterns), role
 
+    def test_tenant_erasure_exemption_matches_its_generated_role_and_nothing_else(self):
+        """The erasure worker deletes a deleted tenant's files, so it carries no tenant tag.
+        Its role name is CloudFormation-generated (logical id truncated to 25 characters)."""
+        stmt = _by_sid(_policy_statements(_synth()), "DenyUntaggedDerivedWrite")
+        patterns = stmt["Condition"]["StringNotLike"]["aws:PrincipalArn"]
+        prefix = "arn:aws:iam::123456789012:role/ml2-dev-"
+        for stack_name in ("AssetServiceStack", "AssetServiceStac"):
+            role = prefix + stack_name + "-LambdaFactoryTenantErasur-AbCdEfGhIjKl"
+            assert any(fnmatchcase(role, p) for p in patterns), role
+        for role in (
+            prefix + "ConnectorServiceStac-LambdaFactoryTenantErasur-abcdefghijkl",
+            "arn:aws:iam::123456789012:role/ml2-prod-AssetServiceStac-LambdaFactoryTenantErasur-x",
+        ):
+            assert not any(fnmatchcase(role, p) for p in patterns), role
+
     def test_extra_writer_role_patterns_are_exempted(self):
         mc_role = "arn:aws:iam::123456789012:role/ml2-dev-mediaconvert-*"
         stmt = _by_sid(

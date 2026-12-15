@@ -9,25 +9,21 @@
  *
  * This renders one card per namespace: its display name (resolved from the
  * namespace registry, falling back to the id), the alias state
- * (production / held candidate), the field values, and the provenance of the
- * production version: the pipeline that wrote it (a link to that run on the
- * canvas, at the writing step), the model, and the prompt — recorded on the
- * version or resolved from the run graph. It used to say "run #1a2b3c4d".
+ * (production / held candidate) and the field values.
+ *
+ * Who wrote the production version (the pipeline, the model and the prompt) is not
+ * on the card. The Provenance & activity panel states it per namespace, and the
+ * fallback page opens that panel like every other entity page.
  */
 
-import { modelLabels } from '@/shared/provenance/types';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { Chip } from '@/shared/components/ui/primitives';
-import { useWorkflowWriter } from '@/features/asset-detail/api/writer-label';
-import { OpenRunLink } from '@/features/asset-detail/components/panels/asset-metadata/OpenRunLink';
-import { GenerationSource } from '@/features/asset-detail/components/metadata/GenerationSource';
 import { useEntityNamespaceVersions, useMetadataNamespace } from '../api';
 import {
   formatMetadataValue,
   humanizeFieldName,
   isNamespacePayload,
-  shortRef,
 } from './entity-metadata-model';
 
 const cardClass = clsx(
@@ -51,20 +47,6 @@ function NamespaceCard({
   const label = registry?.displayName || namespace;
   const production = versions?.aliases?.production ?? null;
   const candidate = versions?.aliases?.candidate ?? null;
-
-  // Provenance of the version the reader is seeing (the production one).
-  const productionVersion = versions?.versions?.find((v) => v.version === production);
-  const runRef = shortRef(productionVersion?.createdByRunId);
-  const writer = useWorkflowWriter(
-    productionVersion?.createdByRunId
-      ? {
-          executionId: productionVersion.executionId,
-          createdByRunId: productionVersion.createdByRunId,
-        }
-      : null
-  );
-  // The first model of the version's stamp, by its name at write time.
-  const modelId = modelLabels(productionVersion?.provenance)[0];
 
   const fields = Object.entries(value);
 
@@ -104,27 +86,10 @@ function NamespaceCard({
         <p className="text-sm text-text-secondary">{t('DETAIL.NAMESPACE.EMPTY')}</p>
       )}
 
-      {runRef ? (
-        <div
-          className="space-y-0.5 text-xs text-text-secondary"
-          data-testid={`entity-provenance-${namespace}`}
-        >
-          <p className="flex min-w-0 items-center gap-1">
-            <OpenRunLink
-              writer={writer}
-              fallback={t('DETAIL.NAMESPACE.WRITTEN_BY_RUN', { ref: runRef })}
-              data-testid={`entity-open-run-${namespace}`}
-            />
-            {modelId ? <span className="truncate font-mono">· {modelId}</span> : null}
-          </p>
-          <GenerationSource
-            provenance={productionVersion?.provenance}
-            executionId={productionVersion?.executionId}
-            subtitle={label}
-            data-testid={`entity-generation-${namespace}`}
-          />
-        </div>
-      ) : null}
+      {/*
+        No writer or prompt line: the Provenance & activity panel states who wrote
+        each namespace, with which model and prompt, and this page opens it too.
+      */}
     </div>
   );
 }

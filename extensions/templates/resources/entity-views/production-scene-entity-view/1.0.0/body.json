@@ -1,0 +1,165 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "production-scene",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "sceneHeader"
+    ],
+    "badgeBindings": [
+      "sceneNumber",
+      "sceneDescriptor"
+    ],
+    "keyArt": false,
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "where",
+      "label": "Where and when",
+      "chipLabel": "Schedule"
+    },
+    {
+      "id": "story",
+      "label": "In the story",
+      "chipLabel": "Story"
+    },
+    {
+      "id": "assets",
+      "label": "Takes and assets",
+      "chipLabel": "Takes"
+    }
+  ],
+  "sections": [
+    {
+      "id": "where",
+      "component": "map",
+      "label": "Locations",
+      "placement": {
+        "rail": true
+      },
+      "style": {
+        "size": "compact"
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-location",
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "description",
+          "sceneName",
+          "isPickup"
+        ]
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "locations",
+      "component": "relationship-list",
+      "label": "Locations",
+      "placement": {
+        "group": "where"
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-location",
+        "renderer": "map-linked-cards",
+        "edgeFields": [
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "schedule",
+      "component": "relationship-list",
+      "label": "Shoot days",
+      "placement": {
+        "group": "where"
+      },
+      "relationshipProfile": {
+        "relationshipType": "scheduled-on",
+        "renderer": "cards",
+        "sort": {
+          "field": "createdAt",
+          "direction": "asc"
+        },
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "on-set",
+      "component": "relationship-list",
+      "label": "Props, costumes and sets",
+      "placement": {
+        "group": "where"
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-object",
+        "renderer": "cards",
+        "edgeFields": [
+          "note"
+        ],
+        "pageSize": 50,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "represents",
+      "component": "relationship-list",
+      "label": "Represents",
+      "placement": {
+        "group": "story"
+      },
+      "relationshipProfile": {
+        "relationshipType": "represents",
+        "renderer": "cards",
+        "pageSize": 5,
+        "previewSize": 1
+      }
+    },
+    {
+      "id": "takes",
+      "component": "asset-gallery",
+      "label": "Takes and assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

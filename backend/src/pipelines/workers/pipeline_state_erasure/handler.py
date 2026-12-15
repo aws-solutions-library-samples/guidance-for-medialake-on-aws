@@ -3,7 +3,7 @@
 When a tenant deletion is approved, the tenants domain publishes
 ``media-lake.tenants`` / ``TenantDeletionRequested``. This EventBridge-triggered
 worker erases the tenant's part of the pipeline state store (pipeline): every trigger and state row of every pipeline the tenant ever had, and every
-overflow object under ``pipeline-state/{tenant}/`` in the pipeline data bucket.
+overflow object under ``pipeline-state/{tenant}/`` in the runtime-data bucket.
 It then acks ``TenantDataErased`` with domain ``pipeline-state``.
 
 Pipeline ids come from one read-only ``Query`` of the tenant's partition of the
@@ -38,7 +38,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Key
 from domain.events import PipelineStateTenantErased
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -85,7 +85,7 @@ def _repository() -> Any:
 
         _state_repo = PipelineStateRepository(
             os.environ.get("TRIGGER_STATE_TABLE", ""),
-            bucket=os.environ.get("PIPELINE_DATA_BUCKET", ""),
+            bucket=os.environ.get("RUNTIME_DATA_BUCKET", ""),
         )
     return _state_repo
 
@@ -179,14 +179,15 @@ def handler(event: dict[str, Any], _context: LambdaContext) -> dict[str, Any]:
             "objects_deleted": result.objects,
         },
     )
-    publish_event(
+    tenant_erasure.publish_ack(
         PipelineStateTenantErased(
             tenant_id=tenant_id,
             items_deleted=result.rows,
             objects_deleted=result.objects,
             pipelines_erased=len(pipeline_ids),
             erasure_contract_version=contract_version,
-        )
+        ),
+        publish=publish_event,
     )
     return {
         "erased": True,

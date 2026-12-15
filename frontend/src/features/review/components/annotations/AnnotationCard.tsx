@@ -17,7 +17,7 @@ import { useI18n } from '@/i18n';
 import type { Annotation } from '../../types/review';
 import { useDeleteAnnotation } from '../../api';
 import { useNoteAutosave } from '../../hooks/useNoteAutosave';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { formatRelativeTime, formatTimecode } from '../../utils/review-formatters';
 import { CommentThread } from './CommentThread';
 import { NoteSaveStatus } from './NoteSaveStatus';

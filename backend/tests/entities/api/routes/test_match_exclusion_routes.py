@@ -187,6 +187,28 @@ class TestCreateMatchExclusion:
         assert status == 404
         put.assert_not_called()
 
+    def test_a_character_is_refused_at_either_end(self):
+        """A keep-distinct decision is a fact about two real identities. Planted against
+        a role it would suppress the actor's matches while looking like an ordinary
+        decision."""
+
+        def _b_is_a_character(_tenant, entity_id):
+            item = _entity(entity_id)
+            if entity_id == "e-2":
+                item["entity_type_id"] = "character"
+            return item
+
+        with (
+            patch("routes.match_exclusions._entities.get", side_effect=_b_is_a_character),
+            patch("routes.match_exclusions._identity.put_match_exclusion") as put,
+        ):
+            status, body = _call(_event("POST", "/entities/match-exclusions", body=_body()))
+
+        assert status == 422
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        assert "e-2" in json.dumps(body)
+        put.assert_not_called()
+
     def test_a_constraint_against_itself_is_refused(self):
         with (
             patch("routes.match_exclusions._entities.get", side_effect=lambda t, e: _entity(e)),

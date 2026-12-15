@@ -38,6 +38,7 @@ from domain.evidence import (
     canonical_evidence_key,
     validate_pointer,
 )
+from domain.identity import require_identity_bearing
 from domain.voice_evidence import VOICEPRINTS_PERSISTENT, effective_mode
 from handler import app, logger, tracer
 from infra import face_lifecycle, voice_lifecycle
@@ -134,6 +135,9 @@ def apply_attach_evidence(ctx, entity_id: str, req: AttachEvidenceRequest) -> di
         raise BadRequestError(str(exc)) from exc
 
     item = _load_entity(ctx.tenant_id, entity_id)
+    # A character or a story place has no evidence of its own: what identifies a role
+    # is the person who plays it.
+    require_identity_bearing(item)
     if item.get("lifecycle_state") == "merged":
         raise UnprocessableEntityError(
             f"Entity '{entity_id}' is merged into '{item.get('merged_into')}' — "

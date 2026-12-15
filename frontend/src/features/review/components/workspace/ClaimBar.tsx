@@ -15,7 +15,7 @@ import { useAuthUser } from '@/features/auth';
 import { useI18n } from '@/i18n';
 import { useClaimReview, useReleaseReview, useReviewQueues } from '../../api';
 import { useCapabilityReason } from '../../hooks/useCapabilityReason';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import type { Review } from '../../types/review';
 import { CLAIM_HEARTBEAT_MS, claimIsLive } from '../../utils/queues';
 import { Gated } from './Gated';

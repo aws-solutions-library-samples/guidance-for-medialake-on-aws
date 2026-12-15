@@ -8,6 +8,7 @@
 import type { ComponentType } from 'react';
 import type { AssetType, AssetStatus } from '@/features/asset-detail/types/asset.types';
 import type { MetadataFieldId } from './fields/registry';
+import type { CollectionSummary } from '@/features/collections/types';
 
 // Sizing & Display
 
@@ -65,13 +66,7 @@ export interface CardConfig {
  * excluded — no backend capability exists for them yet.
  */
 export type CardActionId =
-  | 'open'
-  | 'favorite'
-  | 'addToCollection'
-  | 'download'
-  | 'share'
-  | 'addToBin'
-  | 'delete';
+  'open' | 'favorite' | 'addToCollection' | 'download' | 'share' | 'addToBin' | 'delete';
 
 /**
  * A resolved, renderable card action. Generic over the card data shape —
@@ -295,48 +290,17 @@ export interface SegmentCardData {
 
 // Collection Card Data
 
-/** Everything a card needs to render a collection */
-export interface CollectionCardData {
-  id: string;
-  name: string;
-  description?: string;
-  /**
-   * Unsigned `/media/display/*` path for the cover art, when one is set.
-   *
-   * No longer "resolved" from anything: the API returns this path directly on
-   * `coverArt[slot].mediaPath`. It used to be a presigned URL derived from an
-   * asset reference, which expired and disappeared when the asset left the
-   * collection.
-   */
+/**
+ * Everything a card needs to render a collection.
+ *
+ * It is a `CollectionSummary` (the one typed view model, built by `toCollectionSummary`)
+ * plus the two display facts the API does not carry on the row: the owner's name, which the
+ * directory resolves, and a cover image URL, which the caller resolves. A renamed wire field
+ * therefore fails to compile in the mapper, not as a silent `undefined` in a card.
+ */
+export interface CollectionCardData extends CollectionSummary {
+  /** Resolved from the people directory; absent means unknown, never an id. */
+  ownerName?: string;
+  /** A URL an `<img>` can load, when the caller has one for the cover. */
   coverImage?: string;
-  assetCount: number;
-  /**
-   * Recursive count including sub-collections. Optional because the subtree
-   * rollup is not computed yet — render `totalAssetCount ?? assetCount`.
-   */
-  totalAssetCount?: number;
-  subCollectionCount: number;
-  isShared: boolean;
-  /**
-   * private = owner only; team = team-owned; shared = shared with specific
-   * users/teams. There is deliberately no `public`: cross-tenant/public sharing
-   * is out of scope in the backend model.
-   */
-  shareScope?: 'private' | 'team' | 'shared';
-  sharedBy?: string;
-  /** Per-user favorite flag (the Collections favorites feature). */
-  isFavorite: boolean;
-  tags?: string[];
-  owner: { id: string; name: string; avatar?: string };
-  createdAt: string;
-  updatedAt: string;
-  lastActivityAt?: string;
-  permissions?: { canEdit: boolean; canDelete: boolean; canShare: boolean };
-  color?: string;
-  /**
-   * manual = curated by hand; dynamic = populated by rules; hybrid = both.
-   * Surfaced on the card because a rule-populated collection cannot be curated
-   * the same way, and users need to know which kind they are looking at.
-   */
-  membershipType?: 'manual' | 'dynamic' | 'hybrid';
 }

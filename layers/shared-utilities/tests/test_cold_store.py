@@ -11,6 +11,7 @@ import json
 from decimal import Decimal
 
 import pytest
+from shared_utilities import cold_store
 from shared_utilities.cold_store import (
     AthenaIcebergColdStore,
     ColdStore,
@@ -42,6 +43,11 @@ RECORD = {
     "amount": Decimal("0.065367000000"),
     "count": 5,
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_backoff_sleep(monkeypatch):
+    monkeypatch.setattr("shared_utilities.cold_store.time.sleep", lambda _s: None)
 
 
 class FakeAthena:
@@ -323,6 +329,76 @@ class TestEmptyAndNullColumnsAreOmitted:
         for bad in (None, ""):
             with pytest.raises(ValueError, match="must be omitted from the MERGE"):
                 _sql_value(bad)
+
+
+CONFLICT = "ICEBERG_COMMIT_ERROR: Failed to commit Iceberg update to table"
+
+
+class ConflictingAthena(FakeAthena):
+    """The first ``conflicts`` statements fail with a commit conflict, then every one succeeds."""
+
+    def __init__(self, conflicts: int, reason: str = CONFLICT):
+        super().__init__()
+        self._conflicts = conflicts
+        self._conflict_reason = reason
+
+    def get_query_execution(self, *, QueryExecutionId):  # noqa: N803
+        self.get_calls += 1
+        if self.get_calls <= self._conflicts:
+            return {
+                "QueryExecution": {
+                    "Status": {"State": "FAILED", "StateChangeReason": self._conflict_reason}
+                }
+            }
+        return {"QueryExecution": {"Status": {"State": "SUCCEEDED"}}}
+
+
+class TestCommitConflictsAreRetried:
+    @pytest.fixture(autouse=True)
+    def _sleeps(self, monkeypatch):
+        self.sleeps: list[float] = []
+        monkeypatch.setattr("shared_utilities.cold_store.time.sleep", self.sleeps.append)
+
+    @pytest.mark.parametrize("call", ["merge", "merge_batch", "delete_before", "delete_where"])
+    def test_a_conflict_is_retried_with_a_warning_and_then_succeeds(self, call, caplog) -> None:
+        client = ConflictingAthena(conflicts=2)
+        store = _store(client)
+        with caplog.at_level("INFO", logger="shared_utilities.cold_store"):
+            {
+                "merge": lambda: store.merge(RECORD),
+                "merge_batch": lambda: store.merge_batch([RECORD]),
+                "delete_before": lambda: store.delete_before(column="occurred_at", value="x"),
+                "delete_where": lambda: store.delete_where(column="dimension", value="x"),
+            }[call]()
+        assert len(client.queries) == 3
+        assert len(self.sleeps) == 2
+        levels = [r.levelname for r in caplog.records]
+        assert levels.count("WARNING") == 2 and "ERROR" not in levels
+
+    def test_backoff_is_jittered_and_bounded(self, monkeypatch) -> None:
+        monkeypatch.setattr("shared_utilities.cold_store.random.uniform", lambda _a, b: b)
+        with pytest.raises(ColdStoreError):
+            _store(ConflictingAthena(conflicts=99)).merge(RECORD)
+        assert self.sleeps == [2.0, 4.0, 8.0] + [cold_store.COMMIT_BACKOFF_CAP_S] * (
+            cold_store.COMMIT_ATTEMPTS - 4
+        )
+        assert max(self.sleeps) <= cold_store.COMMIT_BACKOFF_CAP_S
+
+    def test_retries_are_bounded_and_the_last_failure_raises(self, caplog) -> None:
+        client = ConflictingAthena(conflicts=99)
+        with (
+            caplog.at_level("INFO", logger="shared_utilities.cold_store"),
+            pytest.raises(ColdStoreError, match="ICEBERG_COMMIT_ERROR"),
+        ):
+            _store(client).merge(RECORD)
+        assert len(client.queries) == cold_store.COMMIT_ATTEMPTS
+        assert "ERROR" not in [r.levelname for r in caplog.records]
+
+    def test_other_failures_are_not_retried(self) -> None:
+        client = ConflictingAthena(conflicts=99, reason="SYNTAX_ERROR: bad")
+        with pytest.raises(ColdStoreError, match="SYNTAX_ERROR"):
+            _store(client).merge(RECORD)
+        assert len(client.queries) == 1 and not self.sleeps
 
 
 class TestFailuresRaise:

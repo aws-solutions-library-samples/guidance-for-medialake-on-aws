@@ -15,7 +15,7 @@
 #   MANIFEST_KEY              OPTIONAL: models-staging/<RUN_ID>/manifest.json for a generated
 #                             Hub package; otherwise the in-repo manifest is used.
 #   HF_TOKEN                  OPTIONAL, a SECRETS_MANAGER override for a gated Hub model
-#                             only; absent for public models (every Phase 1 package).
+#                             only; absent for public models (every current package).
 #                             Never a plaintext variable.
 #
 # The script writes models-staging/<RUN_ID>/result.json (also on a typed failure) for the

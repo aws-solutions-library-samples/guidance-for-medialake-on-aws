@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Like Align Screenplay to Cut, plus a TwelveLabs Pegasus pass over the cut that places the scenes with no dialogue from the picture. Runs on Amazon Bedrock by default.

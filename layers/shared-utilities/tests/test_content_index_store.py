@@ -249,3 +249,10 @@ def test_another_familys_rows_are_not_listed(table) -> None:
 def test_a_store_without_a_table_name_is_refused() -> None:
     with pytest.raises(RowConflictError):
         DynamoContentIndexStore("", Family.ASSETS)
+
+
+def test_a_deleted_row_is_gone_and_deleting_an_absent_row_is_success(store) -> None:
+    store.put(ContentIndexRow(tenant="t1"))
+    store.delete("t1")
+    assert store.get("t1") is None
+    store.delete("t1")

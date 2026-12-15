@@ -185,6 +185,9 @@ def build_state_document(
         "tenant_id": item.get("tenant_id", ""),
         "execution_id": item.get("execution_id", ""),
         "pipeline_id": item.get("pipeline_id", ""),
+        # Always present, so every run lands in a group of the pipeline filter: a row
+        # that does not carry one yet is its own pipeline's.
+        "pipeline_lineage_id": item.get("pipeline_lineage_id") or item.get("pipeline_id", ""),
         "status": status,
         "status_category": status_category_for(status),
         "is_test": bool(item.get("is_test", False)),
@@ -222,6 +225,7 @@ def build_state_document(
         "re_driven_from": item.get("re_driven_from"),
         "run_group_id": item.get("run_group_id"),
         "fan_out_group_id": item.get("fan_out_group_id"),
+        "subject_name": item.get("subject_name"),
         "initiated_by": item.get("initiated_by"),
         "trigger_recorded_at": item.get("trigger_recorded_at"),
         "start_time": item.get("start_time") or None,

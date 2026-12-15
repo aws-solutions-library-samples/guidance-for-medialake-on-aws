@@ -38,7 +38,7 @@ import {
   useSkipReview,
   useSubmitDecision,
 } from '../../api';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import {
   aggregateSegmentStatus,
   isChecklistSatisfied,

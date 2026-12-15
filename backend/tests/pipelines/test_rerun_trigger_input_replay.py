@@ -71,7 +71,7 @@ def _trigger_worker_sfn_input(event: dict) -> tuple[dict, MagicMock]:
         ),
         patch("pipelines.workers.trigger.handler.PIPELINE_ID", PIPELINE),
         patch("pipelines.workers.trigger.handler.TENANT_ID", TENANT),
-        patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data"),
+        patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data"),
         patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"]),
         patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40),
     ):
@@ -129,8 +129,8 @@ class TestTriggerWorkerStampsPointer:
         pointer = sfn_input["context"]["trigger_input_uri"]
         written_keys = {call[1]["Key"] for call in s3.put_object.call_args_list}
 
-        assert pointer.startswith("s3://pipeline-data/")
-        assert pointer[len("s3://pipeline-data/") :] in written_keys
+        assert pointer.startswith("s3://runtime-data/")
+        assert pointer[len("s3://runtime-data/") :] in written_keys
 
     def test_pointer_is_a_uri_not_an_inlined_payload(self):
         """SFN input is metadata-only and StartExecution caps at
@@ -208,7 +208,7 @@ class TestProcessorPersistsPointer:
         return exec_repo
 
     def test_running_persists_trigger_input_uri(self):
-        pointer = f"s3://pipeline-data/executions/{TENANT}/{PIPELINE}/run-1/trigger/payload.json"
+        pointer = f"s3://runtime-data/executions/{TENANT}/{PIPELINE}/run-1/trigger/payload.json"
         exec_repo = self._run({"trigger_input_uri": pointer})
 
         execution = exec_repo.create_execution.call_args[0][1]
@@ -246,7 +246,7 @@ class TestBuildRerunTriggerEvent:
         # it exercises the reconstruction path rather than the replay path.
         payload = {**_normalize_trigger_output(CONNECTOR_EVENT), "_raw": CONNECTOR_EVENT}
         ctx, s3 = self._with_s3(payload)
-        execution = _Execution(trigger_input_uri="s3://pipeline-data/exec/trigger/payload.json")
+        execution = _Execution(trigger_input_uri="s3://runtime-data/exec/trigger/payload.json")
 
         with ctx:
             event, unresolved = build_rerun_trigger_event(
@@ -267,7 +267,7 @@ class TestBuildRerunTriggerEvent:
             "assetId": "019f3614_abc",
         }
         s3.get_object.assert_called_once_with(
-            Bucket="pipeline-data", Key="exec/trigger/payload.json"
+            Bucket="runtime-data", Key="exec/trigger/payload.json"
         )
 
     def test_directives_override_original_envelope(self):
@@ -304,7 +304,7 @@ class TestBuildRerunTriggerEvent:
             event, unresolved = build_rerun_trigger_event(
                 tenant_id=TENANT,
                 pipeline_id=PIPELINE,
-                execution=_Execution(trigger_input_uri="s3://pipeline-data/k.json"),
+                execution=_Execution(trigger_input_uri="s3://runtime-data/k.json"),
                 directives={"execution_name": "rerun-1"},
             )
 
@@ -374,7 +374,7 @@ class TestBuildRerunTriggerEvent:
             event, unresolved = build_rerun_trigger_event(
                 tenant_id=TENANT,
                 pipeline_id=PIPELINE,
-                execution=_Execution(trigger_input_uri="s3://pipeline-data/gone.json"),
+                execution=_Execution(trigger_input_uri="s3://runtime-data/gone.json"),
                 directives={"execution_name": "rerun-1"},
             )
 

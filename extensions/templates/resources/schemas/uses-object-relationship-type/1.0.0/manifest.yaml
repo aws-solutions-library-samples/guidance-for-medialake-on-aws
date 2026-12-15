@@ -1,0 +1,24 @@
+# Standalone resource: Uses Object (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: uses-object-relationship-type
+  name: Uses Object
+  kind: schema
+  description: >-
+    A production scene uses a production object, a costume or a production set — what is on
+    set when it is shot.
+  category: ontology
+  tags: [relationship, ontology, omc, production]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/uses-object-relationship-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

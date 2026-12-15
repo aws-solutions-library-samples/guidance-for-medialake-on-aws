@@ -51,10 +51,12 @@
  */
 
 import { loadRuntimeImageEntries } from './sync-internal-image.js';
+import { loadRuntimeVideoEntries } from './sync-internal-video.js';
 import { loadRuntimeTextEmbedEntries } from './sync-internal-text-embed.js';
 import { loadRuntimeVisionEntries } from './sync-internal-vision.js';
 import { loadRuntimeTextGenerateEntries } from './sync-internal-text-generate.js';
 import { loadRuntimeSegmentEntries } from './sync-internal-segment.js';
+import { loadRuntimeUpscaleEntries } from './sync-internal-upscale.js';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { SEEDED_PRICES } from '../../domain/price-seed.js';
 import {
@@ -125,10 +127,12 @@ async function fetchRatesFor(
                 return await fetchInternalModelRates(region, [
                     ...(await loadRuntimeAudioEntries()),
                     ...(await loadRuntimeImageEntries()),
+                    ...(await loadRuntimeVideoEntries()),
                     ...(await loadRuntimeTextEmbedEntries()),
                     ...(await loadRuntimeVisionEntries()),
                     ...(await loadRuntimeTextGenerateEntries()),
                     ...(await loadRuntimeSegmentEntries()),
+                    ...(await loadRuntimeUpscaleEntries()),
                 ]);
             case 'aws-transcribe':
                 return await fetchTranscribeRates(region);

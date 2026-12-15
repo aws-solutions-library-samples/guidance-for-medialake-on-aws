@@ -2125,7 +2125,7 @@ class AgentsService(Construct):
                 iam.PolicyStatement(
                     sid="ReadRunResult",
                     actions=["s3:GetObject"],
-                    resources=[f"{self._props.run_store_bucket_arn}/runs/*"],
+                    resources=[f"{self._props.run_store_bucket_arn}/agent-runs/*"],
                 )
             )
         self._task_callback_worker.function.add_to_role_policy(
@@ -2139,21 +2139,21 @@ class AgentsService(Construct):
                 resources=["*"],
             )
         )
-        # Write the agent result to the pipeline-data bucket's node output.json
+        # Write the agent result to the runtime-data bucket's node output.json
         # so the resumed step + downstream nodes read it via the standard
         # {payload_uri} contract. Scoped to the executions/ prefix of the
-        # deterministically-named pipeline-data bucket (name carries an
+        # deterministically-named runtime-data bucket (name carries an
         # account-id fragment, hence the trailing wildcard).
         self._task_callback_worker.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["s3:PutObject"],
                 resources=[
                     f"arn:aws:s3:::{self._props.resource_prefix}-"
-                    f"{self._props.environment}-pipeline-data-*/executions/*"
+                    f"{self._props.environment}-runtime-data-*/executions/*"
                 ],
             )
         )
-        # The pipeline-data bucket is encrypted with the Media Lake master key,
+        # The runtime-data bucket is encrypted with the Media Lake master key,
         # so writing output.json needs GenerateDataKey/Decrypt on it. Scoped to
         # the account's KMS keys (the master key ARN is not known here without a
         # cross-stack import); mirrors the pipeline perms-boundary KMS grant.
@@ -2164,7 +2164,7 @@ class AgentsService(Construct):
             )
         )
 
-        # The run store: the API reads and writes runs/* only, through
+        # The run store: the API reads and writes agent-runs/* only, through
         # the platform key via S3.
         if self._props.run_store_bucket_arn:
             self._api_fn.function.add_environment(
@@ -2177,7 +2177,7 @@ class AgentsService(Construct):
                 iam.PolicyStatement(
                     sid="RunStoreReadWrite",
                     actions=["s3:GetObject", "s3:PutObject"],
-                    resources=[f"{self._props.run_store_bucket_arn}/runs/*"],
+                    resources=[f"{self._props.run_store_bucket_arn}/agent-runs/*"],
                 )
             )
         if self._props.kms_key_arn:
@@ -2211,15 +2211,19 @@ class AgentsService(Construct):
         self._grant_runtime_fabric_access()
 
         # The interface agent runtime reads media files from S3 for processing
-        # (e.g. background removal). It fetches from media-assets, connector,
-        # and derived buckets using URIs resolved via the Assets API.
+        # (e.g. background removal). It fetches from the uploads, connector,
+        # and derived buckets using URIs resolved via the Assets API. Uploads is
+        # read by root (scratch/ for quick-analyze files, shared/ and user/ for
+        # registered media), never as a whole bucket.
         # It also writes processed results to the derived bucket for inline display.
         self._interface_agent.add_to_role_policy(
             iam.PolicyStatement(
-                sid="ReadMediaAssets",
+                sid="ReadMediaSources",
                 actions=["s3:GetObject"],
                 resources=[
-                    f"arn:aws:s3:::{self._props.resource_prefix}-{self._props.environment}-media-assets-*/*",
+                    f"arn:aws:s3:::{self._props.resource_prefix}-{self._props.environment}-uploads-*/scratch/*",
+                    f"arn:aws:s3:::{self._props.resource_prefix}-{self._props.environment}-uploads-*/shared/*",
+                    f"arn:aws:s3:::{self._props.resource_prefix}-{self._props.environment}-uploads-*/user/*",
                     f"arn:aws:s3:::*-connector-*-{cdk.Aws.ACCOUNT_ID}/*",
                     f"arn:aws:s3:::{self._props.resource_prefix}-{self._props.environment}-derived-*/*",
                     f"arn:aws:s3:::{self._props.resource_prefix}-{self._props.environment}-infrastructure-*/agents/*",
@@ -2270,7 +2274,7 @@ class AgentsService(Construct):
         # The API compiles revision artifacts and writes them to the
         # infrastructure bucket under agents/* keys (AgentRepository.put_artifact);
         # it also reads them back. The runtime only needs read (granted above via
-        # ReadMediaAssets on infrastructure agents/*).
+        # ReadMediaSources on infrastructure agents/*).
         #
         # Skill version publishing (POST /agents/skills/{id}/versions) writes the
         # skill package to skills/{tenant}/{skill}/versions/{v}/package.json via
@@ -2482,7 +2486,7 @@ class AgentsService(Construct):
                 api.add_environment(key, value)
             api.add_environment("AGENTS_SERVER_HEALTH_FUNCTION", health.function_name)
         # A retired server's unfinished teardown is retried by the health
-        # cycle (phase-3 finding): deletes only, on the same resources.
+        # cycle: deletes only, on the same resources.
         health.add_to_role_policy(
             iam.PolicyStatement(
                 sid="RetryServerTeardown",
@@ -2674,7 +2678,7 @@ class AgentsService(Construct):
         and the custom authorizer's IAM strategy authorizes the runtime as the
         ``agents-run-contract`` service. Tool calls go through the gateway.
 
-        * ``s3:PutObject`` on the run store's ``runs/*`` and the key it needs
+        * ``s3:PutObject`` on the run store's ``agent-runs/*`` and the key it needs
           through S3.
         * The IAM-inbound runtime's ``cloudwatch:PutMetricData`` on
           ``MediaLake/Agents``; the chat runtime's is above.
@@ -2688,7 +2692,7 @@ class AgentsService(Construct):
                     iam.PolicyStatement(
                         sid="RunStoreWrite",
                         actions=["s3:PutObject"],
-                        resources=[f"{self._props.run_store_bucket_arn}/runs/*"],
+                        resources=[f"{self._props.run_store_bucket_arn}/agent-runs/*"],
                     )
                 )
             if self._props.kms_key_arn:

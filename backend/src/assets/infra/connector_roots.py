@@ -108,6 +108,38 @@ def get_snapshot(
     return _snapshot(_data(body))
 
 
+def get_copiers(
+    tenant_id: str,
+    connector_id: str,
+    *,
+    source_service: str = API_SOURCE_SERVICE,
+    timeout: float = 8.0,
+) -> dict[str, str]:
+    """``copier id -> path`` for the connectors that copy into ``connector_id`` (none
+    when the tenant has no such connector).
+
+    Raises:
+        ConnectorsUnavailable: the API failed (anything other than 200 or 404).
+    """
+    status, body = _get(
+        f"/connectors/{quote(connector_id, safe='')}/copy-targets",
+        tenant_id=tenant_id,
+        source_service=source_service,
+        timeout=timeout,
+    )
+    if status == 404:
+        return {}
+    if status != 200:
+        raise ConnectorsUnavailable(f"copy-targets answered {status}")
+    data = _data(body)
+    copiers = data.get("copiers") if isinstance(data, dict) else None
+    out: dict[str, str] = {}
+    for row in copiers or []:
+        if isinstance(row, dict) and isinstance(row.get("connectorId"), str):
+            out[row["connectorId"]] = str(row.get("prefix") or "")
+    return out
+
+
 def list_snapshots(
     tenant_id: str,
     *,

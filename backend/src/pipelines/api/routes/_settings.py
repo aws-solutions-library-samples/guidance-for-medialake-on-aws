@@ -82,7 +82,7 @@ def to_pipeline_settings(
 
 
 def data_expiration_days() -> int:
-    """The pipeline data bucket's object expiration, as the stack passed it.
+    """The runtime-data bucket's object expiration, as the stack passed it.
 
     ``PIPELINE_DATA_EXPIRATION_DAYS`` is set from the same config value the bucket
     is built with, so validation and the bucket lifecycle cannot disagree.

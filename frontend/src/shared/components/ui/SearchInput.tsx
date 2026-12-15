@@ -1059,7 +1059,10 @@ export function SearchInput({
                 'text-[0.95rem] text-[var(--color-text)] placeholder:text-[var(--color-text-secondary)]',
                 'focus-visible:outline-none',
                 semanticOn || leading ? 'pl-2' : 'pl-5',
-                'pr-2 py-2'
+                'pr-2 py-2',
+                // The `/` hint below sits over the input's right edge; reserve its width
+                // while it shows, or a narrow bar runs the placeholder under it.
+                !query && !isFocused && 'sm:pr-9'
               )}
               aria-label={t('common:ACTIONS.SEARCH')}
             />

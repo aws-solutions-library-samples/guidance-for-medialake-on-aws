@@ -67,6 +67,7 @@ import {
   FIELD_COMPONENTS,
   NAMESPACE_COMPONENTS,
   hasBindings,
+  hasDualSources,
 } from '../../model/componentCapabilities';
 import { FieldRowList, Group, Hint, SelectField } from './InspectorControls';
 
@@ -122,12 +123,26 @@ export function BindingsGroup({
       {FIELD_COMPONENTS.has(component) ? (
         <>
           <FieldRowList
-            label={t('VIEW_BUILDER.INSPECTOR.FIELDS_FIELD')}
+            label={
+              // A map or a timeline has a SECOND source (a relationship, in the
+              // "Related entities" group below), so its fields are named as the
+              // page entity's OWN — the two are alternatives an author chooses between.
+              hasDualSources(component)
+                ? t('VIEW_BUILDER.INSPECTOR.OWN_FIELDS_FIELD')
+                : t('VIEW_BUILDER.INSPECTOR.FIELDS_FIELD')
+            }
             options={options}
             values={fields}
             onChange={(next) => onSetBinding(section.id, 'fields', next)}
             testId="inspector-binding-fields"
           />
+          {hasDualSources(component) ? (
+            <Hint testId="inspector-binding-own-fields-note">
+              {component === 'map'
+                ? t('VIEW_BUILDER.INSPECTOR.OWN_FIELDS_MAP_HINT')
+                : t('VIEW_BUILDER.INSPECTOR.OWN_FIELDS_TIMELINE_HINT')}
+            </Hint>
+          ) : null}
           {required.length > 0 ? (
             <Hint testId="inspector-binding-fields-narrowed">
               {t('VIEW_BUILDER.INSPECTOR.FIELDS_NARROWED', { types: required.join(', ') })}

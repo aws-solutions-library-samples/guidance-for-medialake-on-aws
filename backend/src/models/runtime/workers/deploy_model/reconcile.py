@@ -185,9 +185,10 @@ class Reconciler:
         # A provisioning Deployment that is not due yet is observed too. A driver with no
         # state-change event (lambda-container, whose function becomes Active minutes
         # after CreateFunction) would otherwise finish only at its deadline.
+        # A draining one too: the driver may report it idle before its in-flight bound.
         # An updating one too: a location endpoint's state event does not reach home, so
         # an upgrade there would otherwise finish only at its deadline (found in release testing).
-        for observed in (DS.PROVISIONING, DS.UPDATING):
+        for observed in (DS.PROVISIONING, DS.UPDATING, DS.DRAINING):
             acted = {
                 r["deployment_id"]
                 for r in d.table.due(ItemKind.DEPLOYMENT, observed.value, now=now)

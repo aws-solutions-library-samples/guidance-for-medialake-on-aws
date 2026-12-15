@@ -46,6 +46,7 @@ def record_handler(record: SQSRecord) -> None:
 @background_middleware(logger, tracer, metrics)
 def handler(event: dict[str, Any], context: LambdaContext) -> PartialItemFailureResponse:
     """Lambda handler for audit event indexing."""
+    logic.begin_batch()
     return process_partial_response(
         event=event,
         record_handler=record_handler,

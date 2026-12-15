@@ -40,8 +40,6 @@ class ModelRuntime:
     SAGEMAKER_ASYNC_EXEC_ROLE = "sagemaker-async-exec"
     #: The shared execution role of every ``lambda-container`` function.
     LAMBDA_CONTAINER_EXEC_ROLE = "lambda-container-exec"
-    #: The deploy worker's managed policy for that driver's grants.
-    LAMBDA_CONTAINER_WORKER_POLICY = "lambda-container-worker"
     ASYNC_SUCCESS_TOPIC = "async-success"
     ASYNC_FAILURE_TOPIC = "async-failure"
     ENDPOINT_STATE_RULE = "endpoint-state"
@@ -59,7 +57,8 @@ class ModelRuntime:
         "ModelLocationDecommissionRequested",
         "ModelLocationDecommissioned",
     )
-    RECONCILE_RATE_MINUTES = 15
+    #: 5 min so a Creating endpoint with no instance is seen soon after its launch deadline.
+    RECONCILE_RATE_MINUTES = 5
     RECONCILE_INPUT = {"action": "reconcile"}
     PLATFORM_MODELS_RATE_MINUTES = 30
     PLATFORM_MODELS_INPUT = {"action": "ensure_platform_models"}
@@ -69,7 +68,6 @@ class ModelRuntime:
     DEPLOY_MODEL_HANDLER = "runtime.workers.deploy_model.handler.handler"
     HOME_LOCATION_FUNCTION = "home-location"
     # Home side of runtime-model locations.
-    LOCATION_HOME_BOUNDARY = "location-home-boundary"
     LOCATION_MANAGER_ROLE = "location-manager"
     LOCATIONS_WORKER_ROLE = "locations-worker"
     STATUS_VERIFIER_ROLE = "status-verifier"
@@ -78,9 +76,10 @@ class ModelRuntime:
     LOCATIONS_RULE = "locations-tick"
     LOCATIONS_RATE_MINUTES = 2
     STATUS_VERIFIER_FUNCTION = "status-verifier"
-    #: Location code (agent, gateway, runtime layer) in home's ``layer-artifacts`` bucket and in
-    #: each satellite's artifact bucket; equal to ``foundation.template.CODE_PREFIX``.
-    LOCATION_CODE_PREFIX = "modelctl/location-code/"
+    #: Location code (agent, gateway, runtime layer) in home's ``artifacts`` bucket and in
+    #: each satellite's artifact bucket, under ``layers/``; equal to
+    #: ``foundation.template.CODE_PREFIX``.
+    LOCATION_CODE_PREFIX = "layers/modelctl/location-code/"
     STATUS_VERIFIER_HANDLER = "runtime.workers.status_verifier.handler.handler"
     STATUS_BUS = "status"
     STATUS_RULE = "status-verify"

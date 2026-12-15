@@ -24,7 +24,7 @@ from pipelines.workers.pipeline_state_erasure import handler as worker
 REGION = "us-east-1"
 STATE_TABLE = "ml-dev-pipeline-trigger-state"
 PIPELINES_TABLE = "ml-dev-pipelines"
-BUCKET = "ml-dev-pipeline-data"
+BUCKET = "ml-dev-runtime-data"
 TENANT, OTHER = "tnt_gone", "tnt_stays"
 
 
@@ -82,7 +82,7 @@ def env(monkeypatch):
         published: list = []
         monkeypatch.setattr(worker, "_pipelines_table", pipelines)
         monkeypatch.setattr(worker, "_state_repo", repo)
-        monkeypatch.setattr(worker, "publish_event", published.append)
+        monkeypatch.setattr(worker, "publish_event", lambda e: published.append(e) or "evt-1")
         yield SimpleNamespace(state=state, pipelines=pipelines, s3=s3, published=published)
 
 

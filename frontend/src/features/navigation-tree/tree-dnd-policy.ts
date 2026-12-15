@@ -2,7 +2,8 @@
  * Drag-and-drop policy — validation and move planning, in one place.
  *
  * A drop is a **domain command**, not a UI reorder: it can imply authorization,
- * cycle prevention, depth limits and a server round trip. Centralising the rules
+ * cycle prevention and a server round trip. There is no depth limit: the hierarchy is
+ * unbounded and loads lazily, so only a display safety limit applies. Centralising the rules
  * here rather than distributing them through row components is what makes them
  * testable without rendering a tree, and what stops two components disagreeing
  * about whether a drop is legal.
@@ -15,8 +16,12 @@
 import { isSelfOrDescendant } from './tree-model';
 import type { NodeId, TreeState } from './tree-store';
 
-/** Mirrors the server's nesting limit; a deeper move is refused before the call. */
-export const MAX_DEPTH = 10;
+/**
+ * Safety limit on how many nesting levels the tree RENDERS (indent guides). It is a
+ * display guard against a runaway or cyclic payload, not a rule about the hierarchy:
+ * moves are never refused for depth.
+ */
+export const TREE_DISPLAY_LIMIT = 100;
 
 export interface MovePlan {
   sourceIds: NodeId[];
@@ -33,31 +38,6 @@ const refuse = (reasonKey: string, reason: string): ValidationResult => ({
   reasonKey,
   reason,
 });
-
-function depthOf(state: Pick<TreeState, 'entities'>, id: NodeId | null): number {
-  let depth = 0;
-  const seen = new Set<NodeId>();
-  let current = id;
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    depth += 1;
-    current = state.entities[current]?.parentId ?? null;
-  }
-  return depth;
-}
-
-/** Deepest subtree height beneath `id`, counting `id` itself as 1. */
-function subtreeHeight(
-  state: Pick<TreeState, 'entities'>,
-  id: NodeId,
-  guard = new Set<NodeId>()
-): number {
-  if (guard.has(id)) return 1;
-  guard.add(id);
-  const node = state.entities[id];
-  if (!node || node.childIds.length === 0) return 1;
-  return 1 + Math.max(...node.childIds.map((c) => subtreeHeight(state, c, guard)));
-}
 
 export function validateMove(plan: MovePlan, state: TreeState): ValidationResult {
   const { sourceIds, destinationParentId } = plan;
@@ -89,9 +69,6 @@ export function validateMove(plan: MovePlan, state: TreeState): ValidationResult
     // subtree from the root and make both unreachable.
     if (destinationParentId && isSelfOrDescendant(state, sourceId, destinationParentId)) {
       return refuse('CYCLE', `"${source.name}" cannot be moved inside itself`);
-    }
-    if (depthOf(state, destinationParentId) + subtreeHeight(state, sourceId) > MAX_DEPTH) {
-      return refuse('TOO_DEEP', 'That would nest the collection too deeply');
     }
   }
 

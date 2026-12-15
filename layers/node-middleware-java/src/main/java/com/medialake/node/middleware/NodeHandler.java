@@ -118,7 +118,7 @@ public abstract class NodeHandler implements RequestStreamHandler {
 
         NodeContext ctx = buildContext(event);
         if (ctx.dataBucket.isEmpty()) {
-            ctx.dataBucket = firstNonEmpty(System.getenv("PIPELINE_DATA_BUCKET"), System.getenv("DATA_BUCKET"));
+            ctx.dataBucket = firstNonEmpty(System.getenv("RUNTIME_DATA_BUCKET"), System.getenv("DATA_BUCKET"));
         }
         if (ctx.correlationId.isEmpty()) {
             ctx.correlationId = "corr-" + CanonicalJson.sha256Digest(event).substring(7, 19);

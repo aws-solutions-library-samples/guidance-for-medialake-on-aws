@@ -27,8 +27,8 @@ sources:
   - id: infra-constants-layers-py
     title: infra/constants/_layers.py
     resource: ../../infra/constants/_layers.py
-  - id: openwiki-source-5b67c1c509331413bea4c110
-    resource: repo://backend/src/connectors/api/provisioner.py
+  - id: openwiki-source-f8547a01ca4cafa0e975a7f4
+    resource: repo://backend/src/connectors/api/provisioning_flow.py
   - id: openwiki-source-9dcdafac0ae912ed16ae5734
     resource: repo://backend/src/pipelines/infra/provisioner.py
   - id: openwiki-source-ee383815c5f492714ab08acb

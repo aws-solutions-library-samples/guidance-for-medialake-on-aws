@@ -1,0 +1,168 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "character",
+  "scope": "platform",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "scriptName"
+    ],
+    "keyArt": true,
+    "aspect": "4:5",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "portrayals",
+      "label": "Portrayed by",
+      "chipLabel": "Portrayed by"
+    },
+    {
+      "id": "homes",
+      "label": "Based in",
+      "chipLabel": "Based in"
+    },
+    {
+      "id": "scenes",
+      "label": "Appears in scenes",
+      "chipLabel": "Scenes"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "scriptName",
+          "species",
+          "aliases",
+          "description"
+        ]
+      }
+    },
+    {
+      "id": "where",
+      "component": "map",
+      "label": "Based in",
+      "placement": {
+        "rail": true
+      },
+      "style": {
+        "size": "compact"
+      },
+      "relationshipProfile": {
+        "relationshipType": "based-in",
+        "edgeFields": [
+          "locationRole"
+        ],
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "portrayed-by",
+      "component": "relationship-list",
+      "label": "Portrayed by",
+      "placement": {
+        "group": "portrayals"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "counterpartTypes": [
+          "person"
+        ],
+        "renderer": "cards",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "creditedAs",
+          "startDate",
+          "endDate"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "based-in",
+      "component": "relationship-list",
+      "label": "Based in",
+      "placement": {
+        "group": "homes"
+      },
+      "relationshipProfile": {
+        "relationshipType": "based-in",
+        "renderer": "map-linked-cards",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "locationRole",
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "appears-in",
+      "component": "relationship-list",
+      "label": "Appears in scenes",
+      "placement": {
+        "group": "scenes"
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-character",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "narrative-scene"
+        ],
+        "pageSize": 50,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

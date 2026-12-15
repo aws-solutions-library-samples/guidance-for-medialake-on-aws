@@ -41,9 +41,9 @@ exist only for resource types that actually persist a row:
                ``SK = PIPELINE#{id}``; stores ``tenant_id`` AND ``owner_id`` —
                so both the true tenant and the real owner are resolved, finally
                enabling ``OwnerFullAccessPolicyV2`` to fire for pipeline owners.
-  * Collection — table ``COLLECTIONS_TABLE_NAME``,
-               ``PK = TENANT#{t}#COLLECTION#{id}``, ``SK = META#CORE``; resolves
-               the user or team owner and the sharing maps.
+  * Collection — NOT here. The access level comes from Auth's own projection
+               (``collection_authz``), with one read of the Collections row only for a
+               collection whose projection row has not arrived yet.
   * Any other type (for example Review) has no fetch spec. It is treated as
                "unmodelled" (no fetch needed, call AVP as before); turning it
                into a DENY would break legitimate traffic. When a backing table
@@ -143,14 +143,6 @@ class _FetchSpec:
     sk_template: str
     owner_attribute: str | None
     collection_literals: frozenset[str] = frozenset()
-    # Item attributes carrying the team owner + additive
-    # sharing maps. ``None`` (the default) means the type does not model that
-    # facet, so the resolver leaves it unresolved (the matching Cedar permit stays
-    # dormant). Registered for owner/share-aware types (collections, personal
-    # assets).
-    owner_team_attribute: str | None = None
-    shared_users_attribute: str | None = None
-    shared_teams_attribute: str | None = None
 
 
 #: Literal sub-paths that exist under **every** resource noun, so they belong here
@@ -169,27 +161,6 @@ class _FetchSpec:
 #: has already passed by the time the resolver runs; AVP is still called. All this
 #: removes is a point-read for a row that was never going to exist.
 _UNIVERSAL_COLLECTION_LITERALS = frozenset({"health"})
-
-#: Literal sub-paths under ``/collections`` — NOT collection ids. Without this the
-#: resolver fetched ``COLLECTION#favorites``, missed, and fail-closed DENY'd the
-#: route (GET /collections/favorites, behind the dashboard's favourites widget,
-#: was denied this way).
-#:
-#: Shared by the ``collections`` and ``collection`` specs rather than written out
-#: twice: they must agree, and a set duplicated inline is one an addition lands in
-#: only half of — which reproduces the original bug on whichever spelling was
-#: missed.
-#:
-#: ``health`` is deliberately absent: ``_UNIVERSAL_COLLECTION_LITERALS`` already
-#: covers it for every spec, and a test enforces it is not duplicated here.
-_COLLECTION_PATH_LITERALS = frozenset(
-    {
-        "favorites",
-        "shareable-principals",
-        # The tenant-wide cover-art credits surface (presentation-art).
-        "art-credits",
-    }
-)
 
 # Verified against backend/src/{assets,pipelines}/infra: keys.py + repositories.py.
 _FETCH_SPECS: dict[str, _FetchSpec] = {
@@ -213,6 +184,9 @@ _FETCH_SPECS: dict[str, _FetchSpec] = {
         # resolver read ``ASSET#provenance-declarations``, missed, and denied every
         # save (found on a test deployment). ``bulk`` backs POST /assets/bulk/trash; without it the
         # resolver read ``ASSET#bulk``, missed, and would deny every bulk trash.
+        # ``identifiers`` backs POST /assets/identifiers/lookup (finding assets by what
+        # an EDL or a camera report calls them); without it the resolver read
+        # ``ASSET#identifiers``, missed, and denied every lookup.
         collection_literals=frozenset(
             {
                 "bulk",
@@ -220,6 +194,7 @@ _FETCH_SPECS: dict[str, _FetchSpec] = {
                 "by-location",
                 "comments",
                 "duplicate-review",
+                "identifiers",
                 "provenance-declarations",
                 # POST /assets/previews (the show_assets MCP tool): a collection route.
                 # Without it the resolver read ASSET#previews, missed, and denied every
@@ -241,7 +216,7 @@ _FETCH_SPECS: dict[str, _FetchSpec] = {
         # ``provenance-declarations`` is the service-only PUT a writer (the Models
         # service's save) declares a stamp on before its bytes land; without it the
         # resolver read ``ASSET#provenance-declarations``, missed, and denied every
-        # save (found on a test deployment).
+        # save (found on a test deployment). ``identifiers``: see the ``assets`` spec above.
         collection_literals=frozenset(
             {
                 "bulk",
@@ -249,6 +224,7 @@ _FETCH_SPECS: dict[str, _FetchSpec] = {
                 "by-location",
                 "comments",
                 "duplicate-review",
+                "identifiers",
                 "provenance-declarations",
                 # POST /assets/previews (the show_assets MCP tool): a collection route.
                 # Without it the resolver read ASSET#previews, missed, and denied every
@@ -315,33 +291,6 @@ _FETCH_SPECS: dict[str, _FetchSpec] = {
             }
         ),
     ),
-    # Collections adopt the ownership/sharing model. The core
-    # row carries a user OR team owner + additive sharing maps (see
-    # shared_utilities.resource_registry). Resolving them arms OwnerFullAccess /
-    # OwnerTeamFullAccess / SharedResourceAccess. Owner may be a user (owner_id)
-    # or a team (owner_team_id); both are resolved and passed as typed entities.
-    "collections": _FetchSpec(
-        table_env_var="COLLECTIONS_TABLE_NAME",
-        pk_template="TENANT#{tenant}#COLLECTION#{rid}",
-        sk_template="META#CORE",
-        owner_attribute="owner_id",
-        owner_team_attribute="owner_team_id",
-        shared_users_attribute="shared_with_users",
-        shared_teams_attribute="shared_with_teams",
-        # Literal sub-paths under /collections — see _COLLECTION_PATH_LITERALS for
-        # why this is a shared constant rather than written out per spec.
-        collection_literals=_COLLECTION_PATH_LITERALS,
-    ),
-    "collection": _FetchSpec(
-        table_env_var="COLLECTIONS_TABLE_NAME",
-        pk_template="TENANT#{tenant}#COLLECTION#{rid}",
-        sk_template="META#CORE",
-        owner_attribute="owner_id",
-        owner_team_attribute="owner_team_id",
-        shared_users_attribute="shared_with_users",
-        shared_teams_attribute="shared_with_teams",
-        collection_literals=_COLLECTION_PATH_LITERALS,
-    ),
 }
 
 
@@ -394,13 +343,14 @@ class ResourceAttributeOutcome:
     tenant_id: str | None = None
     owner: str | None = None
     reason: str | None = None
-    # Resolved team owner + additive-sharing maps, when the
-    # resource type models them (else empty/None → the matching Cedar permit is
-    # dormant). ``owner_team`` is a team/group id; the shared lists are principal
-    # ids (users) and team/group ids respectively.
-    owner_team: str | None = None
-    shared_with_users: list[str] = field(default_factory=list)
-    shared_with_teams: list[str] = field(default_factory=list)
+    # A collection's access level for the caller (``none`` .. ``owner``) and the
+    # fingerprint of the projection rows it was computed from. Set only by
+    # ``collection_authz``; ``None`` for every other resource type.
+    access_level: str | None = None
+    access_fingerprint: str | None = None
+    # ``True`` when the level came from the Collections-table fallback: the decision must
+    # not be cached (its key could not prove it fresh).
+    access_uncacheable: bool = False
     # Declared-route authorization: a target's upload access (Connector /
     # UploadAlias ALLOWLIST rows), consumed by UploadTargetAccessPolicy.
     # ``open``: anyone holding uploads:create; ``restricted``: only the listed
@@ -440,7 +390,7 @@ class ResourceAttributeOutcome:
         """
         if self.status != FetchStatus.RESOLVED:
             return None
-        return "owned" if (self.owner or self.owner_team) else "tenant"
+        return "owned" if self.owner else "tenant"
 
 
 # ---------------------------------------------------------------------------
@@ -454,7 +404,7 @@ class _AttrCacheValue:
 
     tenant_id: str
     owner: str | None
-    owner_team: str | None = None
+    # The upload allow-lists of a declared Connector / UploadAlias target.
     shared_with_users: list[str] = field(default_factory=list)
     shared_with_teams: list[str] = field(default_factory=list)
     upload_access: str | None = None
@@ -531,7 +481,6 @@ class ResourceAttributeResolver:
             return _AttrCacheValue(
                 tenant_id=str(item["tenant_id"]),
                 owner=(str(item["owner"]) if item.get("owner") else None),
-                owner_team=(str(item["owner_team"]) if item.get("owner_team") else None),
                 shared_with_users=[str(u) for u in item.get("shared_with_users", [])],
                 shared_with_teams=[str(t) for t in item.get("shared_with_teams", [])],
                 upload_access=(str(item["upload_access"]) if item.get("upload_access") else None),
@@ -553,8 +502,6 @@ class ResourceAttributeResolver:
             }
             if value.owner:
                 item["owner"] = value.owner
-            if value.owner_team:
-                item["owner_team"] = value.owner_team
             if value.shared_with_users:
                 item["shared_with_users"] = value.shared_with_users
             if value.shared_with_teams:
@@ -643,9 +590,6 @@ class ResourceAttributeResolver:
                 status=FetchStatus.RESOLVED,
                 tenant_id=cached.tenant_id,
                 owner=cached.owner,
-                owner_team=cached.owner_team,
-                shared_with_users=list(cached.shared_with_users),
-                shared_with_teams=list(cached.shared_with_teams),
             )
 
         table_name = os.environ.get(spec.table_env_var, "")
@@ -743,31 +687,7 @@ class ResourceAttributeResolver:
             if isinstance(raw_owner, str) and raw_owner.strip():
                 owner = raw_owner
 
-        # --- OPTIONAL team owner + additive sharing maps ------------------------
-        owner_team: str | None = None
-        if spec.owner_team_attribute:
-            raw_team = item.get(spec.owner_team_attribute)
-            if isinstance(raw_team, str) and raw_team.strip():
-                owner_team = raw_team
-
-        def _str_list(attr: str | None) -> list[str]:
-            if not attr:
-                return []
-            raw = item.get(attr)
-            if not isinstance(raw, (list, set)):
-                return []
-            return [str(v) for v in raw if isinstance(v, str) and v.strip()]
-
-        shared_users = _str_list(spec.shared_users_attribute)
-        shared_teams = _str_list(spec.shared_teams_attribute)
-
-        value = _AttrCacheValue(
-            tenant_id=resolved_tenant,
-            owner=owner,
-            owner_team=owner_team,
-            shared_with_users=shared_users,
-            shared_with_teams=shared_teams,
-        )
+        value = _AttrCacheValue(tenant_id=resolved_tenant, owner=owner)
         self._l1_set(cache_key, value)
         self._l4_set(cache_key, value)
 
@@ -775,9 +695,6 @@ class ResourceAttributeResolver:
             status=FetchStatus.RESOLVED,
             tenant_id=resolved_tenant,
             owner=owner,
-            owner_team=owner_team,
-            shared_with_users=shared_users,
-            shared_with_teams=shared_teams,
         )
 
 

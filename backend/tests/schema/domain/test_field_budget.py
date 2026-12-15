@@ -54,8 +54,8 @@ def test_the_numbers_equal_the_infra_constants() -> None:
 
 
 def test_a_tenant_gets_what_is_left() -> None:
-    assert budget_for(Family.ASSETS, system=False) == 2300
-    assert budget_for(Family.ENTITIES, system=False) == 2500
+    assert budget_for(Family.ASSETS, system=False) == 11300
+    assert budget_for(Family.ENTITIES, system=False) == 11500
 
 
 def _mapping(fields: int) -> dict[str, Any]:
@@ -67,7 +67,7 @@ def _mapping(fields: int) -> dict[str, Any]:
 
 
 def test_an_overflowing_publish_is_refused() -> None:
-    existing = [("custom.big", "asset", _mapping(2290))]
+    existing = [("custom.big", "asset", _mapping(11290))]
     check = check_budget(
         namespace="custom.rights",
         kind="asset",
@@ -80,7 +80,7 @@ def test_an_overflowing_publish_is_refused() -> None:
 
 
 def test_other_families_and_its_own_earlier_majors_are_not_double_counted() -> None:
-    existing = [("custom.big", "entity", _mapping(2290)), ("custom.rights", "asset", _mapping(20))]
+    existing = [("custom.big", "entity", _mapping(11290)), ("custom.rights", "asset", _mapping(20))]
     check = check_budget(
         namespace="custom.rights",
         kind="asset",

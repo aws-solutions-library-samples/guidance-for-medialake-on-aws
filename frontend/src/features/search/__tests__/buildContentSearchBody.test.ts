@@ -208,3 +208,23 @@ describe('the entity selection', () => {
     expect(JSON.stringify(a)).toEqual(JSON.stringify(b));
   });
 });
+
+describe('buildContentSearchBody collection scope', () => {
+  it('sends filters.collectionId when a collection is named', () => {
+    const body = buildContentSearchBody({ query: '', collectionId: 'col-1' }, sort, 24);
+    expect(body.filters).toMatchObject({ collectionId: 'col-1' });
+  });
+
+  it('composes with the other filters', () => {
+    const body = buildContentSearchBody(
+      { query: 'x', collectionId: 'col-1', facetValues: { tags: ['a'] } },
+      sort,
+      24
+    );
+    expect(body.filters).toMatchObject({ collectionId: 'col-1', values: { tags: ['a'] } });
+  });
+
+  it('sends no filters block without a collection or any other filter', () => {
+    expect(buildContentSearchBody({ query: 'x' }, sort, 24)).not.toHaveProperty('filters');
+  });
+});

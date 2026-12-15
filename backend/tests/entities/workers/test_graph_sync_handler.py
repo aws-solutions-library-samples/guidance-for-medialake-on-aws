@@ -126,23 +126,6 @@ class TestEventRouting:
         assert result["batchItemFailures"] == []
         mock_handler.assert_called_once_with(detail)
 
-    @patch("workers.graph_sync.handler._handle_collection_member_added")
-    def test_routes_collection_member_added_to_handler(self, mock_handler, lambda_context):
-        from workers.graph_sync.handler import handler
-
-        detail = {
-            "tenant_id": _TENANT_ID,
-            "collection_id": "col-1",
-            "member_id": "ent-1",
-        }
-        envelope = _make_event_envelope("CollectionMemberAdded", detail)
-        event = _make_sqs_event([envelope])
-
-        result = handler(event, lambda_context)
-
-        assert result["batchItemFailures"] == []
-        mock_handler.assert_called_once_with(detail)
-
 
 class TestBatchItemFailures:
     """Failed messages are returned in batchItemFailures for SQS retry."""
@@ -322,13 +305,11 @@ class TestEventTypeConstants:
                 f"EVENT_HANDLER_MAP has extra type '{event_type}' not in GRAPH_SYNC_EVENT_TYPES"
             )
 
-    def test_exactly_17_event_types(self):
+    def test_exactly_16_event_types(self):
         from workers.graph_sync.handler import GRAPH_SYNC_EVENT_TYPES
 
-        # 15 event types: 3 Asset + 4 Entity (incl. Merged) + 2 Relationship
-        # + 2 AssetRelationship + 2 CollectionMember + 2 Component
-        # 17, not 15: AssetRelationshipAdded/Removed were added so cross-ASSET
-        # relationships reach the graph. They were published by the assets service and
-        # subscribed by nobody, so the Related tab list showed relationships the graph
-        # never contained.
-        assert len(GRAPH_SYNC_EVENT_TYPES) == 18
+        # 3 Asset + 4 Entity (incl. Merged) + 3 Relationship + 2 AssetRelationship
+        # + 2 asset-to-asset relationship + 2 Component = 16. No Collection events:
+        # collection membership is not a graph edge (nothing emits CollectionMember*).
+        assert len(GRAPH_SYNC_EVENT_TYPES) == 16
+        assert not [t for t in GRAPH_SYNC_EVENT_TYPES if t.startswith("Collection")]

@@ -326,6 +326,9 @@ export const WorkflowHeader = memo(
         {pipelineId && onRunsClick && (
           <>
             <div className="h-5 w-px bg-[var(--surface-border)]" aria-hidden="true" />
+            {/* Runs, State, Discard and Run test show only their icon below 2xl (each
+                keeps its tooltip and accessible name). With every label the toolbar
+                outgrew its max width, and Deploy spilled onto the node palette. */}
             <Tooltip content={t('CANVAS.RUNS_DOCK.OPEN')}>
               <Button
                 size="sm"
@@ -334,7 +337,7 @@ export const WorkflowHeader = memo(
                 aria-label={t('CANVAS.RUNS_DOCK.OPEN')}
               >
                 <History className="w-4 h-4" />
-                {t('CANVAS.RUNS_DOCK.OPEN')}
+                <span className="hidden 2xl:inline">{t('CANVAS.RUNS_DOCK.OPEN')}</span>
               </Button>
             </Tooltip>
           </>
@@ -353,7 +356,7 @@ export const WorkflowHeader = memo(
               data-testid="canvas-state-button"
             >
               <Database className="w-4 h-4" />
-              {t('STATE.OPEN')}
+              <span className="hidden 2xl:inline">{t('STATE.OPEN')}</span>
             </Button>
           </Tooltip>
         )}
@@ -371,7 +374,7 @@ export const WorkflowHeader = memo(
                 aria-label={t('CANVAS.DISCARD')}
               >
                 <Undo2 className="w-3.5 h-3.5" />
-                {t('CANVAS.DISCARD')}
+                <span className="hidden 2xl:inline">{t('CANVAS.DISCARD')}</span>
               </Button>
             </Tooltip>
           </>
@@ -408,7 +411,7 @@ export const WorkflowHeader = memo(
                 data-onboarding="canvas-test"
               >
                 <FlaskConical className="w-3.5 h-3.5" />
-                {t('TEST.SUBMIT')}
+                <span className="hidden 2xl:inline">{t('TEST.SUBMIT')}</span>
               </Button>
             </Tooltip>
           </>

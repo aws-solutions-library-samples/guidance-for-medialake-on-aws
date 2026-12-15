@@ -2,11 +2,10 @@
 
 Tests that the MediaConvertInfra construct correctly:
 - Creates IAM execution role with trust policy for mediaconvert.amazonaws.com
-- Creates S3 output bucket with correct naming convention and lifecycle rules
-- Creates SSM parameters for endpoint URL, execution role ARN, output bucket name
+- Owns no S3 bucket (outputs go to the pipeline data bucket)
+- Creates SSM parameters for endpoint URL, execution role ARN and queue ARN
 - Creates AwsCustomResource for MediaConvert endpoint discovery (DescribeEndpoints)
 - Grants KMS permissions (Decrypt, GenerateDataKey) on the execution role
-- Grants S3 write permissions on the output bucket to the execution role
 
 
 """
@@ -135,171 +134,25 @@ class TestExecutionRole:
             },
         )
 
-    def test_execution_role_has_s3_write_on_output_bucket(self, template):
-        """Execution role has S3 write permissions on the output bucket."""
-        template.has_resource_properties(
-            "AWS::IAM::Policy",
-            {
-                "PolicyDocument": {
-                    "Statement": Match.array_with(
-                        [
-                            Match.object_like(
-                                {
-                                    "Action": Match.array_with(
-                                        [
-                                            "s3:DeleteObject*",
-                                            "s3:PutObject",
-                                            "s3:PutObjectLegalHold",
-                                            "s3:PutObjectRetention",
-                                            "s3:PutObjectTagging",
-                                            "s3:PutObjectVersionTagging",
-                                            "s3:Abort*",
-                                        ]
-                                    ),
-                                    "Effect": "Allow",
-                                }
-                            ),
-                        ]
-                    ),
-                },
-            },
-        )
-
 
 # ===========================================================================
-# S3 Output Bucket Tests
+# No bucket
 # ===========================================================================
 
 
-class TestOutputBucket:
-    """Tests for the media-assets output bucket."""
+class TestNoBucket:
+    """MediaConvert writes to the pipeline data bucket, so the construct owns no bucket."""
 
-    def test_output_bucket_naming_convention(self, template):
-        """Output bucket follows naming pattern: {resource_prefix}-{environment}-media-assets-{account7}-{region}."""
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "BucketName": "mlake-dev-media-assets-1234567-us-east-1",
-            },
-        )
+    def test_no_bucket_is_created(self, template):
+        template.resource_count_is("AWS::S3::Bucket", 0)
 
-    def test_output_bucket_blocks_public_access(self, template):
-        """Output bucket blocks all public access."""
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "PublicAccessBlockConfiguration": {
-                    "BlockPublicAcls": True,
-                    "BlockPublicPolicy": True,
-                    "IgnorePublicAcls": True,
-                    "RestrictPublicBuckets": True,
-                },
-            },
-        )
-
-    def test_output_bucket_has_no_versioning(self, template):
-        """Output bucket does not have versioning enabled."""
-        # When versioned=False, CDK does not emit VersioningConfiguration at all
-        # or emits Status: Suspended. We verify no "Enabled" status.
-        template_json = template.to_json()
-        resources = template_json.get("Resources", {})
-        for rid, res in resources.items():
-            if res.get("Type") != "AWS::S3::Bucket":
-                continue
-            props = res.get("Properties", {})
-            if props.get("BucketName") == "mlake-dev-media-assets-1234567-us-east-1":
-                versioning = props.get("VersioningConfiguration", {})
-                assert versioning.get("Status") != "Enabled", (
-                    "Output bucket should not have versioning enabled"
-                )
-                break
-
-    def test_output_bucket_has_lifecycle_rules(self, template):
-        """Output bucket has lifecycle rules for IA (30d) and Glacier (180d)."""
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "LifecycleConfiguration": {
-                    "Rules": Match.array_with(
-                        [
-                            Match.object_like(
-                                {
-                                    "Status": "Enabled",
-                                    "Transitions": Match.array_with(
-                                        [
-                                            Match.object_like(
-                                                {
-                                                    "StorageClass": "STANDARD_IA",
-                                                    "TransitionInDays": 30,
-                                                }
-                                            ),
-                                        ]
-                                    ),
-                                }
-                            ),
-                            Match.object_like(
-                                {
-                                    "Status": "Enabled",
-                                    "Transitions": Match.array_with(
-                                        [
-                                            Match.object_like(
-                                                {
-                                                    "StorageClass": "GLACIER",
-                                                    "TransitionInDays": 180,
-                                                }
-                                            ),
-                                        ]
-                                    ),
-                                }
-                            ),
-                        ]
-                    ),
-                },
-            },
-        )
-
-    def test_output_bucket_enforces_ssl(self, template):
-        """Output bucket has a bucket policy enforcing SSL (aws:SecureTransport)."""
-        template.has_resource_properties(
-            "AWS::S3::BucketPolicy",
-            {
-                "PolicyDocument": {
-                    "Statement": Match.array_with(
-                        [
-                            Match.object_like(
-                                {
-                                    "Effect": "Deny",
-                                    "Condition": {
-                                        "Bool": {"aws:SecureTransport": "false"},
-                                    },
-                                }
-                            ),
-                        ]
-                    ),
-                },
-            },
-        )
-
-    def test_output_bucket_uses_s3_managed_encryption(self, template):
-        """Output bucket uses S3-managed encryption (SSE-S3)."""
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "BucketEncryption": {
-                    "ServerSideEncryptionConfiguration": Match.array_with(
-                        [
-                            Match.object_like(
-                                {
-                                    "ServerSideEncryptionByDefault": {
-                                        "SSEAlgorithm": "AES256",
-                                    },
-                                }
-                            ),
-                        ]
-                    ),
-                },
-            },
-        )
+    def test_no_output_bucket_parameter(self, template):
+        names = [
+            r["Properties"]["Name"]
+            for r in template.to_json()["Resources"].values()
+            if r["Type"] == "AWS::SSM::Parameter"
+        ]
+        assert not [n for n in names if "bucket" in n], names
 
 
 # ===========================================================================
@@ -330,19 +183,9 @@ class TestSSMParameters:
             },
         )
 
-    def test_output_bucket_name_ssm_parameter(self, template):
-        """SSM parameter exists for MediaConvert output bucket name."""
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": "/mlake/dev/mediaconvert/output-bucket-name",
-                "Type": "String",
-            },
-        )
-
-    def test_four_ssm_parameters_created(self, template):
-        """Role ARN, output bucket, endpoint URL and (2.4.0) the pipeline queue ARN."""
-        template.resource_count_is("AWS::SSM::Parameter", 4)
+    def test_three_ssm_parameters_created(self, template):
+        """Role ARN, endpoint URL and (2.4.0) the pipeline queue ARN."""
+        template.resource_count_is("AWS::SSM::Parameter", 3)
 
 
 # ===========================================================================
@@ -388,17 +231,7 @@ class TestEndpointDiscovery:
 
 
 class TestNamingConventions:
-    """Tests for bucket naming across different accounts and regions."""
-
-    def test_bucket_name_with_different_account(self):
-        """Bucket name uses first 7 chars of account ID."""
-        template = _create_template(account="111122223333", region="eu-west-1")
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "BucketName": "mlake-dev-media-assets-1111222-eu-west-1",
-            },
-        )
+    """Tests for SSM naming across environments."""
 
     def test_ssm_paths_with_different_environment(self):
         """SSM paths use the correct environment."""
@@ -414,13 +247,6 @@ class TestNamingConventions:
             "AWS::SSM::Parameter",
             {
                 "Name": "/ml2/staging/mediaconvert/execution-role-arn",
-                "Type": "String",
-            },
-        )
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": "/ml2/staging/mediaconvert/output-bucket-name",
                 "Type": "String",
             },
         )

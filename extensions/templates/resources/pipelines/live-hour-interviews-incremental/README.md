@@ -50,7 +50,7 @@ pipeline (the model, the coverage wait, the frame selection, the partition retri
 interview lane) are
 declared the same way, so one answer drives both.
 
-## 1.1.0 — hour speakers and stored voiceprints (shadow, phase 2)
+## 1.1.0 — hour speakers and stored voiceprints (shadow)
 
 Between `prepare` and the frames, [Assign Hour Speakers](../../../nodes/assign-hour-speakers/README.md)
 gives every voice one id across the hour's windows, as the tenant's voiceprint switch allows
@@ -82,7 +82,7 @@ who already exist; a person the hour pipeline creates at the hour's end is store
 hour.
 
 
-## 1.2.0 — live entities and the finalize backstop (phase 3)
+## 1.2.0 — live entities and the finalize backstop
 
 The reconcile step runs in mode `decide`: an interview is created when
 it settles, `final`, with its links written once and closed (`contains-interview` from the
@@ -166,7 +166,7 @@ only. 1.0.0's sharpness floor was read from a 30-frame grid cell, which no real 
 face passes, so no hour face was clustered, identified or resolved. Everything else is
 1.7.0's.
 
-## 1.7.0 — live faces (person-faces Phase 2)
+## 1.7.0 — live faces
 
 Faces become another way to track people in a live hour. New steps, each mapping the pipeline
 slot `faces` to the document `hour-faces` (`state_documents: {"faces": "hour-faces"}`):
@@ -206,7 +206,7 @@ n_ack —closed→ n_faces_seal
   `frames.faces` is never registered.
 - New variables: `face_celebrity_evidence` (default true, evidence only) and
   `face_pipeline_policy_ref` (default `live-hour-interviews`).
-- Fusion (person-faces Phase 3, amended before 1.7.0's first deploy): `n_decide`, `n_ack`
+- Fusion (amended before 1.7.0's first deploy): `n_decide`, `n_ack`
   and `n_story_ack` run `reconcile-live-partition` 1.6.0 and map the `faces` slot to
   `hour-faces`. `n_decide` takes `speakerFaces` and `facePeople` from `n_faces`
   (`{{nodes.faces.output.faces_assign.* ?? null}}`; null on the close paths, where the node
@@ -220,7 +220,7 @@ n_ack —closed→ n_faces_seal
   Five Task states (100 top-level states against 1.6.6's 90); +4 transitions per window
   run and +3 per close run.
 
-## 1.3.0 — failure injection (phase 4)
+## 1.3.0 — failure injection
 
 `live_hour_fault_injection` (default `[]`, validation only) is wired into classify,
 prepare, decide and the apply step. Each entry is `{"point": …, "hourAssetId": …,

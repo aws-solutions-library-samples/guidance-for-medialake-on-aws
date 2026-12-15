@@ -16,7 +16,7 @@ vi.mock('@/i18n', () => ({
 }));
 vi.mock('@/features/auth', () => ({ useAuthUser: () => ({ id: 'u-me', tenantId: 't1' }) }));
 vi.mock('@/authorization/hooks', () => ({ usePermission: () => ({ hasScope: () => false }) }));
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({ resolveUser: (id: string) => (id === 'u-me' ? 'Me User' : 'Jane Doe') }),
 }));
 vi.mock('../api/useCommentsLive', () => ({ useCommentsLive: () => ({ isLive: false }) }));

@@ -22,6 +22,7 @@ import {
   Spinner,
 } from '@/shared/components/ui/primitives';
 import { formatDateTime } from '@/shared/utils/format';
+import { JsonView } from '@/shared/components/structured';
 import {
   usePipelineStateDocument,
   usePipelineStateList,
@@ -379,9 +380,16 @@ function StateDocumentView({
       ) : document.truncated ? (
         <p className="text-sm text-text-secondary">{t('STATE.TRUNCATED')}</p>
       ) : (
-        <pre className="max-h-96 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-xs text-text">
-          {JSON.stringify(document.value, null, 2)}
-        </pre>
+        // The shared tree, opened in full: the same content the printed JSON
+        // showed, with branches that can now be shut. Not masked here — a
+        // sensitive entry is withheld whole by the server (`redacted`, above),
+        // and state names such as `next_token` would trip a name-based mask.
+        <div
+          className="max-h-96 overflow-auto rounded-md border border-border bg-surface p-2"
+          data-testid="state-value"
+        >
+          <JsonView value={document.value} expandDepth="all" mask={false} />
+        </div>
       )}
     </div>
   );

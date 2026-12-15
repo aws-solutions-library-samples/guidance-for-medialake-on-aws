@@ -32,12 +32,17 @@ class TenantFeatureFlags(BaseModel):
     features. The toggleable tenant features are ``apiKeys`` and
     ``workflowCanvas``; ``semanticSearch`` is a real search capability and
     ``onboardingEnabled`` is a system setup flag.
+    ``collectionsTenantWideGrantsEnabled`` is the tenant setting
+    ``collections.tenant_wide_grants_enabled`` (default on): whether collections may be
+    shared with the whole tenant.
     """
 
     semanticSearch: bool = True
     workflowCanvas: bool = True
     apiKeys: bool = True
     onboardingEnabled: bool = True
+    collectionsTenantWideGrantsEnabled: bool = True
+    collectionsMaxPerTenant: int = 100_000
 
 
 class TenantBranding(BaseModel):
@@ -98,6 +103,10 @@ class TenantResponse(BaseResponse):
                 workflowCanvas=tenant.features.workflow_canvas,
                 apiKeys=tenant.features.api_keys,
                 onboardingEnabled=tenant.features.onboarding_enabled,
+                collectionsTenantWideGrantsEnabled=(
+                    tenant.features.collections_tenant_wide_grants_enabled
+                ),
+                collectionsMaxPerTenant=tenant.features.collections_max_per_tenant,
             )
             if tenant.features
             else TenantFeatureFlags()
@@ -248,6 +257,8 @@ class UpdateTenantFeaturesRequest(BaseRequest):
     workflowCanvas: bool | None = None
     apiKeys: bool | None = None
     onboardingEnabled: bool | None = None
+    collectionsTenantWideGrantsEnabled: bool | None = None
+    collectionsMaxPerTenant: int | None = Field(default=None, ge=1, le=10_000_000)
 
 
 class UpdateTenantBrandingRequest(BaseRequest):

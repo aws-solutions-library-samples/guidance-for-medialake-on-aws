@@ -49,6 +49,12 @@ function RouteComponent() {
     <RequirePermission action="read" subject="Entity">
       <EntityViewRoute
         entityId={entityId}
+        onDesignPage={(entityTypeId) =>
+          void navigate({
+            to: '/settings/entity-views/$entityTypeId/new',
+            params: { entityTypeId },
+          })
+        }
         panelState={{
           panel: search.panel ?? null,
           activity: search.activity ?? null,

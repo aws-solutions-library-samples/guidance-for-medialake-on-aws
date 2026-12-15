@@ -289,11 +289,12 @@
     }
   },
   "RELEVANCE": {
-    "LABEL": "Pertinence minimale",
-    "LOW": "Faible pertinence",
-    "HIGH": "Forte pertinence",
-    "HIDDEN_one": "{{count}} résultat plus faible masqué",
-    "HIDDEN_other": "{{count}} résultats plus faibles masqués",
+    "LABEL": "Similarité minimale",
+    "LOW": "Toute correspondance",
+    "HIGH": "Correspondance proche",
+    "MIN_SIMILARITY": "Similarité minimale {{value}}",
+    "HIDDEN_one": "{{count}} résultat plus faible masqué (similarité sous {{value}})",
+    "HIDDEN_other": "{{count}} résultats plus faibles masqués (similarité sous {{value}})",
     "SHOWING_ALL": "Tout afficher",
     "SORT_UNSUPPORTED": "Tri par pertinence uniquement"
   },

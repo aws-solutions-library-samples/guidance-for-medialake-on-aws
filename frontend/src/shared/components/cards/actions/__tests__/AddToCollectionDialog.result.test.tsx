@@ -10,16 +10,16 @@ const toast = vi.hoisted(() => ({
   warning: vi.fn(),
   error: vi.fn(),
 }));
-const result = vi.hoisted(() => ({ current: {} as Record<string, { count: number }> }));
+const result = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 
 vi.mock('@/shared/toast', () => ({ toast }));
 vi.mock('@/features/collections/api', () => ({
   useCollections: () => ({
-    data: [{ collectionId: 'col-1', name: 'Reel', assetCount: 1 }],
+    data: [{ id: 'col-1', name: 'Reel', parentId: null, counts: { itemCount: 1 } }],
     isLoading: false,
   }),
   useCreateCollection: () => ({ mutate: vi.fn(), isPending: false }),
-  useBulkAddItemsToCollection: () => ({
+  useAddItems: () => ({
     isPending: false,
     mutate: (_vars: unknown, opts: { onSuccess: (r: unknown) => void }) =>
       opts.onSuccess(result.current),
@@ -28,7 +28,7 @@ vi.mock('@/features/collections/api', () => ({
 
 import { AddToCollectionDialog } from '../AddToCollectionDialog';
 
-const item = { ref: { kind: 'asset' as const, assetId: 'a-1' } };
+const item = { kind: 'asset' as const, assetId: 'a-1' };
 
 const confirm = () => {
   render(<AddToCollectionDialog isOpen onClose={() => {}} items={[item]} />);
@@ -40,14 +40,32 @@ describe('AddToCollectionDialog result', () => {
   beforeEach(() => Object.values(toast).forEach((f) => f.mockClear()));
 
   it('says the item is already there instead of claiming an add', () => {
-    result.current = { added: { count: 0 }, skipped: { count: 1 }, failed: { count: 0 } };
+    result.current = { summary: { added: 0, removed: 0, skipped: 1, failed: 0 } };
     confirm();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.info).toHaveBeenCalledWith('Already in this collection');
   });
 
+  it('says why an item was not added', () => {
+    result.current = {
+      summary: { added: 0, removed: 0, skipped: 0, failed: 1 },
+      results: [
+        {
+          refKey: 'ASSET#a-1',
+          status: 'failed',
+          transition: 'none',
+          error: { code: 'REF_NOT_FOUND', message: 'The item does not exist' },
+        },
+      ],
+    };
+    confirm();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('It no longer exists, or you cannot add it.')
+    );
+  });
+
   it('reports a plain add as added', () => {
-    result.current = { added: { count: 1 }, skipped: { count: 0 }, failed: { count: 0 } };
+    result.current = { summary: { added: 1, removed: 0, skipped: 0, failed: 0 } };
     confirm();
     expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/added/i));
   });

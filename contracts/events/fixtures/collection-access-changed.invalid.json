@@ -1,0 +1,36 @@
+{
+  "detail-type": "CollectionAccessChanged",
+  "source": "media-lake.collections",
+  "detail": {
+    "event_id": "evt-01J90007",
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "timestamp": "2026-12-08T10:00:00Z",
+    "collection_id": "col-01J9A0B1C2",
+    "status": "active",
+    "owner": {
+      "kind": "user",
+      "id": "user-789"
+    },
+    "parent_id": "col-01J9A0B000",
+    "path": [
+      "col-01J9A0B000"
+    ],
+    "pathVersion": 2,
+    "inherit": true,
+    "grants": {
+      "users": {
+        "user-456": {
+          "level": "editor"
+        }
+      },
+      "teams": {
+        "team-1": {
+          "level": "viewer",
+          "expiresAt": "2027-03-01T00:00:00Z"
+        }
+      },
+      "tenant": {}
+    },
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

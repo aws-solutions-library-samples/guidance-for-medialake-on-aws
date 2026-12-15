@@ -22,6 +22,57 @@ class SearchService:
 
     EVENT_SOURCE = "media-lake.search"
 
+    #: Saved matches: the stored rules Search percolates new documents against.
+    #:
+    #: The percolator index is one per tenant, named ``saved-matches_{tenant}``. It sits outside
+    #: ``search-*`` and the content-index families on purpose: the ``search`` role (the query
+    #: path) holds write and manage on ``search-*``, and the Indexes reconciler owns the
+    #: content families, so a name in neither keeps both out of it. The names are built by
+    #: ``backend/src/search/infra/saved_match_mapping.py``; a test holds the two in sync.
+    SAVED_MATCH_INDEX_PATTERN = "saved-matches_*"
+    #: Registers one saved match in the percolator index from the table stream.
+    FGAC_CATEGORY_SAVED_MATCH_REGISTER = "search-saved-match-register"
+    #: Rebuilds a tenant's saved matches against the current mapping on a reconcile.
+    FGAC_CATEGORY_SAVED_MATCH_REREGISTER = "search-saved-match-reregister"
+    #: Backfills a saved match: scans the tenant's content read aliases with the compiled rule.
+    #: Read only, on the content indexes and not on the percolator index.
+    FGAC_CATEGORY_SAVED_MATCH_BACKFILL = "search-saved-match-backfill"
+    #: Erases a deleted tenant's saved matches: deletes its ``saved-matches_{tenant}`` index
+    #: (``indices:admin/delete``, which ``create_index``, ``write`` and ``read`` do not carry)
+    #: and nothing else in OpenSearch.
+    FGAC_CATEGORY_SAVED_MATCH_ERASURE = "search-saved-match-erasure"
+    #: The erasure worker's name: its function name, queue name and metric ``service``.
+    SAVED_MATCH_ERASURE_NAME = "erase-saved-matches"
+    FGAC_CATEGORIES_SAVED_MATCH = (
+        FGAC_CATEGORY_SAVED_MATCH_REGISTER,
+        FGAC_CATEGORY_SAVED_MATCH_REREGISTER,
+    )
+    #: Deliveries of a backfill message before its job is failed and the message dead-lettered.
+    #: ``backend/src/search/workers/backfill_saved_match/handler.py::MAX_ATTEMPTS`` is the same
+    #: number; a test holds the two equal.
+    SAVED_MATCH_BACKFILL_MAX_ATTEMPTS = 5
+    #: Default saved matches per tenant (design: 500). Deployment setting; a tenant's own
+    #: limit is a row of the saved-matches table (``set_tenant_limit``) and wins over it.
+    SAVED_MATCH_DEFAULT_TENANT_LIMIT = 500
+
+    #: The match worker: reads a changed document, percolates it, emits hits and misses. Its
+    #: function name is also its metric ``service`` dimension and its queue name.
+    SAVED_MATCH_EVALUATOR_NAME = "evaluate-saved-matches"
+    #: Reads the percolator index and the assets and entities read aliases; writes nothing to
+    #: OpenSearch.
+    FGAC_CATEGORY_SAVED_MATCH_EVALUATE = "search-saved-match-evaluate"
+    #: Upper bound on concurrent evaluator invocations across all tenants. One percolation
+    #: costs every saved match of its tenant, so this is what keeps a burst of document
+    #: writes (a bulk import, a mapping backfill) from saturating the domain. A queue per
+    #: tenant would isolate tenants from each other; this bounds their sum.
+    SAVED_MATCH_EVALUATOR_MAX_CONCURRENCY = 10
+    #: The event sources that announce documents (Assets and Entities).
+    DOCUMENT_EVENT_SOURCES = ("media-lake.assets", "media-lake.entities")
+    #: Alarm when the 99th percentile of event time to evaluation stays above this.
+    SAVED_MATCH_LAG_ALARM_SECONDS = 120
+    #: Namespace of the evaluator's custom metrics (Powertools default for every worker).
+    METRIC_NAMESPACE = "MediaLake"
+
     class EventTypes:
         """Search Service event detail-types (PascalCase)."""
 
@@ -42,6 +93,16 @@ class SearchService:
         SEARCH_PROVIDER_SYNC_REQUESTED = "SearchProviderSyncRequested"
         #: The worker's own debounced follow-up to a new proxy; see the provisioning worker.
         SEARCH_PROVIDER_AUTO_SYNC_DUE = "SearchProviderAutoSyncDue"
+        #: A document newly satisfies a saved match, or no longer does (the match worker).
+        #: Consumed by Collections.
+        SAVED_MATCH_HIT = "SavedMatchHit"
+        SAVED_MATCH_MISS = "SavedMatchMiss"
+        #: A saved match whose stored rule no longer validates. Consumed by Collections.
+        SAVED_MATCH_FAILED = "SavedMatchFailed"
+        #: What the match worker consumes (emitted by Assets and Entities, and by the
+        #: Indexes mapping backfill under their sources).
+        DOCUMENT_INDEXED = "DocumentIndexed"
+        DOCUMENT_DELETED = "DocumentDeleted"
 
     class BedrockKnowledgeBase:
         """Vocabulary for the per-tenant Bedrock managed Knowledge Base provider.

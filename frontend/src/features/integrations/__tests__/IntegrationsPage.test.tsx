@@ -41,6 +41,7 @@ const mockUseIntegrations = vi.fn();
 const mockUseTestConnection = vi.fn();
 const mockUseRotateCredentials = vi.fn();
 const mockUseCreateIntegration = vi.fn();
+const mockUseStartSignIn = vi.fn(() => ({ mutate: vi.fn(), isPending: false }));
 
 vi.mock('../api', () => ({
   useIntegrations: (...args: unknown[]) => mockUseIntegrations(...args),
@@ -49,6 +50,7 @@ vi.mock('../api', () => ({
   useUpdateIntegration: vi.fn(),
   useDeleteIntegration: vi.fn(),
   useTestConnection: () => mockUseTestConnection(),
+  useStartOAuthSignIn: () => mockUseStartSignIn(),
   useRotateCredentials: () => mockUseRotateCredentials(),
   useIntegrationAudit: vi.fn(),
   integrationKeys: {
@@ -357,5 +359,128 @@ describe('IntegrationsTable', () => {
 
     expect(screen.getByText('OpenAI One')).toBeInTheDocument();
     expect(screen.getByText('Bedrock One')).toBeInTheDocument();
+  });
+});
+
+// Tests — signing in to an OAuth integration
+
+describe('IntegrationsPage OAuth sign-in', () => {
+  const start = vi.fn();
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const api = await import('../api');
+    (api.useIntegration as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: undefined,
+    });
+    (api.useDeleteIntegration as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    });
+    mockUseTestConnection.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    mockUseRotateCredentials.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    mockUseCreateIntegration.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    mockUseStartSignIn.mockReturnValue({ mutate: start, isPending: false });
+  });
+
+  async function openBox(overrides: Partial<Integration>) {
+    const box = makeMockIntegration({
+      integrationId: 'int-box',
+      displayName: 'Studio Box',
+      type: 'storage_connector',
+      provider: 'box',
+      authMethod: 'oauth2_authorization_code',
+      ...overrides,
+    });
+    mockUseIntegrations.mockReturnValue({ data: [box], isLoading: false, error: null });
+    const user = userEvent.setup();
+    const { IntegrationsPage } = await import('../components/IntegrationsPage');
+    render(<IntegrationsPage />, { wrapper: createWrapper() });
+    await user.click(screen.getByText('Studio Box'));
+    return user;
+  }
+
+  it('offers Connect before anyone has signed in, and starts the sign-in', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    start.mockImplementation((_vars, options: { onSuccess: (r: unknown) => void }) =>
+      options.onSuccess({ authorizeUrl: 'https://account.example.com/authorize?state=x' })
+    );
+    const user = await openBox({});
+    await user.click(screen.getByText('ACTIONS.CONNECT'));
+    expect(start).toHaveBeenCalledWith({ id: 'int-box' }, expect.anything());
+    expect(assign).toHaveBeenCalledWith('https://account.example.com/authorize?state=x');
+    vi.unstubAllGlobals();
+  });
+
+  it('offers Reconnect when authorization is lost', async () => {
+    await openBox({
+      oauthState: { tokenExpiresAt: '2026-12-09T12:00:00Z', authorizationStatus: 'lost' },
+    });
+    expect(screen.getByText('ACTIONS.RECONNECT')).toBeInTheDocument();
+    expect(screen.getByText('DETAIL.AUTHORIZATION_LOST')).toBeInTheDocument();
+  });
+
+  it('shows who is connected, and still lets them sign in again', async () => {
+    // Signing in again is how an integration gets the provider's current scopes.
+    start.mockImplementation(() => undefined);
+    const user = await openBox({
+      oauthState: {
+        tokenExpiresAt: '2026-12-09T12:00:00Z',
+        authorizationStatus: 'authorized',
+        account: { id: '1', login: 'user@example.com' },
+      },
+    });
+    expect(screen.queryByText('ACTIONS.CONNECT')).not.toBeInTheDocument();
+    expect(screen.getByText('DETAIL.CONNECTED_AS')).toBeInTheDocument();
+    await user.click(screen.getByText('ACTIONS.RECONNECT'));
+    expect(start).toHaveBeenCalledWith({ id: 'int-box' }, expect.anything());
+  });
+
+  it('refuses to navigate to a non-https authorize address', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    start.mockImplementation((_vars, options: { onSuccess: (r: unknown) => void }) =>
+      options.onSuccess({ authorizeUrl: 'http://account.example.com/authorize' })
+    );
+    const user = await openBox({});
+    await user.click(screen.getByText('ACTIONS.CONNECT'));
+    expect(assign).not.toHaveBeenCalled();
+    expect(mockToast.error).toHaveBeenCalledWith('ERRORS.CONNECT_FAILED');
+    vi.unstubAllGlobals();
+  });
+
+  it('shows no sign-in controls for other auth methods', async () => {
+    await openBox({ authMethod: 'api_key', provider: 'tams' });
+    expect(screen.queryByText('ACTIONS.CONNECT')).not.toBeInTheDocument();
+  });
+
+  it('opens the integration a link names (?integration=<id>), with Reconnect', async () => {
+    const api = await import('../api');
+    const box = makeMockIntegration({
+      integrationId: 'int-box',
+      displayName: 'Studio Box',
+      provider: 'box',
+      authMethod: 'oauth2_authorization_code',
+      oauthState: { tokenExpiresAt: '2026-12-09T12:00:00Z', authorizationStatus: 'lost' },
+    });
+    const useIntegrationMock = api.useIntegration as unknown as ReturnType<typeof vi.fn>;
+    useIntegrationMock.mockImplementation((id: string | null) => ({
+      data: id === 'int-box' ? box : undefined,
+    }));
+    mockUseIntegrations.mockReturnValue({ data: [box], isLoading: false, error: null });
+    const onIntegrationChange = vi.fn();
+    const user = userEvent.setup();
+    const { IntegrationsPage } = await import('../components/IntegrationsPage');
+    render(<IntegrationsPage integrationId="int-box" onIntegrationChange={onIntegrationChange} />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(screen.getByText('ACTIONS.RECONNECT')).toBeInTheDocument();
+
+    // Back goes to the list and clears the address.
+    await user.click(screen.getByRole('button', { name: 'common:ACTIONS.BACK' }));
+    expect(screen.queryByText('ACTIONS.RECONNECT')).not.toBeInTheDocument();
+    expect(onIntegrationChange).toHaveBeenCalledWith(null);
   });
 });

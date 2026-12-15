@@ -49,7 +49,7 @@ impl RunConfig {
     /// Resolve from the environment (the provisioner injects these).
     pub fn from_env() -> Self {
         RunConfig {
-            data_bucket: std::env::var("PIPELINE_DATA_BUCKET")
+            data_bucket: std::env::var("RUNTIME_DATA_BUCKET")
                 .or_else(|_| std::env::var("DATA_BUCKET"))
                 .unwrap_or_default(),
             region: std::env::var("AWS_REGION").ok(),

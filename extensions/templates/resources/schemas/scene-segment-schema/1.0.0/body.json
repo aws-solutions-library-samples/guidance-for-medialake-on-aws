@@ -24,6 +24,30 @@
     {
       "fieldId": "fld-ef22252f-aaeb-4ec0-a476-cad89473bb5a",
       "name": "mood"
+    },
+    {
+      "fieldId": "fld-ccca960a-6423-44f0-b342-5354f6566b46",
+      "name": "sceneNumber"
+    },
+    {
+      "fieldId": "fld-ce4246c2-da5b-4405-8b25-c9a55af0e586",
+      "name": "intExt"
+    },
+    {
+      "fieldId": "fld-cdb0b38d-429c-43ec-8469-1d355c3b6b21",
+      "name": "timeOfDay"
+    },
+    {
+      "fieldId": "fld-823c9e4e-3269-4089-a88f-1c68bd50bf4d",
+      "name": "narrativeSceneRef"
+    },
+    {
+      "fieldId": "fld-15260731-6351-4ad4-afe2-0d1f0916f781",
+      "name": "productionSceneRef"
+    },
+    {
+      "fieldId": "fld-6ef8a6ae-493f-48d3-af24-2ad09be0982a",
+      "name": "placementMethod"
     }
   ],
   "granularityPolicy": {

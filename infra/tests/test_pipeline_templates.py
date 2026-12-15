@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from config.models.network_models import EXTRA_ENDPOINT_SERVICES
 from config.models.yaml_models import DeploymentConfigYAML
 
 REPO = Path(__file__).resolve().parents[2]
@@ -35,6 +36,8 @@ ADVANCED_PARAMETERS = {
     "SecretsManagerEndpoint",
     "EventBridgeEndpoint",
     "EventBridgeV2Endpoint",
+    "AdditionalVpcEndpoints",
+    "AdditionalVpcEndpointList",
     "VpcFlowLogs",
 }
 
@@ -151,6 +154,8 @@ _BASE_ENV = {
     "ENDPOINT_SECRETS_MANAGER": "Create",
     "ENDPOINT_EVENTBRIDGE": "Create",
     "ENDPOINT_EVENTBRIDGE_V2": "Create",
+    "ADDITIONAL_VPC_ENDPOINTS": "None",
+    "ADDITIONAL_VPC_ENDPOINT_LIST": "",
     "VPC_FLOW_LOGS": "false",
 }
 P1, P2 = "subnet-0aaaaaaaaaaaaaaa1", "subnet-0aaaaaaaaaaaaaaa2"
@@ -469,3 +474,74 @@ class TestDownloadStep:
         assert proc.returncode != 0
         assert "The download is not a ZIP archive" in proc.stderr
         assert "AccessDenied" in proc.stderr
+
+
+class TestAdvancedPrebuildWritesAdditionalEndpoints:
+    """AdditionalVpcEndpoints: off by default, in a created or an existing VPC."""
+
+    EXISTING = {"EXISTING_VPC_ID": "vpc-0123456789abcdef0", "PRIVATE_SUBNET_IDS": f"{P1},{P2}"}
+
+    def test_default_is_none(self):
+        parameter = _load(ADVANCED)["Parameters"]["AdditionalVpcEndpoints"]
+        assert parameter["Default"] == "None"
+
+    def test_none_writes_nothing_for_a_created_vpc(self, tmp_path):
+        net = _written_config(tmp_path)
+        assert net.endpoints.enabled_extra() == []
+
+    def test_all_in_a_created_vpc(self, tmp_path):
+        net = _written_config(tmp_path, ADDITIONAL_VPC_ENDPOINTS="All")
+        assert not net.uses_existing_vpc
+        assert net.endpoints.enabled_extra() == list(EXTRA_ENDPOINT_SERVICES)
+
+    def test_all_but_the_listed_names(self, tmp_path):
+        net = _written_config(
+            tmp_path,
+            ADDITIONAL_VPC_ENDPOINTS="All",
+            ADDITIONAL_VPC_ENDPOINT_LIST="cost_explorer,rekognition",
+        )
+        skipped = set(EXTRA_ENDPOINT_SERVICES) - set(net.endpoints.enabled_extra())
+        assert skipped == {"cost_explorer", "rekognition"}
+
+    def test_custom_creates_only_the_listed_names(self, tmp_path):
+        net = _written_config(
+            tmp_path, ADDITIONAL_VPC_ENDPOINTS="Custom", ADDITIONAL_VPC_ENDPOINT_LIST="kms,sqs"
+        )
+        assert net.endpoints.enabled_extra() == ["sqs", "kms"]
+
+    def test_custom_with_no_names_is_none(self, tmp_path):
+        net = _written_config(tmp_path, ADDITIONAL_VPC_ENDPOINTS="Custom")
+        assert net.endpoints.enabled_extra() == []
+
+    def test_existing_vpc_keeps_the_standard_choice_beside_them(self, tmp_path):
+        net = _written_config(
+            tmp_path,
+            **self.EXISTING,
+            VPC_ENDPOINTS="Custom",
+            ENDPOINT_S3="Skip",
+            ADDITIONAL_VPC_ENDPOINTS="Custom",
+            ADDITIONAL_VPC_ENDPOINT_LIST="sqs",
+        )
+        assert net.endpoints.enabled() == [
+            "dynamodb",
+            "secrets_manager",
+            "eventbridge",
+            "eventbridge_v2",
+        ]
+        assert net.endpoints.enabled_extra() == ["sqs"]
+
+    @pytest.mark.parametrize(("standard", "count"), [("All", 5), ("None", 0)])
+    def test_existing_vpc_all_or_none_standard_with_every_additional(
+        self, tmp_path, standard, count
+    ):
+        net = _written_config(
+            tmp_path, **self.EXISTING, VPC_ENDPOINTS=standard, ADDITIONAL_VPC_ENDPOINTS="All"
+        )
+        assert len(net.endpoints.enabled()) == count
+        assert net.endpoints.enabled_extra() == list(EXTRA_ENDPOINT_SERVICES)
+
+    def test_an_unknown_name_is_rejected_by_the_config_model(self, tmp_path):
+        with pytest.raises(Exception, match="unknown service"):
+            _written_config(
+                tmp_path, ADDITIONAL_VPC_ENDPOINTS="Custom", ADDITIONAL_VPC_ENDPOINT_LIST="kafka"
+            )

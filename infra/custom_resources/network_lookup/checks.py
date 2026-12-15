@@ -34,6 +34,44 @@ ENDPOINT_SERVICE_NAMES: dict[str, tuple[str, str]] = {
     "eventbridge_v2": ("eventsv2", "Interface"),
 }
 
+#: Additional interface endpoints (off by default), config key -> service-name suffix.
+#: Kept in step with ``constants.VpcEndpoints.EXTRA`` (a test checks they are equal):
+#: this module runs in the lookup Lambda, which cannot import ``constants``.
+EXTRA_ENDPOINT_SERVICE_NAMES: dict[str, str] = {
+    "sqs": "sqs",
+    "kms": "kms",
+    "sts": "sts",
+    "step_functions": "states",
+    "lambda_api": "lambda",
+    "bedrock": "bedrock",
+    "bedrock_runtime": "bedrock-runtime",
+    "bedrock_agent": "bedrock-agent",
+    "bedrock_agent_runtime": "bedrock-agent-runtime",
+    "bedrock_agentcore": "bedrock-agentcore",
+    "bedrock_agentcore_control": "bedrock-agentcore-control",
+    "bedrock_agentcore_gateway": "bedrock-agentcore.gateway",
+    "athena": "athena",
+    "glue": "glue",
+    "s3_tables": "s3tables",
+    "s3_vectors": "s3vectors",
+    "scheduler": "scheduler",
+    "ssm": "ssm",
+    "location_maps": "geo.maps",
+    "location_places": "geo.places",
+    "rekognition": "rekognition",
+    "cloudwatch_logs": "logs",
+    "cloudwatch_metrics": "monitoring",
+    "sagemaker_runtime": "sagemaker.runtime",
+    "cloudformation": "cloudformation",
+    "tagging": "tagging",
+    "cost_explorer": "ce",
+    "ecr_api": "ecr.api",
+    "ecr_docker": "ecr.dkr",
+    "ecs": "ecs",
+    "ecs_agent": "ecs-agent",
+    "ecs_telemetry": "ecs-telemetry",
+}
+
 #: Public IPv4 addresses used to decide which route a subnet's internet traffic takes.
 #: Longest-prefix match on each (as the VPC router does) finds the egress route even
 #: when the default is split (``0.0.0.0/1`` + ``128.0.0.0/1``) or when a more specific
@@ -328,7 +366,10 @@ def evaluate(inputs: NetworkInputs, facts: NetworkFacts) -> Report:
 
 def _check_dns(inputs: NetworkInputs, facts: NetworkFacts, report: Report) -> None:
     interface = [
-        e for e in inputs.endpoints if ENDPOINT_SERVICE_NAMES.get(e, ("", ""))[1] == "Interface"
+        e
+        for e in inputs.endpoints
+        if ENDPOINT_SERVICE_NAMES.get(e, ("", ""))[1] == "Interface"
+        or e in EXTRA_ENDPOINT_SERVICE_NAMES
     ]
     if not facts.dns_support:
         if facts.custom_dns:
@@ -756,6 +797,75 @@ def _check_endpoints(
                 continue
             for endpoint in used:
                 _check_customer_endpoint(key, service, kind, endpoint, private, facts, report)
+
+    # Additional endpoints are off by default, so one that is not asked for is not a
+    # finding. One that is asked for must not meet an endpoint that already answers the
+    # service's private DNS name in this VPC.
+    for key, suffix in EXTRA_ENDPOINT_SERVICE_NAMES.items():
+        if key not in inputs.endpoints:
+            continue
+        service = f"com.amazonaws.{inputs.region}.{suffix}"
+        clash = [e for e in live if e.get("ServiceName") == service and e.get("PrivateDnsEnabled")]
+        if clash:
+            ids = ", ".join(e.get("VpcEndpointId", "?") for e in clash)
+            report.add(
+                FAIL,
+                "endpoint",
+                key,
+                f"the VPC already has a {service} interface endpoint ({ids}) with private "
+                "DNS; Media Lake cannot create a second one.",
+                f"Set network.endpoints.{key}: false to use the existing endpoint.",
+            )
+
+
+def endpoint_attribute(key: str) -> str:
+    """The custom-resource attribute that carries the subnets of endpoint ``key``.
+
+    Same rule as ``constants.VpcEndpoints.attribute`` (a test checks it).
+    """
+    return "".join(part.capitalize() for part in key.split("_"))
+
+
+def endpoint_subnets(
+    services: dict[str, str],
+    subnets: list[dict[str, Any]],
+    offered: list[dict[str, Any]],
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Which of ``subnets`` each interface endpoint can be placed in.
+
+    An endpoint service is not offered in every availability zone of a Region, and an
+    endpoint created with a subnet in a zone its service does not serve fails. Zone
+    names are per-account aliases, so this cannot be decided before the deploy.
+
+    ``services`` maps a config key to its endpoint service name, ``subnets`` is the
+    ``Subnets`` of ``DescribeSubnets`` for the private subnets, and ``offered`` is the
+    ``ServiceDetails`` of ``DescribeVpcEndpointServices``. Returns the subnet ids per
+    key, in the order of ``subnets``, and one problem line per key that has none.
+    """
+    zones = {
+        d.get("ServiceName"): set(d.get("AvailabilityZones", []))
+        for d in offered
+        if any(t.get("ServiceType") == "Interface" for t in d.get("ServiceType", []))
+    }
+    placed: dict[str, list[str]] = {}
+    problems: list[str] = []
+    for key, service in services.items():
+        if service not in zones:
+            problems.append(
+                f"- {key}: this Region does not offer the endpoint service {service}. "
+                f"Set network.endpoints.{key}: false."
+            )
+            continue
+        usable = [s["SubnetId"] for s in subnets if s.get("AvailabilityZone") in zones[service]]
+        if not usable:
+            problems.append(
+                f"- {key}: {service} is not offered in the availability zones of the private "
+                f"subnets ({', '.join(sorted({s.get('AvailabilityZone', '?') for s in subnets}))}). "
+                f"Set network.endpoints.{key}: false."
+            )
+            continue
+        placed[key] = usable
+    return placed, problems
 
 
 #: The policy AWS gives an endpoint created without one: full access.

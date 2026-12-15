@@ -165,6 +165,29 @@ class TestAttachFace:
     @patch("routes.faces._identity")
     @patch("routes.faces._entities")
     @patch("routes.faces.get_current_context")
+    def test_a_character_is_refused_before_anything_is_indexed(
+        self, mock_ctx, mock_entities, mock_identity, mock_ensure, mock_rek, enrollment_on
+    ):
+        """A face vector is biometric data about a REAL person. Enrolled on a role, a
+         future ``identify`` would name the character instead of the actor — and the
+         vector would sit outside every erasure walk that follows a person's profile
+        ."""
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
+        mock_entities.get.return_value = _entity(entity_type_id="character")
+
+        status, body = _call(_event("POST", "/entities/e-1/faces", body=_attach_body()))
+
+        assert status == 422
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        mock_rek.index_face.assert_not_called()
+        mock_ensure.assert_not_called()
+        mock_identity.attach_face.assert_not_called()
+
+    @patch("routes.faces._rekognition")
+    @patch("routes.faces.ensure_collection")
+    @patch("routes.faces._identity")
+    @patch("routes.faces._entities")
+    @patch("routes.faces.get_current_context")
     def test_indexes_the_crop_and_records_the_row(
         self, mock_ctx, mock_entities, mock_identity, mock_ensure, mock_rek, enrollment_on
     ):
@@ -862,7 +885,7 @@ class TestHomeIndexResolution:
         mock_ctx.return_value = MagicMock(
             tenant_id="tenant-1", user_id="user-1", principal_type="user"
         )
-        mock_entities.get.return_value = _entity(entity_type_id="character")
+        mock_entities.get.return_value = _entity(entity_type_id="mascot")
         self._wire(
             mock_identity,
             profile=None,
@@ -874,7 +897,7 @@ class TestHomeIndexResolution:
         status, _ = _call(_event("POST", "/entities/e-1/faces", body=_attach_body()))
 
         assert status == 201
-        mock_identity.find_collection_for_type.assert_called_once_with("tenant-1", "character")
+        mock_identity.find_collection_for_type.assert_called_once_with("tenant-1", "mascot")
         assert mock_rek.index_face.call_args.args[0] == CUSTOM_ID
         mock_ensure.assert_not_called()
 
@@ -891,7 +914,7 @@ class TestHomeIndexResolution:
         mock_ctx.return_value = MagicMock(
             tenant_id="tenant-1", user_id="user-1", principal_type="user"
         )
-        mock_entities.get.return_value = _entity(entity_type_id="character")
+        mock_entities.get.return_value = _entity(entity_type_id="mascot")
         self._wire(
             mock_identity,
             profile=None,

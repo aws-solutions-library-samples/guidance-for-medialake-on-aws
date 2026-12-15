@@ -52,12 +52,14 @@ flowchart LR
     bus --> q5[Reviews queue] --> b4[Reviews bridge]
     bus --> q6[Entity views queue] --> b5[Entity-views bridge]
     bus --> q7[Comment mention queue] --> b6[Comment-mention bridge]
+    bus --> q8[Collection grants queue] --> b7[Collection-grants bridge]
     b1 --> table
     b2 --> table
     b3 --> table
     b4 --> table
     b5 --> table
     b6 --> table
+    b7 --> table
     api --> del[delivery.deliver]
     b1 --> del
     b2 --> del
@@ -65,8 +67,10 @@ flowchart LR
     b4 --> del
     b5 --> del
     b6 --> del
+    b7 --> del
     del --> bus
     b6 --> teams[Teams API]
+    b7 --> teams
     b2 --> teams
     bus --> ws[WebSocket transport]
 ```
@@ -92,6 +96,8 @@ bridge module.
 | `{prefix}-{environment}-notification-reviews-bridge` | `reviews_bridge_handler.handler` | Queue of the `notification-reviews-bridge` subscription |
 | `{prefix}-{environment}-notification-entity-views-bridge` | `entity_views_bridge_handler.handler` | Queue of the `notification-entity-views-bridge` subscription |
 | `{prefix}-{environment}-notification-comment-mention-bridge` | `comment_mention_bridge_handler.handler` | Queue of the `notification-comment-mention-bridge` subscription |
+| `{prefix}-{environment}-notification-collection-grants-bridge` | `collection_grants_bridge_handler.handler` | Queue of the `notification-collection-grants-bridge` subscription |
+| `{prefix}-{environment}-notification-integration-authorization-bridge` | `integration_authorization_bridge_handler.handler` | Queue of the `notification-integration-authorization-bridge` subscription |
 
 The service has no scheduled worker, no stream consumer and no router function. The event
 patterns, the batch settings and the retry policy of each subscription are in [bridges](bridges.md).

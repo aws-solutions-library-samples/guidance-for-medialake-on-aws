@@ -32,6 +32,7 @@ from ..compute.custom_resource_provider import (
     CustomResourceProviderProps,
 )
 from ..compute.layer_lookup import LayerLookupConstruct
+from ..core.s3_grants import outside_platform_buckets
 
 
 @dataclass
@@ -475,38 +476,32 @@ class DeprovisionService(Construct):
             )
         )
 
-        # S3: remove runtime-created bucket inventory configurations.
-        #
-        # ``s3:PutInventoryConfiguration`` is the action AWS authorizes
-        # DeleteBucketInventoryConfiguration against — there is no separate
-        # delete action. ``*`` because the target bucket is the connector's
-        # SOURCE bucket, whose name this deployment does not choose.
-        #
-        # LIMIT, recorded rather than papered over: for a CROSS-ACCOUNT source
-        # bucket this grant is necessary but not sufficient — the bucket's own
-        # policy must also allow this role, and it will not. Those inventory
-        # configurations remain out of reach of the sweeper and have to be removed
-        # through the connector's own delete path while the connector still
-        # exists.
-        sweeper.add_to_role_policy(
-            iam.PolicyStatement(
-                sid="DeleteRuntimeInventoryConfigs",
-                # GetInventoryConfiguration is read-only, for the verify probe.
-                actions=["s3:PutInventoryConfiguration", "s3:GetInventoryConfiguration"],
-                resources=["*"],
-            )
-        )
-
         # S3: remove Media Lake's storage-tiering lifecycle rules from connector
         # buckets. A rule is removed by reading the
         # bucket's configuration, dropping ours by id and writing the rest back, so
-        # the sweeper needs the read as well as the write. Same cross-account LIMIT
-        # as the inventory grant above.
+        # the sweeper needs the read as well as the write. LIMIT: for a cross-account
+        # source bucket this grant is necessary but not sufficient, because the bucket's
+        # own policy must also allow this role. A platform bucket is excluded: the tier
+        # rules are only ever written to customer buckets, never to the deployment's own.
+        #
+        # The inventory actions are for LEGACY ``s3_inventory_config`` rows only.
+        # Connectors no longer create inventory configurations, but deployments that
+        # ran an older build still hold the rows and the configurations on their
+        # connector buckets. ``s3:PutInventoryConfiguration`` is the action AWS
+        # authorizes DeleteBucketInventoryConfiguration against; the Get is for the
+        # verify probe.
         sweeper.add_to_role_policy(
-            iam.PolicyStatement(
+            outside_platform_buckets(
+                [
+                    "s3:GetLifecycleConfiguration",
+                    "s3:PutLifecycleConfiguration",
+                    "s3:GetInventoryConfiguration",
+                    "s3:PutInventoryConfiguration",
+                ],
+                resource_prefix=prefix,
+                environment=env,
+                account_id=account,
                 sid="DeleteRuntimeLifecycleRules",
-                actions=["s3:GetLifecycleConfiguration", "s3:PutLifecycleConfiguration"],
-                resources=["*"],
             )
         )
 

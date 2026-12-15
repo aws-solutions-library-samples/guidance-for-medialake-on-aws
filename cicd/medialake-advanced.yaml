@@ -288,6 +288,32 @@ Parameters:
     Default: Create
     AllowedValues: [Create, Skip]
 
+  AdditionalVpcEndpoints:
+    Description: >-
+      Additional interface VPC endpoints, one for each other AWS service the
+      private subnets call (SQS, KMS, STS, Step Functions, Lambda, Bedrock, ECR,
+      CloudWatch and more; infra/deploy-config.example.yaml lists the names). Used
+      with a Media Lake-created VPC and with ExistingVpcId. None = none. All =
+      every one the Region offers, except the names in AdditionalVpcEndpointList.
+      Custom = only the names in AdditionalVpcEndpointList. AWS bills each
+      endpoint per availability zone and per hour.
+    Type: String
+    Default: None
+    AllowedValues:
+      - None
+      - All
+      - Custom
+
+  AdditionalVpcEndpointList:
+    Description: >-
+      Comma-separated endpoint names, for example sqs,kms,sts. With
+      AdditionalVpcEndpoints All these are skipped; with Custom only these are
+      created.
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[a-z0-9_]+(,[a-z0-9_]+)*$'
+    ConstraintDescription: empty, or comma-separated names such as sqs,kms,sts
+
   VpcFlowLogs:
     Description: >-
       true = Media Lake adds a VPC flow log to ExistingVpcId. A Media Lake-created
@@ -354,6 +380,8 @@ Metadata:
           - SecretsManagerEndpoint
           - EventBridgeEndpoint
           - EventBridgeV2Endpoint
+          - AdditionalVpcEndpoints
+          - AdditionalVpcEndpointList
           - VpcFlowLogs
       # <<< advanced
       - Label:
@@ -416,6 +444,10 @@ Metadata:
         default: Model Subnet CIDRs (optional)
       VpcEndpoints:
         default: VPC Endpoints
+      AdditionalVpcEndpoints:
+        default: Additional VPC Endpoints (off by default)
+      AdditionalVpcEndpointList:
+        default: Additional VPC Endpoint Names
       VpcFlowLogs:
         default: VPC Flow Logs
       # <<< advanced
@@ -1018,7 +1050,7 @@ Resources:
                         if [ -z "$SOURCE_TAG" ]; then
                           echo "No ${SOURCE_VERSION} tag (v${SOURCE_MAJOR}.*) found in ${REPO_URL}" >&2; exit 1
                         fi
-                      elif printf '%s\n' "$TAGS" | grep -qxF -- "$SOURCE_VERSION"; then
+                      elif printf '%s\n' "$TAGS" | grep -xF -- "$SOURCE_VERSION" >/dev/null; then
                         SOURCE_TAG="$SOURCE_VERSION"
                       else
                         echo "Tag ${SOURCE_VERSION} not found in ${REPO_URL}" >&2; exit 1
@@ -1127,6 +1159,10 @@ Resources:
             Value: !Ref EventBridgeEndpoint
           - Name: ENDPOINT_EVENTBRIDGE_V2
             Value: !Ref EventBridgeV2Endpoint
+          - Name: ADDITIONAL_VPC_ENDPOINTS
+            Value: !Ref AdditionalVpcEndpoints
+          - Name: ADDITIONAL_VPC_ENDPOINT_LIST
+            Value: !Ref AdditionalVpcEndpointList
           - Name: VPC_FLOW_LOGS
             Value: !Ref VpcFlowLogs
           # <<< advanced
@@ -1265,10 +1301,27 @@ Resources:
                       config_overrides: ${CONFIG_OVERRIDES_JSON}
                   CONFIGEOF
                 # >>> advanced
-                # ---- Existing VPC (network block, only when ExistingVpcId is set) ----
-                # Appended under the environment written above. Values come from typed
-                # template parameters, and the CDK config model re-validates them.
+                # ---- Network block (existing VPC and additional VPC endpoints) ----
+                # Appended under the environment written above, when ExistingVpcId is set
+                # or additional endpoints are asked for. Values come from typed template
+                # parameters, and the CDK config model re-validates them.
                 - |
+                  extras="${ADDITIONAL_VPC_ENDPOINTS:-None}"
+                  if [ "$extras" = "Custom" ] && [ -z "${ADDITIONAL_VPC_ENDPOINT_LIST:-}" ]; then
+                    extras="None"
+                  fi
+                  # The additional endpoints as mapping lines: every one but the listed
+                  # names (All), or only the listed names (Custom).
+                  extra_lines() {
+                    if [ "$extras" = "All" ]; then echo "        all: true"; fi
+                    for key in $(echo "${ADDITIONAL_VPC_ENDPOINT_LIST:-}" | tr ',' ' '); do
+                      if [ "$extras" = "All" ]; then
+                        echo "        ${key}: false"
+                      else
+                        echo "        ${key}: true"
+                      fi
+                    done
+                  }
                   if [ -n "${EXISTING_VPC_ID:-}" ]; then
                     yaml_list() { printf '[%s]' "$(echo "$1" | sed 's/,/, /g')"; }
                     {
@@ -1281,9 +1334,9 @@ Resources:
                       elif [ -n "${MODEL_SUBNET_CIDRS:-}" ]; then
                         echo "        model_subnet_cidrs: $(yaml_list "$MODEL_SUBNET_CIDRS")"
                       fi
-                      case "$VPC_ENDPOINTS" in
-                        All) echo "      endpoints: true" ;;
-                        None) echo "      endpoints: false" ;;
+                      case "$VPC_ENDPOINTS:$extras" in
+                        All:None) echo "      endpoints: true" ;;
+                        None:None) echo "      endpoints: false" ;;
                         *)
                           echo "      endpoints:"
                           for pair in "s3:$ENDPOINT_S3" "dynamodb:$ENDPOINT_DYNAMODB" \
@@ -1291,11 +1344,23 @@ Resources:
                               "eventbridge:$ENDPOINT_EVENTBRIDGE" \
                               "eventbridge_v2:$ENDPOINT_EVENTBRIDGE_V2"; do
                             key="${pair%%:*}"; value="${pair#*:}"
+                            case "$VPC_ENDPOINTS" in
+                              All) value="Create" ;;
+                              None) value="Skip" ;;
+                            esac
                             [ "$value" = "Create" ] && echo "        ${key}: true" || echo "        ${key}: false"
                           done
+                          if [ "$extras" != "None" ]; then extra_lines; fi
                           ;;
                       esac
                       echo "      flow_logs: ${VPC_FLOW_LOGS}"
+                    } >> deploy-config.yaml
+                  elif [ "$extras" != "None" ]; then
+                    # A Media Lake-created VPC: only the additional endpoints are a choice.
+                    {
+                      echo "    network:"
+                      echo "      endpoints:"
+                      extra_lines
                     } >> deploy-config.yaml
                   fi
                 # <<< advanced

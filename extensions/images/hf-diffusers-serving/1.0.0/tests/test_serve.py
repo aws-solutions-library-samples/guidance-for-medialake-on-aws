@@ -23,6 +23,7 @@ import json
 import os
 import pathlib
 import sys
+import types
 from typing import Any
 
 import pytest
@@ -62,6 +63,7 @@ def test_the_allowlists_equal_the_vetting_profile() -> None:
     assert mod.ALLOWED_PIPELINES == vetting.DIFFUSERS_ASYNC.diffusers_pipelines
     assert mod.ALLOWED_COMPONENTS == vetting.DIFFUSERS_ASYNC.diffusers_components
     assert mod.PIPELINE_SETTINGS == vetting.DIFFUSERS_PIPELINE_SETTINGS
+    assert mod.ALLOWED_CONTROLNETS == vetting.DIFFUSERS_ASYNC.diffusers_controlnets
 
 
 def test_a_boolean_pipeline_setting_is_not_a_component(tmp_path) -> None:
@@ -90,6 +92,19 @@ def test_the_recorded_flux_schnell_index_passes(tmp_path) -> None:
     assert pipeline == "FluxPipeline"
     assert components["transformer"] == ("diffusers", "FluxTransformer2DModel")
     assert len(components) == 7
+
+
+@pytest.mark.parametrize(
+    ("owner", "name", "pipeline"),
+    [
+        ("black-forest-labs", "FLUX.2-klein-4B", "Flux2KleinPipeline"),
+        ("Tongyi-MAI", "Z-Image-Turbo", "ZImagePipeline"),
+    ],
+)
+def test_the_recorded_catalog_indexes_pass(tmp_path, owner, name, pipeline) -> None:
+    snapshot = next((REPO / "extensions/models/hub-snapshots" / owner).glob(f"{name}@*.json"))
+    index = json.loads(snapshot.read_text())["files"]["model_index.json"]["content"]
+    assert mod.check_model_dir(_model_dir(tmp_path, index))[0] == pipeline
 
 
 def test_an_unlisted_pipeline_is_refused(tmp_path) -> None:
@@ -178,7 +193,8 @@ class FakePipe:
 
     def __call__(self, **kwargs: Any):
         self.calls.append(kwargs)
-        image = Image.new("RGB", (kwargs["width"], kwargs["height"]), (10, 20, 30))
+        size = (kwargs["width"], kwargs["height"]) if "width" in kwargs else (64, 64)
+        image = Image.new("RGB", size, (10, 20, 30))
         return type("Out", (), {"images": [image] * kwargs["num_images_per_prompt"]})()
 
 
@@ -189,9 +205,38 @@ def s3(monkeypatch) -> FakeS3:
     return fake
 
 
-def _engine(pipeline: str = "FluxPipeline") -> Any:
+def _engine(pipeline: str = "FluxPipeline", control_modes: int | None = None, control=False) -> Any:
     text = FakePipe() if pipeline in mod.TEXT_TO_IMAGE else None
-    return mod.Engine(pipeline, text, FakePipe(), FakeTorch)
+    return mod.Engine(
+        pipeline,
+        text,
+        FakePipe(),
+        FakeTorch,
+        control_pipe=FakePipe() if control else None,
+        control_modes=control_modes,
+    )
+
+
+def test_a_guidance_distilled_flux_uses_the_dev_defaults(s3) -> None:
+    engine = _engine()
+    engine.guidance_distilled = True
+    mod.handle_invocation(_body(options__steps=_DROP), engine)
+    call = engine.text_pipe.calls[0]
+    assert call["num_inference_steps"] == 28 and call["guidance_scale"] == 3.5
+    assert call["max_sequence_length"] == 512
+    schnell = _engine()
+    mod.handle_invocation(_body(options__steps=_DROP), schnell)
+    assert schnell.text_pipe.calls[0]["num_inference_steps"] == 4
+
+
+def test_the_guidance_embeds_flag_of_the_transformer_decides_the_flux_defaults(tmp_path) -> None:
+    (tmp_path / "transformer").mkdir()
+    (tmp_path / "transformer" / "config.json").write_text('{"guidance_embeds": true}')
+    assert mod._guidance_embeds(tmp_path, "FluxPipeline") is True
+    assert mod._guidance_embeds(tmp_path, "Flux2Pipeline") is False
+    (tmp_path / "transformer" / "config.json").write_text('{"guidance_embeds": false}')
+    assert mod._guidance_embeds(tmp_path, "FluxPipeline") is False
+    assert mod._guidance_embeds(tmp_path / "missing", "FluxPipeline") is False
 
 
 def _body(**over: Any) -> bytes:
@@ -235,9 +280,32 @@ def test_text_to_image_writes_pngs_and_result_json(s3) -> None:
     first = result["images"][0]
     assert (first["width"], first["height"], first["contentType"]) == (512, 512, "image/png")
     assert len(first["sha256"]) == 64
+    assert set(result["hardware"]) == {"gpuName", "gpuCount", "gpuMemoryBytes", "hostMemoryBytes"}
     call = engine.text_pipe.calls[0]
     assert call["guidance_scale"] == 0.0 and call["max_sequence_length"] == 256
     assert call["generator"].seed == 7 and "negative_prompt" not in call
+
+
+def test_the_hardware_report_reads_the_gpu_and_the_host(monkeypatch) -> None:
+    class _Props:
+        name = "NVIDIA A100-SXM4-80GB"
+        total_memory = 85_000_000_000
+
+    cuda = types.SimpleNamespace(
+        is_available=lambda: True, device_count=lambda: 8, get_device_properties=lambda i: _Props
+    )
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    monkeypatch.setattr(mod, "DEVICE", "cuda")
+    report = mod.hardware_report()
+    assert report["gpuName"] == "NVIDIA A100-SXM4-80GB"
+    assert (report["gpuCount"], report["gpuMemoryBytes"]) == (8, 85_000_000_000)
+    assert report["hostMemoryBytes"] > 0
+
+
+def test_the_hardware_report_without_a_gpu_reports_zero_gpus(monkeypatch) -> None:
+    monkeypatch.setattr(mod, "DEVICE", "cpu")
+    report = mod.hardware_report()
+    assert (report["gpuName"], report["gpuCount"], report["gpuMemoryBytes"]) == (None, 0, 0)
 
 
 def test_image_to_image_reads_the_source_and_uses_the_twin_pipeline(s3) -> None:
@@ -266,6 +334,26 @@ def test_negative_prompts_reach_pipelines_that_take_them(s3) -> None:
     call = engine.text_pipe.calls[0]
     assert call["negative_prompt"] == "blurry" and call["num_inference_steps"] == 30
     assert "max_sequence_length" not in call
+
+
+def test_qwen_image_feeds_guidance_to_true_cfg_with_a_default_negative(s3) -> None:
+    engine = _engine("QwenImagePipeline")
+    mod.handle_invocation(_body(), engine)
+    call = engine.text_pipe.calls[0]
+    assert call["true_cfg_scale"] == 4.0 and "guidance_scale" not in call
+    assert call["negative_prompt"] == " " and call["num_inference_steps"] == 50
+
+
+def test_the_edit_pipeline_gets_the_source_image_unresized_and_no_size(s3) -> None:
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 480), (1, 2, 3)).save(buf, format="PNG")
+    s3.objects["in-bucket/src.png"] = buf.getvalue()
+    engine = _engine("QwenImageEditPipeline")
+    assert engine.text_pipe is None
+    mod.handle_invocation(_body(input__imageUri="s3://in-bucket/src.png"), engine)
+    call = engine.img2img_pipe.calls[0]
+    assert call["image"].size == (640, 480)
+    assert "width" not in call and "height" not in call
 
 
 @pytest.mark.parametrize(
@@ -342,7 +430,6 @@ def test_arguments_a_pipeline_does_not_take_are_dropped(s3) -> None:
     assert seen["image"].size == (512, 512) and "width" not in seen
 
 
-
 # ─── Memory plan (1.1.0) ───────────────────────────────────────────────────
 
 GB = 10**9
@@ -361,6 +448,118 @@ def test_the_memory_plan(weights, gpu, host, mode) -> None:
     assert mod.plan_memory(weights, gpu, host) == mode
 
 
+@pytest.mark.parametrize(
+    ("weights", "gpu", "host", "gpus", "mode"),
+    [
+        (57_699_249_390, 40 * GB, 1152 * GB, 8, "multi-gpu"),  # Qwen-Image on p4d.24xlarge
+        (57_699_249_390, 24 * GB, 192 * GB, 4, "multi-gpu"),  # ... on g5.12xlarge
+        (34 * GB, 48 * GB, 192 * GB, 4, "gpu"),  # fits one GPU: no split
+        (34 * GB, 24 * GB, 128 * GB, 1, "offload"),  # one GPU: offload as before
+        (300 * GB, 40 * GB, 1152 * GB, 8, "offload"),  # past 320 GB of GPUs, within host memory
+    ],
+)
+def test_the_memory_plan_with_several_gpus(weights, gpu, host, gpus, mode) -> None:
+    assert mod.plan_memory(weights, gpu, host, gpus) == mode
+
+
+def test_a_model_past_every_gpu_and_the_host_is_refused() -> None:
+    with pytest.raises(mod.ModelTooLarge):
+        mod.plan_memory(700 * GB, 40 * GB, 1152 * GB, 8)
+
+
+def _load_with(monkeypatch, gpus: int, gpu_bytes: int, host: int, weights: int, twin=None):
+    """Engine.load against a fake torch and diffusers; returns the from_pretrained kwargs."""
+    import sys
+    import types
+
+    seen: dict = {}
+
+    class Pipe:
+        @classmethod
+        def from_pretrained(cls, path, **kw):
+            seen.update(kw)
+            return cls()
+
+        def to(self, device):
+            seen["to"] = device
+            return self
+
+        components = {"transformer": object(), "vae": object()}
+
+        def enable_group_offload(self, **kw):
+            seen["offload"] = True
+            seen["exclude_modules"] = kw.get("exclude_modules")
+
+    fake_torch = types.SimpleNamespace(
+        bfloat16="bf16",
+        float16="f16",
+        device=lambda d: d,
+        cuda=types.SimpleNamespace(
+            is_available=lambda: True,
+            device_count=lambda: gpus,
+            get_device_properties=lambda i: types.SimpleNamespace(total_memory=gpu_bytes),
+        ),
+    )
+    fake_diffusers = types.SimpleNamespace(
+        QwenImagePipeline=Pipe, QwenImageEditPipeline=Pipe, QwenImageImg2ImgPipeline=twin
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(sys.modules, "diffusers", fake_diffusers)
+    monkeypatch.setattr(mod, "check_model_dir", lambda d: ("QwenImagePipeline", {}))
+    monkeypatch.setattr(mod, "weight_bytes_of", lambda d: weights)
+    monkeypatch.setattr(mod, "host_memory_bytes", lambda: host)
+    monkeypatch.setattr(mod, "DEVICE", "cuda")
+    target = "QwenImageImg2ImgPipeline" if twin else "QwenImagePipeline"
+    monkeypatch.setattr(mod, "IMG2IMG", {"QwenImagePipeline": target})
+    engine = mod.Engine.load(pathlib.Path("/m"))
+    return engine, seen
+
+
+def test_a_failed_job_hands_its_gpu_memory_back() -> None:
+    """A job that raises still frees the GPU cache, so the next job does not start out of memory."""
+    freed: list[bool] = []
+    cuda = types.SimpleNamespace(is_available=lambda: True, empty_cache=lambda: freed.append(True))
+    engine = mod.Engine("FluxPipeline", None, FakePipe(), types.SimpleNamespace(cuda=cuda))
+    with pytest.raises(RuntimeError, match="out of memory"), mod._gpu_job(engine):
+        raise RuntimeError("CUDA out of memory")
+    assert freed == [True]
+    assert not engine.lock.locked()
+
+
+def test_the_img2img_twin_keeps_the_pipeline_dtype(monkeypatch) -> None:
+    """from_pipe defaults to float32 and would cast the shared components, doubling memory."""
+    calls: dict = {}
+
+    class Twin:
+        @classmethod
+        def from_pipe(cls, pipe, **kw):
+            calls.update(kw)
+            return cls()
+
+    engine, _ = _load_with(monkeypatch, 1, 80 * GB, 1152 * GB, 58 * GB, twin=Twin)
+    assert calls == {"dtype": "bf16"}
+    assert isinstance(engine.img2img_pipe, Twin)
+
+
+def test_several_gpus_load_with_a_balanced_device_map(monkeypatch) -> None:
+    engine, seen = _load_with(monkeypatch, 8, 40 * GB, 1152 * GB, 58 * GB)
+    assert engine.memory_mode == "multi-gpu"
+    assert seen["device_map"] == "balanced" and "to" not in seen and "offload" not in seen
+    assert seen["local_files_only"] is True
+
+
+def test_one_gpu_that_fits_loads_without_a_device_map(monkeypatch) -> None:
+    engine, seen = _load_with(monkeypatch, 4, 48 * GB, 192 * GB, 34 * GB)
+    assert engine.memory_mode == "gpu" and "device_map" not in seen and seen["to"] == "cuda"
+
+
+def test_one_gpu_that_does_not_fit_offloads_without_a_device_map(monkeypatch) -> None:
+    engine, seen = _load_with(monkeypatch, 1, 24 * GB, 128 * GB, 34 * GB)
+    assert engine.memory_mode == "offload" and "device_map" not in seen and seen["offload"]
+    # The VAE is kept on the GPU: an offloaded Qwen-Image VAE met GPU input with CPU weights.
+    assert seen["exclude_modules"] == ["vae"]
+
+
 def test_flux_does_not_offload_on_64_gb_of_host_memory() -> None:
     """Measured: 34 GB of weights stalled a 64 GB ml.g5.4xlarge; refuse rather than hang."""
     with pytest.raises(mod.ModelTooLarge):
@@ -373,3 +572,155 @@ def test_the_headroom_rule_equals_vetting() -> None:
         prof.headroom_ratio,
         prof.headroom_min_bytes,
     )
+
+
+def test_a_flux2_dev_model_index_passes(tmp_path) -> None:
+    index = {
+        "_class_name": "Flux2Pipeline",
+        "scheduler": ["diffusers", "FlowMatchEulerDiscreteScheduler"],
+        "text_encoder": ["transformers", "Mistral3ForConditionalGeneration"],
+        "tokenizer": ["transformers", "PixtralProcessor"],
+        "transformer": ["diffusers", "Flux2Transformer2DModel"],
+        "vae": ["diffusers", "AutoencoderKLFlux2"],
+    }
+    pipeline, components = mod.check_model_dir(_model_dir(tmp_path, index))
+    assert pipeline == "Flux2Pipeline" and len(components) == 5
+    assert mod.IMG2IMG["Flux2Pipeline"] == "Flux2Pipeline"
+    assert "Flux2Pipeline" in mod.TEXT_TO_IMAGE
+
+
+# ─── ControlNet ────────────────────────────────────────────────────────────
+
+
+def _control_src(s3) -> None:
+    buf = io.BytesIO()
+    Image.new("RGB", (300, 200), (255, 255, 255)).save(buf, format="PNG")
+    s3.objects["in-bucket/edges.png"] = buf.getvalue()
+
+
+def _controlnet_dir(tmp_path, config: dict, weights: str = "diffusion_pytorch_model.safetensors"):
+    directory = tmp_path / "controlnet"
+    directory.mkdir()
+    (directory / "config.json").write_text(json.dumps(config))
+    (directory / weights).write_bytes(b"x")
+    return tmp_path
+
+
+def test_a_union_controlnet_takes_a_mode_and_the_dev_defaults(s3) -> None:
+    _control_src(s3)
+    engine = _engine(control_modes=10, control=True)
+    mod.handle_invocation(
+        _body(
+            input__controlImageUri="s3://in-bucket/edges.png",
+            options__controlMode=0,
+            options__controlnetConditioningScale=0.7,
+        ),
+        engine,
+    )
+    assert engine.text_pipe.calls == []
+    call = engine.control_pipe.calls[0]
+    assert call["control_mode"] == 0 and call["controlnet_conditioning_scale"] == 0.7
+    assert call["control_image"].size == (512, 512)
+    assert call["num_inference_steps"] == 28 and call["guidance_scale"] == 3.5
+    assert call["max_sequence_length"] == 512
+    result = json.loads(s3.objects["out-bucket/async-output/results/job-1/result.json"])
+    assert result["task"] == "text-to-image" and result["pipeline"] == "FluxControlNetPipeline"
+    assert result["control"] == {"mode": 0, "conditioningScale": 0.7}
+
+
+def test_a_modeless_controlnet_sends_no_control_mode(s3) -> None:
+    _control_src(s3)
+    engine = _engine(control=True)
+    mod.handle_invocation(_body(input__controlImageUri="s3://in-bucket/edges.png"), engine)
+    call = engine.control_pipe.calls[0]
+    assert "control_mode" not in call and call["controlnet_conditioning_scale"] == 0.6
+
+
+@pytest.mark.parametrize(
+    ("engine_args", "over", "message"),
+    [
+        ({}, {"input__controlImageUri": "s3://in-bucket/edges.png"}, "no ControlNet"),
+        (
+            {"control": True, "control_modes": 10},
+            {"input__controlImageUri": "s3://b/k"},
+            "controlMode",
+        ),
+        (
+            {"control": True, "control_modes": 10},
+            {"input__controlImageUri": "s3://b/k", "options__controlMode": 10},
+            "controlMode",
+        ),
+        (
+            {"control": True},
+            {"input__controlImageUri": "s3://b/k", "options__controlMode": 0},
+            "takes no options.controlMode",
+        ),
+        (
+            {"control": True},
+            {"input__controlImageUri": "s3://b/k", "input__imageUri": "s3://b/i"},
+            "cannot be combined",
+        ),
+        ({"control": True}, {"options__controlMode": 1}, "needs input.controlImageUri"),
+        (
+            {"control": True},
+            {"input__controlImageUri": "https://x/y.png"},
+            "s3://",
+        ),
+        (
+            {"control": True},
+            {"input__controlImageUri": "s3://b/k", "options__controlnetConditioningScale": 3},
+            "controlnetConditioningScale",
+        ),
+    ],
+)
+def test_a_malformed_control_request_is_refused_before_any_s3_call(
+    s3, engine_args, over, message
+) -> None:
+    with pytest.raises(mod.ContractError, match=message):
+        mod.handle_invocation(_body(**over), _engine(**engine_args))
+    assert s3.calls == 0
+
+
+def test_a_staged_flux_controlnet_passes_and_reports_its_modes(tmp_path) -> None:
+    model = _controlnet_dir(tmp_path, {"_class_name": "FluxControlNetModel", "num_mode": 10})
+    assert mod.check_controlnet_dir(model, "FluxPipeline") == 10
+
+
+def test_a_controlnet_without_modes_reports_none(tmp_path) -> None:
+    model = _controlnet_dir(tmp_path, {"_class_name": "FluxControlNetModel", "num_mode": None})
+    assert mod.check_controlnet_dir(model, "FluxPipeline") is None
+
+
+@pytest.mark.parametrize(
+    ("config", "weights", "pipeline", "message"),
+    [
+        ({"_class_name": "MyControlNet"}, "m.safetensors", "FluxPipeline", "not allowlisted"),
+        ({"_class_name": "FluxControlNetModel"}, "m.bin", "FluxPipeline", "safetensors"),
+        (
+            {"_class_name": "FluxControlNetModel"},
+            "m.safetensors",
+            "QwenImagePipeline",
+            "FluxPipeline",
+        ),
+        (
+            {"_class_name": "FluxControlNetModel", "num_mode": 0},
+            "m.safetensors",
+            "FluxPipeline",
+            "num_mode",
+        ),
+    ],
+)
+def test_an_unusable_controlnet_directory_is_refused(
+    tmp_path, config, weights, pipeline, message
+) -> None:
+    model = _controlnet_dir(tmp_path, config, weights)
+    with pytest.raises(mod.ModelRefused, match=message):
+        mod.check_controlnet_dir(model, pipeline)
+
+
+def test_python_files_in_the_controlnet_directory_are_refused(tmp_path) -> None:
+    model = _model_dir(tmp_path, _flux_model_index())
+    (model / "controlnet").mkdir()
+    (model / "controlnet" / "controlnet_flux.py").write_text("print('hi')\n")
+    with pytest.raises(mod.ModelRefused, match="Python files"):
+        mod.check_model_dir(model)

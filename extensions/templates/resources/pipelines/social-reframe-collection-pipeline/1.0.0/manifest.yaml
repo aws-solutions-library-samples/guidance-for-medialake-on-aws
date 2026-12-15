@@ -7,8 +7,8 @@ metadata:
   name: Social Reframe on Collection
   kind: pipeline
   description: >-
-    Automated: whenever a video or segment is added to one collection, MediaConvert renders
-    9:16, 1:1 and 16:9 renditions and registers them on the asset as proxy/reframe.
+    Automated: whenever a video or segment becomes an item of one collection, MediaConvert renders
+    9:16, 1:1 and 16:9 renditions and registers them as proxy/reframe.
   category: social
   tags: [video, social, reframe, mediaconvert, collection, automated]
 spec:
@@ -32,7 +32,8 @@ spec:
         The collection whose new items start a run. Create a collection for the purpose
         (for a test: "Social Reframe — Test"), copy its id from the collection page, and
         import this pipeline with it. Adding a video or a video segment to that collection
-        then renders the three renditions.
+        (or a rule matching one) then renders the three renditions. Items of its
+        sub-collections do not start a run; each collection has its own id.
     - name: custom_aspect_ratios
       type: string
       required: false

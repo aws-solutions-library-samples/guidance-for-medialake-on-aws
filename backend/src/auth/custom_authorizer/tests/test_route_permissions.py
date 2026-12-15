@@ -257,6 +257,21 @@ class TestGetRequiredPermission:
     def test_single_wildcard_asset_trash(self):
         assert get_required_permission("POST", "assets/xyz/trash") == "assets:delete"
 
+    # --- Asset identifiers and producer-owned sets ---
+
+    def test_asset_identifiers_read_and_replace(self):
+        assert get_required_permission("GET", "assets/a-1/identifiers") == "assets:read"
+        assert get_required_permission("PUT", "assets/a-1/identifiers") == "assets:update"
+
+    def test_identifier_lookup_is_a_read(self):
+        # Literal middle segment: never mistaken for an asset id.
+        assert get_required_permission("POST", "assets/identifiers/lookup") == "assets:read"
+
+    def test_a_relationship_set_is_an_update_not_a_delete(self):
+        assert get_required_permission("PUT", "assets/cut-1/relationship-sets") == "assets:update"
+        # Nothing else rides it: a DELETE on the set path is unmapped and fails closed.
+        assert get_required_permission("DELETE", "assets/cut-1/relationship-sets") == "NOT_FOUND"
+
     def test_single_wildcard_user_read(self):
         assert get_required_permission("GET", "users/user-42") == "users:read"
 
@@ -276,17 +291,66 @@ class TestGetRequiredPermission:
         result = get_required_permission("GET", "collections/c-1/items")
         assert result == "collections.items:list"
 
-    def test_sub_resource_collection_item_replace_and_reorder_are_adds(self):
-        assert get_required_permission("PUT", "collections/c-1/items/ASSET%23a") == (
+    def test_sub_resource_collection_item_commands(self):
+        # Reorder and range replacement are PATCHes of one item; restore is a POST under it.
+        assert get_required_permission("PATCH", "collections/c-1/items/ASSET%23a") == (
             "collections.items:add"
         )
-        assert get_required_permission("POST", "collections/c-1/items/ASSET%23a/position") == (
+        assert get_required_permission("POST", "collections/c-1/items/ASSET%23a/restore") == (
             "collections.items:add"
+        )
+        assert get_required_permission("POST", "collections/c-1/items") == "collections.items:add"
+        assert get_required_permission("POST", "collections/c-1/items/remove") == (
+            "collections.items:remove"
+        )
+        assert get_required_permission("GET", "collections/c-1/items/excluded") == (
+            "collections.items:list"
         )
 
-    def test_sub_resource_collection_members_remove(self):
-        result = get_required_permission("DELETE", "collections/c-1/members/m-2")
-        assert result == "collections.members:remove"
+    def test_cover_routes(self):
+        assert get_required_permission("PUT", "collections/c-1/cover/poster") == (
+            "collections:update"
+        )
+        assert get_required_permission("DELETE", "collections/c-1/cover/banner") == (
+            "collections:update"
+        )
+        assert get_required_permission("GET", "collections/c-1/cover/credits") == (
+            "collections:read"
+        )
+        assert get_required_permission("GET", "collections/c-1/cover/square/image") == (
+            "collections:read"
+        )
+        assert get_required_permission("GET", "collections/c-1/cover/square/image-url") == (
+            "collections:read"
+        )
+
+    def test_favorites_routes(self):
+        assert get_required_permission("GET", "collections/favorites") == "collections:list"
+        assert get_required_permission("PUT", "collections/c-1/favorite") == "collections:read"
+        assert get_required_permission("DELETE", "collections/c-1/favorite") == ("collections:read")
+
+    def test_collections_by_item_is_a_literal_list_route(self):
+        assert get_required_permission("GET", "collections/by-item") == "collections:list"
+
+    def test_sub_resource_collection_grants_remove(self):
+        result = get_required_permission("DELETE", "collections/c-1/grants/team/t-1")
+        assert result == "collections.grants:remove"
+
+    @pytest.mark.parametrize(
+        ("method", "path", "permission"),
+        [
+            ("GET", "collections/c-1/grants", "collections.grants:list"),
+            ("PUT", "collections/c-1/grants/user/u-1", "collections.grants:add"),
+            ("DELETE", "collections/c-1/grants/team/t-1", "collections.grants:remove"),
+            ("PUT", "collections/c-1/inheritance", "collections.grants:add"),
+            ("PUT", "collections/c-1/owner", "collections:update"),
+            ("GET", "collections/c-1/move-preview", "collections:update"),
+            ("GET", "collections/shareable-principals", "collections.grants:add"),
+            ("GET", "teams/t-1/admin-check", "teams:read"),
+        ],
+    )
+    def test_grants_routes(self, method, path, permission):
+        assert get_required_permission(method, path) == permission
 
     # --- Deep wildcard matches ---
 
@@ -464,6 +528,11 @@ class TestTenantPlatformRoutes:
         result = get_required_permission("GET", "tenants/acme/display")
         assert result == "tenants.display:read"
 
+    def test_get_tenant_settings_has_its_own_narrow_capability(self):
+        # Collections reads the tenant's settings through this route; it must not need
+        # ``platform.tenants:read`` (status, limits, delegation) to do so.
+        assert get_required_permission("GET", "tenants/acme/settings") == "tenants.settings:read"
+
     def test_the_batch_display_route_does_not_inherit_the_wildcard(self):
         # ``tenants/displays`` is two segments, exactly like ``tenants/{id}``. If the
         # matcher preferred the wildcard the batch route would silently sit on
@@ -501,6 +570,10 @@ class TestTenantPlatformRoutes:
 
     def test_delete_tenant(self):
         assert get_required_permission("DELETE", "tenants/acme") == "platform.tenants:delete"
+
+    def test_redrive_tenant_erasure_needs_the_platform_delete_permission(self):
+        result = get_required_permission("POST", "tenants/acme/erasure/redrive")
+        assert result == "platform.tenants:delete"
 
     def test_deactivate_tenant(self):
         result = get_required_permission("POST", "tenants/acme/deactivate")
@@ -565,6 +638,9 @@ class TestTenantPlatformRoutes:
         display_exceptions = {
             ("GET", "tenants/*/display"): "tenants.display:read",
             ("GET", "tenants/displays"): "tenants.display:read",
+            # The third, and enumerated the same way: the tenant's per-domain settings, read
+            # by ``collections-service`` instead of the config table.
+            ("GET", "tenants/*/settings"): "tenants.settings:read",
         }
 
         tenant_routes = {
@@ -637,7 +713,7 @@ class TestDelegationRouteMatching:
     most important delegatable knobs. These tests would have caught that.
     """
 
-    # The 13 tenant-configuration capabilities the delegation model knows
+    # The 12 tenant-configuration capabilities the delegation model knows
     # (mirrors backend/src/tenants/domain/delegation.py). The first four
     # collide with a literal route segment elsewhere in the table.
     ALL_CAPABILITIES = [
@@ -647,7 +723,6 @@ class TestDelegationRouteMatching:
         "connectors",  # collides with the connectors resource root
         "bucket_infrastructure",
         "capability_registry",
-        "collection_types",
         "default_tenant_setting",
         "delegation_control",
         "onboarding_experience",
@@ -1008,6 +1083,31 @@ class TestLiveSourceRoutes:
             "assets.media-timeline:write"
         )
 
+    def test_source_facts_write_is_service_only_and_has_no_alternative(self):
+        from route_permissions import ROUTE_ALTERNATIVE_PERMISSIONS
+
+        assert get_required_permission("PUT", "assets/a-1/source-facts") == (
+            "assets.source-facts:write"
+        )
+        # No other identity (a live-source node included) opens it at the edge.
+        assert ("PUT", "assets/*/source-facts") not in ROUTE_ALTERNATIVE_PERMISSIONS
+        from permissions import RESOURCES
+
+        assert "assets.source-facts" in RESOURCES
+
+    def test_a_worker_sync_report_is_service_only_and_a_source_sync_is_a_sync(self):
+        from permissions import RESOURCES
+        from route_permissions import ROUTE_ALTERNATIVE_PERMISSIONS
+
+        assert get_required_permission("POST", "connectors/c-1/sync/s-1/report") == (
+            "connectors.sync:write"
+        )
+        assert ("POST", "connectors/*/sync/*/report") not in ROUTE_ALTERNATIVE_PERMISSIONS
+        assert "connectors.sync" in RESOURCES
+        assert get_required_permission("POST", "connectors/c-1/sources/folder-1/sync") == (
+            "connectors:sync"
+        )
+
     def test_source_renditions_write_is_service_only(self):
         from route_permissions import ROUTE_PERMISSIONS, get_alternative_permissions
 
@@ -1113,7 +1213,15 @@ class TestSyncFailureRoutes:
         )
 
 
+def test_retrying_given_up_asset_updates_needs_the_sync_permission():
+    assert get_required_permission("POST", "connectors/c/asset-updates/retry") == "connectors:sync"
+
+
 def test_the_failure_summary_is_a_connector_read():
     assert (
         get_required_permission("GET", "connectors/c/sync/j/failures/summary") == "connectors:read"
     )
+
+
+def test_a_connectors_stats_read_is_a_connectors_read() -> None:
+    assert get_required_permission("GET", "connectors/c-1/stats") == "connectors:read"

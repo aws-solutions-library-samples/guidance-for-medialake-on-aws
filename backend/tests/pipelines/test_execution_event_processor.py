@@ -863,6 +863,136 @@ class TestProcessRecordEdgeCases:
 
         mock_get_exec_repo.assert_not_called()
 
+    @patch("pipelines.workers.execution_event_processor.handler._get_pipeline_repository")
+    @patch("pipelines.workers.execution_event_processor.handler._get_execution_repository")
+    def test_ignores_a_run_whose_pipeline_and_row_are_not_in_this_environment(
+        self, mock_get_exec_repo, mock_get_pipe_repo
+    ):
+        """Step Functions events arrive for every state machine in the account.
+
+        A second environment there has the same first tenant id and a ``context`` like
+        ours. Its pipeline is not in our pipelines table and we hold no row for its
+        run, and that is what tells it apart: no naming rule is involved, so the state
+        machine here is named exactly like one of ours.
+        """
+        from pipelines.workers.execution_event_processor.handler import _process_record
+
+        mock_exec_repo = MagicMock()
+        mock_exec_repo.execution_exists.return_value = False
+        mock_get_exec_repo.return_value = mock_exec_repo
+        mock_get_pipe_repo.return_value.get.return_value = None
+
+        _process_record(_make_sqs_record(sfn_status="RUNNING"))
+
+        mock_exec_repo.create_execution.assert_not_called()
+        mock_exec_repo.update_execution.assert_not_called()
+
+    @patch("pipelines.workers.execution_event_processor.handler.publish_event")
+    @patch("pipelines.workers.execution_event_processor.handler._get_pipeline_repository")
+    @patch("pipelines.workers.execution_event_processor.handler._get_execution_repository")
+    def test_ignores_a_foreign_terminal_event_instead_of_upserting_it(
+        self, mock_get_exec_repo, mock_get_pipe_repo, mock_publish
+    ):
+        from botocore.exceptions import ClientError
+
+        from pipelines.workers.execution_event_processor.handler import _process_record
+
+        mock_exec_repo = MagicMock()
+        mock_exec_repo.update_execution.side_effect = ClientError(
+            {"Error": {"Code": "ConditionalCheckFailedException", "Message": "no row"}},
+            "UpdateItem",
+        )
+        mock_get_exec_repo.return_value = mock_exec_repo
+        mock_get_pipe_repo.return_value.get.return_value = None
+
+        _process_record(_make_sqs_record(sfn_status="FAILED", stop_date=1700000005000))
+
+        mock_exec_repo.create_execution.assert_not_called()
+        mock_publish.assert_not_called()
+
+    @patch("pipelines.workers.execution_event_processor.handler.publish_event")
+    @patch("pipelines.workers.execution_event_processor.handler._get_pipeline_repository")
+    @patch("pipelines.workers.execution_event_processor.handler._get_execution_repository")
+    def test_records_a_run_it_already_holds_a_row_for_after_its_pipeline_is_gone(
+        self, mock_get_exec_repo, mock_get_pipe_repo, mock_publish
+    ):
+        """The trigger worker's skeleton, a recorded test run, a pipeline deleted mid-run."""
+        from pipelines.workers.execution_event_processor.handler import _process_record
+
+        mock_exec_repo = MagicMock()
+        mock_exec_repo.execution_exists.return_value = True
+        mock_get_exec_repo.return_value = mock_exec_repo
+        mock_get_pipe_repo.return_value.get.return_value = None
+
+        _process_record(_make_sqs_record(sfn_status="RUNNING"))
+
+        mock_exec_repo.create_execution.assert_called_once()
+        execution = mock_exec_repo.create_execution.call_args[0][1]
+        assert execution.pipeline_name == "pipe-001"
+        assert execution.pipeline_lineage_id == "pipe-001"
+
+    @patch("pipelines.workers.execution_event_processor.handler._get_pipeline_repository")
+    @patch("pipelines.workers.execution_event_processor.handler._get_execution_repository")
+    def test_a_failed_pipeline_read_redelivers_the_event(
+        self, mock_get_exec_repo, mock_get_pipe_repo
+    ):
+        """ "Could not read" must not pass for "not ours": the run would be lost."""
+        import pytest
+
+        from pipelines.workers.execution_event_processor.handler import _process_record
+
+        mock_get_exec_repo.return_value = MagicMock()
+        mock_get_pipe_repo.return_value.get.side_effect = RuntimeError("table unavailable")
+
+        with pytest.raises(RuntimeError):
+            _process_record(_make_sqs_record(sfn_status="RUNNING"))
+
+    @patch("pipelines.workers.execution_event_processor.handler.publish_event")
+    @patch("pipelines.workers.execution_event_processor.handler._get_pipeline_repository")
+    @patch("pipelines.workers.execution_event_processor.handler._get_execution_repository")
+    def test_a_run_carries_its_pipelines_lineage(
+        self, mock_get_exec_repo, mock_get_pipe_repo, mock_publish
+    ):
+        """An installed pipeline's runs group by its template, any other by its id."""
+        from pipelines.workers.execution_event_processor.handler import _process_record
+
+        mock_exec_repo = MagicMock()
+        mock_get_exec_repo.return_value = mock_exec_repo
+        installed = MagicMock()
+        installed.name = "Default-Video-Pipeline"
+        installed.source_template_id = "default-video-pipeline"
+        hand_made = MagicMock()
+        hand_made.name = "Mine"
+        hand_made.source_template_id = None
+        mock_get_pipe_repo.return_value.get.side_effect = [installed, hand_made]
+
+        _process_record(_make_sqs_record(sfn_status="RUNNING"))
+        _process_record(_make_sqs_record(sfn_status="RUNNING"))
+
+        first, second = (c[0][1] for c in mock_exec_repo.create_execution.call_args_list)
+        assert first.pipeline_lineage_id == "template:default-video-pipeline"
+        assert second.pipeline_lineage_id == "pipe-001"
+
+    @patch("pipelines.workers.execution_event_processor.handler._bridge_external_sfn_completion")
+    def test_an_external_state_machine_is_bridged_without_an_ownership_check(self, mock_bridge):
+        """An external-sfn-step target is a customer's state machine: no pipeline of ours."""
+        from pipelines.workers.execution_event_processor.handler import _process_record
+
+        body = {
+            "detail-type": "Step Functions Execution Status Change",
+            "source": "aws.states",
+            "detail": {
+                "executionArn": "arn:aws:states:us-east-1:123456789012:execution:customer-sm:e1",
+                "stateMachineArn": "arn:aws:states:us-east-1:123456789012:stateMachine:customer-sm",
+                "status": "SUCCEEDED",
+                "input": json.dumps({"_medialake_external_ref": {"job_id": "job-1"}}),
+                "output": "{}",
+            },
+        }
+        _process_record({"messageId": "m", "body": json.dumps(body)})
+
+        mock_bridge.assert_called_once()
+
     @patch("pipelines.workers.execution_event_processor.handler._get_execution_repository")
     def test_skips_unknown_sfn_status(self, mock_get_exec_repo):
         from pipelines.workers.execution_event_processor.handler import _process_record

@@ -1,7 +1,7 @@
 ---
 type: Domain Topic
 title: Config platform settings
-description: The system settings, collection types, onboarding state and policy, and tenant theme policy that the Config service stores, with who may read and write each.
+description: The system settings, onboarding state and policy, and tenant theme policy that the Config service stores, with who may read and write each.
 status: draft
 owners:
 - media-platform
@@ -42,7 +42,6 @@ small records that the web application reads when it loads.
 | Setting | Scope | Routes |
 |---|---|---|
 | System settings (the tenant-default feature catalog) | Deployment | `GET /config/system`, `PATCH /config/system` |
-| Collection types | Deployment | `GET /config/collection-types` |
 | System-setup onboarding state | Deployment | `GET /config/onboarding`, `PATCH /config/onboarding`, `POST /config/onboarding/reset` |
 | Tenant onboarding policy | Tenant | `GET /config/onboarding/tenant`, `PUT /config/onboarding/tenant` |
 | Theme policy | Tenant | `GET /config/theme-policy`, `PUT /config/theme-policy`, `GET /config/theme-runtime` |
@@ -50,7 +49,6 @@ small records that the web application reads when it loads.
 ```mermaid
 erDiagram
     CONFIG_TABLE ||--o| SYSTEM_SETTINGS : "TENANT#default#SYSTEM_SETTINGS"
-    CONFIG_TABLE ||--o{ COLLECTION_TYPE : "TENANT#default#SYSTEM"
     CONFIG_TABLE ||--o| ONBOARDING_STATE : "SYSTEM#ONBOARDING"
     CONFIG_TABLE ||--o| ONBOARDING_POLICY : "TENANT#id"
     CONFIG_TABLE ||--o| THEME_POLICY : "TENANT#id"
@@ -58,12 +56,6 @@ erDiagram
         map feature_flags
         string updated_by
         string updated_at
-    }
-    COLLECTION_TYPE {
-        string id
-        string name
-        list allowed_item_types
-        bool is_system
     }
     ONBOARDING_STATE {
         string status
@@ -84,7 +76,7 @@ erDiagram
 ```
 
 The diagram shows each record kind and the partition key under which the service stores it. Every
-record also has a sort key: `SETTINGS`, `COLLTYPE#{id}`, `STATE`, `ONBOARDING_POLICY` and
+record also has a sort key: `SETTINGS`, `STATE`, `ONBOARDING_POLICY` and
 `THEME_POLICY`.
 
 ## Rules and behaviour
@@ -104,22 +96,6 @@ record also has a sort key: `SETTINGS`, `COLLTYPE#{id}`, `STATE`, `ONBOARDING_PO
   `updated_by`, and returns the stored settings read back after the write. Unknown body fields
   are rejected.
 - Bucket names and `defaultTenantId` are not writable through the API.
-
-### Collection types
-
-`GET /config/collection-types` lists the `COLLTYPE#` rows under `TENANT#default#SYSTEM`. It does
-not use the caller's tenant and does not paginate. A read failure returns an empty list. The
-deployment seeds three system types:
-
-| Id | Name | Allowed item types |
-|---|---|---|
-| `ct-system-general` | General | `image`, `video`, `audio`, `document`, `other` |
-| `ct-system-project` | Project | `image`, `video`, `audio`, `document` |
-| `ct-system-archive` | Archive | `image`, `video`, `audio`, `document`, `other` |
-
-Each response item has `id`, `tenantId`, `name`, `description`, `color`, `icon`, `isActive`,
-`isSystem`, `allowedItemTypes`, `createdAt` and `updatedAt`. The Config API has no route that
-creates, changes or deletes a collection type.
 
 ### System-setup onboarding state
 
@@ -181,7 +157,6 @@ The built-in ids are `classic`, `slate`, `mist`, `aurora`, `frost`, `obsidian`, 
 |---|---|---|
 | `GET /config/system` | `config:read` | None. |
 | `PATCH /config/system` | None | `platform.config:update` |
-| `GET /config/collection-types` | `config:read` | None. |
 | `GET /config/onboarding` | None | None. |
 | `PATCH /config/onboarding` | None | `platform.onboarding:update` |
 | `POST /config/onboarding/reset` | None | `platform.onboarding:update` |

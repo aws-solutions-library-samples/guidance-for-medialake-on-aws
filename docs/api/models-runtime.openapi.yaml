@@ -1176,6 +1176,17 @@ components:
           description: >-
             A larger instance than the fitted one, from the Hub catalog entry's instanceChoices.
             The preview and the install must name the same one; INSTANCE_NOT_ALLOWED otherwise.
+        instanceTypes:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items: {type: string, pattern: "^ml\\.[a-z0-9]+\\.[a-z0-9]+$"}
+          description: >-
+            Several instances from the instanceChoices, in priority order: SageMaker InstancePools
+            falls back to the next on InsufficientInstanceCapacity. Exclusive with instanceType;
+            the preview and the install must name the same list in the same order. A list cannot
+            mix NVMe and non-NVMe (CPU) instances.
     HubSource:
       type: object
       additionalProperties: false
@@ -1401,12 +1412,21 @@ components:
       properties:
         installationId: {type: string}
         deploymentIds: {type: array, items: {type: string}}
+    LicenseInfo:
+      type: object
+      description: A licence by name, with where its text is and whether it limits commercial use.
+      properties:
+        name: {type: string}
+        url: {type: string}
+        commercialUse: {type: string, enum: [allowed, restricted, non-commercial]}
+        note: {type: string, nullable: true}
     Version:
       type: object
       properties:
         version: {type: string}
         status: {type: string, enum: [available, removing, removed]}
         license: {type: string}
+        licenseInfo: {$ref: '#/components/schemas/LicenseInfo'}
         sourceCommit: {type: string}
         trust: {type: string}
         recordVersion: {type: integer}

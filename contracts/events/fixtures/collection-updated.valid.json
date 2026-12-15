@@ -1,0 +1,22 @@
+{
+  "detail-type": "CollectionUpdated",
+  "source": "media-lake.collections",
+  "detail": {
+    "event_id": "evt-01J90002",
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "timestamp": "2026-12-08T10:00:00Z",
+    "collection_id": "col-01J9A0B1C2",
+    "version": 4,
+    "owner": {
+      "kind": "team",
+      "id": "team-1"
+    },
+    "type_id": "ctype-default",
+    "changed_fields": [
+      "name",
+      "metadata"
+    ],
+    "performed_by": "user-789",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

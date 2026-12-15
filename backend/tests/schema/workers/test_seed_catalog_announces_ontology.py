@@ -59,7 +59,7 @@ class TestTheStoredRecordsCarryTheOntologyHalf:
         assert stored.scope is Scope.RELATIONSHIP
         version = repository.get_block_version(SYSTEM_TENANT_ID, catalog.block_id, 1)
         assert version.relationship.hierarchy is True
-        assert version.relationship.source_types == ["location"]
+        assert version.relationship.source_types == ["location", "production-location"]
 
     def test_a_media_block_keeps_its_namespace_label(self, repository):
         _announcements(repository)
@@ -89,15 +89,19 @@ class TestTheAnnouncementCarriesTheOntologyHalf:
     def test_the_relationship_announcement_carries_a_snake_case_contract(self, repository):
         """Snake case is what the event consumers read; the camelCase HTTP shape would
         leave `source_types` empty on the consumer side."""
-        event = _announcements(repository)["relationship.portrays"]
+        event = _announcements(repository)["relationship.depicts"]
         assert event.scope == "relationship"
-        assert event.relationship["source_types"] == ["person"]
-        assert event.relationship["reverse_label"] == "portrayedBy"
-        constraints = event.relationship["endpoint_constraints"]
-        assert constraints["target"]["fields"]["identityKind"] == [
-            "fictional_character",
-            "animated_character",
-        ]
+        assert "person" in event.relationship["source_types"]
+        assert event.relationship["reverse_label"] == "depictedBy"
+        # The pairs are the enforcement copy: each stamps the edge value it determines.
+        pairs = {
+            (pair["source"], pair["target"]): pair["edge_values"]
+            for pair in event.relationship["endpoint_pairs"]
+        }
+        assert pairs[("person", "character")] == {"depictionType": "portrayal"}
+        assert pairs[("production-location", "narrative-location")] == {
+            "depictionType": "depiction"
+        }
 
     def test_a_media_announcement_carries_no_contract(self, repository):
         event = _announcements(repository)["descriptive.base"]

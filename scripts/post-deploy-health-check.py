@@ -73,6 +73,20 @@ def _identity_proof_module() -> Any:
     spec.loader.exec_module(module)
     return module
 
+
+def _caller_proof_module() -> Any:
+    """The shared caller-proof minter, loaded by path (see ``_identity_proof_module``)."""
+    import importlib.util
+
+    path = _REPO / "layers/shared-utilities/python/shared_utilities/caller_proof.py"
+    spec = importlib.util.spec_from_file_location("_ml_caller_proof", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses resolve their module by name
+    spec.loader.exec_module(module)
+    return module
+
+
 #: Sent so the edge authorizer's IAM strategy resolves the seeded service identity
 #: that carries ``platform.observability:read``. Without it a SigV4 caller resolves
 #: to a service with no capabilities and every route denies, fail-closed.
@@ -190,6 +204,9 @@ def signed_post(
     request.headers[proof.IDENTITY_PROOF_HEADER] = proof.mint_identity_proof(
         audience=proof.audience_for_url(url), credentials=credentials, region=region
     )
+    # The caller proof the authorizer requires of every service by default
+    # (``api.caller_proof_required``); added before signing, so it is signed too.
+    _caller_proof_module().add_caller_proof(request, credentials)
     SigV4Auth(credentials, "execute-api", region).add_auth(request)
 
     http_request = urllib.request.Request(  # noqa: S310 - fixed https API Gateway origin

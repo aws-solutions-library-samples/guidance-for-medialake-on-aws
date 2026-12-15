@@ -1,5 +1,22 @@
 {
   "entityTypes": {
+    "character": {
+      "fields": [
+        "aliases",
+        "description",
+        "externalIds",
+        "keyArt",
+        "name",
+        "scriptName",
+        "slug",
+        "species"
+      ],
+      "keyPolicy": [
+        "slug",
+        "name"
+      ],
+      "schemaId": "sch-system-entity-character"
+    },
     "location": {
       "fields": [
         "address",
@@ -28,6 +45,22 @@
       ],
       "schemaId": "sch-system-entity-location"
     },
+    "narrative-location": {
+      "fields": [
+        "aliases",
+        "description",
+        "externalIds",
+        "keyArt",
+        "name",
+        "scriptName",
+        "slug"
+      ],
+      "keyPolicy": [
+        "slug",
+        "name"
+      ],
+      "schemaId": "sch-system-entity-narrative-location"
+    },
     "person": {
       "fields": [
         "aliases",
@@ -49,6 +82,38 @@
         "name"
       ],
       "schemaId": "sch-system-entity-person"
+    },
+    "production-location": {
+      "fields": [
+        "accessNotes",
+        "address",
+        "aliases",
+        "availability",
+        "contact",
+        "coordinates",
+        "country",
+        "countryCode",
+        "description",
+        "externalIds",
+        "keyArt",
+        "locality",
+        "locationType",
+        "mapView",
+        "name",
+        "permits",
+        "placeId",
+        "placeProvider",
+        "placeType",
+        "postalCode",
+        "region",
+        "slug",
+        "timezone"
+      ],
+      "keyPolicy": [
+        "slug",
+        "name"
+      ],
+      "schemaId": "sch-system-entity-production-location"
     }
   },
   "relationshipTypes": {
@@ -64,13 +129,116 @@
         "hierarchy": false,
         "reverse_label": "baseOf",
         "source_types": [
-          "person"
+          "person",
+          "character"
         ],
         "target_types": [
-          "location"
+          "location",
+          "narrative-location"
+        ],
+        "endpoint_pairs": [
+          {
+            "source": "person",
+            "target": "location",
+            "edge_values": {}
+          },
+          {
+            "source": "character",
+            "target": "location",
+            "edge_values": {}
+          },
+          {
+            "source": "character",
+            "target": "narrative-location",
+            "edge_values": {}
+          }
         ]
       },
       "schemaId": "sch-system-relationship-based-in"
+    },
+    "depicts": {
+      "fields": [
+        "creditedAs",
+        "depictionScope",
+        "depictionType",
+        "description",
+        "endDate",
+        "note",
+        "startDate"
+      ],
+      "relationship": {
+        "allow_circular": false,
+        "cardinality": "many_to_many",
+        "endpoint_constraints": {},
+        "hierarchy": false,
+        "reverse_label": "depictedBy",
+        "source_types": [
+          "production-location",
+          "person",
+          "asset",
+          "production-object",
+          "costume",
+          "production-set"
+        ],
+        "target_types": [
+          "narrative-location",
+          "character",
+          "narrative-object",
+          "narrative-wardrobe"
+        ],
+        "endpoint_pairs": [
+          {
+            "source": "production-location",
+            "target": "narrative-location",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "person",
+            "target": "character",
+            "edge_values": {
+              "depictionType": "portrayal"
+            }
+          },
+          {
+            "source": "asset",
+            "target": "character",
+            "edge_values": {
+              "depictionType": "portrayal"
+            }
+          },
+          {
+            "source": "production-object",
+            "target": "narrative-object",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "asset",
+            "target": "narrative-object",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "costume",
+            "target": "narrative-wardrobe",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          },
+          {
+            "source": "production-set",
+            "target": "narrative-location",
+            "edge_values": {
+              "depictionType": "depiction"
+            }
+          }
+        ]
+      },
+      "schemaId": "sch-system-relationship-depicts"
     },
     "partOf": {
       "fields": [
@@ -83,51 +251,26 @@
         "hierarchy": true,
         "reverse_label": "hasPart",
         "source_types": [
-          "location"
+          "location",
+          "production-location"
         ],
         "target_types": [
           "location"
+        ],
+        "endpoint_pairs": [
+          {
+            "source": "location",
+            "target": "location",
+            "edge_values": {}
+          },
+          {
+            "source": "production-location",
+            "target": "location",
+            "edge_values": {}
+          }
         ]
       },
       "schemaId": "sch-system-rel-partof"
-    },
-    "portrays": {
-      "fields": [
-        "creditedAs",
-        "note"
-      ],
-      "relationship": {
-        "allow_circular": false,
-        "cardinality": "many_to_many",
-        "endpoint_constraints": {
-          "source": {
-            "entity_type_id": "person",
-            "fields": {
-              "identityKind": [
-                "human_person"
-              ]
-            }
-          },
-          "target": {
-            "entity_type_id": "person",
-            "fields": {
-              "identityKind": [
-                "fictional_character",
-                "animated_character"
-              ]
-            }
-          }
-        },
-        "hierarchy": false,
-        "reverse_label": "portrayedBy",
-        "source_types": [
-          "person"
-        ],
-        "target_types": [
-          "person"
-        ]
-      },
-      "schemaId": "sch-system-relationship-portrays"
     },
     "sameAs": {
       "fields": [
@@ -146,6 +289,13 @@
         ],
         "target_types": [
           "person"
+        ],
+        "endpoint_pairs": [
+          {
+            "source": "person",
+            "target": "person",
+            "edge_values": {}
+          }
         ]
       },
       "schemaId": "sch-system-relationship-same-as"

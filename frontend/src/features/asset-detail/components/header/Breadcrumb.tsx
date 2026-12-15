@@ -9,6 +9,7 @@
 import { clsx } from 'clsx';
 import { ChevronRight, ArrowLeft } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { COLLECTIONS_LIST_PATH, collectionDetailPath } from '@/features/collections/paths';
 import type { NavigationContext } from '../../types';
 
 export interface BreadcrumbSegment {
@@ -60,11 +61,11 @@ export function generateBreadcrumbSegments(
   if (context?.source === 'search') {
     segments.push({ label: 'Search Results', href: '/search' });
   } else if (context?.source === 'collection') {
-    segments.push({ label: 'Collections', href: '/collections' });
+    segments.push({ label: 'Collections', href: COLLECTIONS_LIST_PATH });
     if (context.sourceName || collectionName) {
       segments.push({
         label: context.sourceName || collectionName || 'Collection',
-        href: context.sourceId ? `/collections/${context.sourceId}` : undefined,
+        href: context.sourceId ? collectionDetailPath(context.sourceId) : undefined,
       });
     }
   } else if (context?.source === 'workflow') {

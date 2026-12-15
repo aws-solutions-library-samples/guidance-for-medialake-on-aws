@@ -77,6 +77,34 @@ export function RelationshipUnbound({ sectionId }: { sectionId: string }) {
 }
 
 /**
+ * The section binds a relationship type this tenant does not publish.
+ *
+ * Only an AUTHOR sees it: the reader leaves such a section out of the page
+ * (`visibleSectionsOf`), because a reader can do nothing about a contract the tenant never
+ * installed. The builder's preview keeps every section, so it says why this one would not
+ * appear — the same authoring-gap register as {@link RelationshipUnbound}.
+ */
+export function RelationshipUnpublished({
+  sectionId,
+  relationshipType,
+}: {
+  sectionId: string;
+  relationshipType: string;
+}) {
+  const { t } = useI18n('entities');
+  return (
+    <div className={AUTHORING_GAP_CLASS} data-testid={`relationship-unpublished-${sectionId}`}>
+      <p className="text-xs font-medium text-text-secondary">
+        {t('VIEW_RENDERER.RELATIONSHIP_UNPUBLISHED')}
+      </p>
+      <p className="mt-1 text-micro-1 text-ev-micro-muted">
+        {t('VIEW_RENDERER.RELATIONSHIP_UNPUBLISHED_DESC', { relationshipType })}
+      </p>
+    </div>
+  );
+}
+
+/**
  * The section is configured but nothing on screen is an answer yet.
  *
  * Two situations reach it, and neither may be drawn as one of the three states:

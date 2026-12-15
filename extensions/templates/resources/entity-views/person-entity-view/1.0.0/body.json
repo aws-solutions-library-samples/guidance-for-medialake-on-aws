@@ -82,6 +82,30 @@
       }
     },
     {
+      "id": "portrays",
+      "component": "relationship-list",
+      "label": "Portrays",
+      "placement": {
+        "group": "appearances"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "counterpartTypes": [
+          "character"
+        ],
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "scriptName"
+        ],
+        "edgeFields": [
+          "creditedAs"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
       "id": "career-timeline",
       "component": "timeline",
       "label": "Timeline",

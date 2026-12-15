@@ -17,8 +17,8 @@
     capability check refuses it (`capability_refusal` in the conformance suite).
 - Security exception records referenced (`extensions/model-runtime-drivers/exceptions/`): none.
 - IAM for the control adapter and the runtime resources it creates:
-  - The deploy worker's Lambda grants are a separate managed policy,
-    `{prefix}-{env}-modelctl-lambda-container-worker`. `CreateFunction` and
+  - The deploy worker's Lambda grants are a separate managed policy
+    (`lambda-container-worker`, CloudFormation-generated name). `CreateFunction` and
     `UpdateFunctionConfiguration` are scoped to `{prefix}-{env}-model-*` functions and carry
     `lambda:SubnetIds` and `lambda:SecurityGroupIds` (`ForAllValues:StringEquals` the three
     isolated model subnets and the model security group, with `Null=false`, so a function with
@@ -56,7 +56,7 @@
   - each model subnet's route table holds only the VPC-local route and the S3 prefix list
     through the S3 gateway endpoint (`<s3-gateway-endpoint-id>`), with no NAT or internet route;
   - that endpoint's policy allows S3 object, list and multipart actions only on the
-    `modelctl-artifacts`, `pipeline-data` and `derived` buckets;
+    `modelctl-artifacts`, `runtime-data` and `derived` buckets;
   - the image repository policy lets `lambda.amazonaws.com` pull only for
     `function:<prefix>-<env>-model-*` in this account (`aws:SourceArn`, `aws:SourceAccount`).
 

@@ -31,7 +31,7 @@ from webhooks.domain.models import (
     EndpointTarget,
     TenantWebhookSettings,
 )
-from webhooks.infra.aws_adapters import SecretsManagerReader
+from webhooks.infra.aws_adapters import S3BodyStore, SecretsManagerReader
 from webhooks.infra.repositories import (
     DynamoDeliveryLedger,
     DynamoEndpointStore,
@@ -41,7 +41,8 @@ from webhooks.infra.repositories import (
 )
 
 TABLE = "ml2-dev-webhooks"
-BUCKET = "ml2-dev-webhook-bodies"
+BUCKET = "ml2-dev-runtime-data"
+BODY_KEY = "arn:aws:kms:us-east-1:111122223333:key/11111111-2222-3333-4444-555555555555"
 BUS = "ml2-dev-bus"
 TENANT = "tenant-a"
 SECRET_VALUE = "jira-secret"
@@ -217,6 +218,7 @@ class TestIngressLambda:
         )
         monkeypatch.setenv("WEBHOOKS_TABLE", TABLE)
         monkeypatch.setenv("WEBHOOKS_BODY_BUCKET", BUCKET)
+        monkeypatch.setenv("WEBHOOKS_BODY_KMS_KEY_ARN", BODY_KEY)
         monkeypatch.setenv("EVENT_BUS_NAME", BUS)
         from webhooks.ingress import handler as module
 
@@ -290,6 +292,51 @@ class TestIngressLambda:
         module, *_ = wired
         response = module.handler(_api_event(new_endpoint_id(), b"{}", {}), None)
         assert response["statusCode"] == 404
+
+
+class TestS3BodyStore:
+    """Bodies sit under ``webhooks/`` in the shared bucket, encrypted with the body key.
+
+    The bucket default is the platform key, which the ingress role cannot use, so the key
+    has to be named on every put.
+    """
+
+    def _put(self, store):
+        from datetime import UTC, datetime
+
+        return store.put(
+            tenant_id=TENANT,
+            endpoint_id="ep-1",
+            delivery_id="d-1",
+            body=b"{}",
+            content_type="application/json",
+            received=datetime(2026, 1, 2, tzinfo=UTC),
+        )
+
+    def test_put_names_the_body_key_and_the_webhooks_prefix(self):
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        ref = self._put(S3BodyStore(BUCKET, client=client, kms_key_id=BODY_KEY))
+
+        kwargs = client.put_object.call_args.kwargs
+        assert kwargs["Bucket"] == BUCKET
+        assert kwargs["Key"] == f"webhooks/{TENANT}/ep-1/2026/01/02/d-1"
+        assert kwargs["ServerSideEncryption"] == "aws:kms"
+        assert kwargs["SSEKMSKeyId"] == BODY_KEY
+        assert ref.key == kwargs["Key"]
+
+    def test_put_without_a_key_is_refused_and_writes_nothing(self):
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        with pytest.raises(RuntimeError, match="WEBHOOKS_BODY_KMS_KEY_ARN"):
+            self._put(S3BodyStore(BUCKET, client=client))
+        client.put_object.assert_not_called()
+
+    def test_get_only_reads_under_webhooks(self):
+        with pytest.raises(KeyError):
+            S3BodyStore(BUCKET, client=object()).get("agent-runs/t/r/x.json")
 
 
 def test_route_record_is_the_only_unpartitioned_key():

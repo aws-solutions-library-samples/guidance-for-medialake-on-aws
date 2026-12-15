@@ -32,8 +32,15 @@ import { Logger } from '@aws-lambda-powertools/logger';
 
 const logger = new Logger({ serviceName: 'models-bedrock-async' });
 
-/** Bucket Bedrock writes async invocation output into. */
+/** Bucket Bedrock writes async invocation output into (the runtime-data bucket, `models/` prefix). */
 const OUTPUT_BUCKET = process.env.MODELS_ASYNC_OUTPUT_BUCKET ?? '';
+
+/**
+ * Key the output is encrypted with. The bucket default is the platform CMK, and Bedrock
+ * writes with the caller's credentials, so the key is named on the request instead of
+ * left to the bucket default.
+ */
+const OUTPUT_KMS_KEY_ARN = process.env.MODELS_ASYNC_OUTPUT_KMS_KEY_ARN ?? '';
 
 /** Terminal and non-terminal states reported by `GetAsyncInvoke`. */
 export type AsyncInvokeStatus = 'InProgress' | 'Completed' | 'Failed';
@@ -96,11 +103,12 @@ function s3(): S3Client {
 /**
  * The S3 prefix an invocation for `jobId` writes into.
  *
- * Tenant-first so the prefix is confinable by an `aws:PrincipalTag/TenantId`
- * bucket policy in the same shape the pipeline-data bucket already uses.
+ * Under `models/`, tenant-first. Not under `tenants/`: per-pipeline roles hold a grant
+ * on `tenants/{tenant}/*` in the runtime-data bucket and must not reach model output.
+ * Must match `ModelsServiceConstants.ASYNC_OUTPUT_ROOT`.
  */
 export function outputPrefixFor(tenantId: string, jobId: string, purpose = 'embed'): string {
-    return `tenants/${tenantId}/${purpose}/${jobId}/`;
+    return `models/${tenantId}/${purpose}/${jobId}/`;
 }
 
 function requireOutputBucket(): string {
@@ -153,7 +161,12 @@ export async function startAsyncInvoke(params: {
             // typing the builders against an SDK-internal type, so the Marengo
             // request shape stays expressed in plain objects.
             modelInput: params.modelInput as unknown as Record<string, never>,
-            outputDataConfig: { s3OutputDataConfig: { s3Uri } },
+            outputDataConfig: {
+                s3OutputDataConfig: {
+                    s3Uri,
+                    ...(OUTPUT_KMS_KEY_ARN ? { kmsKeyId: OUTPUT_KMS_KEY_ARN } : {}),
+                },
+            },
             ...(params.clientRequestToken
                 ? { clientRequestToken: params.clientRequestToken }
                 : {}),

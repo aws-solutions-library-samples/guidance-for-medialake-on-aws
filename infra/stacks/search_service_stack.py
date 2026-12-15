@@ -54,6 +54,8 @@ from constructs.compute.lambda_profiles import LambdaProfiles
 from constructs.compute.opensearch_client_layer import OpenSearchClientLayerConstruct
 from constructs.compute.python_lambda import PythonLambdaConstruct
 from constructs.core import (
+    ManagedDeadLetterQueue,
+    ManagedDeadLetterQueueProps,
     ManagedQueue,
     ManagedQueueProps,
     core_vpc_subnet_attributes,
@@ -61,6 +63,7 @@ from constructs.core import (
 )
 from constructs.core.role_import import import_same_account_role
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
+from constructs.data.buffered_subscription import BufferedSubscription, BufferedSubscriptionProps
 from constructs.data.tables import DynamoDBTable, DynamoDBTableProps
 from constructs.edge.rest_api import BaseApiGateway
 
@@ -324,9 +327,17 @@ class SearchServiceStack(Stack):
         self._derive_bindings_fn = self._create_derive_bindings_worker(factory)
         self._wire_derive_bindings_events()
 
+        # ── Saved matches (collection rules) ──────────────────────────────
+        # The registration routes store rule documents in a table this stack owns; its
+        # stream registers them in the tenant's percolator index, and a content-index
+        # reconcile rebuilds them against the current mapping. Each worker has its own
+        # OpenSearch role.
+        self._wire_saved_matches(factory)
+
         # The API both reads the profile model and writes profile rows.
         self._grant_api_table_permissions()
         self._grant_models_rerank()
+        self._grant_collection_read()
 
         # ── Bedrock managed Knowledge Base provider (feat/search-marengo-kb) ─
         # One KB per tenant, provisioned at RUNTIME when an operator adds the
@@ -648,7 +659,13 @@ class SearchServiceStack(Stack):
                 # with fieldNotExposedByProfile (found on a test deployment).
                 # 30: merge of main's 27-storage-tier-facet and this line's
                 # 29-entity-analysis-status; both binding sets must reseed.
-                "SeedRevision": "30-entity-analysis-status-storage-tier-facet",
+                # 31: collection-id filter field added to the profile.
+                # 31 (main): IMAGE AND AUDIO SEMANTIC CHANNELS. The profile gains `image-visual`
+                # and `audio-audio` vector channels. Without the bump an already-seeded
+                # profile keeps only the three video channels, and semantic search can
+                # return nothing but videos.
+                # 32: merge of both lines; both binding sets must reseed.
+                "SeedRevision": "32-collection-id-filter-image-audio-channels",
             },
         )
 
@@ -802,6 +819,481 @@ class SearchServiceStack(Stack):
                 detail_type=[ContentIndexConst.RECONCILED_DETAIL_TYPE],
             ),
             targets=[AppBusTarget.queue(queue)],
+        )
+
+    # -----------------------------------------------------------------
+    # Saved matches
+    # -----------------------------------------------------------------
+
+    def _category_role(self, construct_id: str, category: str) -> iam.IRole:
+        """The FGAC category role ``DataPlaneStack`` registered for one saved-match worker."""
+        arn = ssm.StringParameter.value_for_string_parameter(
+            self,
+            SSMPaths.opensearch_category_role_arn(
+                self._props.resource_prefix, self._props.environment, category
+            ),
+        )
+        return import_same_account_role(self, construct_id, arn)
+
+    def _create_saved_matches_table(self) -> dynamodb.ITable:
+        """``search-saved-matches``: the rule documents Collections registers, and their count.
+
+        ``PK = TENANT#{tenant}``, ``SK = SAVEDMATCH#{ownerRef}`` (and one ``SAVEDMATCHCOUNT``
+        row per tenant that backs the limit). The source of truth the percolator index is
+        rebuilt from, so it has point-in-time recovery and a retain-on-delete default from the
+        table construct; the index it drives is derived and can be rebuilt from it.
+
+        The stream carries both images: the registrar needs the new image to register and the
+        old image (id and version) to remove a document after the row is gone.
+        """
+        table_construct = DynamoDBTable(
+            self,
+            "SearchSavedMatchesTable",
+            props=DynamoDBTableProps(
+                table_name=DynamoConst.SEARCH_SAVED_MATCHES_TABLE,
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                global_secondary_indexes=[],
+                enable_streams=True,
+                stream_view_type=dynamodb.StreamViewType.NEW_AND_OLD_IMAGES,
+                removal_policy=self._props.removal_policy,
+                ssm_path_prefix=(
+                    f"/{self._props.resource_prefix}/{self._props.environment}/search-saved-matches"
+                ),
+            ),
+        )
+        return table_construct.table
+
+    def _saved_match_worker(
+        self,
+        factory: LambdaFactory,
+        construct_id: str,
+        *,
+        function_name: str,
+        entry: str,
+        category: str,
+        description: str,
+        extra_environment: dict[str, str] | None = None,
+    ) -> PythonLambdaConstruct:
+        """One saved-match worker in the VPC, on the FGAC role of its own category."""
+        return factory.worker_function(
+            construct_id,
+            entry=entry,
+            handler="handler.handler",
+            function_name=function_name,
+            description=description,
+            domain_layer=self._search_domain_layer,
+            layers_extra=[self._opensearch_layer],
+            execution_role=self._category_role(f"{construct_id}OsRole", category),
+            vpc=True,
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "api/**"],
+            environment_variables={
+                "OPENSEARCH_ENDPOINT": self._opensearch_endpoint,
+                "OPENSEARCH_REGION": Stack.of(self).region,
+                EnvVars.SEARCH_SAVED_MATCHES_TABLE_NAME: self._saved_matches_table.table_name,
+                **(extra_environment or {}),
+            },
+        )
+
+    def _wire_saved_matches(self, factory: LambdaFactory) -> None:
+        """The table, the registrar on its stream and the re-registrar on reconcile runs."""
+        self._saved_matches_table = self._create_saved_matches_table()
+        observability = self._observability()
+
+        # ── Registrar: table stream → percolator index ───────────────────
+        self._register_saved_match_fn = self._saved_match_worker(
+            factory,
+            "RegisterSavedMatchFn",
+            function_name="register-saved-match",
+            entry="backend/src/search/workers/register_saved_match",
+            category=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_REGISTER,
+            description="Registers a saved match in the tenant's percolator index from the table stream",
+        )
+        # Stream read is granted by the event source. A rule that no longer validates is
+        # marked failed on its row (one conditional update) and announced with SavedMatchFailed.
+        self._saved_matches_table.grant(
+            self._register_saved_match_fn.function, "dynamodb:UpdateItem"
+        )
+        events.EventBus.from_event_bus_name(
+            self, "RegisterSavedMatchOutBus", self._props.event_bus_name
+        ).grant_put_events_to(self._register_saved_match_fn.function)
+        stream_dlq = ManagedDeadLetterQueue(
+            self,
+            "RegisterSavedMatchDlq",
+            props=ManagedDeadLetterQueueProps(
+                name="register-saved-match",
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                domain="search",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+            ),
+        )
+        self._register_saved_match_fn.function.add_event_source(
+            lambda_events.DynamoEventSource(
+                self._saved_matches_table,
+                starting_position=lambda_.StartingPosition.TRIM_HORIZON,
+                batch_size=25,
+                max_batching_window=Duration.seconds(2),
+                retry_attempts=3,
+                bisect_batch_on_error=True,
+                report_batch_item_failures=True,
+                on_failure=lambda_events.SqsDlq(stream_dlq.queue),
+                # Only saved-match rows; the count row never invokes the function.
+                filters=[
+                    lambda_.FilterCriteria.filter(
+                        {
+                            "dynamodb": {
+                                "Keys": {"SK": {"S": lambda_.FilterRule.begins_with("SAVEDMATCH#")}}
+                            }
+                        }
+                    )
+                ],
+            )
+        )
+
+        # ── Re-registrar: ContentIndexReconciled → queue → rebuild ───────
+        self._reregister_saved_matches_fn = self._saved_match_worker(
+            factory,
+            "ReregisterSavedMatchesFn",
+            function_name="reregister-saved-matches",
+            entry="backend/src/search/workers/reregister_saved_matches",
+            category=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_REREGISTER,
+            description="Rebuilds a tenant's saved matches against the current percolator mapping",
+        )
+        # Reads every row of one tenant. It writes only the failure mark of a rule that no
+        # longer validates, and announces it with SavedMatchFailed.
+        self._saved_matches_table.grant(
+            self._reregister_saved_matches_fn.function,
+            "dynamodb:Query",
+            "dynamodb:GetItem",
+            "dynamodb:UpdateItem",
+        )
+        events.EventBus.from_event_bus_name(
+            self, "ReregisterSavedMatchesOutBus", self._props.event_bus_name
+        ).grant_put_events_to(self._reregister_saved_matches_fn.function)
+        queue = ManagedQueue(
+            self,
+            "ReregisterSavedMatches",
+            ManagedQueueProps(
+                name="reregister-saved-matches",
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                domain="search",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                visibility_timeout=Duration.seconds(360),
+                removal_policy=self._props.removal_policy,
+            ),
+        ).queue
+        self._reregister_saved_matches_fn.function.add_event_source(
+            lambda_events.SqsEventSource(queue, batch_size=10, report_batch_item_failures=True)
+        )
+        app_bus_rule(
+            self,
+            "SavedMatchContentIndexReconciledRule",
+            event_bus=events.EventBus.from_event_bus_name(
+                self, "SavedMatchEventBus", self._props.event_bus_name
+            ),
+            description="Routes content-index reconcile runs to saved-match re-registration",
+            event_pattern=events.EventPattern(
+                source=[ContentIndexConst.EVENT_SOURCE],
+                detail_type=[ContentIndexConst.RECONCILED_DETAIL_TYPE],
+            ),
+            targets=[AppBusTarget.queue(queue)],
+        )
+
+        self._wire_saved_match_evaluator(factory, observability)
+        # ── Backfill: job row + queue → scan the content index → events ─
+        self._wire_saved_match_backfill(factory)
+        # ── Erasure: TenantDeletionRequested → queue → delete rows and index → ack ─
+        self._wire_saved_match_erasure(factory)
+
+        # ── The registration routes (the API Lambda) ─────────────────────
+        # Get, put, update and delete rows: the routes read the stored version, write a row
+        # with its count in one transaction, and delete a row with its count. No query and no
+        # stream access: the percolator index is never touched by the API.
+        self._saved_matches_table.grant(
+            self._api_fn.function,
+            "dynamodb:GetItem",
+            "dynamodb:PutItem",
+            "dynamodb:UpdateItem",
+            "dynamodb:DeleteItem",
+        )
+        self._api_fn.function.add_environment(
+            EnvVars.SEARCH_SAVED_MATCHES_TABLE_NAME, self._saved_matches_table.table_name
+        )
+        self._api_fn.function.add_environment(
+            EnvVars.SEARCH_SAVED_MATCH_TENANT_LIMIT,
+            str(SearchSvcConst.SAVED_MATCH_DEFAULT_TENANT_LIMIT),
+        )
+
+    def _create_saved_match_state_table(self) -> dynamodb.ITable:
+        """``search-saved-match-state``: which saved matches each document last satisfied.
+
+        ``PK = TENANT#{tenant}``, ``SK = DOC#{kind}#{documentId}``. One row per document that
+        a tenant with saved matches has written, rewritten when its matches change. No stream
+        and no secondary index: the match worker reads and writes one row by key. It is
+        derived data (a lost row costs one re-evaluation of a document and a repeated hit,
+        never a wrong inclusion), so it is not point-in-time recovered beyond the construct's
+        default.
+        """
+        return DynamoDBTable(
+            self,
+            "SearchSavedMatchStateTable",
+            props=DynamoDBTableProps(
+                table_name=DynamoConst.SEARCH_SAVED_MATCH_STATE_TABLE,
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                global_secondary_indexes=[],
+                removal_policy=self._props.removal_policy,
+                ssm_path_prefix=(
+                    f"/{self._props.resource_prefix}/{self._props.environment}"
+                    "/search-saved-match-state"
+                ),
+            ),
+        ).table
+
+    def _wire_saved_match_evaluator(self, factory: LambdaFactory, observability) -> None:
+        """Document events → queue → the match worker → ``SavedMatchHit`` / ``SavedMatchMiss``.
+
+        ``DocumentIndexed`` and ``DocumentDeleted`` come from Assets and Entities (and from the
+        Indexes mapping backfill, under the Assets and Entities sources). A buffered
+        subscription gives the worker a queue with a dead-letter queue, a backlog alarm and
+        partial-batch failures. The worker's concurrency is bounded across all tenants: one
+        percolation costs every saved match of its tenant, so a burst of document writes must
+        not reach the domain unthrottled.
+        """
+        name = SearchSvcConst.SAVED_MATCH_EVALUATOR_NAME
+        self._saved_match_state_table = self._create_saved_match_state_table()
+        self._saved_match_evaluator_fn = self._saved_match_worker(
+            factory,
+            "EvaluateSavedMatchesFn",
+            function_name=name,
+            entry="backend/src/search/workers/saved_match",
+            category=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_EVALUATE,
+            description="Percolates a changed document against its tenant's saved matches and emits hits and misses",
+            extra_environment={
+                EnvVars.SEARCH_SAVED_MATCH_STATE_TABLE_NAME: (
+                    self._saved_match_state_table.table_name
+                ),
+            },
+        )
+        function = self._saved_match_evaluator_fn.function
+        # Saved-match rows and the count row are read (the tenant has any, and the version
+        # each lost match is registered at); the state rows are read, written and cleared.
+        # It never writes a saved match.
+        self._saved_matches_table.grant(function, "dynamodb:GetItem")
+        self._saved_match_state_table.grant(
+            function, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"
+        )
+        # It emits SavedMatchHit and SavedMatchMiss. Without this grant every evaluation of a
+        # matching document fails at publish, and no hit reaches the consumers.
+        events.EventBus.from_event_bus_name(
+            self, "EvaluateSavedMatchesOutBus", self._props.event_bus_name
+        ).grant_put_events_to(function)
+
+        self._saved_match_evaluator_subscription = BufferedSubscription(
+            self,
+            "EvaluateSavedMatchesSubscription",
+            BufferedSubscriptionProps(
+                name=name,
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                domain="search",
+                event_bus=events.EventBus.from_event_bus_name(
+                    self, "SavedMatchEvaluatorEventBus", self._props.event_bus_name
+                ),
+                event_pattern=events.EventPattern(
+                    source=list(SearchSvcConst.DOCUMENT_EVENT_SOURCES),
+                    detail_type=[
+                        SearchSvcConst.EventTypes.DOCUMENT_INDEXED,
+                        SearchSvcConst.EventTypes.DOCUMENT_DELETED,
+                    ],
+                ),
+                function=function,
+                observability=observability,
+                max_concurrency=SearchSvcConst.SAVED_MATCH_EVALUATOR_MAX_CONCURRENCY,
+            ),
+        )
+
+        def metric(metric_name: str, statistic: str) -> cloudwatch.Metric:
+            return cloudwatch.Metric(
+                namespace=SearchSvcConst.METRIC_NAMESPACE,
+                metric_name=metric_name,
+                dimensions_map={"service": name},
+                statistic=statistic,
+                period=Duration.minutes(1),
+            )
+
+        prefix = f"{self._props.resource_prefix}-{self._props.environment}-{name}"
+        # Event time to evaluation: how far behind the document stream the saved matches are.
+        # Missing data is not breaching: an idle tenant base emits no datapoints.
+        self._saved_match_lag_alarm = cloudwatch.Alarm(
+            self,
+            "SavedMatchLagAlarm",
+            alarm_name=f"{prefix}-lag",
+            alarm_description=(
+                "Saved-match evaluation is more than "
+                f"{SearchSvcConst.SAVED_MATCH_LAG_ALARM_SECONDS}s behind document writes at "
+                "p99, so a collection rule shows a new match that late. Check the worker's "
+                "errors and throttles, the queue's age and the OpenSearch domain's load."
+            ),
+            metric=metric("SavedMatchLagSeconds", "p99"),
+            threshold=SearchSvcConst.SAVED_MATCH_LAG_ALARM_SECONDS,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+            evaluation_periods=3,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        self._saved_match_lag_alarm.add_alarm_action(
+            cloudwatch_actions.SnsAction(observability.alarm_topic)
+        )
+        # A record the worker could not apply (malformed, index behind, bus refusal, storage
+        # error). It is retried and then dead-lettered, which the dead-letter alarms report;
+        # this fires on the first failure so the cause is seen before the retries run out.
+        self._saved_match_failed_alarm = cloudwatch.Alarm(
+            self,
+            "SavedMatchEventFailedAlarm",
+            alarm_name=f"{prefix}-failed",
+            alarm_description=(
+                "The saved-match worker failed to apply a document event. It is retried, then "
+                "dead-lettered; inspect the dead-letter queue and the worker's logs."
+            ),
+            metric=metric("SavedMatchEventFailed", "Sum"),
+            threshold=1,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+            evaluation_periods=1,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        self._saved_match_failed_alarm.add_alarm_action(
+            cloudwatch_actions.SnsAction(observability.alarm_topic)
+        )
+
+    def _wire_saved_match_backfill(self, factory: LambdaFactory) -> None:
+        """The backfill worker and the queue that drives it.
+
+        A job is one row in the saved-match table and a chain of queue messages: a message runs
+        a bounded slice (at most 20 pages, and it stops with 90 seconds left) and sends the next.
+        A worker killed mid-slice leaves its message to reappear after the visibility timeout,
+        and the job resumes from its checkpoint. The queue's dead-letter queue holds a message
+        whose job could not be marked failed.
+        """
+        observability = self._observability()
+        worker = self._saved_match_worker(
+            factory,
+            "BackfillSavedMatchFn",
+            function_name="backfill-saved-match",
+            entry="backend/src/search/workers/backfill_saved_match",
+            category=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_BACKFILL,
+            description="Streams the documents that already match a saved match as SavedMatchHit events",
+            extra_environment={
+                EnvVars.SEARCH_SAVED_MATCH_STATE_TABLE_NAME: (
+                    self._saved_match_state_table.table_name
+                ),
+            },
+        )
+        self._backfill_saved_match_fn = worker
+        self._saved_match_backfill_queue = ManagedQueue(
+            self,
+            "BackfillSavedMatch",
+            ManagedQueueProps(
+                name="backfill-saved-match",
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                domain="search",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                # Above the function's five-minute timeout, so a running slice is never
+                # delivered twice; a killed one reappears after this.
+                visibility_timeout=Duration.seconds(360),
+                max_receive_count=SearchSvcConst.SAVED_MATCH_BACKFILL_MAX_ATTEMPTS,
+                removal_policy=self._props.removal_policy,
+            ),
+        ).queue
+        queue = self._saved_match_backfill_queue
+        # Reads the saved match and the job row, and moves the job's checkpoint and state.
+        self._saved_matches_table.grant(worker.function, "dynamodb:GetItem", "dynamodb:UpdateItem")
+        # Each hit is recorded in the match worker's per-document state, so a later document
+        # event does not repeat it and a later miss is emitted. It writes a row or one of its
+        # entries, never reads or deletes one.
+        self._saved_match_state_table.grant(
+            worker.function, "dynamodb:UpdateItem", "dynamodb:PutItem"
+        )
+        events.EventBus.from_event_bus_name(
+            self, "BackfillSavedMatchOutBus", self._props.event_bus_name
+        ).grant_put_events_to(worker.function)
+        worker.function.add_event_source(
+            lambda_events.SqsEventSource(queue, batch_size=1, report_batch_item_failures=True)
+        )
+        # The worker sends the next slice's message; the API starts a job and retries it.
+        queue.grant_send_messages(worker.function)
+        queue.grant_send_messages(self._api_fn.function)
+        for fn in (worker.function, self._api_fn.function):
+            fn.add_environment(EnvVars.SEARCH_SAVED_MATCH_BACKFILL_QUEUE_URL, queue.queue_url)
+
+    def _wire_saved_match_erasure(self, factory: LambdaFactory) -> None:
+        """``TenantDeletionRequested`` → managed queue (DLQ + alarms) → the erasure worker.
+
+        The worker deletes the tenant's rows from the saved-match, match-state and search-config
+        tables (one partition each, read by key, resumed on redelivery), deletes its percolator
+        index and
+        acknowledges with ``TenantDataErased{domain: search-saved-matches}``. It runs on its own
+        OpenSearch category role, which may delete ``saved-matches_*`` indexes and do nothing
+        else there. It is the only role besides the API that may delete saved-match rows, and the
+        only one that may delete match-state rows.
+        """
+        observability = self._observability()
+        name = SearchSvcConst.SAVED_MATCH_ERASURE_NAME
+        worker = self._saved_match_worker(
+            factory,
+            "EraseSavedMatchesFn",
+            function_name=name,
+            entry="backend/src/search/workers/tenant_erasure",
+            category=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_ERASURE,
+            description="Erases a deleted tenant's saved matches, match state and percolator index",
+            extra_environment={
+                EnvVars.SEARCH_SAVED_MATCH_STATE_TABLE_NAME: (
+                    self._saved_match_state_table.table_name
+                ),
+                EnvVars.SEARCH_CONFIG_TABLE_NAME: self._search_config_table.table_name,
+            },
+        )
+        self._saved_match_erasure_fn = worker
+        # Read the tenant's partition and delete its rows; nothing is written or updated.
+        for table in (
+            self._saved_matches_table,
+            self._saved_match_state_table,
+            self._search_config_table,
+        ):
+            table.grant(
+                worker.function, "dynamodb:Query", "dynamodb:BatchWriteItem", "dynamodb:DeleteItem"
+            )
+        bus = events.EventBus.from_event_bus_name(
+            self, "EraseSavedMatchesOutBus", self._props.event_bus_name
+        )
+        # It acknowledges with ``TenantDataErased``.
+        bus.grant_put_events_to(worker.function)
+        self._saved_match_erasure_subscription = BufferedSubscription(
+            self,
+            "EraseSavedMatchesSubscription",
+            BufferedSubscriptionProps(
+                name=name,
+                environment=self._props.environment,
+                resource_prefix=self._props.resource_prefix,
+                domain="search",
+                event_bus=bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.tenants"],
+                    detail_type=["TenantDeletionRequested"],
+                ),
+                function=worker.function,
+                observability=observability,
+                # One tenant per invocation: each run may use the whole timeout.
+                batch_size=1,
+                max_concurrency=2,
+                # A large tenant resumes on each redelivery; give it room to finish.
+                max_receive_count=20,
+            ),
         )
 
     def _wire_profile_projection_events(self) -> None:
@@ -1295,6 +1787,24 @@ class SearchServiceStack(Stack):
             )
         )
 
+    def _grant_collection_read(self) -> None:
+        """`execute-api:Invoke` on `GET /v1/collections/{id}`, the `collectionId` filter's
+        readability check (`search/infra/collection_access_gateway.py`).
+
+        One method on one path shape. As for the rerank route, API Gateway never evaluates this
+        policy (the methods are `CUSTOM`-authorized): the authorizer resolves the call against
+        the `search-service` ceiling, which holds `collections:read`, intersected with the
+        searching user's own permission. This statement is the least-privilege record.
+        """
+        self._api_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["execute-api:Invoke"],
+                resources=[
+                    f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/v1/collections/*",
+                ],
+            )
+        )
+
     def _grant_api_table_permissions(self) -> None:
         """Grant the read API Lambda its access to the search-owned table.
 
@@ -1452,6 +1962,16 @@ class SearchServiceStack(Stack):
     def api_fn(self):
         """The Search API Lambda construct."""
         return self._api_fn
+
+    @property
+    def saved_match_state_table(self):
+        """The search-owned table of what each document last satisfied."""
+        return self._saved_match_state_table
+
+    @property
+    def saved_matches_table(self):
+        """The search-owned DynamoDB table holding saved-match rule documents."""
+        return self._saved_matches_table
 
     @property
     def search_config_table(self):

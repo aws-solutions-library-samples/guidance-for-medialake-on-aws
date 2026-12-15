@@ -231,6 +231,7 @@ and can be updated in either state.
 | `GET` and `POST` on `/permissions/{psId}/users` and `/permissions/{psId}/teams` | `permissions:read`, `permissions.assignments:add` |
 | `DELETE /permissions/{psId}/users/{userId}`, `DELETE /permissions/{psId}/teams/{teamName}` | `permissions.assignments:remove` |
 | `GET /permissions/teams/{teamId}/sets` | `permissions:read` |
+| `GET /permissions/tenant-admins` | `permissions:list` |
 
 The request and response shapes are in [API](api.md). The events are in [events](events.md).
 

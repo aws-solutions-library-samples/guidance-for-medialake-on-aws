@@ -27,6 +27,7 @@ ALLOWED = (
     "openwiki/**",
     "README.md", "*/README.md", "**/README.md",
     "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md", "CODE_OF_CONDUCT.md",
+    "GLOSSARY.md",                      # root vocabulary contract (domain-modeling skill)
     ".agents/**",                       # shared agent skills and role briefs
     ".gitlab/**",                       # MR templates
     ".github/**",                       # GitHub pull request and issue templates
@@ -89,30 +90,38 @@ def violations(files: list[str]) -> list[str]:
     return out
 
 
+def _group_docs(files: list[str], pattern: str, seen: set[str]) -> list[str]:
+    if pattern in ("results/**", "deploy-validation/**"):
+        return [f for f in files if match(f, pattern) and f not in seen]
+    return [f for f in files if match(f, pattern) and f not in seen
+            and (f.endswith(".md") or pattern.startswith("docs/api"))]
+
+
+def _section(title: str, docs: list[str]) -> str:
+    lines = [f"## {title.strip()}", ""]
+    if len(docs) > LIST_LIMIT:
+        per = defaultdict(int)
+        for d in docs:
+            per["/".join(d.split("/")[:2])] += 1
+        lines.append(f"{len(docs)} files:")
+        lines.append("")
+        lines += [f"* `{k}/` - {n} files" for k, n in sorted(per.items())]
+    else:
+        lines += [f"* `{d}`" for d in sorted(docs)]
+    return "\n".join(lines)
+
+
 def render(files: list[str]) -> str:
     # The map lists only what the public tree has, so it is the same in both trees.
     files = [f for f in files if is_published(f)]
     seen: set[str] = set()
     sections = []
     for title, pattern in GROUPS:
-        docs = [f for f in files if match(f, pattern) and f not in seen
-                and (f.endswith(".md") or pattern.startswith("docs/api"))]
-        if pattern in ("results/**", "deploy-validation/**"):
-            docs = [f for f in files if match(f, pattern) and f not in seen]
+        docs = _group_docs(files, pattern, seen)
         if not docs:
             continue
         seen.update(docs)
-        lines = [f"## {title.strip()}", ""]
-        if len(docs) > LIST_LIMIT:
-            per = defaultdict(int)
-            for d in docs:
-                per["/".join(d.split("/")[:2])] += 1
-            lines.append(f"{len(docs)} files:")
-            lines.append("")
-            lines += [f"* `{k}/` - {n} files" for k, n in sorted(per.items())]
-        else:
-            lines += [f"* `{d}`" for d in sorted(docs)]
-        sections.append("\n".join(lines))
+        sections.append(_section(title, docs))
     head = """---
 type: Reference
 title: Documentation map (documents that live beside their code)
@@ -132,6 +141,26 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 
 """
     return head + "\n\n".join(sections) + "\n"
+
+
+def replace_group(text: str, pattern: str, files: list[str]) -> str:
+    """TEXT (a rendered map) with the one group for PATTERN re-rendered from FILES.
+
+    For a caller that knows one directory of the tree but not all of it, such as
+    tools/release/changelog.py, which writes a release page through the Commits API and must
+    land the map entry in the same commit. FILES holds the paths under that group only, so no
+    earlier group in GROUPS may also match them (none does for docs/releases/**). TEXT is
+    returned unchanged when it has no such section.
+    """
+    title = next(t for t, p in GROUPS if p == pattern).strip()
+    docs = _group_docs([f for f in files if is_published(f)], pattern, set())
+    heading = f"## {title}\n"
+    start = text.find(heading)
+    if start < 0 or not docs:
+        return text
+    end = text.find("\n\n## ", start + len(heading))
+    end = len(text) - 1 if end < 0 else end      # last section: keep the closing newline
+    return text[:start] + _section(title, docs) + text[end:]
 
 
 def main() -> int:

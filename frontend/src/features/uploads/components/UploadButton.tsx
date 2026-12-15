@@ -5,10 +5,11 @@
  * Features:
  * - Show file count and upload action
  * - Display progress during upload
- * - Disable when no files or uploading
+ * - Disable when no files, while uploading, and once every file has landed
  */
 
 import clsx from 'clsx';
+import { useI18n } from '@/i18n';
 
 interface UploadButtonProps {
   onClick: () => void;
@@ -16,6 +17,9 @@ interface UploadButtonProps {
   isUploading?: boolean;
   progress?: number;
   fileCount?: number;
+  /** Every staged file has finished. A second press would send nothing, so the
+   *  button says so and stops looking actionable. */
+  isComplete?: boolean;
   className?: string;
 }
 
@@ -25,15 +29,18 @@ export function UploadButton({
   isUploading,
   progress = 0,
   fileCount = 0,
+  isComplete = false,
   className,
 }: UploadButtonProps) {
-  const state = isUploading ? 'uploading' : 'idle';
+  const { t } = useI18n('uploads');
+  const state = isUploading ? 'uploading' : isComplete ? 'complete' : 'idle';
+  const inactive = disabled || fileCount === 0 || isComplete;
 
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled || fileCount === 0}
+      disabled={inactive}
       data-uppy-element="upload-button"
       data-state={state}
       className={clsx(
@@ -41,10 +48,9 @@ export function UploadButton({
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
         isUploading && 'bg-primary text-text-on-primary cursor-wait',
         !isUploading &&
-          !disabled &&
-          fileCount > 0 &&
+          !inactive &&
           'bg-primary text-text-on-primary hover:bg-primary/90 focus-visible:ring-primary',
-        (disabled || fileCount === 0) && 'bg-surface text-text-secondary cursor-not-allowed',
+        !isUploading && inactive && 'bg-surface text-text-secondary cursor-not-allowed',
         className
       )}
     >
@@ -57,8 +63,10 @@ export function UploadButton({
       )}
       <span className="relative z-10">
         {isUploading
-          ? `Uploading ${progress}%`
-          : `Upload ${fileCount} file${fileCount !== 1 ? 's' : ''}`}
+          ? t('ACTIONS.UPLOADING_PERCENT', { progress })
+          : isComplete
+            ? t('ACTIONS.UPLOADED')
+            : t('ACTIONS.UPLOAD_FILES', { count: fileCount })}
       </span>
     </button>
   );

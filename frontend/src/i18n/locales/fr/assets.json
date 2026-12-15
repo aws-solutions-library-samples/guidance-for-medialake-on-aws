@@ -1225,7 +1225,8 @@
   "SHOWCASE": {
     "LOADING": "Chargement des ressources",
     "EMPTY_TITLE": "Aucune ressource trouvée",
-    "EMPTY_DESCRIPTION": "Téléversez des ressources ou ajustez vos filtres pour voir les résultats ici."
+    "EMPTY_DESCRIPTION": "Téléversez des ressources ou ajustez vos filtres pour voir les résultats ici.",
+    "EMPTY_DESCRIPTION_READ_ONLY": "Ajustez vos filtres ou demandez à un éditeur d'ajouter des ressources."
   },
   "PROVENANCE": {
     "TITLE": "Provenance",
@@ -1536,5 +1537,8 @@
     "ASKED": "Demandée le {{date}}",
     "DOWNLOADS_NOTE": "Les récupérations lancées par un téléchargement sont listées avec ce téléchargement.",
     "DOWNLOADS_LINK": "Afficher les téléchargements"
+  },
+  "UPSCALE": {
+    "MENU": "Agrandir"
   }
 }

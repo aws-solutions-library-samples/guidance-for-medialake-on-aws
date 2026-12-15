@@ -6,8 +6,7 @@ a URI from a caller. A node writes to one of the platform's buckets, each of whi
 reserved root:
 
 * ``managed:derived`` — the Derived bucket (proxies, thumbnails, tiles; CloudFront-served);
-* ``managed:pipeline-data`` — the pipeline working bucket (``executions/{tenant}/…``);
-* ``managed:media-assets`` — the platform upload bucket.
+* ``managed:pipeline-data`` — the pipeline working bucket (``executions/{tenant}/…``).
 
 :meth:`StorageRoots.location` turns the ``s3://bucket/key`` a node already computes into
 that shape, and refuses a bucket that is not one of them: a node cannot register an object
@@ -23,7 +22,6 @@ from typing import Any
 
 MANAGED_DERIVED = "managed:derived"
 MANAGED_PIPELINE_DATA = "managed:pipeline-data"
-MANAGED_MEDIA_ASSETS = "managed:media-assets"
 
 
 class UnknownStorageBucketError(ValueError):
@@ -52,15 +50,13 @@ class StorageRoots:
         *,
         derived_bucket: str = "",
         data_bucket: str = "",
-        media_assets_bucket: str = "",
     ) -> StorageRoots:
         """The roots from the node's context, falling back to its environment."""
         buckets = {
             MANAGED_DERIVED: derived_bucket or os.environ.get("DERIVED_BUCKET", ""),
             MANAGED_PIPELINE_DATA: data_bucket
-            or os.environ.get("PIPELINE_DATA_BUCKET", "")
+            or os.environ.get("RUNTIME_DATA_BUCKET", "")
             or os.environ.get("DATA_BUCKET", ""),
-            MANAGED_MEDIA_ASSETS: media_assets_bucket or os.environ.get("MEDIA_ASSETS_BUCKET", ""),
         }
         return cls(buckets={root: bucket for root, bucket in buckets.items() if bucket})
 

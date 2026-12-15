@@ -945,6 +945,14 @@ export const ImageGenerateRequestSchema = z
                  */
                 image: MediaRefSchema.optional(),
                 /**
+                 * The control image of a ControlNet model (edges, depth, pose...): a
+                 * conditioning input like `image`, but the model still generates text-to-image.
+                 * Only a self-hosted model installed with a ControlNet takes it, with
+                 * `options.controlMode` (a Union ControlNet that has modes) and
+                 * `options.controlnetConditioningScale`. Exclusive with `image`.
+                 */
+                controlImage: MediaRefSchema.optional(),
+                /**
                  * The assets this generation DERIVES FROM, whether or not the
                  * model conditioned on them.
                  *
@@ -1070,6 +1078,45 @@ export const SegmentRequestSchema = z
     })
     .strict();
 export type SegmentRequest = z.infer<typeof SegmentRequestSchema>;
+
+/**
+ * POST /models/upscale — enlarge a video or an image.
+ *
+ * Served by a self-hosted SeedVR2 model (`seedvr-async`), asynchronously: the endpoint scales
+ * from zero and a clip is minutes of GPU time. `task` picks the media: `video-upscale` takes
+ * `video` and returns an MP4 (no audio); `image-upscale` takes `image` and returns a PNG. The
+ * target is `options.resolution` (the short side in pixels) or `options.scale`, never both.
+ * The model's own limits (`upscale.maxFrames`, `upscale.maxScale`) and the container's pixel and
+ * byte limits apply; a request over them is a typed 422 or a failed job, never a silent crop.
+ */
+export const UpscaleRequestSchema = z
+    .object({
+        model: ModelReferenceSchema,
+        input: z
+            .object({
+                task: z.enum(['video-upscale', 'image-upscale']),
+                video: MediaRefSchema.optional(),
+                image: MediaRefSchema.optional(),
+                options: z
+                    .object({
+                        resolution: z.number().int().min(64).max(2160).optional(),
+                        scale: z.number().min(1).max(4).optional(),
+                        maxResolution: z.number().int().min(64).max(3840).optional(),
+                        seed: z.number().int().min(0).max(4294967295).optional(),
+                        colorFix: z.enum(['wavelet', 'adain', 'none']).optional(),
+                    })
+                    .strict()
+                    .refine((o) => (o.resolution === undefined) !== (o.scale === undefined), {
+                        message: 'give exactly one of options.resolution and options.scale',
+                    }),
+            })
+            .strict(),
+        metadata: MetadataSchema.default({}),
+        waitSeconds: z.number().int().min(0).max(25).optional(),
+        callerContext: z.record(z.string(), z.unknown()).optional(),
+    })
+    .strict();
+export type UpscaleRequest = z.infer<typeof UpscaleRequestSchema>;
 
 /**
  * POST /generate/audio — async audio generation (text-to-audio, text-to-speech).
@@ -1243,6 +1290,7 @@ const CapabilityQuerySchema = z.enum([
     ...CapabilitySchema.options,
     'vision',
     'segment',
+    'upscale',
     'decide',
     'media-embedding',
 ]);

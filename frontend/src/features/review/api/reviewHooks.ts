@@ -27,13 +27,13 @@ import {
   type ApiListResponse,
   type ApiResponse,
 } from '@/shared/api';
+import { useUserDirectory } from '@/shared/hooks/useUserLabels';
 import type {
   CreateReviewInput,
   FilterInput,
   QueueInput,
   QueueMember,
   Review,
-  ReviewDirectory,
   ReviewFilter,
   ReviewFilters,
   ReviewListSummary,
@@ -504,13 +504,5 @@ export function useCreateReviewRequest() {
  * returned 403 for editors). Names change rarely: cached for the session.
  */
 export function useReviewDirectory(options: { enabled?: boolean } = {}) {
-  return useQuery<ReviewDirectory, ApiError>({
-    queryKey: reviewCustomKeys.directory(),
-    queryFn: async () => {
-      const response = await api.get<ApiResponse<ReviewDirectory>>('reviews/directory');
-      return response.data;
-    },
-    enabled: options.enabled ?? true,
-    staleTime: 10 * 60 * 1000,
-  });
+  return useUserDirectory(options);
 }

@@ -2,7 +2,7 @@
 
 Receives async invocation with {jobId, connectorId, tenantId, bucketName}.
 1. Enumerates the connector's bucket/prefix (bounded, paginated LIST) into a
-   Batch Operations CSV manifest on the sync infrastructure bucket
+   Batch Operations CSV manifest in the reports bucket
 2. Creates an S3 Batch Operations job over the manifest (LambdaInvoke → sync processor)
 3. Tracks job progress via the Sync Job Table (completion monitor closes the run)
 
@@ -22,7 +22,8 @@ from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Key
-from infra import sync_intake
+from botocore.exceptions import ClientError
+from infra import sync_intake, sync_job_state
 
 logger = Logger()
 tracer = Tracer()
@@ -34,7 +35,16 @@ RELAY_QUEUE_URL = os.environ.get("RELAY_QUEUE_URL", "")
 ACCOUNT_ID = os.environ.get("ACCOUNT_ID", "")
 BATCH_ROLE_ARN = os.environ.get("BATCH_ROLE_ARN", "")
 PROCESSOR_LAMBDA_ARN = os.environ.get("PROCESSOR_LAMBDA_ARN", "")
-INFRASTRUCTURE_BUCKET = os.environ.get("INFRASTRUCTURE_BUCKET", "")
+#: The shared reports bucket. Manifests and chunk files go under ``connector-sync/sync-manifests/``
+#: and S3 Batch writes completion reports under ``connector-sync/sync-reports/``.
+REPORTS_BUCKET = os.environ.get("REPORTS_BUCKET", "")
+
+try:
+    from domain.prefix_scope import matches_prefix_filter
+    from domain.sync_keys import manifest_base, report_prefix
+except ImportError:  # pragma: no cover - test path (backend/src root)
+    from connectors.domain.prefix_scope import matches_prefix_filter
+    from connectors.domain.sync_keys import manifest_base, report_prefix
 
 dynamodb = boto3.resource("dynamodb")
 s3_client = boto3.client("s3")
@@ -55,6 +65,42 @@ def _intake_settings() -> sync_intake.IntakeSettings:
         job_table=SYNC_JOB_TABLE,
         reserved_concurrency=int(os.environ.get("SYNC_INTAKE_RESERVED_CONCURRENCY", "300")),
     )
+
+
+def _sync_wanted(job_id: str, connector_id: str, tenant_id: str) -> bool:
+    """False once the connector row is gone or the job was cancelled (a tenant erasure).
+
+    Strongly consistent reads: this decides whether to keep a function holding a
+    300-concurrency reservation.
+    """
+    if CONNECTORS_TABLE:
+        connector = dynamodb.Table(CONNECTORS_TABLE).get_item(
+            Key={"PK": f"TENANT#{tenant_id}#CONNECTOR#{connector_id}", "SK": "INFO"},
+            ConsistentRead=True,
+        )
+        if not connector.get("Item"):
+            return False
+    return sync_job_state.is_live(dynamodb.Table(SYNC_JOB_TABLE), job_id, consistent=True)
+
+
+def _stop_unwanted_sync(job_id: str, intake_name: str, batch_job_id: str | None = None) -> dict:
+    """Undo what this sync started: cancel its batch job, delete its intake function."""
+    if batch_job_id and ACCOUNT_ID:
+        try:
+            s3control.update_job_status(
+                AccountId=ACCOUNT_ID,
+                JobId=batch_job_id,
+                RequestedJobStatus="Cancelled",
+                StatusUpdateReason="The sync's connector was deleted or the sync was cancelled",
+            )
+        except Exception as err:  # noqa: BLE001 - the intake is gone next; a Batch job with no target fails
+            logger.warning("Could not cancel the batch job", extra={"error": str(err)})
+    sync_intake.delete(lambda_client, intake_name)
+    logger.info(
+        "Sync stopped: its connector is gone or the sync was cancelled",
+        extra={"job_id": job_id, "intake_function": intake_name},
+    )
+    return {"status": "cancelled", "jobId": job_id}
 
 
 def _provision_intake(job_id: str, connector_id: str, tenant_id: str) -> tuple[str, str]:
@@ -136,8 +182,13 @@ class SyncJobRepository:
         status_message: str | None = None,
         metadata: dict | None = None,
         stats: dict | None = None,
+        require_live: bool = False,
     ) -> None:
-        """Update job status and optional fields."""
+        """Update job status and optional fields.
+
+        ``require_live`` refuses the write (``ConditionalCheckFailedException``) when the
+        row is gone or cancelled, so an erased or cancelled sync is never revived.
+        """
         now = datetime.now(UTC).isoformat()
         set_parts = ["#s = :status", "last_updated = :now"]
         expr_values: dict[str, Any] = {":status": status, ":now": now}
@@ -153,11 +204,16 @@ class SyncJobRepository:
             set_parts.append("stats = :stats")
             expr_values[":stats"] = stats
 
+        condition: dict[str, Any] = {}
+        if require_live:
+            condition = {"ConditionExpression": "attribute_exists(PK) AND #s <> :cancelled"}
+            expr_values[":cancelled"] = "cancelled"
         self._table.update_item(
             Key={"PK": f"JOB#{job_id}", "SK": "INFO"},
             UpdateExpression=f"SET {', '.join(set_parts)}",
             ExpressionAttributeNames=expr_names,
             ExpressionAttributeValues=expr_values,
+            **condition,
         )
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
@@ -272,8 +328,14 @@ def _release_connector_sync_lock(
                 ":now": datetime.now(UTC).isoformat(),
                 ":msg": status_message,
             },
+            # Never recreate a connector row that a delete or a tenant erasure removed.
+            ConditionExpression="attribute_exists(PK)",
         )
     except Exception as lock_err:
+        if getattr(lock_err, "response", {}).get("Error", {}).get("Code") == (
+            "ConditionalCheckFailedException"
+        ):
+            return
         logger.error(
             "Failed to release sync lock",
             extra={"connector_id": connector_id, "error": str(lock_err)},
@@ -388,21 +450,83 @@ _CHUNK_WRITE_WORKERS = 16
 SYNC_MANIFEST_MODE = os.environ.get("SYNC_MANIFEST_MODE", "generated")
 
 
+#: S3 Batch's ``MatchAnyPrefix`` list is kept short; a filter that needs more prefixes
+#: than this lists under the connector prefix alone (the processor filters the rest).
+_MAX_SCAN_PREFIXES = 10
+
+#: ``UserArguments`` has little room; a longer filter is not forwarded (the Worker still
+#: applies it, only the sync's skipped count is then less exact).
+_MAX_FILTER_ARG_CHARS = 1000
+
+
+def _scan_prefixes(prefix: str | None, prefix_filter: dict[str, Any] | None) -> list[str]:
+    """Key prefixes S3 Batch must list: where the connector's ``include`` patterns can match.
+
+    Each ``include`` pattern lists from its literal head (the text before its first
+    ``*``, ``?`` or ``[``), kept inside the connector ``prefix``. ``exclude`` patterns
+    never narrow a listing. Anything that cannot narrow safely (no include, a pattern
+    with no literal head, too many prefixes, none inside ``prefix``) lists the
+    connector ``prefix`` as before; the processor's filter is the exact check.
+    """
+    base = prefix or ""
+    wanted: list[str] = []
+    for pattern in (prefix_filter or {}).get("include") or []:
+        if not isinstance(pattern, str) or not pattern.strip():
+            continue
+        head = pattern
+        for i, ch in enumerate(pattern):
+            if ch in "*?[":
+                head = pattern[:i]
+                break
+        if not head:
+            return [base] if base else []
+        if head.startswith(base):
+            scoped = head
+        elif base.startswith(head):
+            scoped = base
+        else:
+            continue  # outside the connector prefix: matches nothing there
+        if scoped not in wanted:
+            wanted.append(scoped)
+    if not wanted or len(wanted) > _MAX_SCAN_PREFIXES:
+        return [base] if base else []
+    return wanted
+
+
+def _filter_user_argument(prefix_filter: dict[str, Any] | None) -> dict[str, str]:
+    text = _filter_argument(prefix_filter)
+    return {"prefixFilter": text} if text else {}
+
+
+def _filter_argument(prefix_filter: dict[str, Any] | None) -> str:
+    """The connector's filter as a compact JSON string for Batch ``UserArguments``."""
+    if not prefix_filter or not any(prefix_filter.get(k) for k in ("include", "exclude")):
+        return ""
+    import json  # noqa: PLC0415
+
+    text = json.dumps(
+        {k: prefix_filter.get(k) or [] for k in ("include", "exclude")},
+        separators=(",", ":"),
+    )
+    return text if len(text) <= _MAX_FILTER_ARG_CHARS else ""
+
+
 @tracer.capture_method
 def _generate_list_manifest(
     bucket_name: str,
     prefix: str | None,
     job_id: str,
     connector_id: str,
+    prefix_filter: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Enumerate the bucket (bounded, paginated) into chunk files and a manifest of chunks.
 
     Keys are written :data:`SYNC_CHUNK_SIZE` per chunk file, one object per line as
-    ``<URL-encoded key>\t<version id>``, at ``sync-manifests/{connector}/{job}/chunks/
+    ``<URL-encoded key>\t<version id>``, at ``connector-sync/sync-manifests/{connector}/{job}/chunks/
     NNNNNN.txt``. The version id is the object's CURRENT S3 version ("null" in an
     unversioned bucket). The S3 Batch Operations CSV manifest
     (``S3BatchOperations_CSV_20180820``) then has one ``Bucket,Key`` row per chunk,
-    naming the chunk file on the infrastructure bucket, so S3 Batch invokes the
+    naming the chunk file on the reports bucket, so S3 Batch invokes the
     processor once per chunk instead of once per object.
 
     Returns ``{key, etag, count, chunks, chunk_size}``. ``count == 0`` means an empty
@@ -422,8 +546,8 @@ def _generate_list_manifest(
         RuntimeError: If the infrastructure bucket is unset or the bucket exceeds the
             enumeration cap.
     """
-    if not INFRASTRUCTURE_BUCKET:
-        raise RuntimeError("INFRASTRUCTURE_BUCKET not configured")
+    if not REPORTS_BUCKET:
+        raise RuntimeError("REPORTS_BUCKET not configured")
 
     from concurrent.futures import ThreadPoolExecutor
     from urllib.parse import quote
@@ -445,6 +569,8 @@ def _generate_list_manifest(
             key = obj.get("Key", "")
             if not obj.get("IsLatest") or not key or key.endswith("/"):
                 continue
+            if not matches_prefix_filter(key, prefix_filter):
+                continue
             keys.append(f"{quote(key, safe='/')}\t{obj.get('VersionId') or 'null'}")
             if len(keys) > LIST_ENUMERATION_MAX_OBJECTS:
                 raise RuntimeError(
@@ -457,7 +583,7 @@ def _generate_list_manifest(
     if count == 0:
         return {"key": "", "etag": "", "count": 0, "chunks": 0, "chunk_size": SYNC_CHUNK_SIZE}
 
-    base = f"sync-manifests/{connector_id}/{job_id}"
+    base = manifest_base(connector_id, job_id)
     chunks = [
         (f"{base}/chunks/{n:06d}.txt", keys[i : i + SYNC_CHUNK_SIZE])
         for n, i in enumerate(range(0, count, SYNC_CHUNK_SIZE))
@@ -466,7 +592,7 @@ def _generate_list_manifest(
     def _put_chunk(item: tuple[str, list[str]]) -> None:
         chunk_key, chunk_keys = item
         s3_client.put_object(
-            Bucket=INFRASTRUCTURE_BUCKET,
+            Bucket=REPORTS_BUCKET,
             Key=chunk_key,
             Body=("\n".join(chunk_keys) + "\n").encode("utf-8"),
             ContentType="text/plain",
@@ -478,9 +604,9 @@ def _generate_list_manifest(
         list(pool.map(_put_chunk, chunks))
 
     manifest_key = f"{base}/manifest.csv"
-    manifest_body = "".join(f"{INFRASTRUCTURE_BUCKET},{chunk_key}\n" for chunk_key, _ in chunks)
+    manifest_body = "".join(f"{REPORTS_BUCKET},{chunk_key}\n" for chunk_key, _ in chunks)
     put = s3_client.put_object(
-        Bucket=INFRASTRUCTURE_BUCKET,
+        Bucket=REPORTS_BUCKET,
         Key=manifest_key,
         Body=manifest_body.encode("utf-8"),
         ContentType="text/csv",
@@ -513,6 +639,7 @@ def _create_batch_job(
     target_queue_url: str,
     import_history: bool = False,
     max_versions: int = 0,
+    prefix_filter: dict[str, Any] | None = None,
 ) -> str:
     """Create an S3 Batch Operations job from the LIST-built CSV manifest.
 
@@ -562,12 +689,13 @@ def _create_batch_job(
                         # up to the connector's retention.
                         "importHistory": "true" if import_history else "false",
                         "maxVersions": str(max_versions),
+                        **_filter_user_argument(prefix_filter),
                     },
                 }
             },
             Report={
-                "Bucket": f"arn:aws:s3:::{INFRASTRUCTURE_BUCKET}",
-                "Prefix": f"sync-reports/{connector_id}/{job_id}",
+                "Bucket": f"arn:aws:s3:::{REPORTS_BUCKET}",
+                "Prefix": report_prefix(connector_id, job_id),
                 "Format": "Report_CSV_20180820",
                 "Enabled": True,
                 "ReportScope": "FailedTasksOnly",
@@ -575,12 +703,12 @@ def _create_batch_job(
             Manifest={
                 "Spec": {
                     "Format": "S3BatchOperations_CSV_20180820",
-                    # Each row names a CHUNK FILE on the infrastructure bucket; the
+                    # Each row names a CHUNK FILE on the reports bucket; the
                     # objects' version ids are inside it, one per line.
                     "Fields": ["Bucket", "Key"],
                 },
                 "Location": {
-                    "ObjectArn": f"arn:aws:s3:::{INFRASTRUCTURE_BUCKET}/{manifest['key']}",
+                    "ObjectArn": f"arn:aws:s3:::{REPORTS_BUCKET}/{manifest['key']}",
                     "ETag": manifest["etag"],
                 },
             },
@@ -615,10 +743,12 @@ def _create_generated_batch_job(
     function_arn: str,
     import_history: bool = False,
     max_versions: int = 0,
+    prefix_filter: dict[str, Any] | None = None,
 ) -> str:
     """Create an S3 Batch Operations job that generates its own manifest.
 
-    Batch lists ``bucket_name`` (under ``prefix``) itself and invokes
+    Batch lists ``bucket_name`` (under ``prefix``, narrowed to the connector's
+    ``include`` patterns, see :func:`_scan_prefixes`) itself and invokes
     ``function_arn`` (this sync's intake function) once per object. The generated list is written next to the job's other artifacts
     (``EnableManifestOutput``) in S3 Inventory format, as the record of exactly what
     the sync covered. No size filter: it would drop real zero-byte files; folder
@@ -635,21 +765,22 @@ def _create_generated_batch_job(
         raise RuntimeError("ACCOUNT_ID not configured")
     if not BATCH_ROLE_ARN:
         raise RuntimeError("BATCH_ROLE_ARN not configured")
-    if not INFRASTRUCTURE_BUCKET:
-        raise RuntimeError("INFRASTRUCTURE_BUCKET not configured")
+    if not REPORTS_BUCKET:
+        raise RuntimeError("REPORTS_BUCKET not configured")
 
     generator: dict[str, Any] = {
         "SourceBucket": f"arn:aws:s3:::{bucket_name}",
         "EnableManifestOutput": True,
         "ManifestOutputLocation": {
-            "Bucket": f"arn:aws:s3:::{INFRASTRUCTURE_BUCKET}",
-            "ManifestPrefix": f"sync-manifests/{connector_id}/{job_id}/generated",
+            "Bucket": f"arn:aws:s3:::{REPORTS_BUCKET}",
+            "ManifestPrefix": f"{manifest_base(connector_id, job_id)}/generated",
             "ManifestFormat": "S3InventoryReport_CSV_20211130",
             "ManifestEncryption": {"SSES3": {}},
         },
     }
-    if prefix:
-        generator["Filter"] = {"KeyNameConstraint": {"MatchAnyPrefix": [prefix]}}
+    prefixes = _scan_prefixes(prefix, prefix_filter)
+    if prefixes:
+        generator["Filter"] = {"KeyNameConstraint": {"MatchAnyPrefix": prefixes}}
 
     try:
         response = s3control.create_job(
@@ -670,12 +801,13 @@ def _create_generated_batch_job(
                         # object's CURRENT version; the intake forwards it with these.
                         "importHistory": "true" if import_history else "false",
                         "maxVersions": str(max_versions),
+                        **_filter_user_argument(prefix_filter),
                     },
                 }
             },
             Report={
-                "Bucket": f"arn:aws:s3:::{INFRASTRUCTURE_BUCKET}",
-                "Prefix": f"sync-reports/{connector_id}/{job_id}",
+                "Bucket": f"arn:aws:s3:::{REPORTS_BUCKET}",
+                "Prefix": report_prefix(connector_id, job_id),
                 "Format": "Report_CSV_20180820",
                 "Enabled": True,
                 "ReportScope": "FailedTasksOnly",
@@ -740,7 +872,9 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
 
     # The connector's prefix (its declared ``config``) and its queue URL
     connector = _get_connector(connector_id, tenant_id)
-    prefix = ((connector or {}).get("config") or {}).get("prefix") or None
+    config = (connector or {}).get("config") or {}
+    prefix = config.get("prefix") or None
+    prefix_filter = config.get("prefixFilter") or None
     target_queue_url = connector.get("sqs_queue_url", "") if connector else ""
     # Platform-owned, beside the declared settings (asset versions).
     import_history = bool((connector or {}).get("import_history"))
@@ -762,6 +896,8 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
     try:
         if SYNC_MANIFEST_MODE == "generated":
             intake_name, intake_arn = _provision_intake(job_id, connector_id, tenant_id)
+            if not _sync_wanted(job_id, connector_id, tenant_id):
+                return _stop_unwanted_sync(job_id, intake_name)
             try:
                 batch_job_id = _create_generated_batch_job(
                     bucket_name=bucket_name,
@@ -773,21 +909,31 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
                     function_arn=intake_arn,
                     import_history=import_history,
                     max_versions=max_versions,
+                    prefix_filter=prefix_filter,
                 )
             except Exception:
                 # No job will ever call it: give the reservation back now.
                 sync_intake.delete(lambda_client, intake_name)
                 raise
-            repo.update_status(
-                job_id,
-                "processing",
-                status_message=f"S3 Batch job {batch_job_id} is listing and queueing objects",
-                metadata={
-                    "batch_job_id": batch_job_id,
-                    "manifest_mode": "generated",
-                    "intake_function": intake_name,
-                },
-            )
+            try:
+                repo.update_status(
+                    job_id,
+                    "processing",
+                    status_message=f"S3 Batch job {batch_job_id} is listing and queueing objects",
+                    metadata={
+                        "batch_job_id": batch_job_id,
+                        "manifest_mode": "generated",
+                        "intake_function": intake_name,
+                    },
+                    require_live=True,
+                )
+            except ClientError as err:
+                if err.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                    # The batch job runs but the job row does not name its function: undo.
+                    _stop_unwanted_sync(job_id, intake_name, batch_job_id)
+                    raise
+                # Erased or cancelled while the batch job was being created.
+                return _stop_unwanted_sync(job_id, intake_name, batch_job_id)
             logger.info(
                 "Sync engine complete — batch job submitted (generated manifest)",
                 extra={"job_id": job_id, "batch_job_id": batch_job_id},
@@ -797,7 +943,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
         # Enumerate the bucket scope into a Batch Operations CSV manifest
         # (bounded LIST — see _generate_list_manifest; checksums resolve per object in
         # the Worker via GetObjectAttributes → async awscrt streaming compute).
-        manifest = _generate_list_manifest(bucket_name, prefix, job_id, connector_id)
+        manifest = _generate_list_manifest(bucket_name, prefix, job_id, connector_id, prefix_filter)
         total_objects = manifest["count"]
 
         # Empty scope: nothing to reconcile. S3 Batch rejects an empty manifest, so
@@ -847,6 +993,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
             target_queue_url=target_queue_url,
             import_history=import_history,
             max_versions=max_versions,
+            prefix_filter=prefix_filter,
         )
 
         repo.update_status(
@@ -887,7 +1034,12 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
 
     except Exception as e:
         logger.exception("Sync engine failed")
-        repo.update_status(job_id, "failed", status_message=str(e))
+        try:
+            repo.update_status(job_id, "failed", status_message=str(e), require_live=True)
+        except ClientError as err:
+            if err.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            # The row is gone or cancelled (an erasure): do not write a stub row back.
         _release_connector_sync_lock(tenant_id, connector_id, f"Sync failed: {e!s}")
         _mark_sync_history_failed(tenant_id, connector_id, job_id)
         return {"status": "failed", "jobId": job_id, "error": str(e)}

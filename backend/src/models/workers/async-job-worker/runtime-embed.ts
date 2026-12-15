@@ -36,6 +36,7 @@ import {
   sagemakerAcceptanceOf,
   submitAsyncRequest,
   type SageMakerEndpointEntry,
+  failureLocationFor,
 } from "../../infra/drivers/sagemaker-async.js";
 import {
   getJobRouting,
@@ -215,9 +216,7 @@ function locationsFor(
     outputLocation:
       handle.outputS3Uri ||
       `${entry.outputPrefix.replace(/\/$/, "")}/${handle.invocationArn}.out`,
-    failureLocation: `${entry.failurePrefix.replace(/\/$/, "")}/${
-      assigned || `${handle.invocationArn}.out`
-    }`,
+    failureLocation: failureLocationFor(entry.failurePrefix, assigned || `${handle.invocationArn}.out`),
     resultPrefix: resultPrefixFor(entry, jobId),
     ...(entry.gateway ? { gateway: entry.gateway } : {}),
   };

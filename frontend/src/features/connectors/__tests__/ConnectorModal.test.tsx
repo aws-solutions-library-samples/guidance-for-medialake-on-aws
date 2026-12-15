@@ -220,6 +220,7 @@ describe('S3 4.0.0, rendered from its declaration', () => {
 
     expect(onCreate).toHaveBeenCalledTimes(1);
     expect(onCreate.mock.calls[0]![0]).toEqual({
+      idempotencyKey: expect.any(String),
       name: 'Media',
       description: undefined,
       connectorType: 's3',
@@ -312,6 +313,7 @@ describe('another type, rendered from its own declaration', () => {
     await user.click(create());
 
     expect(onCreate.mock.calls[0]![0]).toEqual({
+      idempotencyKey: expect.any(String),
       name: 'Newsroom',
       description: undefined,
       connectorType: 'feed',
@@ -359,6 +361,7 @@ describe('a live-source type (TAMS-like: poll, sources, read_range)', () => {
     await user.click(create());
 
     expect(onCreate.mock.calls[0]![0]).toEqual({
+      idempotencyKey: expect.any(String),
       name: 'Studio store',
       description: undefined,
       connectorType: 'tams',
@@ -528,4 +531,44 @@ describe('a refused create', () => {
     );
     expect(screen.getByTestId('connector-modal-review')).toBeInTheDocument();
   });
+});
+
+describe('the Idempotency-Key of a create', () => {
+  it('is one per wizard open and is the same on every send of that create', async () => {
+    const user = userEvent.setup();
+    const onCreate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('timed out'))
+      .mockResolvedValue(undefined);
+    renderWizard(onCreate);
+
+    await fillS3(user);
+    await user.click(next());
+    await user.click(create());
+    // The create failed (a timeout, say): pressing Create again sends the same key.
+    await user.click(await screen.findByTestId('connector-modal-create-btn'));
+
+    expect(onCreate).toHaveBeenCalledTimes(2);
+    const [first, second] = onCreate.mock.calls.map((call) => call[0].idempotencyKey);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+  }, 20_000);
+
+  it('is new for each open of the wizard', async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    renderWizard(onCreate);
+    await fillS3(user);
+    await user.click(next());
+    await user.click(create());
+    cleanup();
+
+    renderWizard(onCreate);
+    await fillS3(user);
+    await user.click(next());
+    await user.click(create());
+
+    const [first, second] = onCreate.mock.calls.map((call) => call[0].idempotencyKey);
+    expect(second).not.toBe(first);
+  }, 20_000);
 });

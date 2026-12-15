@@ -116,6 +116,11 @@ export type InvocationType =
      * `/segment`): submit, then poll, with a mask per instance found.
      */
     | 'image_segmentation'
+    /**
+     * Video or image super-resolution on a self-hosted SeedVR2 model (`seedvr-async` on SageMaker
+     * async, `/upscale`): submit, then poll, with an enlarged MP4 or PNG out.
+     */
+    | 'media_upscale'
     | 'image_generation'
     | 'image_process'
     /**

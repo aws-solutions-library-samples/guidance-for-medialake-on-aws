@@ -3,7 +3,7 @@
 This is the **single source of truth** for per-connector resource naming. The
 connector service creates its per-connector infrastructure (SQS ingestion queue,
 two DLQs, EventBridge rule, ingest Lambda, scoped IAM role, scheduled-sync
-schedule, CloudWatch alarms, and S3 Inventory config) at connector create/delete
+schedule and CloudWatch alarms) at connector create/delete
 time rather than at CDK deploy time. Every one of those names is derived here so
 the writer (``api/provisioner.py``), the reader (``api/metrics_gateway.py``), and
 and the cross-account rule provisioner (``infra/cross_account_connector.py``) can never
@@ -128,6 +128,18 @@ class ConnectorResourceNames:
         """Per-connector worker Lambda of a ``poll`` connector (no queue; Scheduler ticks it)."""
         return f"{self.base(connector_id)}-poll"
 
+    def worker_function(self, connector_id: str, name: str) -> str:
+        """An extra worker function a type declares: ``…-{short_id}-fn-{name}``."""
+        return f"{self.base(connector_id)}-fn-{name}"
+
+    def worker_function_queue(self, connector_id: str, name: str) -> str:
+        """The queue that feeds a declared worker function (same name as the function)."""
+        return f"{self.base(connector_id)}-fn-{name}"
+
+    def worker_function_dlq(self, connector_id: str, name: str) -> str:
+        """The dead-letter queue of a declared worker function's queue."""
+        return f"{self.base(connector_id)}-fn-{name}-dlq"
+
     def tick_schedule(self, connector_id: str) -> str:
         """EventBridge Scheduler schedule that ticks a ``poll`` connector's worker."""
         return f"{self.base(connector_id)}-tick"
@@ -168,10 +180,6 @@ class ConnectorResourceNames:
     def scheduled_sync(self, connector_id: str) -> str:
         """EventBridge Scheduler schedule name for full sync."""
         return f"{self.base(connector_id)}-sync"
-
-    def inventory_config(self, connector_id: str) -> str:
-        """S3 Inventory configuration id."""
-        return f"{self.base(connector_id)}-inventory"
 
     def error_alarm(self, connector_id: str) -> str:
         """CloudWatch alarm name for ingest Lambda errors."""

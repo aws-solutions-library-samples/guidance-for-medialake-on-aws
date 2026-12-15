@@ -31,6 +31,7 @@ import {
 import { useI18n } from '@/i18n';
 import { useApiError } from '@/shared/api';
 import { logger } from '@/utils/logger';
+import { formatDateTime } from '@/shared/utils';
 import { useExecutions } from '@/features/pipelines';
 import { useDeploymentActions } from '../store';
 import { useCreateDraft, useTestDraft } from '../api/draftHooks';
@@ -121,11 +122,16 @@ export const TestPipelineDialog = memo(function TestPipelineDialog({
 
   const pastRunOptions = useMemo(() => {
     const items = Array.isArray(pastExecutions) ? pastExecutions : [];
+    // The same date and status wording as the rest of the app, not the raw
+    // ISO timestamp and lower-case status token.
     return items.map((e) => ({
       id: e.executionId,
-      label: `${e.startTime ?? e.executionId} — ${e.status}`,
+      label: `${(e.startTime && formatDateTime(e.startTime)) || e.executionId} — ${t(
+        `PIPELINES.EXECUTIONS.STATUS.${String(e.status ?? '').toUpperCase()}`,
+        { defaultValue: e.status }
+      )}`,
     }));
-  }, [pastExecutions]);
+  }, [pastExecutions, t]);
 
   const reset = useCallback(() => {
     setInputMode('custom');

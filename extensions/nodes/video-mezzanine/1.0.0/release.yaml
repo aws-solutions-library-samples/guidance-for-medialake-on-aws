@@ -1,0 +1,12 @@
+api_version: medialake.release/v1
+released_at: 2026-12-11
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Transcodes a video MediaConvert cannot read to an Apple ProRes .mov with
+  24-bit PCM audio (ProRes 422 by default), streaming the source from S3 into ffmpeg's prores_ks encoder. Verified
+  on a dev deployment that MediaConvert refuses FFV1 (MKV and AVI), FFVHuff, UT Video,
+  MagicYUV, Snow, ZMBV and ProRes in Matroska; the Default Video Pipeline routes those here.
+  The mezzanine is written to the step folder, tagged to expire after two days, for the
+  pipeline to copy and register as master/mezzanine.

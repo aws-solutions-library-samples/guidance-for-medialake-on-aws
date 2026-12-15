@@ -1,7 +1,7 @@
 # ASR baseline — what this is, and what it is not
 
 **Label: `whisper-small int8 greedy` (arm64 Lambda, `ORT_ENABLE_BASIC`).** Any figure taken
-from here must carry that label. Phase 2's gate is a "measurable WER advantage on
+from here must carry that label. The lyrics-quality gate is a "measurable WER advantage on
 lyrics" for MM-ALT, and beating a quantised greedy baseline is a weaker claim than beating
 an fp32 beam-search one — a gate that does not say which it cleared is not a gate.
 
@@ -19,7 +19,7 @@ remember.
 
 | `referenceKind` | What it gives you | What it does NOT give you |
 |---|---|---|
-| `ground_truth` | A real WER. The Phase-2 gate input. | — |
+| `ground_truth` | A real WER. The quality-gate input. | — |
 | `machine_pin` | A regression detector: any non-zero distance means the decode moved. | Any quality signal at all. The model is grading itself. |
 
 **Getting ground truth is a procurement decision, not a coding task** — licensed lyrics or

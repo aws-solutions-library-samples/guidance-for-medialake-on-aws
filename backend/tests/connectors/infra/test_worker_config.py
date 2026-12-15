@@ -222,3 +222,30 @@ class TestHooksVariables:
 
         client = _client(self.CURRENT)
         assert worker_variables(ITEM, lambda_client_resolver=lambda item: client) == self.CURRENT
+
+
+def test_a_settings_push_keeps_the_copy_target_and_the_queue_url():
+    """A copying type's worker reads where to write from its environment; a settings push
+    merges into what Lambda reports and never rebuilds it."""
+    target = {
+        "COPY_TARGET_BUCKET": "target-bucket",
+        "COPY_TARGET_PREFIX": "shared/t-1/box/c1/",
+        "COPY_QUEUE_URL": "https://sqs.example/copy",
+    }
+    client = _client({"CONNECTOR_ID": "c-1", "CONNECTOR_CONFIG": "{}", **target})
+    push_worker_config(
+        ITEM, {"pollIntervalMinutes": 5}, lambda_client_resolver=lambda _item: client
+    )
+    written = client.update_function_configuration.call_args.kwargs["Environment"]["Variables"]
+    assert {k: written[k] for k in target} == target
+    assert written["CONNECTOR_CONFIG"] == '{"pollIntervalMinutes":5}'
+
+
+def test_a_variables_only_push_keeps_the_copy_target_too():
+    target = {"COPY_TARGET_BUCKET": "target-bucket", "COPY_TARGET_PREFIX": "p/"}
+    client = _client({"CONNECTOR_ID": "c-1", **target})
+    push_worker_config(
+        ITEM, None, lambda_client_resolver=lambda _item: client, set_variables={"X": "1"}
+    )
+    written = client.update_function_configuration.call_args.kwargs["Environment"]["Variables"]
+    assert {k: written[k] for k in target} == target and written["X"] == "1"

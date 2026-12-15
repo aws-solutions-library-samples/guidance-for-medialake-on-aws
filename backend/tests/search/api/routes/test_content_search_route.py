@@ -644,6 +644,16 @@ class TestNoProfileMeansNoGuessing:
         data = _body(app.resolve(_api_event("GET", "/search/capabilities"), None))["data"]
         assert data["facets"] == [{"fieldId": TAGS, "control": "multiselect", "label": "Tags"}]
 
+    def test_capabilities_names_each_sort_by_its_binding(self, wired):
+        """A sort menu built from the minted id read "Fld system asset title"."""
+        from domain.profile import SortBinding
+        from handler import app
+
+        store, _gateway = wired
+        store.list_profiles.return_value = [_profile(sorts=(SortBinding(field_id=TITLE),))]
+        data = _body(app.resolve(_api_event("GET", "/search/capabilities"), None))["data"]
+        assert data["sorts"] == [{"fieldId": TITLE, "defaultOrder": "desc", "label": "Title"}]
+
     def test_capabilities_reports_the_targeted_kinds(self, wired):
         """The client renders a heterogeneous list, so it needs to know which
         renderers it needs BEFORE the first page — inferring them from whatever page 1

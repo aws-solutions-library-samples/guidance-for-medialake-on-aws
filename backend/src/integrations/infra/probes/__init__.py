@@ -12,9 +12,10 @@ falling back to the default probe.
 from __future__ import annotations
 
 from domain.probes import ConnectionProbe, ProbeRegistry
+from infra.probes.box import BoxProbe
 from infra.probes.tams import TamsProbe
 
-PROBES: tuple[ConnectionProbe, ...] = (TamsProbe(),)
+PROBES: tuple[ConnectionProbe, ...] = (TamsProbe(), BoxProbe())
 
 
 def build_registry() -> ProbeRegistry:

@@ -46,6 +46,7 @@ import type {
   RuntimeInstallation,
 } from '../types';
 import { HuggingFaceTrustBadge } from './HuggingFaceProviderCard';
+import { LicenseLabel } from './LicenseLabel';
 import { PackageModels } from './PackageModels';
 import { RuntimePlacement } from './RuntimePlacement';
 
@@ -54,11 +55,13 @@ const COMMIT = /^[0-9a-f]{40}$/;
 /** The import profiles; the server checks the repository fits the chosen one. */
 const IMPORT_PROFILES = [
   'diffusers-async',
+  'diffusers-video-async',
   'tei-async',
   'onnx-asr-lambda',
   'onnx-vision-lambda',
   'vllm-async',
   'sam-async',
+  'seedvr-async',
 ] as const;
 
 type TrustFilter = 'all' | 'tested' | 'reviewed';
@@ -297,7 +300,16 @@ function ConfirmDialog({ flow, onClose }: { flow: Flow; onClose: () => void }) {
             <dt className="text-[var(--color-text-secondary)]">
               {t('AI_MODELS.SELF_HOSTED.LICENSE')}
             </dt>
-            <dd>{p.result.license ?? flow.entry?.license ?? '—'}</dd>
+            <dd>
+              {(p.result.license ?? flow.entry?.license) ? (
+                <LicenseLabel
+                  license={(p.result.license ?? flow.entry?.license) as string}
+                  info={flow.entry?.licenseInfo}
+                />
+              ) : (
+                '—'
+              )}
+            </dd>
             {isLambda ? (
               <>
                 <dt className="text-[var(--color-text-secondary)]">
@@ -759,7 +771,8 @@ function CatalogSection({
               <div className="truncate text-sm font-medium">{e.repo}</div>
               <div className="text-xs text-[var(--color-text-secondary)]">
                 {t(`AI_MODELS.SELF_HOSTED.TASK_${e.task.toUpperCase().replace(/-/g, '_')}`)} ·{' '}
-                {e.license} · {formatBytes(e.sizeBytes)} · {runtimeLabel(t, e)}
+                <LicenseLabel license={e.license} info={e.licenseInfo} /> ·{' '}
+                {formatBytes(e.sizeBytes)} · {runtimeLabel(t, e)}
               </div>
             </div>
             <HuggingFaceTrustBadge trust={e.trust} />

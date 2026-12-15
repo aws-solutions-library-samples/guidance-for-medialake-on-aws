@@ -18,20 +18,24 @@ from pathlib import Path
 from aws_cdk import CfnOutput, RemovalPolicy, Stack
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_ec2 as ec2
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_s3 as s3
+from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_s3_deployment as s3_deploy
 from aws_cdk import aws_ssm as ssm
 
 from config import ConfigManager
+from constants import ArtifactsBucket, SSMPaths
 from constants import NodesService as NodesConst
 from constants import OpenSearch as OsConst
-from constants import ResourceNames, SSMPaths
 from constructs._cdk import Construct
 from constructs.compute.api_lambda import ApiLambdaConstruct
 from constructs.compute.opensearch_client_layer import OpenSearchClientLayerConstruct
 from constructs.compute.python_lambda import PythonLambdaConstruct
+from constructs.compute.service_caller_tags import SERVICE_CALLER_TAG
 from constructs.core import core_vpc_subnet_attributes, import_observability
 from constructs.core.role_import import import_same_account_role
+from constructs.data.artifacts_bucket import ArtifactsBucketConstruct
 from constructs.data.tables import DynamoDBTable, DynamoDBTableProps
 from constructs.domain.nodes_service import NodesService, NodesServiceProps
 from constructs.edge.rest_api import BaseApiGateway
@@ -343,34 +347,73 @@ class NodesServiceStack(Stack):
         )
         return table_construct.table
 
-    def _create_content_bucket(self) -> tuple[s3.Bucket, s3_deploy.BucketDeployment]:
-        """Create the content bucket and upload ``extensions/nodes/`` manifests.
+    def _create_content_deployment_role(self, bucket: s3.IBucket) -> iam.IRole:
+        """The BucketDeployment handler's role, held to the ``nodes-content/`` prefix.
+
+        CDK's default grants the handler read and write on the whole destination bucket.
+        On the shared artifacts bucket that would let a manifest deploy touch layers,
+        connectors and node Lambda bundles, so the role is built here and handed over
+        immutable: CDK's whole-bucket grant then has no role to attach to.
+        """
+        role = iam.Role(
+            self,
+            "ContentDeploymentRole",
+            assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
+            managed_policies=[
+                iam.ManagedPolicy.from_aws_managed_policy_name(
+                    "service-role/AWSLambdaBasicExecutionRole"
+                )
+            ],
+        )
+        # The tagging aspect skips a role it cannot reach through the function (this one is
+        # handed to the handler as an immutable import), and the default role it replaces
+        # was tagged like every other Lambda role.
+        role.node.default_child.tags.set_tag(SERVICE_CALLER_TAG, "true")
+        prefix = ArtifactsBucket.NODES_CONTENT_PREFIX
+        role.add_to_policy(
+            iam.PolicyStatement(
+                actions=["s3:GetObject*", "s3:PutObject", "s3:DeleteObject*", "s3:Abort*"],
+                resources=[bucket.arn_for_objects(f"{prefix}*")],
+            )
+        )
+        role.add_to_policy(
+            iam.PolicyStatement(
+                actions=["s3:ListBucket"],
+                resources=[bucket.bucket_arn],
+                conditions={"StringLike": {"s3:prefix": [f"{prefix}*"]}},
+            )
+        )
+        self._content_deployment_role = role
+        return iam.Role.from_role_arn(
+            self, "ContentDeploymentRoleImport", role.role_arn, mutable=False
+        )
+
+    def _content_source(self, construct_id: str, path: str, **asset_options) -> s3_deploy.ISource:
+        """A deployment source whose asset the (immutable) handler role can still read."""
+        asset = s3_assets.Asset(self, construct_id, path=path, **asset_options)
+        asset.grant_read(self._content_deployment_role)
+        return s3_deploy.Source.bucket(asset.bucket, asset.s3_object_key)
+
+    def _create_content_bucket(self) -> tuple[s3.IBucket, s3_deploy.BucketDeployment]:
+        """Upload ``extensions/nodes/`` and ``extensions/blocks/`` under ``nodes-content/``.
+
+        The bucket is the shared ``artifacts`` bucket (CoreStack), found by name. Every
+        deployment prunes, so each one's ``destination_key_prefix`` must stay strictly
+        under ``nodes-content/``: a prune deletes whatever else sits under its prefix.
 
         Returns:
             Tuple of (bucket, deployment) so callers can add dependencies
             on the deployment.
         """
-        destroy = self._props.removal_policy == RemovalPolicy.DESTROY
-
-        bucket = s3.Bucket(
+        bucket = ArtifactsBucketConstruct.from_name(
             self,
-            "NodesContentBucket",
-            bucket_name=ResourceNames.bucket_name(
-                "nodes-content",
-                self._props.environment,
-                self._props.resource_prefix,
-                account_id=self.account,
-                region=self.region,
-            ),
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            versioned=False,
-            removal_policy=self._props.removal_policy,
-            auto_delete_objects=destroy,
+            "ArtifactsBucket",
+            self._props.environment,
+            self._props.resource_prefix,
         )
+        deployment_role = self._create_content_deployment_role(bucket)
 
-        # Upload `extensions/nodes/` -> `nodes/` in the bucket. Source path
+        # Upload `extensions/nodes/` -> `nodes-content/nodes/` in the bucket. Source path
         # is resolved relative to the repo root (stacks/ -> infra/ -> repo).
         repo_root = Path(__file__).resolve().parents[2]
         source_dir = repo_root / "extensions" / "nodes"
@@ -400,7 +443,8 @@ class NodesServiceStack(Stack):
             self,
             "NodesContentDeployment",
             sources=[
-                s3_deploy.Source.asset(
+                self._content_source(
+                    "NodesContentAsset",
                     str(source_dir),
                     exclude=[
                         "**/node_modules",
@@ -415,23 +459,39 @@ class NodesServiceStack(Stack):
             ],
             destination_bucket=bucket,
             destination_key_prefix=NodesConst.CONTENT_PREFIX.rstrip("/"),
+            role=deployment_role,
             prune=True,
-            retain_on_delete=False,
+            # True, so the handler never runs `s3 rm` on a destination it no longer
+            # writes to. With False, an update that moves the destination removes the
+            # old one first, using this role. The content moved here from the stack's
+            # former own bucket, which this role cannot list, so that removal failed
+            # the update and then its rollback. The former bucket empties itself when
+            # the stack drops it, and `prune` still removes stale files under the
+            # current prefix on every sync. When this stack is deleted the files stay
+            # under `nodes-content/` until the artifacts bucket, which is deleted with
+            # its objects, goes with CoreStack.
+            retain_on_delete=True,
             # Headroom over the 128 MB default so larger node sets sync
             # reliably (defense-in-depth alongside the excludes above).
             memory_limit=512,
         )
+        # The handler role is imported immutable, so CDK does not order the deployment
+        # after the role's policy; without this edge the sync can start before it attaches.
+        deployment.node.add_dependency(self._content_deployment_role)
 
         if blocks_dir.is_dir():
-            s3_deploy.BucketDeployment(
+            blocks_deployment = s3_deploy.BucketDeployment(
                 self,
                 "BlocksContentDeployment",
-                sources=[s3_deploy.Source.asset(str(blocks_dir))],
+                sources=[self._content_source("BlocksContentAsset", str(blocks_dir))],
                 destination_bucket=bucket,
                 destination_key_prefix=NodesConst.BLOCKS_PREFIX.rstrip("/"),
+                role=deployment_role,
                 prune=True,
-                retain_on_delete=False,
+                # See the nodes deployment above.
+                retain_on_delete=True,
             )
+            blocks_deployment.node.add_dependency(self._content_deployment_role)
 
         # Compute a content hash so the seeder custom resource re-runs
         # whenever the catalog inputs change. It covers the build manifest

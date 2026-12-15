@@ -177,6 +177,7 @@ def signals_from(entity_type_id: str, inputs: Any) -> Any:
         relationship_types=inputs.relationship_types,
         relationship_catalog_authoritative=inputs.relationship_catalog_authoritative,
         asset_predicate_fields=inputs.asset_predicate_fields,
+        geo_types=getattr(inputs, "geo_types", None),
     )
 
 

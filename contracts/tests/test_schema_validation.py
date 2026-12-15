@@ -38,12 +38,41 @@ EXPECTED_ERROR_CLASSES = {
 }
 
 EXPECTED_CONSUMERS = {
+    # The integrations token refresh worker produces IntegrationAuthorizationLost; its
+    # suite validates the event it builds, so a schema edit re-runs it.
+    "integrations-token-refresh-producer",
+    # The connectors domain reads that event to show 'reconnect' on the connectors that
+    # use the integration; its suite reads the contract's valid fixture.
+    "connectors-integration-authorization-consumer",
+    # The notifications domain reads IntegrationReconnectRequired (the connectors worker
+    # publishes it) and tells the tenant's administrators; its suite reads the valid fixture.
+    "notifications-integration-authorization-bridge",
     # The connectors domain produces the connector lifecycle events; its suite builds
     # each one as the API records it and validates it, so a schema edit re-runs it.
     "connectors-lifecycle-producer",
     # The assets domain projects those events into its storage roots; its suite reads
     # schema-valid samples, so a schema edit re-runs it.
     "assets-storage-root-projection",
+    # Collections redesign event consumers and producers (T0.2).
+    "collections-event-relay",
+    "collections-saved-match-consumer",
+    "collections-path-rewrite",
+    "collections-lifecycle-consumers",
+    "collections-erasure-sweeper",
+    "auth-collection-access-projection",
+    "auth-projection-erasure",
+    "search-saved-match-erasure",
+    "websocket-collection-realtime",
+    "notifications-collection-grants",
+    "audit-collection-events",
+    "assets-collection-ids",
+    "entities-collection-ids",
+    "pipelines-collection-triggers",
+    "search-saved-match-worker",
+    "search-saved-match-backfill-worker",
+    "assets-document-events-producer",
+    "entities-document-events-producer",
+    "tenants-users-teams-lifecycle-producers",
     "node-middleware-python",
     "node-middleware-js",
     "entities-projector",
@@ -74,6 +103,7 @@ EXPECTED_CONSUMERS = {
     # Its producer (the webhooks ingress) and consumer (the TAMS worker's notify) are
     # checked against one schema, so neither can drift from the other.
     "connector-notification-contract",
+    "box-notification-contract",
     # Its producer: the webhooks ingress's connector branch, driven with one store
     # delivery per subscribed event and validated against that schema.
     "webhooks-connector-ingress",
@@ -95,7 +125,7 @@ EXPECTED_CONSUMERS = {
     "auth-run-auth-projection",
     "agents-cross-domain-reads",
     "agents-prompt-projection",
-    # The canonical speech-transcript.v1 document (self-hosted speech models, phase 1).
+    # The canonical speech-transcript.v1 document (self-hosted speech models).
     # Written by the MOSS serving container (one window) and rewritten by the two
     # stitch/link nodes (asset-wide); both nodes validate it with the contract's own
     # validate.py. Registering the nodes here runs their suites when the contract changes.
@@ -107,10 +137,16 @@ EXPECTED_CONSUMERS = {
     # The indexes content-index reconciler routes block publishes and tenant lifecycle
     # events into per-family FIFO runs (spec schema-single-version, design 7.4).
     "indexes-content-index-reconcile",
+    "assets-tenant-erasure",
+    "config-tenant-erasure",
+    "connectors-tenant-erasure",
+    "permissions-tenant-erasure",
+    "notifications-tenant-erasure",
     "tenants-activate-tenant",
     "entities-project-schema-types",
     "config-project-binding-revision",
     "search-derive-bindings",
+    "search-reregister-saved-matches",
     # The platform reference (segments plan): three implementations of $defs/ref and
     # its canonical key, each asserting events/fixtures/ref-key.golden.json, so a vector
     # or $def change re-runs all three and a cross-language drift fails on the side that
@@ -126,6 +162,7 @@ EXPECTED_CONSUMERS = {
     "entities-read-plane",
     "entities-activity-purge",
     "assets-entity-link-indexers",
+    "assets-source-copy-tags",
     # The identity proposal outbox: the reviews worker turns each
     # IdentityProposalOpened / Closed / ApplyFailed into the tenant's review item.
     "reviews-identity-proposal-events",

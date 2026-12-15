@@ -1,0 +1,92 @@
+{
+  "description": "Links a cut to the source clips it was made from: reads the CMX3600 edit decision list named in the run form, finds each event's source asset by clip name, file name or reel, and makes the cut's DERIVED_FROM edges from that list exactly the sources it names, each carrying the events that use it. Names no single asset carries are reported, never guessed.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {"x": 0, "y": 200},
+      "configuration": {
+        "accepts": ["video"],
+        "fan_out_modes": ["per_asset"],
+        "trigger_form": [
+          {
+            "name": "edlAssetId",
+            "type": "text",
+            "label": "EDL asset id",
+            "required": true,
+            "description": "The CMX3600 edit decision list this cut was conformed from."
+          },
+          {
+            "name": "frameRate",
+            "type": "select",
+            "label": "Frame rate",
+            "required": true,
+            "defaultValue": "24",
+            "options": [
+              {"value": "23.976", "label": "23.976"},
+              {"value": "24", "label": "24"},
+              {"value": "25", "label": "25"},
+              {"value": "29.97", "label": "29.97"},
+              {"value": "30", "label": "30"},
+              {"value": "48", "label": "48"},
+              {"value": "50", "label": "50"},
+              {"value": "59.94", "label": "59.94"},
+              {"value": "60", "label": "60"}
+            ],
+            "description": "The rate the list's timecode counts at. Drop frame is read from the list itself."
+          },
+          {
+            "name": "recordStart",
+            "type": "text",
+            "label": "Cut start timecode",
+            "required": false,
+            "description": "Optional. The record timecode of the cut's first frame, such as 01:00:00:00. Blank uses the list's earliest event."
+          }
+        ],
+        "payload": {},
+        "label": "Import Edit Decision List"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_edl",
+      "nodeType": "edl-parse",
+      "alias": "edl_parse",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {"x": 300, "y": 200},
+      "configuration": {
+        "asset_id": "{{nodes.manual_trigger.output.asset_id}}",
+        "edl_asset_id": "{{nodes.manual_trigger.output.params.edlAssetId}}",
+        "frame_rate": "{{nodes.manual_trigger.output.params.frameRate}}",
+        "record_start": "{{nodes.manual_trigger.output.params.recordStart}}",
+        "write_mode": "write",
+        "label": "Read Edit Decision List"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_edl",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_edl",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 3,
+    "timeout": 900,
+    "maxConcurrentExecutions": 5
+  },
+  "variables": null
+}

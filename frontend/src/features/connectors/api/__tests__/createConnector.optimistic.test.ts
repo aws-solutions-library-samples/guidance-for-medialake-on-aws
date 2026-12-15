@@ -25,7 +25,12 @@ vi.mock('@/utils/logger', () => ({
 }));
 
 import { api } from '@/shared/api/apiClient';
-import { useCreateConnector, useUpdateConnector, connectorKeys } from '@/features/connectors/api';
+import {
+  useCreateConnector,
+  useProvisionConnector,
+  useUpdateConnector,
+  connectorKeys,
+} from '@/features/connectors/api';
 import type {
   Connector,
   ConnectorFilters,
@@ -91,7 +96,9 @@ describe('useCreateConnector (factory) — optimistic insert', () => {
       await result.current.mutateAsync(input);
     });
 
-    expect(api.post).toHaveBeenCalledWith('connectors', input);
+    expect(api.post).toHaveBeenCalledWith('connectors', input, {
+      headers: { 'Idempotency-Key': expect.any(String) },
+    });
   });
 
   it('inserts the authoritative connector at the top of the list immediately', async () => {
@@ -209,5 +216,136 @@ describe('useUpdateConnector — the settings patch applied as the server applie
 
     expect(queryClient.getQueryData(connectorKeys.detail('c1'))).toEqual(before);
     expect(queryClient.getQueryData(flatKey)).toEqual([before]);
+  });
+});
+
+describe('useCreateConnector — asynchronous create', () => {
+  const provisioningConnector = (): Connector => ({
+    ...makeConnector('c9', 'New Connector'),
+    status: 'provisioning',
+    provisioning: { state: 'running', step: 1, totalSteps: 9, stepKey: 'record' },
+  });
+
+  it('sends the wizard key as the Idempotency-Key header, not in the body', async () => {
+    queryClient.setQueryData(flatKey, []);
+    vi.mocked(api.post).mockResolvedValue({ data: provisioningConnector() } as never);
+
+    const { result } = renderHook(() => useCreateConnector(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ ...input, idempotencyKey: 'key-1' });
+    });
+
+    expect(api.post).toHaveBeenCalledWith('connectors', input, {
+      headers: { 'Idempotency-Key': 'key-1' },
+    });
+  });
+
+  it('takes the 202 answer as accepted: the provisioning connector lands in the caches', async () => {
+    queryClient.setQueryData(flatKey, []);
+    vi.mocked(api.post).mockResolvedValue({ data: provisioningConnector() } as never);
+
+    const { result } = renderHook(() => useCreateConnector(), { wrapper });
+    let created: Connector | undefined;
+    await act(async () => {
+      created = await result.current.mutateAsync({ ...input, idempotencyKey: 'key-1' });
+    });
+
+    expect(created?.status).toBe('provisioning');
+    expect(
+      queryClient.getQueryData<Connector>(connectorKeys.detail('c9'))?.provisioning?.step
+    ).toBe(1);
+    expect((queryClient.getQueryData(flatKey) as Connector[]).map((c) => c.connectorId)).toEqual([
+      'c9',
+    ]);
+  });
+
+  it.each([
+    ['a timeout', { status: 408, code: 'TIMEOUT' }],
+    ['a gateway timeout', { status: 504, code: 'INTERNAL_ERROR' }],
+    ['a network failure', { status: 0, code: 'NETWORK_ERROR' }],
+  ])('reads the list after %s and answers with the connector it finds', async (_name, failure) => {
+    const { ApiError } = await import('@/shared/api');
+    vi.mocked(api.post).mockRejectedValue(
+      new ApiError({
+        status: failure.status,
+        error: {
+          code: failure.code,
+          message: 'x',
+          correlationId: 'c',
+          timestamp: new Date().toISOString(),
+        },
+      })
+    );
+    const existing = { ...provisioningConnector(), createdAt: new Date().toISOString() };
+    vi.mocked(api.get).mockResolvedValue({
+      data: { items: [makeConnector('c1'), existing] },
+    } as never);
+
+    const { result } = renderHook(() => useCreateConnector(), { wrapper });
+    let created: Connector | undefined;
+    await act(async () => {
+      created = await result.current.mutateAsync({ ...input, idempotencyKey: 'key-1' });
+    });
+
+    expect(created?.connectorId).toBe('c9');
+    // One send only: the create is never repeated on its own.
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledWith('connectors', { suppressGlobalError: true });
+  });
+
+  it('fails when the list holds no such connector, and keeps a 4xx a failure without reading', async () => {
+    const { ApiError } = await import('@/shared/api');
+    const failure = (status: number, code: string) =>
+      new ApiError({
+        status,
+        error: { code, message: 'x', correlationId: 'c', timestamp: new Date().toISOString() },
+      });
+
+    vi.mocked(api.post).mockRejectedValue(failure(504, 'INTERNAL_ERROR'));
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [makeConnector('c1')] } } as never);
+    const { result } = renderHook(() => useCreateConnector(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(input)).rejects.toThrow();
+    });
+    expect(api.get).toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.get).mockClear();
+    vi.mocked(api.post).mockRejectedValue(failure(409, 'COPY_TARGET_OVERLAP'));
+    await act(async () => {
+      await expect(result.current.mutateAsync(input)).rejects.toMatchObject({
+        code: 'COPY_TARGET_OVERLAP',
+      });
+    });
+    expect(api.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('useProvisionConnector', () => {
+  it('posts to /provision and puts the answer, back in provisioning, into the caches', async () => {
+    queryClient.setQueryData(flatKey, [{ ...makeConnector('c1'), status: 'error' }]);
+    queryClient.setQueryData(connectorKeys.detail('c1'), {
+      ...makeConnector('c1'),
+      status: 'error',
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      data: {
+        ...makeConnector('c1'),
+        status: 'provisioning',
+        provisioning: { state: 'running', step: 1, totalSteps: 9 },
+      },
+    } as never);
+
+    const { result } = renderHook(() => useProvisionConnector(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync('c1');
+    });
+
+    expect(api.post).toHaveBeenCalledWith('connectors/c1/provision');
+    expect(queryClient.getQueryData<Connector>(connectorKeys.detail('c1'))?.status).toBe(
+      'provisioning'
+    );
+    expect((queryClient.getQueryData(flatKey) as Connector[])[0].provisioning?.state).toBe(
+      'running'
+    );
   });
 });

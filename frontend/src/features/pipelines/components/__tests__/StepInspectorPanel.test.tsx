@@ -27,6 +27,21 @@ vi.mock('../StepInspector', () => ({
   },
 }));
 
+// The real picker is a select; here it is one button that picks the FIRST attempt.
+vi.mock('../AttemptPicker', () => ({
+  AttemptPicker: (props: {
+    attempts?: Array<{ attempt: number }>;
+    onChange: (attempt: number) => void;
+  }) =>
+    props.attempts && props.attempts.length > 1 ? (
+      <button
+        type="button"
+        data-testid="pick-first-attempt"
+        onClick={() => props.onChange(props.attempts![0].attempt)}
+      />
+    ) : null,
+}));
+
 import { StepInspectorPanel } from '../StepInspectorPanel';
 
 const STEP = { stepName: 'StepA', attempt: 0, status: 'succeeded' as const };
@@ -79,6 +94,36 @@ describe('StepInspectorPanel', () => {
 
     await userEvent.click(screen.getByTestId('inspect-step-button'));
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('inspects the latest attempt until the reader picks an earlier one', async () => {
+    const step = {
+      ...STEP,
+      attempt: 1,
+      attempts: [
+        { attempt: 0, status: 'failed' as const },
+        { attempt: 1, status: 'succeeded' as const },
+      ],
+    };
+    renderPanel({ step, defaultOpen: true });
+    expect(inspectorMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ step: expect.objectContaining({ attempt: 1 }) })
+    );
+
+    await userEvent.click(screen.getByTestId('pick-first-attempt'));
+    // The earlier attempt's own status goes with it: its logs are tailed or not
+    // by what THAT attempt was doing.
+    expect(inspectorMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        step: expect.objectContaining({ attempt: 0, status: 'failed' }),
+      })
+    );
+  });
+
+  it('passes the way to another step through to the inspector', () => {
+    const onSelectStep = vi.fn();
+    renderPanel({ defaultOpen: true, onSelectStep });
+    expect(inspectorMock).toHaveBeenCalledWith(expect.objectContaining({ onSelectStep }));
   });
 
   it('exposes the expanded state for assistive tech', async () => {

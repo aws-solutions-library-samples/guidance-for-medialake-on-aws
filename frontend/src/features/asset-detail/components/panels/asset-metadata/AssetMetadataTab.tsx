@@ -17,7 +17,7 @@ import {
 } from '@/shared/components/panel';
 import { formatDate } from '@/shared/utils';
 import { useConnector } from '@/features/connectors/api';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { useAssetMetadataRead } from '../../../api/metadata';
 import { useNamespaceCatalog } from '../../../api/namespace-catalog';
 import { GeneratedByCard } from './GeneratedByCard';

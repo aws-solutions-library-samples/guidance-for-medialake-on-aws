@@ -2,9 +2,9 @@
 
 `agent-workflow` · latest **1.0.0** · runs as `agentcore`
 
-> Run a multi-step AI agent workflow (Phase 3 — placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships.
+> Run a multi-step AI agent workflow (placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships.
 
-Run a multi-step AI agent workflow (Phase 3 — placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships.
+Run a multi-step AI agent workflow (placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships.
 
 ## Inputs
 
@@ -30,7 +30,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 
 | Version | Released | Change | Notes |
 |---|---|---|---|
-| `1.0.0` | 2026-11-30 | feature | Initial release. Run a multi-step AI agent workflow (Phase 3 — placeholder only). Reserved |
+| `1.0.0` | 2026-11-30 | feature | Initial release. Run a multi-step AI agent workflow (placeholder only). Reserved |
 
 ---
 

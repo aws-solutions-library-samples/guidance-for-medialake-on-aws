@@ -185,3 +185,111 @@ class TestListRelationshipTypes:
         assert response["statusCode"] == 200
         items = json.loads(response["body"])["data"]["items"]
         assert items == []
+
+    @patch("routes.list_relationship_types._repository")
+    @patch("routes.list_relationship_types.get_current_context")
+    def test_endpoint_pairs_reach_the_wire_in_camel_case(self, mock_ctx, mock_repo, lambda_context):
+        """`endpointPairs[]` is `{source, target, edgeValues}` — camelCase like every other
+        key on the wire. Found live: the pair key arrived as `edge_values` because the route
+        skips the recursive converter (so authored field names inside survive verbatim),
+        and only the client's tolerance of both spellings hid it.
+
+        The field names INSIDE `edgeValues` are authored identifiers and must arrive
+        exactly as declared — `depictionType`, and a snake_case tenant field untouched."""
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-123")
+        depicts = {
+            **_row(
+                name="depicts",
+                display_name="Depicts",
+                origin="system",
+                source_types=["location", "person"],
+                target_types=["narrative-location", "character"],
+                reverse_label="depictedBy",
+            ),
+            "endpoint_pairs": [
+                {
+                    "source": "location",
+                    "target": "narrative-location",
+                    "edge_values": {"depictionType": "depiction"},
+                },
+                {
+                    "source": "person",
+                    "target": "character",
+                    "edge_values": {"depictionType": "portrayal", "tenant_field": "kept"},
+                },
+            ],
+        }
+        mock_repo.list_relationship_types.side_effect = _partitioned([depicts], [])
+
+        response = handler(_make_apigw_event(), lambda_context)
+
+        assert response["statusCode"] == 200
+        item = json.loads(response["body"])["data"]["items"][0]
+        assert item["endpointPairs"] == [
+            {
+                "source": "location",
+                "target": "narrative-location",
+                "edgeValues": {"depictionType": "depiction"},
+            },
+            {
+                "source": "person",
+                "target": "character",
+                "edgeValues": {"depictionType": "portrayal", "tenant_field": "kept"},
+            },
+        ]
+
+    @patch("routes.list_relationship_types._repository")
+    @patch("routes.list_relationship_types.get_current_context")
+    def test_edge_fields_reach_the_wire_so_the_link_dialog_can_offer_them(
+        self, mock_ctx, mock_repo, lambda_context
+    ):
+        """`edgeFields[]` is what lets the link dialog render a scope select and a
+        period, and it is `null` — not `[]` — for a row projected before the summary
+        existed, so a client tells "declares none" from "not known"."""
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-123")
+        depicts = {
+            **_row(name="depicts", display_name="Depicts", origin="system"),
+            "fields": [
+                {
+                    "name": "depictionScope",
+                    "display_name": "Depiction Scope",
+                    "type": "enum",
+                    "allowed_values": ["exterior", "interior"],
+                    "required": False,
+                    "editable": True,
+                    "system_defined": False,
+                },
+                {"name": "startDate", "display_name": "Start Date", "type": "date"},
+            ],
+        }
+        legacy = _row(name="mentions", display_name="Mentions", origin="tenant")
+        mock_repo.list_relationship_types.side_effect = _partitioned([depicts], [legacy])
+
+        response = handler(_make_apigw_event(), lambda_context)
+
+        items = {i["id"]: i for i in json.loads(response["body"])["data"]["items"]}
+        assert items["depicts"]["edgeFields"] == [
+            {
+                "name": "depictionScope",
+                "displayName": "Depiction Scope",
+                "type": "enum",
+                "allowedValues": ["exterior", "interior"],
+                "required": False,
+                "editable": True,
+                "systemDefined": False,
+            },
+            {
+                "name": "startDate",
+                "displayName": "Start Date",
+                "type": "date",
+                "allowedValues": None,
+                "required": False,
+                "editable": True,
+                "systemDefined": False,
+            },
+        ]
+        assert items["mentions"]["edgeFields"] is None

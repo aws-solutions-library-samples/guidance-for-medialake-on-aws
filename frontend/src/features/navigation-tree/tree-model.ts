@@ -22,14 +22,23 @@ import type { NodeId, TreeNodeEntity, TreeState } from './tree-store';
 /** Marks the synthetic "load more" row. */
 export const LOAD_MORE_PREFIX = '__more__:';
 
+/** Marks the synthetic in-place "new collection" row. */
+export const CREATE_PREFIX = '__new__:';
+/** The create row under the top level. */
+export const CREATE_ROOT_ID = `${CREATE_PREFIX}root`;
+
 export interface TreeProjectionNode {
   id: string;
   name: string;
   /** `undefined` = children unknown (expandable); `[]` = genuinely a leaf. */
   children?: TreeProjectionNode[];
-  /** Absent on the synthetic load-more row. */
+  /** Absent on the synthetic load-more and create rows. */
   entity?: TreeNodeEntity;
   isLoadMore: boolean;
+  /** The in-place create row: an input, not a collection. */
+  isCreate?: boolean;
+  /** This node or an ancestor is deleted: the whole subtree is deleted with its root. */
+  isDeleted?: boolean;
   parentId: NodeId | null;
 }
 
@@ -37,27 +46,57 @@ export function isLoadMoreId(id: string): boolean {
   return id.startsWith(LOAD_MORE_PREFIX);
 }
 
+export function isCreateId(id: string): boolean {
+  return id.startsWith(CREATE_PREFIX);
+}
+
+/** Rows that are not collections: never dragged, dropped on or counted as targets. */
+export function isSyntheticId(id: string): boolean {
+  return isLoadMoreId(id) || isCreateId(id);
+}
+
 export function loadMoreParentId(id: string): NodeId {
   return id.slice(LOAD_MORE_PREFIX.length);
 }
 
+export interface ProjectionState extends Pick<TreeState, 'entities' | 'roots'> {
+  creating?: TreeState['creating'];
+  showDeleted?: boolean;
+}
+
+function createRow(parentId: NodeId | null): TreeProjectionNode {
+  return {
+    id: parentId ? `${CREATE_PREFIX}${parentId}` : CREATE_ROOT_ID,
+    name: '',
+    children: [],
+    isLoadMore: false,
+    isCreate: true,
+    parentId,
+  };
+}
+
 function project(
   id: NodeId,
-  state: Pick<TreeState, 'entities'>,
-  depthGuard: Set<NodeId>
+  state: ProjectionState,
+  depthGuard: Set<NodeId>,
+  insideDeleted: boolean
 ): TreeProjectionNode | null {
   const entity = state.entities[id];
   if (!entity) return null;
+  const isDeleted = insideDeleted || entity.status === 'deleted';
+  // Deleted subtrees are hidden unless the user asked to see them.
+  if (isDeleted && !state.showDeleted) return null;
   // A cycle would otherwise recurse until the stack blows. The server prevents
   // them, but a mid-flight optimistic move plus a stale page could still produce
   // one locally, and a corrupt tree must not take the app down.
   if (depthGuard.has(id)) return null;
   depthGuard.add(id);
 
+  const creatingHere = state.creating !== null && state.creating?.parentId === id;
   let children: TreeProjectionNode[] | undefined;
-  if (entity.childrenLoaded) {
+  if (entity.childrenLoaded || creatingHere) {
     children = entity.childIds
-      .map((childId) => project(childId, state, depthGuard))
+      .map((childId) => project(childId, state, depthGuard, isDeleted))
       .filter((n): n is TreeProjectionNode => n !== null);
     if (entity.hasMoreChildren) {
       children.push({
@@ -68,6 +107,7 @@ function project(
         parentId: entity.id,
       });
     }
+    if (creatingHere) children.push(createRow(entity.id));
   }
 
   depthGuard.delete(id);
@@ -77,16 +117,19 @@ function project(
     children,
     entity,
     isLoadMore: false,
+    isDeleted,
     parentId: entity.parentId,
   };
 }
 
 /** Project the whole visible tree. Memoize at the call site. */
-export function projectTree(state: Pick<TreeState, 'entities' | 'roots'>): TreeProjectionNode[] {
+export function projectTree(state: ProjectionState): TreeProjectionNode[] {
   const guard = new Set<NodeId>();
-  return state.roots
-    .map((id) => project(id, state, guard))
+  const nodes = state.roots
+    .map((id) => project(id, state, guard, false))
     .filter((n): n is TreeProjectionNode => n !== null);
+  if (state.creating && state.creating.parentId === null) nodes.push(createRow(null));
+  return nodes;
 }
 
 /** Ancestor ids of `id`, nearest-root first. Used to reveal a node. */

@@ -92,3 +92,52 @@ def test_connector_notification_without_a_subject_is_refused(notification_valida
     message = h.message()
     message["hint"].update({"flowId": None, "sourceId": None})
     assert list(notification_validator.iter_errors(message))
+
+
+# --- Box connector hooks-queue message (contracts/webhooks/box-notification.schema.json)
+
+
+@pytest.fixture(scope="module")
+def box_validator() -> Draft202012Validator:
+    from jsonschema import FormatChecker
+
+    schema = json.loads((NOTIFICATION / "box-notification.schema.json").read_text())
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+@pytest.mark.parametrize(
+    "example",
+    json.loads((NOTIFICATION / "fixtures" / "box-notification.valid.json").read_text())["examples"],
+    ids=lambda example: example["name"],
+)
+def test_box_notification_conforms_for_every_trigger(moto_env, box_validator, example):
+    """Drive each fixture's hint through the real ingress as a signed Box delivery."""
+    import base64
+    import hashlib
+    import hmac
+
+    from tests.webhooks.test_box_connector import (
+        PRIMARY,
+        SECONDARY,
+        VECTOR,
+        BoxWorld,
+        box_body,
+    )
+
+    hint = example["message"]["hint"]
+    overrides = {"source": {"id": hint["sourceId"], "type": hint["sourceType"]}}
+    body = box_body(hint["trigger"], **overrides)
+    message = body + VECTOR["timestamp"].encode()
+
+    def digest(key: str) -> str:
+        return base64.b64encode(hmac.new(key.encode(), message, hashlib.sha256).digest()).decode()
+
+    world = BoxWorld()
+    endpoint = world.create_box().endpoint
+    response = world.post(
+        endpoint.endpoint_id,
+        body,
+        {"BOX-SIGNATURE-PRIMARY": digest(PRIMARY), "BOX-SIGNATURE-SECONDARY": digest(SECONDARY)},
+    )
+    assert response.status == 202, response.code
+    box_validator.validate(json.loads(world.queue.sent[0]["body"]))

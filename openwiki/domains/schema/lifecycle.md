@@ -130,8 +130,8 @@ mapped fields. The family keeps a reserve for its baseline and for the system ca
 
 | Family | Baseline reserve | System reserve | Tenant budget |
 |---|---|---|---|
-| `assets` (asset and segment blocks) | 300 | 400 | 2300 |
-| `entities` (entity blocks) | 300 | 200 | 2500 |
+| `assets` (asset and segment blocks) | 300 | 400 | 11300 |
+| `entities` (entity blocks) | 300 | 200 | 11500 |
 
 The check counts the fields of the major's merged mapping together with every other block of the
 same origin in the family, over every non-draft major. A system block counts against the system
@@ -231,7 +231,7 @@ Each lifecycle write records its event in the outbox with the version row. See
 
 | Limit | Value |
 |---|---|
-| Fields per index family | 3000, with the reserves in the field budget table |
+| Fields per index family | 12000, with the reserves in the field budget table |
 | Draft fields | At least one |
 | `pageSize` | Default 50, at most 200 |
 

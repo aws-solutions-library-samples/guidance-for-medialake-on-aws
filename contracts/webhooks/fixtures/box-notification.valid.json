@@ -1,0 +1,417 @@
+{
+  "description": "Every Box trigger the ingress accepts as a box.notification on a Box connector's hooks queue, plus a minimal message and an item with the root folder id. Each carries an x_ field to lock in open content.",
+  "examples": [
+    {
+      "name": "file_uploaded",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.UPLOADED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "file_copied",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.COPIED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "file_moved",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.MOVED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "file_renamed",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.RENAMED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "file_trashed",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.TRASHED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "file_deleted",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.DELETED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "file_restored",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.RESTORED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "file",
+          "sourceId": "73835521473",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_created",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.CREATED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_renamed",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.RENAMED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_moved",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.MOVED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_trashed",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.TRASHED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_deleted",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.DELETED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_restored",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.RESTORED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "folder_copied",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.COPIED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "8290188973",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "webhook_deleted",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "WEBHOOK.DELETED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "webhook",
+          "sourceId": "53",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "no_active_session",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "NO_ACTIVE_SESSION",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": null,
+          "sourceId": null,
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "root_folder",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FOLDER.CREATED",
+          "eventId": "eb0c4e06-751f-442c-86f8-fd5bb404dbec",
+          "createdAt": "2026-01-15T10:00:00-07:00",
+          "sourceType": "folder",
+          "sourceId": "0",
+          "webhookId": "53"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "minimal",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-box",
+        "receivedAt": "2026-01-15T17:00:05Z",
+        "hint": {
+          "trigger": "FILE.UPLOADED",
+          "eventId": "e1",
+          "sourceType": "file",
+          "sourceId": "1"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    }
+  ]
+}

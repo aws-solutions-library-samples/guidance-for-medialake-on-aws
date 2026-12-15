@@ -167,8 +167,19 @@ above the limit.
 
 The boundary scopes MediaConvert `GetJob` and `CancelJob` to `jobs/*` and `GetQueue` to `queues/*`.
 `CreateJob`, `ListJobs`, `DescribeEndpoints`, `ListQueues` and the tag actions stay on `*`. It allows
-`s3:DeleteObject` only under `completion-buffer/*` of the pipeline data bucket, `s3:GetIncompleteUpload`
-and `s3:ListMultipartUploadParts`.
+`s3:DeleteObject` only under `completion-buffer/*` and `pipeline-state/*` of the runtime-data bucket.
+
+**S3 scope of a pipeline role.** The role's general S3 grant covers every bucket except the
+platform's own (`NotResource` = `{prefix}-{env}-*-{account7}-*` and the CDK bootstrap bucket), so
+connector and customer buckets stay reachable and agent runs, webhook bodies, reports and deployable
+code do not. Inside the platform the role reaches three buckets by name, and only its own tenant's
+prefixes: `runtime-data` (`executions/{t}/`, `tenants/{t}/`, `audio-models/` read-write;
+`completion-buffer/{t}/` read and delete; `pipeline-nodes/` and `pipeline-trigger/` read only),
+`derived` (`tenant/{t}/`, `tenants/{t}/` read-write) and `uploads` (`shared/{t}/`, `user/{t}/` read
+only). The deploy worker passes the bucket pattern as `PLATFORM_BUCKET_ARN_TEMPLATE`. Without it, a
+tenant, `RUNTIME_DATA_BUCKET` or `DERIVED_BUCKET` the provisioner refuses to create the role
+(`DEPLOY_003`). The boundary allows the same S3 actions on any non-platform bucket and on those three
+buckets by name.
 
 **Concurrent writes to the trigger role.** Hydration deploys several pipelines of one tenant at once, and
 they all write the same role. Boundary, trust-policy, tag, attach and inline-policy writes retry

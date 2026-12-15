@@ -63,7 +63,8 @@ import { formatDuration } from '@/shared/utils/format';
 import { useAssetPoster } from '@/shared/media/useAssetPoster';
 import { serializeExtentParam } from '@/shared/types/ref';
 import { useNavigate } from '@tanstack/react-router';
-import { useCollections, useBulkAddItemsToCollection } from '@/features/collections/api';
+import { useCollections, useAddItems } from '@/features/collections/api';
+import { addFailureReasonKeys } from '@/features/collections/api/itemFailures';
 import { PipelinePicker } from './PipelinePicker';
 import { TriggerForm } from './TriggerForm';
 import { RunGroupsActivity } from './RunGroupsActivity';
@@ -396,7 +397,7 @@ function CollectionQuickAdd({ items: all, onDone }: { items: BinItem[]; onDone: 
   // Collections hold assets and asset segments; an entity has no place in one.
   const items = all.filter((item) => item.ref.kind !== 'entity');
   const { data: collections, isLoading } = useCollections();
-  const bulkAdd = useBulkAddItemsToCollection();
+  const bulkAdd = useAddItems();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -406,18 +407,20 @@ function CollectionQuickAdd({ items: all, onDone }: { items: BinItem[]; onDone: 
     try {
       const result = await bulkAdd.mutateAsync({
         collectionId: selectedId,
-        items: items.map((item) => ({
-          ref: item.ref,
-          ...(item.provenance?.length ? { provenance: item.provenance } : {}),
-        })),
+        data: { items: items.map((item) => item.ref) },
       });
-      const failed = result.failed.count;
+      const failed = result.summary.failed;
       if (failed === 0) {
         toast.success(t('CARD_ACTIONS.ADD_TO_COLLECTION_SUCCESS'));
-      } else if (failed < items.length) {
-        toast.warning(t('CARD_ACTIONS.ADD_TO_COLLECTION_PARTIAL'));
       } else {
-        toast.error(t('CARD_ACTIONS.ADD_TO_COLLECTION_FAILED'));
+        const reasons = addFailureReasonKeys(result.results).map((key) => t(key));
+        const headline =
+          failed < items.length
+            ? t('CARD_ACTIONS.ADD_TO_COLLECTION_PARTIAL')
+            : t('CARD_ACTIONS.ADD_TO_COLLECTION_FAILED');
+        const message = [headline, ...reasons].join(' ');
+        if (failed < items.length) toast.warning(message);
+        else toast.error(message);
       }
       onDone();
     } catch {
@@ -447,16 +450,16 @@ function CollectionQuickAdd({ items: all, onDone }: { items: BinItem[]; onDone: 
       ) : (
         <ul className="space-y-1" role="listbox">
           {collections.map((collection) => (
-            <li key={collection.collectionId}>
+            <li key={collection.id}>
               <button
                 type="button"
                 role="option"
-                aria-selected={selectedId === collection.collectionId}
-                onClick={() => setSelectedId(collection.collectionId)}
+                aria-selected={selectedId === collection.id}
+                onClick={() => setSelectedId(collection.id)}
                 className={clsx(
                   'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm',
                   'transition-colors duration-150',
-                  selectedId === collection.collectionId
+                  selectedId === collection.id
                     ? 'bg-[var(--color-primary-subtle)] text-[var(--color-primary-text)]'
                     : 'text-text hover:bg-[var(--surface-bg-hover)]'
                 )}
@@ -464,7 +467,7 @@ function CollectionQuickAdd({ items: all, onDone }: { items: BinItem[]; onDone: 
                 <Folder className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{collection.name}</span>
                 <span className="ml-auto shrink-0 text-xs text-text-secondary">
-                  {collection.assetCount}
+                  {collection.counts.itemCount}
                 </span>
               </button>
             </li>

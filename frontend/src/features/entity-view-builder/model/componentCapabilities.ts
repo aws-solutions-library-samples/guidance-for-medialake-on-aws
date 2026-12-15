@@ -87,6 +87,43 @@ export const PROFILE_COMPONENTS: ReadonlySet<string> = new Set([
   'relationship-table',
   'sequence-strip',
   'hierarchy-cards',
+  // A map plots a relationship's located counterparts and a
+  // timeline draws its edges as bars — `consumes_relationship_profile` on both server-side,
+  // so a profile on either is a SOURCE, no longer inert configuration (ENTITYVIEW-012).
+  'map',
+  'timeline',
+]);
+
+/**
+ * The components with TWO data sources — their own `fields` AND a relationship profile.
+ *
+ * The inspector names the two apart ("Own fields" / "Related entities"), because on these
+ * components a field list and a profile are alternatives an author chooses between (or
+ * combines), not a binding and its configuration.
+ */
+export const DUAL_SOURCE_COMPONENTS: ReadonlySet<string> = new Set(['map', 'timeline']);
+
+/**
+ * Components that read `style.size` (`compact | standard | hero`) — the map only, mirroring
+ * the server's `consumes_size_preset`. Anywhere else the preset is inert configuration
+ * (ENTITYVIEW-012), so it is not offered anywhere else.
+ */
+export const SIZE_COMPONENTS: ReadonlySet<string> = new Set(['map']);
+
+/**
+ * Components on the section LINK BUS — the ones whose renderer publishes or
+ * subscribes, and so the only ones a `linking` toggle has an effect on.
+ *
+ * Narrower than {@link PROFILE_COMPONENTS} on purpose: `sequence-strip` and
+ * `hierarchy-cards` read a profile but draw neighbours and ancestors, not a set of
+ * counterparts another section could highlight, and neither is wired to the bus — a
+ * toggle there would be a control nothing reads.
+ */
+export const LINKABLE_COMPONENTS: ReadonlySet<string> = new Set([
+  'relationship-list',
+  'relationship-table',
+  'timeline',
+  'map',
 ]);
 
 /**
@@ -151,6 +188,21 @@ export function storyRendererMismatch(
   return STORY_RENDERER_RELATIONSHIP_TYPES[renderer] !== relationshipType;
 }
 
+/** Whether a component reads `style.size`. */
+export function readsSize(component: string): boolean {
+  return SIZE_COMPONENTS.has(component);
+}
+
+/** Whether a component has both an own-fields and a relationship source. */
+export function hasDualSources(component: string): boolean {
+  return DUAL_SOURCE_COMPONENTS.has(component);
+}
+
+/** Whether a component joins the section link bus (and so reads `linking`). */
+export function readsLinking(component: string): boolean {
+  return LINKABLE_COMPONENTS.has(component);
+}
+
 /** Whether a component reads `helpText`. */
 export function readsHelpText(component: string): boolean {
   return HELP_TEXT_COMPONENTS.has(component);
@@ -174,5 +226,7 @@ export function readsDensity(component: string, renderer: string | undefined): b
 
 /** Whether any style preset has an effect on this component as currently configured. */
 export function hasStylePresets(component: string, renderer: string | undefined): boolean {
-  return ASPECT_COMPONENTS.has(component) || readsDensity(component, renderer);
+  return (
+    ASPECT_COMPONENTS.has(component) || readsDensity(component, renderer) || readsSize(component)
+  );
 }

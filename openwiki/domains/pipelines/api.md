@@ -74,7 +74,7 @@ not edit it by hand. The permission each route requires is defined in
 | POST | `/pipelines/async-jobs/<event_source>/<job_id>/complete` | Handle external async job completion webhook. | path: `event_source`, `job_id`<br>body: `AsyncJobWebhookRequest` | 200; standard envelope |
 | GET | `/pipelines/circuits` | List all circuit breaker states. | none | 200; standard envelope |
 | POST | `/pipelines/circuits/<circuit_id>/close` | Force-close a circuit breaker (requires pipeline:circuits:manage). | path: `circuit_id` | 200; standard envelope |
-| GET | `/pipelines/executions` | List executions with OpenSearch-powered search, filtering, and pagination. | query: `q`, `status`, `pipelineId`, `triggerSource`, `environment`, `startTimeAfter`, `startTimeBefore`, `assetId`, `runGroupId`, `correlationId`, `causeExecutionId`, `rootExecutionId`, `fanOutGroupId`, `includeTest`, `include`, `cursor`, `pageSize`, `sortBy`, `sortOrder`, `sortNulls`, `secondarySortBy`, `secondarySortOrder` | 503; standard envelope |
+| GET | `/pipelines/executions` | List executions with OpenSearch-powered search, filtering, and pagination. | query: `q`, `status`, `pipelineId`, `pipeline`, `triggerSource`, `environment`, `startTimeAfter`, `startTimeBefore`, `assetId`, `runGroupId`, `correlationId`, `causeExecutionId`, `rootExecutionId`, `fanOutGroupId`, `includeTest`, `include`, `cursor`, `pageSize`, `sortBy`, `sortOrder`, `sortNulls`, `secondarySortBy`, `secondarySortOrder` | 503; standard envelope |
 | GET | `/pipelines/executions/<executionId>` | Return the full execution record with step-level details. | path: `executionId` | 200; standard envelope |
 | POST | `/pipelines/executions/<executionId>/abort` | Abort a running execution (native SFN StopExecution → aborted). | path: `executionId` | 202; standard envelope |
 | GET | `/pipelines/executions/<executionId>/cost` | Return the priced per-step breakdown for an execution. | path: `executionId` | 200; standard envelope |
@@ -90,7 +90,7 @@ not edit it by hand. The permission each route requires is defined in
 | GET | `/pipelines/executions/correlations/<correlationId>` | The executions sharing one correlation id, as an explicit-edge graph. | path: `correlationId`<br>query: `includeTest` | 503 / 200; standard envelope |
 | GET | `/pipelines/executions/correlations/<correlationId>/cost` | What one story cost, summed once per authority across its executions. | path: `correlationId`<br>query: `includeTest` | 503 / 200; standard envelope |
 | GET | `/pipelines/executions/dlq/analytics` | Get aggregated DLQ failure patterns. | none | 200; standard envelope |
-| GET | `/pipelines/executions/facets` | List the distinct values available on each execution filter axis. | query: `q`, `status`, `pipelineId`, `triggerSource`, `environment`, `startTimeAfter`, `startTimeBefore`, `assetId`, `runGroupId`, `correlationId`, `causeExecutionId`, `rootExecutionId`, `fanOutGroupId`, `includeTest` | 503 / 200; standard envelope |
+| GET | `/pipelines/executions/facets` | List the distinct values available on each execution filter axis. | query: `q`, `status`, `pipelineId`, `pipeline`, `triggerSource`, `environment`, `startTimeAfter`, `startTimeBefore`, `assetId`, `runGroupId`, `correlationId`, `causeExecutionId`, `rootExecutionId`, `fanOutGroupId`, `includeTest` | 503 / 200; standard envelope |
 | POST | `/pipelines/import` | Import a pipeline from JSON. | body: `ImportPipelineRequest` | 201; standard envelope |
 | GET | `/pipelines/metrics` | Return aggregated pipeline metrics. | none | 200; standard envelope |
 | GET | `/pipelines/node-runs/<nodeRunId>/verification` | Resolve a node run to its owning execution's true test/draft binding. | path: `nodeRunId` | 200; standard envelope |
@@ -1271,7 +1271,7 @@ Source: `backend/src/pipelines/api/routes/list_executions.py`
 **Request**
 
 ```http
-GET /pipelines/executions?q=<q>&status=<status>&pipelineId=<pipelineId>&triggerSource=<triggerSource>&environment=<environment>&startTimeAfter=<startTimeAfter>&startTimeBefore=<startTimeBefore>&assetId=<assetId>&runGroupId=<runGroupId>&correlationId=<correlationId>&causeExecutionId=<causeExecutionId>&rootExecutionId=<rootExecutionId>&fanOutGroupId=<fanOutGroupId>&includeTest=<includeTest>&include=<include>&cursor=<cursor>&pageSize=<pageSize>&sortBy=<sortBy>&sortOrder=<sortOrder>&sortNulls=<sortNulls>&secondarySortBy=<secondarySortBy>&secondarySortOrder=<secondarySortOrder> HTTP/1.1
+GET /pipelines/executions?q=<q>&status=<status>&pipelineId=<pipelineId>&pipeline=<pipeline>&triggerSource=<triggerSource>&environment=<environment>&startTimeAfter=<startTimeAfter>&startTimeBefore=<startTimeBefore>&assetId=<assetId>&runGroupId=<runGroupId>&correlationId=<correlationId>&causeExecutionId=<causeExecutionId>&rootExecutionId=<rootExecutionId>&fanOutGroupId=<fanOutGroupId>&includeTest=<includeTest>&include=<include>&cursor=<cursor>&pageSize=<pageSize>&sortBy=<sortBy>&sortOrder=<sortOrder>&sortNulls=<sortNulls>&secondarySortBy=<secondarySortBy>&secondarySortOrder=<secondarySortOrder> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -1309,7 +1309,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of _execution_to_dict(execution) or cold.to_dict()>",
+  "data": "<result of _execution_to_dict(execution) or _cold_to_dict(cold)>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -1317,7 +1317,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `_execution_to_dict(execution) or cold.to_dict()`.
+Implementation result: `_execution_to_dict(execution) or _cold_to_dict(cold)`.
 
 </details>
 
@@ -1739,7 +1739,7 @@ Source: `backend/src/pipelines/api/routes/list_executions.py`
 **Request**
 
 ```http
-GET /pipelines/executions/facets?q=<q>&status=<status>&pipelineId=<pipelineId>&triggerSource=<triggerSource>&environment=<environment>&startTimeAfter=<startTimeAfter>&startTimeBefore=<startTimeBefore>&assetId=<assetId>&runGroupId=<runGroupId>&correlationId=<correlationId>&causeExecutionId=<causeExecutionId>&rootExecutionId=<rootExecutionId>&fanOutGroupId=<fanOutGroupId>&includeTest=<includeTest> HTTP/1.1
+GET /pipelines/executions/facets?q=<q>&status=<status>&pipelineId=<pipelineId>&pipeline=<pipeline>&triggerSource=<triggerSource>&environment=<environment>&startTimeAfter=<startTimeAfter>&startTimeBefore=<startTimeBefore>&assetId=<assetId>&runGroupId=<runGroupId>&correlationId=<correlationId>&causeExecutionId=<causeExecutionId>&rootExecutionId=<rootExecutionId>&fanOutGroupId=<fanOutGroupId>&includeTest=<includeTest> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```

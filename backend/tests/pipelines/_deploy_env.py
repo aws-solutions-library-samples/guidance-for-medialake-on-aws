@@ -22,7 +22,7 @@ import boto3
 PIPELINES_TABLE = "test-pipelines"
 EXECUTIONS_TABLE = "test-executions"
 ARTIFACT_BUCKET = "test-content"
-DATA_BUCKET = "test-pipeline-data"
+DATA_BUCKET = "test-runtime-data"
 EVENT_BUS_NAME = "test-events"
 PERMISSIONS_BOUNDARY_ARN = "arn:aws:iam::123456789012:policy/test-boundary"
 REGION = "us-east-1"
@@ -36,7 +36,7 @@ def set_deploy_env_vars() -> None:
     os.environ["PIPELINES_TABLE"] = PIPELINES_TABLE
     os.environ["EXECUTIONS_TABLE"] = EXECUTIONS_TABLE
     os.environ["CONTENT_BUCKET"] = ARTIFACT_BUCKET
-    os.environ["PIPELINE_DATA_BUCKET"] = DATA_BUCKET
+    os.environ["RUNTIME_DATA_BUCKET"] = DATA_BUCKET
     os.environ["EVENT_BUS_NAME"] = EVENT_BUS_NAME
     os.environ["PERMISSIONS_BOUNDARY_ARN"] = PERMISSIONS_BOUNDARY_ARN
     os.environ["AWS_REGION"] = REGION

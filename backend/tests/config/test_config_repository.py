@@ -1,13 +1,12 @@
 """Unit tests for ConfigRepository.
 
-Tests collection type queries and default initialization.
-Uses Moto for DynamoDB mocking.
+Tests system settings and the tenant onboarding policy. Uses Moto for DynamoDB mocking.
 
 Note: tenant CRUD tests were removed — tenant CRUD/lifecycle is
 owned solely by the dedicated tenants service (``backend/src/tenants/``).
-``initialize_defaults`` now seeds only the system collection types; the
-default *tenant* record is seeded by the deploy-time CDK custom resource in
-``infra/stacks/config_service_stack.py`` (covered by test_config_service_stack).
+The default *tenant* record is seeded by the deploy-time CDK custom resource in
+``infra/stacks/config_service_stack.py`` (covered by test_config_service_stack). Collection types
+are owned by the Collections service, not Config.
 """
 
 import sys
@@ -89,55 +88,6 @@ def _make_config_table(name: str = "test-config"):
         ],
         BillingMode="PAY_PER_REQUEST",
     )
-
-
-class TestInitializeDefaults:
-    """Tests for system collection type initialization."""
-
-    @mock_aws
-    def test_initialize_creates_system_collection_types(self, monkeypatch):
-        monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-        _make_config_table()
-
-        repo = _config_repo()
-        results = repo.initialize_defaults()
-
-        assert len(results["collectionTypes"]) == 3
-        assert "ct-system-general" in results["collectionTypes"]
-        assert "ct-system-project" in results["collectionTypes"]
-        assert "ct-system-archive" in results["collectionTypes"]
-
-    @mock_aws
-    def test_initialize_does_not_seed_tenant(self, monkeypatch):
-        """Regression: config initialize_defaults must NOT create tenants.
-
-        Tenant seeding is the deploy-time CDK custom resource's job.
-        The runtime config repository only seeds collection types now.
-        """
-        monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-        table = _make_config_table()
-
-        repo = _config_repo()
-        results = repo.initialize_defaults()
-
-        # No "tenant" key surfaced, and no TENANT#default/CONFIG record written.
-        assert "tenant" not in results
-        resp = table.get_item(Key={"PK": "TENANT#default", "SK": "CONFIG"})
-        assert resp.get("Item") is None
-
-    @mock_aws
-    def test_initialize_is_idempotent(self, monkeypatch):
-        monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-        _make_config_table()
-
-        repo = _config_repo()
-
-        # Run twice — should not raise, and collection types stay stable.
-        repo.initialize_defaults()
-        results2 = repo.initialize_defaults()
-
-        # Second run finds the collection types already exist (idempotent skip).
-        assert results2["collectionTypes"] == []
 
 
 class TestUpdateSystemSettings:

@@ -156,7 +156,7 @@ class TestTheRuntimeGrants:
                 s for s in _role_statements(template, lid) if s.get("Sid") == "RunStoreWrite"
             ]
             assert _actions(stmt) == ["s3:PutObject"]
-            assert _flat(stmt["Resource"]).endswith("/runs/*")
+            assert _flat(stmt["Resource"]).endswith("/agent-runs/*")
 
     def test_metrics_namespaces(self, template, chat, task) -> None:
         def namespaces(lid):

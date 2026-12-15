@@ -14,13 +14,11 @@ export type {
   UpdateTenantLimitsInput,
   UpdateTenantFeaturesInput,
   UpdateTenantBrandingInput,
-  CollectionType,
   SystemSettings,
   UpdateSystemSettingsInput,
 } from './types/config.types';
 
 export {
-  useCollectionTypes,
   useSystemSettings,
   useUpdateSystemSettings,
   useMyTenants,

@@ -2,6 +2,7 @@
 
 import uuid
 from typing import Any
+from urllib.parse import quote, urlencode
 
 import boto3
 from botocore.config import Config
@@ -169,6 +170,7 @@ def generate_presigned_put_url(
     expiry: int = PRESIGNED_URL_EXPIRY_SINGLE,
     bucket: str | None = None,
     region: str | None = None,
+    tags: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Generate presigned URL for single-part upload.
 
@@ -177,6 +179,9 @@ def generate_presigned_put_url(
         file_type: Content type of the file
         file_size: Expected file size in bytes (enforced via Content-Length)
         expiry: URL expiry time in seconds
+        tags: object tags to land WITH the object. They are signed as the
+            ``x-amz-tagging`` header, so the client must send exactly the header
+            returned in ``headers``, and cannot change or drop them.
 
     Returns:
         Dict with 'url' and 'headers'
@@ -188,6 +193,9 @@ def generate_presigned_put_url(
         "ContentType": file_type,
     }
     headers: dict[str, str] = {"Content-Type": file_type}
+    if tags:
+        params["Tagging"] = encode_tagging(tags)
+        headers["x-amz-tagging"] = params["Tagging"]
 
     # Enforce Content-Length so clients cannot upload files larger than declared.
     # S3 will reject PUT requests where the header doesn't match the signed value.
@@ -206,23 +214,38 @@ def generate_presigned_put_url(
     }
 
 
+def encode_tagging(tags: dict[str, str]) -> str:
+    """Tags as the ``x-amz-tagging`` header value (``k=v&k2=v2``, URL-encoded)."""
+    return urlencode(tags, quote_via=quote)
+
+
 def create_multipart_upload(
-    s3_key: str, file_type: str, bucket: str | None = None, region: str | None = None
+    s3_key: str,
+    file_type: str,
+    bucket: str | None = None,
+    region: str | None = None,
+    tags: dict[str, str] | None = None,
 ) -> str:
     """Initiate a multipart upload and return the upload ID.
 
     Args:
         s3_key: S3 object key
         file_type: Content type of the file
+        tags: object tags the completed object carries from its first moment, so a
+            connector reading the object on the completion event already sees them.
 
     Returns:
         S3 multipart upload ID
 
     """
+    kwargs: dict[str, Any] = {}
+    if tags:
+        kwargs["Tagging"] = encode_tagging(tags)
     response = _client(region).create_multipart_upload(
         Bucket=bucket or S3_BUCKET,
         Key=s3_key,
         ContentType=file_type,
+        **kwargs,
     )
     return response["UploadId"]
 
@@ -337,34 +360,6 @@ def delete_object(s3_key: str, bucket: str | None = None, region: str | None = N
         code = e.response.get("Error", {}).get("Code", "")
         if code not in ("404", "NoSuchKey"):
             raise
-
-
-def put_object_tags(
-    s3_key: str, tags: dict[str, str], bucket: str | None = None, region: str | None = None
-) -> None:
-    """Stamp S3 object tags (provenance / routing) on an object.
-
-    Used to write the small fixed provenance set — ``medialake-upload-session``,
-    ``medialake-uploaded-by``, ``medialake-context`` — that the registration core
-    (and, for connector uploads, the connector worker) read back at registration.
-    Rich metadata does NOT go here (S3 caps object tags at 10 keys / 256-char
-    values); it lives on the session row.
-
-    Best-effort: a tagging failure is logged, not raised, so it never blocks a
-    completed upload. The tags are provenance enrichment, not a correctness gate.
-    """
-    if not tags:
-        return
-    try:
-        _client(region).put_object_tagging(
-            Bucket=bucket or S3_BUCKET,
-            Key=s3_key,
-            Tagging={"TagSet": [{"Key": k, "Value": v} for k, v in tags.items()]},
-        )
-    except s3_client.exceptions.ClientError as e:
-        import logging
-
-        logging.warning(f"Failed to tag object {s3_key}: {e}")
 
 
 def head_object(

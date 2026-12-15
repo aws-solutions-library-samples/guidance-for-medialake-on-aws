@@ -1,6 +1,6 @@
 """All-In-One song-structure server.
 
-Same container interface as the phase-0 stub and demucs-serving (``/ping`` + ``/invocations``
+Same container interface as the stub and demucs-serving (``/ping`` + ``/invocations``
 on 8080) against the same ``audio.model-request.v1`` contract, so the transport, the job
 lifecycle and the collect node do not change when a new model lands. What changes is what
 comes out: sections with labels, BPM, beats and downbeats.

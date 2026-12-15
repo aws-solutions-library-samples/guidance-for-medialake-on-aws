@@ -20,6 +20,7 @@ from .. import (
     comment_mention_bridge_handler,
     downloads_bridge_handler,
     entity_views_bridge_handler,
+    integration_authorization_bridge_handler,
     pipeline_bridge_handler,
     reviews_bridge_handler,
 )
@@ -53,6 +54,7 @@ def _links() -> list[tuple[str, str | None]]:
             "entity views",
             entity_views_bridge_handler._action_url({"entity_type_id": "person"}),
         ),
+        ("integration reconnect", integration_authorization_bridge_handler.RECONNECT_PATH),
         (
             "asset comment",
             comment_mention_bridge_handler._deep_link({"kind": "asset", "assetId": "ast-1"}, "c1"),

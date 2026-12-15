@@ -8,6 +8,7 @@
  */
 
 import type { TourDefinition } from '../../engine/types';
+import { COLLECTIONS_LIST_PATH, COLLECTIONS_SECTION_PATTERN } from '@/features/collections/paths';
 
 export const basicsTour: TourDefinition = {
   id: 'basics',
@@ -50,13 +51,13 @@ export const basicsTour: TourDefinition = {
       placement: 'right',
       interactive: true,
       optional: true,
-      advanceOn: { type: 'route', pattern: /^\/collections(\/|$)/ },
+      advanceOn: { type: 'route', pattern: COLLECTIONS_SECTION_PATTERN },
       audience: ({ can }) => can('read', 'Collection'),
     },
     {
       id: 'collections-page',
-      route: '/collections/all',
-      routeMatch: /^\/collections(\/|$)/,
+      route: COLLECTIONS_LIST_PATH,
+      routeMatch: COLLECTIONS_SECTION_PATTERN,
       target: 'page-header',
       placement: 'bottom',
       optional: true,

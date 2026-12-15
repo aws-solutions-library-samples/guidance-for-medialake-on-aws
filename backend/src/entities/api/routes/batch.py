@@ -56,7 +56,7 @@ from infra import entity_writes, idempotency
 from pydantic import ValidationError as PydanticValidationError
 from routes._provenance import BatchScope, batch_scope, verify_run
 from routes.asset_relationships import apply_create_asset_relationship
-from routes.create_entity import _entity_id_for, mint_entity
+from routes.create_entity import entity_id_for, mint_entity
 from routes.evidence import apply_attach_evidence, apply_remove_evidence
 from routes.primary_asset import apply_set_primary_asset
 from routes.relationships import apply_create_relationship, apply_delete_relationship
@@ -316,7 +316,7 @@ class _Runner:
         deltas = stored.pop("deltas", {}) if isinstance(stored, dict) else {}
         if op.type == "create" and "entityId" not in stored:
             # The record proves the create ran; its id is derived from the key.
-            stored["entityId"] = _entity_id_for(self.ctx.tenant_id, self._mint_key(op))
+            stored["entityId"] = entity_id_for(self.ctx.tenant_id, self._mint_key(op))
         self._absorb(op, stored, {k: int(v) for k, v in (deltas or {}).items()})
         return self._finish(op, {**base, "status": REPLAYED, "result": stored})
 

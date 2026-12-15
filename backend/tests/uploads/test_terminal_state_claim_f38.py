@@ -204,8 +204,6 @@ class TestCompleteHandler:
             get_current_context=_ctx,
             head_object=lambda *_a, **_k: head,
             delete_object=lambda *_a, **_k: None,
-            put_object_tags=lambda *a, **k: None,
-            register_uploaded_asset=lambda *a, **k: (None, "disabled"),
         ):
             return _read(mod.complete_upload())
 

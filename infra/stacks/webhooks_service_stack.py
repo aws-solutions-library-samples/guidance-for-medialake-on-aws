@@ -9,8 +9,11 @@ Deploys:
   API's quota. Optional custom domain (``hooks.<domain>``) with a regional certificate.
 * **Webhooks table** — endpoints (route + tenant record, GSI1 by pipeline), deliveries
   and refusals (GSI2 by time), settings, rate counters; TTL on ``ttl``.
-* **Body bucket** — the claim-check for raw request bodies, KMS-encrypted, expired after
-  ``delivery_retention_days``.
+* **Body key and prefix** — the claim-check for raw request bodies lives under
+  ``webhooks/{tenant}/{endpoint}/...`` in the shared runtime-data bucket (DataPlaneStack,
+  which expires the prefix after ``delivery_retention_days``). The stack owns the dedicated
+  KMS key; every put names it, so the bucket's platform key never touches a body. The
+  ingress Lambda may put and encrypt, never read; the management API may read and decrypt.
 * **Ingress Lambda**, **management API Lambda** (``/webhooks`` on the shared authorized
   API) and **events worker** (pipeline lifecycle + run status, EventBridge → SQS).
 
@@ -32,12 +35,11 @@ from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_route53 as route53
 from aws_cdk import aws_route53_targets as route53_targets
-from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_ssm as ssm
 from aws_cdk import aws_wafv2 as wafv2
 
 from config.models.yaml_models import CloudFrontCustomDomainConfig, WebhooksConfig
-from constants import ResourceNames, SSMPaths, WebhooksService
+from constants import SSMPaths, WebhooksService
 from constructs._cdk import Construct
 from constructs.compute import LambdaFactory, LambdaFactoryProps
 from constructs.compute.lambda_profiles import LambdaProfiles
@@ -119,7 +121,12 @@ class WebhooksServiceStack(Stack):
         observability = import_observability(self, resource_prefix=prefix, environment=env)
 
         self._table = self._create_table()
-        self._bucket_key, self._bucket = self._create_bucket()
+        self._body_key = self._create_body_key()
+        # Imported by SSM name, as the other stacks do, so this stack deploys on its own.
+        self._bucket_name = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.runtime_data_bucket_name(prefix, env)
+        )
+        self._bucket_arn = f"arn:aws:s3:::{self._bucket_name}"
         hooks_domain = resolve_hooks_domain(cfg, props.app_domain)
 
         # Named explicitly: connector key secrets admit this role by ARN string
@@ -224,49 +231,24 @@ class WebhooksServiceStack(Stack):
             ),
         )
 
-    def _create_bucket(self) -> tuple[kms.Key, s3.Bucket]:
+    def _create_body_key(self) -> kms.Key:
         p = self._props
-        key = kms.Key(
+        return kms.Key(
             self,
             "BodyKey",
             enable_key_rotation=True,
             description="Webhook request bodies (claim-check)",
             removal_policy=p.removal_policy,
         )
-        bucket = s3.Bucket(
-            self,
-            "BodyBucket",
-            bucket_name=ResourceNames.bucket_name(
-                WebhooksService.BODY_BUCKET,
-                p.environment,
-                p.resource_prefix,
-                account_id=self.account,
-                region=self.region,
-            ),
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            encryption=s3.BucketEncryption.KMS,
-            encryption_key=key,
-            bucket_key_enabled=True,
-            versioned=False,
-            removal_policy=p.removal_policy,
-            auto_delete_objects=p.removal_policy == RemovalPolicy.DESTROY,
-            lifecycle_rules=[
-                s3.LifecycleRule(
-                    id="ExpireWebhookBodies",
-                    enabled=True,
-                    prefix="webhooks/",
-                    expiration=Duration.days(p.webhooks.delivery_retention_days),
-                )
-            ],
-        )
-        return key, bucket
 
     def _common_env(self) -> dict[str, str]:
         p = self._props
         return {
             "WEBHOOKS_TABLE": self._table.table.table_name,
-            "WEBHOOKS_BODY_BUCKET": self._bucket.bucket_name,
+            "WEBHOOKS_BODY_BUCKET": self._bucket_name,
+            # Named on every put: the bucket default is the platform key, which the
+            # ingress role cannot use.
+            "WEBHOOKS_BODY_KMS_KEY_ARN": self._body_key.key_arn,
             "WEBHOOKS_PLATFORM": p.webhooks.platform_limits_json(),
             "RESOURCE_PREFIX": p.resource_prefix,
             "ENVIRONMENT": p.environment,
@@ -286,6 +268,14 @@ class WebhooksServiceStack(Stack):
         return (
             f"arn:aws:secretsmanager:{self.region}:{self.account}:secret:"
             f"{p.resource_prefix}-{p.environment}/*/connector/*/webhook-key-*"
+        )
+
+    def _integration_secret_arn_pattern(self) -> str:
+        """Every Integration's secret (``…/{tenant}/integration/{id}-XXXXXX``)."""
+        p = self._props
+        return (
+            f"arn:aws:secretsmanager:{self.region}:{self.account}:secret:"
+            f"{p.resource_prefix}-{p.environment}/*/integration/*"
         )
 
     def _connector_hooks_queue_arn_pattern(self) -> str:
@@ -331,6 +321,21 @@ class WebhooksServiceStack(Stack):
                 resources=[self._connector_key_arn_pattern()],
             )
         )
+        # A Box connector endpoint verifies Box's signature with the two signing keys a
+        # person typed into the Box Integration's secret (profile ``box``). Only secrets
+        # of provider ``box`` are readable: the integrations service tags each one with
+        # its provider, and the endpoint record (written only by the connectors service,
+        # which checks the ARN names this tenant's Integration) names which one.
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ReadBoxIntegrationSecrets",
+                actions=["secretsmanager:GetSecretValue"],
+                resources=[self._integration_secret_arn_pattern()],
+                conditions={
+                    "StringEquals": {"secretsmanager:ResourceTag/integration_provider": "box"}
+                },
+            )
+        )
         fn.add_to_role_policy(
             iam.PolicyStatement(
                 sid="SendConnectorHints",
@@ -345,8 +350,15 @@ class WebhooksServiceStack(Stack):
                 resources=[self._bus_arn()],
             )
         )
-        self._bucket.grant_put(fn.function)
-        self._bucket_key.grant_encrypt(fn.function)
+        # Put and tag under webhooks/ only, and no read: the ingress never needs a body back.
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="PutWebhookBodies",
+                actions=["s3:PutObject", "s3:PutObjectTagging"],
+                resources=[f"{self._bucket_arn}/{WebhooksService.BODY_PREFIX}*"],
+            )
+        )
+        self._body_key.grant_encrypt(fn.function)
 
     def _create_hooks_api(self) -> apigateway.RestApi:
         p = self._props
@@ -557,8 +569,14 @@ class WebhooksServiceStack(Stack):
                 resources=[self._bus_arn()],
             )
         )
-        self._bucket.grant_read(api.function)
-        self._bucket_key.grant_decrypt(api.function)
+        api.lambda_construct.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ReadWebhookBodies",
+                actions=["s3:GetObject"],
+                resources=[f"{self._bucket_arn}/{WebhooksService.BODY_PREFIX}*"],
+            )
+        )
+        self._body_key.grant_decrypt(api.function)
         return api
 
     def _create_events_worker(self, factory: LambdaFactory, layer, observability):

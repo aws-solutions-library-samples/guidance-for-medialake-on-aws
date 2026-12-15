@@ -110,6 +110,18 @@ describe('ConnectorWebhookStatus', () => {
     expect(screen.getByTestId('connector-webhook-state').textContent).toBe(key);
   });
 
+  it('reads Paused, not Active, while the connector is paused', () => {
+    renderStatus(connectorWith({ state: 'active', paused: true }));
+    expect(screen.getByTestId('connector-webhook-state').textContent).toBe(
+      'CONNECTORS.WEBHOOK.STATE.PAUSED'
+    );
+    cleanup();
+    renderStatus({ ...connectorWith({ state: 'active' }), status: 'inactive' } as Connector);
+    expect(screen.getByTestId('connector-webhook-state').textContent).toBe(
+      'CONNECTORS.WEBHOOK.STATE.PAUSED'
+    );
+  });
+
   it('offers no action while the webhook is being set up or turned off', () => {
     renderStatus(connectorWith({ state: 'activating' }));
     expect(screen.queryByTestId('webhook-retry-btn')).toBeNull();
@@ -238,5 +250,19 @@ describe('ConnectorWebhookStatus', () => {
         screen.getByTestId('webhook-rotate-btn').getAttribute('aria-disabled') === 'true' ||
         screen.getByTestId('webhook-rotate-btn').hasAttribute('data-disabled')
     ).toBe(true);
+  });
+});
+
+describe('a Box connector', () => {
+  it("shows Box webhooks and offers no key rotation: the keys are the integration's", () => {
+    const box = {
+      ...connectorWith({ state: 'active' } as ConnectorWebhook),
+      connectorType: 'box',
+    } as Connector;
+    renderStatus(box);
+    expect(screen.getByTestId('connector-webhook-status')).toHaveTextContent(
+      'CONNECTORS.BOX.WEBHOOK.TITLE'
+    );
+    expect(screen.queryByTestId('webhook-rotate-btn')).toBeNull();
   });
 });

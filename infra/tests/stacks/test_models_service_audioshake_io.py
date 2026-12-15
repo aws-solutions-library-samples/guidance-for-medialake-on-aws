@@ -4,7 +4,7 @@ AudioShake is a SaaS provider that an operator onboards at runtime, so nothing a
 says whether a deployment will use it. So the worker always carries
 ``AUDIOSHAKE_IO_PREFIX`` and the grants behind it, whatever models the config enables.
 
-What the worker does under ``audio-models/audioshake/`` on the pipeline-data bucket, and
+What the worker does under ``audio-models/audioshake/`` on the runtime-data bucket, and
 which grant each step needs:
 
 * It writes cropped region WAVs to ``async-input/`` and gives AudioShake a URL presigned
@@ -15,7 +15,7 @@ which grant each step needs:
 * It aborts a copy it cannot finish, which needs ``s3:AbortMultipartUpload``.
 
 The pipeline nodes that read the results (``separation-collect``, ``stem-register``) need
-nothing here. Their per-pipeline roles get ``audio-models/*`` on the pipeline-data bucket
+nothing here. Their per-pipeline roles get ``audio-models/*`` on the runtime-data bucket
 from ``backend/src/pipelines/infra/provisioner.py``, which is why the prefix sits in that
 tree.
 
@@ -112,7 +112,7 @@ def _ssm_parameter(template: Template, path: str) -> str:
 
 
 def _bucket_parameter(template: Template) -> str:
-    return _ssm_parameter(template, SSMPaths.pipeline_data_bucket_name("mlake", "dev"))
+    return _ssm_parameter(template, SSMPaths.runtime_data_bucket_name("mlake", "dev"))
 
 
 def _function_env(template: Template, function_name: str) -> dict:

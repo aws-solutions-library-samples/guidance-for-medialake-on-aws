@@ -779,6 +779,7 @@
     "STATUS_INACTIVE": "En pause",
     "STATUS_ERROR": "Erreur",
     "STATUS_SYNCING": "Synchronisation",
+    "STATUS_PROVISIONING": "Configuration",
     "PAUSE": "Mettre en pause",
     "RESUME": "Reprendre",
     "BUFFERED_one": "{{count}} en attente",
@@ -1085,6 +1086,7 @@
       "STATUS_INACTIVE": "En pause",
       "STATUS_ERROR": "Erreur",
       "STATUS_SYNCING": "Synchronisation",
+      "STATUS_PROVISIONING": "Configuration",
       "TESTING": "Test en cours...",
       "TEST_PASSED": "Connexion OK",
       "TEST_FAILED": "Connexion échouée",
@@ -1105,7 +1107,28 @@
       "WARNING_ARCHIVE_ASSETS": "Le connecteur sera supprimé et ses actifs archivés (masqués des vues par défaut) ; ils sont conservés.",
       "SOURCE_SAFE": "Les objets sources du compartiment S3 ne sont jamais modifiés ni supprimés.",
       "TYPE_TO_CONFIRM": "Saisissez {{name}} pour confirmer",
-      "CONFIRM": "Supprimer le connecteur"
+      "CONFIRM": "Supprimer le connecteur",
+      "TARGETED": "Ce connecteur ne peut pas encore être supprimé : d'autres connecteurs copient dedans.",
+      "TARGETED_HINT": "Supprimez d'abord ces connecteurs, puis celui-ci.",
+      "CLEANING_UP": "Nettoyage en cours…",
+      "CLEANUP_TIMEOUT": "Le connecteur est toujours en cours de nettoyage après 10 minutes. Le nettoyage continue ; réessayez de le supprimer plus tard.",
+      "CLEANUP_FAILED": "Le nettoyage du connecteur lui-même a échoué : rien n'a été supprimé.",
+      "CLEANUP_FAILED_HINT": "Réessayez plus tard. Si cela échoue encore, demandez à un administrateur de le supprimer malgré tout.",
+      "CLEANUP_FAILED_HINT_ADMIN": "Réessayez, ou supprimez-le malgré tout, sans son nettoyage.",
+      "DELETE_ANYWAY": "Supprimer malgré tout",
+      "FORCE_TITLE": "Supprimer sans le nettoyage du connecteur ?",
+      "FORCE_BODY": "Media Lake supprimera lui-même les fonctions, les files et les enregistrements du connecteur. Ce que le connecteur garde dans d'autres systèmes n'est pas nettoyé.",
+      "FORCE_CONFIRM": "Oui, supprimer malgré tout",
+      "FORCE_FORBIDDEN": "Vous n'avez pas le droit de supprimer ce connecteur malgré tout. Demandez à un administrateur.",
+      "FORCE_DONE_TITLE": "Connecteur supprimé sans son nettoyage",
+      "FORCE_MAY_REMAIN": "Ces éléments peuvent encore exister hors de Media Lake :",
+      "FORCE_NOTHING_REMAINS": "Rien ne subsiste, à notre connaissance, hors de Media Lake.",
+      "FORCE_ROWS_PENDING": "Certains enregistrements du connecteur sont encore en cours de suppression en arrière-plan.",
+      "MAY_REMAIN": {
+        "SOURCE_STATE": "Le nettoyage du connecteur a été ignoré : ce qu'il garde dans le système connecté n'y a pas été supprimé.",
+        "SOURCE_WEBHOOKS": "Les webhooks enregistrés par le connecteur dans le système connecté peuvent encore exister. Ils ne livrent plus rien ; supprimez-les dans le système connecté.",
+        "OPEN_UPLOADS": "Les envois inachevés sous le chemin de ce connecteur dans le compartiment de destination n'ont pas été annulés. Une règle du compartiment qui annule les envois incomplets les supprime."
+      }
     },
     "SYNC_CONFIRM": {
       "TITLE": "Synchroniser {{name}} ?",
@@ -1114,7 +1137,9 @@
       "KNOWN_OBJECTS": "Objets catalogués à ce jour :",
       "PIPELINES_WARNING": "Les pipelines s'exécutent pour chaque nouvel objet, ce qui consomme du calcul et du stockage.",
       "CONFIRM": "Lancer la synchronisation",
-      "IN_PROGRESS": "Synchronisation…"
+      "IN_PROGRESS": "Synchronisation…",
+      "WORKER_DESCRIPTION": "Le connecteur parcourt à nouveau chaque dossier surveillé et copie les fichiers manquants. Les fichiers déjà copiés sont ignorés.",
+      "WORKER_WARNING": "Chaque fichier copié est enregistré par le connecteur de destination et passe par ses pipelines."
     },
     "DLQ_MODAL": {
       "TITLE": "Gestion DLQ",
@@ -1222,7 +1247,9 @@
         "REMOVED": "{{label}} n’est plus suivie",
         "REMOVE_FAILED": "Impossible de retirer la source.",
         "SETTINGS_SAVED": "Paramètres enregistrés pour {{label}}",
-        "SETTINGS_FAILED": "Les paramètres de la source n'ont pas pu être enregistrés."
+        "SETTINGS_FAILED": "Les paramètres de la source n'ont pas pu être enregistrés.",
+        "SYNC_STARTED": "Synchronisation de {{label}} démarrée",
+        "SYNC_FAILED": "La synchronisation n'a pas pu démarrer"
       },
       "SETTINGS_TITLE": "Paramètres de {{label}}",
       "SETTINGS_DESC": "Comment cette source est divisée en assets et annoncée pour l'analyse. L'enregistrement s'applique dès la prochaine observation du connecteur ; les assets déjà dérivés sont conservés.",
@@ -1238,7 +1265,21 @@
       "PREVIEW_NOTHING": "Cette source n'a pas encore de média à lire.",
       "PREVIEW_FAILED": "Impossible de charger l'aperçu.",
       "PREVIEW_UNDESCRIBED": "Le magasin ne décrit pas le média de cette source, l'aperçu est donc impossible.",
-      "PREVIEW_NO_ASSET": "L'aperçu ne crée rien. Suivez la source pour la conserver comme asset."
+      "PREVIEW_NO_ASSET": "L'aperçu ne crée rien. Suivez la source pour la conserver comme asset.",
+      "SYNC_ARIA": "Synchroniser {{label}}",
+      "TREE": {
+        "LOADING": "Chargement des dossiers…",
+        "EMPTY": "Aucun dossier à l'intérieur",
+        "EXPAND": "Ouvrir {{label}}",
+        "COLLAPSE": "Fermer {{label}}",
+        "WHOLE_ACCOUNT": "Tous les fichiers (tout le compte Box)"
+      },
+      "WATCH_REFUSAL": {
+        "ROOT_WATCHED": "Tout le compte Box est déjà surveillé, par ce connecteur ou par un autre sur la même intégration Box. Arrêtez de le surveiller pour surveiller un seul dossier.",
+        "ROOT_WATCH_OVERLAP": "Tout le compte Box ne peut pas être surveillé tant qu'un de ses dossiers l'est, par ce connecteur ou par un autre sur la même intégration Box. Arrêtez d'abord de surveiller ces dossiers.",
+        "FOLDER_OVERLAP": "Ce dossier est à l'intérieur ou autour d'un dossier déjà surveillé, ou c'est le même, par ce connecteur ou par un autre sur la même intégration Box.",
+        "TOO_MANY_FOLDERS": "Un connecteur Box surveille au plus 100 dossiers."
+      }
     },
     "INTEGRATION_CHECK": {
       "MISSING": "Choisissez une intégration : elle est obligatoire tant que cette option est activée",
@@ -1255,7 +1296,8 @@
       "AUTH_REFUSED": "Le magasin a refusé les identifiants client de cette intégration",
       "UNREACHABLE": "Le magasin ou son point de terminaison de jeton est injoignable",
       "NOT_A_TAMS_STORE": "Le point de terminaison de cette intégration n'a pas répondu comme un magasin TAMS",
-      "UPSTREAM_ERROR": "Le magasin ou son point de terminaison de jeton a renvoyé une erreur"
+      "UPSTREAM_ERROR": "Le magasin ou son point de terminaison de jeton a renvoyé une erreur",
+      "WEBHOOK_KEY_MISSING": "Ce compte Box n'a aucune clé de signature de webhook. Ajoutez-en une à l'intégration pour utiliser les webhooks"
     },
     "WEBHOOK": {
       "TITLE": "Webhook du magasin",
@@ -1264,7 +1306,8 @@
         "ACTIVE": "Actif",
         "REPAIRING": "Réparation en cours",
         "DEGRADED": "Ne fonctionne pas : les médias ne sont trouvés que par la vérification de sécurité",
-        "DEACTIVATING": "Désactivation en cours"
+        "DEACTIVATING": "Désactivation en cours",
+        "PAUSED": "En pause"
       },
       "RETRY_ACTIVATION": "Réessayer",
       "LAST_DELIVERY": "Dernière notification il y a {{age}}",
@@ -1283,7 +1326,14 @@
         "WEBHOOK_KEY_NAME_IN_USE": "L'ancienne clé de webhook de ce connecteur est encore en cours de suppression. Réessayez dans quelques minutes.",
         "WEBHOOK_KEY_UNAVAILABLE": "Le connecteur n'a pas pu lire sa clé de webhook",
         "WEBHOOK_TRANSITION_IN_PROGRESS": "Le webhook du magasin est en cours de configuration ou de désactivation. Réessayez une fois l'opération terminée.",
-        "WEBHOOK_WORKER_UNCONFIGURED": "Le worker du connecteur a perdu ses paramètres de webhook : les médias ne sont trouvés que par la vérification de sécurité. Passez à la vérification selon un calendrier puis revenez au webhook pour le réparer."
+        "WEBHOOK_WORKER_UNCONFIGURED": "Le worker du connecteur a perdu ses paramètres de webhook : les médias ne sont trouvés que par la vérification de sécurité. Passez à la vérification selon un calendrier puis revenez au webhook pour le réparer.",
+        "WEBHOOK_INTEGRATION_UNAVAILABLE": "Les informations du compte Box n'ont pas pu être lues pour mettre en place le webhook",
+        "WEBHOOK_REFUSED": "Box a refusé de créer le webhook. Vérifiez que l'application Box peut gérer les webhooks",
+        "WEBHOOK_CONFLICT": "Box a déjà sur ce dossier un webhook qui n'appartient pas à ce connecteur",
+        "SOURCE_NOT_FOUND": "Le dossier Box n'existe pas",
+        "BOX_SIGN_IN_LOST": "La connexion à Box est perdue. Reconnectez Box",
+        "BOX_RATE_LIMITED": "Box limite les requêtes. Réessayez dans une minute",
+        "BOX_UNAVAILABLE": "Box n'a pas répondu. Réessayez dans une minute"
       }
     },
     "TAMS_PACKAGE": {
@@ -1357,7 +1407,8 @@
       "NO_LOGS": "Aucune ligne de journal pour l'instant.",
       "LOAD_FAILED": "La vue en direct de la synchronisation n'a pas pu être chargée.",
       "SHOW": "Détails",
-      "HIDE": "Masquer les détails"
+      "HIDE": "Masquer les détails",
+      "WORKER_NOTE": "Cette synchronisation s'exécute dans le worker du connecteur : il n'y a ni job batch, ni file d'attente, ni journal à afficher."
     },
     "SYNC_FAILURES": {
       "TITLE": "Objets en échec ({{count}})",
@@ -1392,6 +1443,170 @@
       "TIER_ONLINE": "En ligne",
       "TIER_NEARLINE": "Nearline",
       "TIER_OFFLINE": "Hors ligne"
+    },
+    "SYNC_SOURCE": "Une source",
+    "PROVISIONING": {
+      "TITLE": "Configuration du connecteur en cours",
+      "DESC": "Cela prend environ une demi-minute. Vous pouvez quitter cette page : la configuration continue.",
+      "FAILED_TITLE": "Échec de la configuration",
+      "FAILED_DESC": "Le connecteur n'a pas pu être configuré. Ce qui avait été créé a été supprimé. Vous pouvez réessayer ou le supprimer.",
+      "ERROR_CODE": "Code d'erreur : {{code}}",
+      "PROGRESS_ARIA": "Progression de la configuration du connecteur",
+      "STEPS_ARIA": "Étapes de la configuration",
+      "STEP_OF": "Étape {{step}} sur {{total}}",
+      "MARK_DONE": "terminée",
+      "MARK_CURRENT": "en cours",
+      "MARK_TODO": "à faire",
+      "MARK_FAILED": "en échec",
+      "LIST_SETTING_UP": "Configuration… étape {{step}} sur {{total}}",
+      "LIST_FAILED": "Échec de la configuration",
+      "RETRY": "Réessayer",
+      "DELETE": "Supprimer",
+      "RETRY_STARTED": "Configuration relancée",
+      "RETRY_FAILED": "La configuration n'a pas pu être relancée.",
+      "REFUSED": "Ce connecteur est encore en cours de configuration. Réessayez quand il sera prêt.",
+      "ACCEPTED": "Connecteur accepté. Sa configuration est en cours.",
+      "STEPS": {
+        "RECORD": "Paramètres enregistrés",
+        "DEAD_LETTER_QUEUE": "Création de la file de lettres mortes",
+        "INGESTION_QUEUE": "Création de la file d'ingestion",
+        "QUEUE_WORKER_ROLE": "Création du rôle du worker",
+        "QUEUE_WORKER_FUNCTION": "Création de la fonction du worker",
+        "POLL_WORKER_ROLE": "Création du rôle du worker",
+        "POLL_WORKER_FUNCTION": "Création de la fonction du worker",
+        "WORKER_FUNCTIONS": "Création des fonctions du worker",
+        "TICK_SCHEDULE": "Création de la planification",
+        "DLQ_ESCALATOR": "Connexion de la boîte des messages en échec",
+        "S3_EVENT_ROUTE": "Acheminement des événements du compartiment",
+        "QUEUE_TRIGGER": "Connexion de la file au worker",
+        "BUCKET_EVENT_NOTIFICATIONS": "Activation des notifications du compartiment",
+        "UPLOAD_CORS": "Autorisation des envois depuis l'application web",
+        "ERROR_ALARM": "Création de l'alarme d'erreur",
+        "INVENTORY": "Configuration de l'inventaire du compartiment",
+        "WORKER_FUNCTION_QUEUES": "Création des files de copie",
+        "REGISTER": "Enregistrement des ressources",
+        "CONNECTIVITY": "Vérification de la connexion",
+        "FINISH": "Activation du connecteur"
+      }
+    },
+    "BOX": {
+      "SOURCES": {
+        "QUICK_STAT": "Dossiers surveillés / en échec",
+        "SETTINGS_DESC": "La façon dont les fichiers de ce dossier sont copiés vers la destination. L'enregistrement s'applique dès la prochaine vérification du connecteur ; les fichiers déjà copiés sont conservés.",
+        "SETTINGS_BEFORE_WATCH_DESC": "Choisissez comment les fichiers de ce dossier sont copiés vers la destination. Vous pourrez modifier ces choix plus tard.",
+        "TAB": "Dossiers surveillés",
+        "TITLE": "Dossiers surveillés",
+        "DESC": "Les fichiers de chaque dossier surveillé sont copiés dans le chemin de destination et restent synchronisés avec Box.",
+        "ADD": "Ajouter un dossier",
+        "ADD_TITLE": "Ajouter un dossier",
+        "ADD_DESC": "Ouvrez les dossiers du compte Box et choisissez-en un à surveiller.",
+        "SEARCH_LABEL": "Rechercher des dossiers",
+        "SEARCH_PLACEHOLDER": "Rechercher par nom de dossier",
+        "EMPTY": "Aucun dossier n'est surveillé. Ajoutez-en un pour copier ses fichiers.",
+        "LOAD_FAILED": "Impossible de charger les dossiers surveillés.",
+        "COL_FOLDER": "Dossier",
+        "REMOVE_ARIA": "Arrêter la surveillance de {{label}}",
+        "REMOVE_TITLE": "Arrêter la surveillance de ce dossier ?",
+        "REMOVE_DESC": "Media Lake cesse de copier les fichiers de {{label}}. Les copies et leurs assets sont conservés.",
+        "REMOVE_CONFIRM": "Arrêter la surveillance"
+      },
+      "OVERVIEW": {
+        "NEVER": "Pas encore",
+        "LOAD_FAILED": "Impossible de lire les statistiques Box. Le worker du connecteur n'a pas répondu.",
+        "UNREADABLE": "Les statistiques Box ne sont pas disponibles.",
+        "FILES_TRACKED": "Fichiers suivis",
+        "AT_LEAST": "Au moins ce nombre : le décompte est plafonné",
+        "COPIED": "Copiés",
+        "COPYING": "En attente ou en copie",
+        "OPEN_COPIES": "{{count}} copies ouvertes",
+        "FAILED": "En échec",
+        "REMOVED_AT_SOURCE": "Supprimés dans Box",
+        "BYTES_COPIED": "Données copiées",
+        "WATCHED_FOLDERS": "Dossiers surveillés",
+        "NOT_COPIED": "Non copiés",
+        "NOT_COPIED_HINT": "Déjà dans le dossier lors de sa mise sous surveillance",
+        "CHANGES": "Changements dans Box",
+        "CHECK_EVERY": "Vérifié toutes les",
+        "MINUTES": "{{count}} min",
+        "LAST_CHECK": "Dernière vérification",
+        "BEHIND": "Âge de la position des changements",
+        "LAST_WALK": "Dernier parcours complet des dossiers",
+        "DESTINATION": "Destination",
+        "TARGET_CONNECTOR": "Connecteur",
+        "BUCKET": "Bucket",
+        "PATH": "Chemin",
+        "ACCOUNT": "Compte Box",
+        "ACCOUNT_DESC": "Le compte avec lequel ce connecteur se connecte pour lire les dossiers surveillés.",
+        "SYNC": "Synchronisation",
+        "SYNC_STATUS": "État",
+        "SYNCING": "Synchronisation en cours",
+        "NO_SYNC": "Aucune synchronisation",
+        "LAST_SYNC": "Dernière synchronisation",
+        "SYNC_A_FOLDER": "Synchroniser un dossier",
+        "COPY_FAILURES": "Copies récemment en échec",
+        "NO_COPY_FAILURES": "Aucune copie n'a échoué lors des dernières synchronisations.",
+        "WEBHOOKS": "Webhooks",
+        "MODE": "Arrivée des changements",
+        "MODE_WEBHOOK": "Box appelle Media Lake",
+        "MODE_POLL": "Vérification planifiée",
+        "MODE_PENDING": "Le mode webhook est en cours de mise en place. D'ici là, les changements sont vérifiés selon un calendrier.",
+        "WEBHOOKS_IN_PLACE": "Webhooks en place",
+        "WEBHOOKS_COUNT": "{{active}} sur {{expected}}",
+        "LAST_NOTIFICATION": "Dernière notification de Box",
+        "LAST_WEBHOOK_CHECK": "Dernière vérification des webhooks",
+        "FOLDER_WITHOUT_WEBHOOK": "Le dossier {{folder}} n'a pas de webhook :",
+        "ROOT_NOTE": "Tout le compte Box (All Files) est surveillé. Box n'autorise aucun webhook sur All Files lui-même : ses changements sont trouvés par la liste des changements, lue toutes les {{count}} min.",
+        "ASSET_UPDATES_FAILED": "Mises à jour d'actifs abandonnées",
+        "ASSET_UPDATES_HINT": "Changements dans Box (renommage, déplacement, corbeille) qui n'ont pas atteint l'actif en 2 jours.",
+        "ASSET_UPDATES_RETRY": "Réessayer",
+        "ASSET_UPDATES_RETRY_MORE": "Relancer pour le reste",
+        "ASSET_UPDATES_QUEUED": "{{count}} mises à jour d'actifs remises en file.",
+        "ASSET_UPDATES_RETRY_FAILED": "La nouvelle tentative n'a pas pu démarrer.",
+        "ROOT_NOTE_WEBHOOK": "Tout le compte Box (All Files) est surveillé. Box n'autorise aucun webhook sur All Files lui-même : il y a donc un webhook sur chaque dossier de premier niveau. Les fichiers au premier niveau sont trouvés par la vérification, lue toutes les {{count}} min.",
+        "FALLBACK": {
+          "WEBHOOK_LIMIT": "Il y a {{folders}} dossiers de premier niveau, plus que les 1 000 webhooks autorisés par Box : aucun n'a été créé. Les changements sont trouvés par la vérification seule, lue toutes les {{count}} min."
+        }
+      },
+      "WEBHOOK": {
+        "TITLE": "Webhooks Box"
+      },
+      "DELETE_DIALOG": {
+        "SOURCE_SAFE": "Les fichiers dans Box ne sont jamais modifiés ni supprimés. Les copies déjà faites dans le compartiment de destination y restent."
+      }
+    },
+    "AUTHORIZATION_LOST": {
+      "TITLE": "Connexion perdue",
+      "DESCRIPTION": "Le compte avec lequel ce connecteur lit doit se reconnecter. Rien n'est lu ni copié tant que ce n'est pas fait.",
+      "SINCE": "Perdue {{when}}."
+    },
+    "HEALTH_ISSUE": {
+      "INTEGRATION_AUTHORIZATION_LOST": "Une intégration utilisée par ce connecteur doit se reconnecter : reconnectez-la",
+      "QUEUE_DLQ_BACKLOG": "Des messages attendent dans une file de lettres mortes. Voir Files de lettres mortes ci-dessous."
+    },
+    "COPY_TARGET": {
+      "MANAGED_OPTION": "{{name}} (réception Media Lake)",
+      "LOADING": "Chargement des connecteurs dans lesquels copier…",
+      "REFUSAL": {
+        "REQUIRED": "Choisissez le connecteur qui reçoit les copies.",
+        "NOT_FOUND": "Ce connecteur n'existe plus. Choisissez-en un autre.",
+        "TYPE": "Les copies ne peuvent aller que dans un connecteur S3.",
+        "ACCOUNT": "Les copies ne peuvent aller que dans un compartiment de ce compte, atteint sans rôle d'accès.",
+        "PREFIX": "Le chemin doit être un chemin de dossier relatif qui se termine par /, sans partie vide.",
+        "OUTSIDE_SCOPE": "Le chemin doit se trouver dans le préfixe surveillé par le connecteur cible. Dans le compartiment de réception Media Lake, il commence par shared/ suivi de l'identifiant de votre locataire.",
+        "OVERLAP": "Un autre connecteur copie déjà dans un chemin qui chevauche celui-ci. Choisissez un autre chemin.",
+        "NOT_VERSIONED": "Le versionnage doit être activé sur le compartiment cible, afin qu'une nouvelle version d'un fichier soit conservée à côté de l'ancienne.",
+        "UNREADABLE": "Le versionnage du compartiment cible n'a pas pu être lu. Réessayez."
+      }
+    },
+    "QUEUES": {
+      "TITLE": "Files de lettres mortes",
+      "DESC": "Les messages ici ont épuisé toutes leurs tentatives.",
+      "KIND": {
+        "HOOKS_DLQ": "Événements entrants",
+        "FUNCTION_DLQ": "Fonction du worker"
+      },
+      "NEEDS_ATTENTION": "Demande votre attention",
+      "UNKNOWN": "Inconnu"
     }
   },
   "AI_MODELS": {
@@ -2159,7 +2374,7 @@
       "PROVISIONING": "Provisionnement",
       "PENDING_SCHEMAS": "En attente des schémas",
       "ACTIVE": "Actif",
-      "REFUSED_CAPACITY": "Limite de champs dépassée",
+      "REFUSED_CAPACITY": "Capacité dépassée",
       "TOMBSTONED": "Effacement en cours"
     },
     "TYPE": {
@@ -2464,7 +2679,6 @@
     "CAP_FEATURES": "Bascules de fonctionnalités",
     "CAP_ONBOARDING_EXPERIENCE": "Expérience d'intégration",
     "CAP_LIMITS": "Limites du locataire",
-    "CAP_COLLECTION_TYPES": "Types de collections",
     "CAP_SCHEMAS": "Schémas",
     "CAP_PROMPTS": "Invites",
     "CAP_TEMPLATES": "Modèles",

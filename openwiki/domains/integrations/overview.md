@@ -207,6 +207,7 @@ The edge authorizer requires one permission per route:
 | `DELETE /integrations/{id}` | `integrations:delete` |
 | `POST /integrations/{id}/test` | `integrations:test` |
 | `POST /integrations/{id}/rotate` | `integrations:rotate` |
+| `POST /integrations/{id}/oauth/authorize` and `POST /integrations/oauth/complete` | `integrations:update`, checked again inside the handler |
 | `GET /integrations/{id}/audit` | `integrations.audit:read` |
 | `GET /integrations/audit` | `integrations.audit:list` |
 | `POST /integrations/{id}/resolve` and `POST /integrations/resolve` | `integrations.credentials:resolve` |

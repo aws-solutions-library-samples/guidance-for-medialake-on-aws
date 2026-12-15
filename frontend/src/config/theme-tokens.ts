@@ -162,6 +162,14 @@ export const THEME_TOKEN_FIELDS: Readonly<Record<string, TokenMapping>> = {
   // surface tier in 16 of 28 theme × mode combos, so micro-tier muted text
   // binds to this instead — never to `text-text-tertiary`.
   '--ev-micro-muted': css,
+  // The five-step categorical ramp (map pin category rings, timeline bar borders).
+  // Clamped 3:1 non-text against `--ev-marker-ground`,
+  // the ground every one of them sits on, exactly like `--ev-pin-ring`.
+  '--ev-cat-1': css,
+  '--ev-cat-2': css,
+  '--ev-cat-3': css,
+  '--ev-cat-4': css,
+  '--ev-cat-5': css,
 
   // --- Identity INK (`--identity-*-ink`) ---
   // The paintable half of the identity raw/ink split (the same shape as the

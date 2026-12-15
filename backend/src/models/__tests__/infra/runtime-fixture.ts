@@ -84,6 +84,19 @@ export function fixtureView(
     return parsePartition(fx.items.partition)!;
 }
 
+/**
+ * {@link fixtureView} with each Deployment on its first listed instance type only.
+ * The stored fixture is a pooled install (`billing.instanceTypes`), which makes a
+ * processor ask SageMaker which pool served; tests that are not about pools use this.
+ */
+export function singleTypeFixtureView(): RuntimeModelView {
+    const view = fixtureView();
+    for (const d of view.deployments) {
+        if (d.targetDescriptor) delete d.targetDescriptor.billing.instanceTypes;
+    }
+    return view;
+}
+
 export interface RecordingReader extends RuntimeTableReader {
     calls: { op: 'get' | 'query'; input: unknown }[];
 }

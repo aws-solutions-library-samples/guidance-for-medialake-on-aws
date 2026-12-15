@@ -649,6 +649,83 @@ class TestPublish:
             status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
         assert status == 200
 
+    def _relationship_version(self, pairs: list[tuple[str, str]]) -> BlockVersion:
+        from domain.records import EndpointPair, RelationshipSpec
+
+        version = _version()
+        return version.model_copy(
+            update={
+                "relationship": RelationshipSpec(
+                    source_types=["production-scene"],
+                    target_types=["location", "production-set"],
+                    cardinality="many_to_many",
+                    reverse_label="Used by",
+                    endpoint_pairs=[EndpointPair(source=s, target=t) for s, t in pairs],
+                )
+            }
+        )
+
+    def test_a_relationship_major_whose_pairs_strand_a_type_is_refused_at_publish(self, context):
+        """publish is where the contract must be complete. A target listed in no
+        pair could never be linked while every picker still offered it."""
+        version = self._relationship_version([("production-scene", "location")])
+        a, b, c, d = self._publishing(version, block=_block(scope=Scope.RELATIONSHIP))
+        with a, b, c, d:
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+        assert status == 422
+        assert "SCHEMA-023" in json.dumps(body)
+        assert "production-set" in json.dumps(body)
+
+    def test_a_relationship_publish_carries_the_edge_field_summary(self, context):
+        """the Entity Service stores the summary on the RELTYPE# row, so the link
+        path checks an edge's values without reading the block back."""
+        version = self._relationship_version(
+            [("production-scene", "location"), ("production-scene", "production-set")]
+        )
+        published: list[Any] = []
+        a, b, c, d = self._publishing(version, block=_block(scope=Scope.RELATIONSHIP))
+        with (
+            a,
+            b,
+            c,
+            d,
+            patch(
+                "api.routes.block_versions._repository.put_block_version",
+                side_effect=lambda t, v, **kw: (published.extend(kw.get("outbox") or []), v)[1],
+            ),
+        ):
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+        assert status == 200
+        (entry,) = published
+        assert json.loads(entry.event.detail_json)["fields"] == [
+            {
+                "name": "title",
+                "display_name": "Title",
+                "type": "string",
+                "allowed_values": None,
+                "required": False,
+                "editable": True,
+                "system_defined": False,
+            }
+        ]
+
+    def test_an_asset_publish_carries_no_field_summary(self, context):
+        published: list[Any] = []
+        a, b, c, d = self._publishing(_version())
+        with (
+            a,
+            b,
+            c,
+            d,
+            patch(
+                "api.routes.block_versions._repository.put_block_version",
+                side_effect=lambda t, v, **kw: (published.extend(kw.get("outbox") or []), v)[1],
+            ),
+        ):
+            _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+        (entry,) = published
+        assert json.loads(entry.event.detail_json)["fields"] is None
+
     def test_publish_writes_the_snapshot_the_hash_and_the_timestamp_together(self, context):
         """THE immutability point — four writes that are one fact. A partial
         application leaves a major claiming to be published with nothing pinned, which reads
@@ -1385,6 +1462,67 @@ class TestTheRelationshipContract:
         assert status == 422
         assert "relationship" in json.dumps(body)
 
+    def _create(self, context, relationship: dict) -> tuple[int, dict]:
+        with (
+            patch(
+                "api.routes.block_versions._repository.get_block",
+                return_value=_block(scope=Scope.RELATIONSHIP),
+            ),
+            patch("api.routes.block_versions._repository.get_block_version", return_value=None),
+            patch(
+                "api.routes.block_versions._repository.put_block_version",
+                side_effect=lambda t, v, **_kw: v,
+            ),
+        ):
+            return _resolve(
+                _event(
+                    "POST",
+                    f"/schemas/blocks/{_BLOCK}/versions",
+                    {
+                        "fields": [{"fieldId": "fld-1", "name": "occursAt"}],
+                        "relationship": relationship,
+                    },
+                )
+            )
+
+    def test_a_pair_outside_the_endpoint_lists_is_refused_at_create(self, context):
+        """the contract rules ran ONLY in the system seeder, so a template or
+        tenant contract's pairs were never checked anywhere. A pair can only narrow the
+        lists; one naming a type the lists exclude is SCHEMA-023 however early the draft."""
+        status, body = self._create(
+            context,
+            self._topology(endpointPairs=[{"source": "asset", "target": "location"}]),
+        )
+        assert status == 422
+        assert "SCHEMA-023" in json.dumps(body)
+        assert "location" in json.dumps(body)
+
+    def test_a_duplicate_pair_is_refused_at_create(self, context):
+        status, body = self._create(
+            context,
+            self._topology(
+                endpointPairs=[
+                    {"source": "asset", "target": "person"},
+                    {"source": "asset", "target": "person"},
+                ]
+            ),
+        )
+        assert status == 422
+        assert "more than once" in json.dumps(body)
+
+    def test_an_incomplete_pair_set_is_a_legal_DRAFT(self, context):
+        """Completeness waits for publish: a contract may be filled in over several saves."""
+        status, _body = self._create(
+            context,
+            self._topology(endpointPairs=[{"source": "asset", "target": "person"}]),
+        )
+        assert status == 201
+
+    def test_an_unknown_cardinality_is_refused_at_create(self, context):
+        status, body = self._create(context, self._topology(cardinality="some_to_some"))
+        assert status == 422
+        assert "cardinality" in json.dumps(body).lower()
+
 
 class TestTheKeyPolicy:
     """Ordered fallback keys for resolving an instance by VALUE rather than by id.
@@ -1705,7 +1843,7 @@ class TestPublishChargesTheFieldBudget:
         monkeypatch.setattr(
             block_versions,
             "check_budget",
-            lambda **_: BudgetCheck(Family.ASSETS, used=2301, budget=2300),
+            lambda **_: BudgetCheck(Family.ASSETS, used=11301, budget=11300),
         )
         monkeypatch.setattr(block_versions._repository, "list_blocks", lambda *_a, **_k: [])
         monkeypatch.setattr(block_versions._repository, "list_block_versions", lambda *_a: [])

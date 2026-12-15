@@ -20,7 +20,7 @@ not recognised propagates, so the FIFO message is retried.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -53,12 +53,15 @@ __all__ = [
     "BACKFILL_WINDOW",
     "CAPACITY_MARGIN",
     "CREATE_TRIGGERS",
+    "ERASURE_ACK_TRIGGER",
+    "ERASURE_OWNERS",
     "MAX_EVENT_DETAIL_BYTES",
     "PRIMARIES_PER_INDEX",
     "RECONCILE_LOOP_LIMIT",
     "SHARDS_PER_HEAP_GIB",
     "SWEEP_MODE",
     "TOMBSTONE_TRIGGERS",
+    "BackfilledScope",
     "Capacity",
     "CatalogRead",
     "ContentIndexRow",
@@ -78,18 +81,21 @@ __all__ = [
     "abandon_rebuild",
     "apply_additions",
     "backfill",
+    "backfilled_documents",
     "begin_rebuild",
     "capacity_from_readings",
     "ensure_index",
     "erase_indexes",
     "erase_tenant",
     "finish_rebuild",
+    "is_index_not_found",
     "park_outcome",
     "read_capacity",
     "reconcile",
     "reindex_kinds",
     "replay",
     "row_partition",
+    "tombstone_tenant",
     "unmapped_paths",
 ]
 
@@ -144,8 +150,10 @@ PRIMARIES_PER_INDEX = 1
 #: The 10% margin of the capacity statement.
 CAPACITY_MARGIN = 0.9
 
-#: The heap rule of the shard limit: 25 shards per GiB of data-node heap.
-SHARDS_PER_HEAP_GIB = 25
+#: The heap rule of the shard limit: 100 shards per GiB of data-node heap. The
+#: ``cluster.max_shards_per_node`` term of the limit still caps it at the engine's own
+#: ceiling (1000 per data node by default), so a large heap never lifts the limit past it.
+SHARDS_PER_HEAP_GIB = 100
 
 _MAX_SHARDS_SETTING = "cluster.max_shards_per_node"
 _GIB = 1024**3
@@ -188,10 +196,19 @@ class Capacity:
 
     @property
     def shard_limit(self) -> float:
-        """L = min(max_shards_per_node x data nodes, 25 x data-node heap in GiB)."""
+        """L = min(max_shards_per_node x data nodes, 100 x data-node heap in GiB)."""
         return min(
             float(self.max_shards_per_node * self.data_nodes),
             SHARDS_PER_HEAP_GIB * self.heap_bytes / _GIB,
+        )
+
+    def describe(self) -> str:
+        """The numbers the guard decided on, for the row's error and the logs."""
+        return (
+            f"{self.assigned_shards} shards assigned + {self.new_index_shards} new, "
+            f"limit {self.shard_limit:g} x {CAPACITY_MARGIN:g} "
+            f"({self.data_nodes} data nodes, {self.heap_bytes / _GIB:.2f} GiB heap, "
+            f"{_MAX_SHARDS_SETTING} {self.max_shards_per_node})"
         )
 
     @property
@@ -442,6 +459,79 @@ BACKFILL_SCOPE_FIELD: Mapping[DocumentKind, str] = MappingProxyType(
 )
 
 
+def _backfill_body(scope: str, namespace: str, introduced_at: datetime | str) -> dict[str, Any]:
+    """The query of a backfill: the namespace's documents indexed since the window opened."""
+    if isinstance(introduced_at, str):
+        introduced_at = from_iso(introduced_at)
+    if introduced_at.tzinfo is None:
+        raise TenantIndexError("introduced_at must carry a timezone.")
+    since = to_iso((introduced_at - BACKFILL_WINDOW).astimezone(UTC))
+    return {
+        "query": {
+            "bool": {
+                "filter": [
+                    {"term": {scope: namespace}},
+                    {"range": {"indexed_at": {"gte": since}}},
+                ]
+            }
+        }
+    }
+
+
+#: The field holding a document's own id, per kind that carries document events.
+DOCUMENT_ID_FIELD: Mapping[DocumentKind, str] = MappingProxyType(
+    {DocumentKind.ASSET: "asset_id", DocumentKind.ENTITY: "entity_id"}
+)
+
+#: Documents read per page when a finished backfill is announced.
+BACKFILL_PAGE_SIZE = 500
+
+
+@dataclass(frozen=True)
+class BackfilledScope:
+    """A namespace whose backfill finished: the documents it may have rewritten.
+
+    ``introduced_at`` is the oldest ``introducedAt`` of the namespace's backfilled paths,
+    the same value the backfill's window was measured from.
+    """
+
+    namespace: str
+    kind: DocumentKind
+    introduced_at: str
+
+
+def backfilled_documents(
+    client: Any, family: Family | str, tenant: str, scope: BackfilledScope
+) -> Iterator[tuple[str, int]]:
+    """``(document id, doc_seq)`` of every document a finished backfill covered.
+
+    The backfill is an ``update_by_query`` and cannot say which documents it touched, so
+    the same query is read back, paged with ``search_after``. The window holds only the
+    documents written since the path was published, so the set is small. A kind with no
+    document events yields nothing.
+    """
+    id_field = DOCUMENT_ID_FIELD.get(scope.kind)
+    scope_field = BACKFILL_SCOPE_FIELD.get(scope.kind)
+    if id_field is None or scope_field is None:
+        return
+    body = _backfill_body(scope_field, scope.namespace, scope.introduced_at)
+    body.update(
+        {"size": BACKFILL_PAGE_SIZE, "_source": [id_field, "doc_seq"], "sort": [{"doc_id": "asc"}]}
+    )
+    while True:
+        response = content_indexes.search(
+            client, family, scope.kind, tenant=tenant, body=body, lifecycle=False
+        )
+        hits = ((response or {}).get("hits") or {}).get("hits") or []
+        for hit in hits:
+            source = hit.get("_source") or {}
+            if source.get(id_field):
+                yield str(source[id_field]), int(source.get("doc_seq") or 0)
+        if len(hits) < BACKFILL_PAGE_SIZE or not hits[-1].get("sort"):
+            return
+        body["search_after"] = hits[-1]["sort"]
+
+
 def backfill(
     client: Any,
     family: Family | str,
@@ -468,27 +558,12 @@ def backfill(
         scope = None
     if scope is None:
         raise TenantIndexError(f"{kind} documents have no backfill scope.")
-    if isinstance(introduced_at, str):
-        introduced_at = from_iso(introduced_at)
-    if introduced_at.tzinfo is None:
-        raise TenantIndexError("introduced_at must carry a timezone.")
-    since = to_iso((introduced_at - BACKFILL_WINDOW).astimezone(UTC))
-    body = {
-        "query": {
-            "bool": {
-                "filter": [
-                    {"term": {scope: namespace}},
-                    {"range": {"indexed_at": {"gte": since}}},
-                ]
-            }
-        }
-    }
     response = content_indexes.update_by_query(
         client,
         family,
         kind,
         tenant=tenant,
-        body=body,
+        body=_backfill_body(scope, namespace, introduced_at),
         wait_for_completion=False,
         slices="auto",
         requests_per_second=BACKFILL_REQUESTS_PER_SECOND,
@@ -783,6 +858,9 @@ class RowStore(Protocol):
     def tenants(self) -> Iterable[str]:
         """Every tenant of this family that is not tombstoned, for sweeps and fan-out."""
 
+    def delete(self, tenant: str) -> None:
+        """Delete the tenant's row once its erasure is done. Absent is success."""
+
 
 # ---------------------------------------------------------------------------
 # Triggers and the reconcile run
@@ -796,8 +874,26 @@ CREATE_TRIGGERS: frozenset[str] = frozenset(
     {"TenantCreated", "TenantReactivated", "TenantProvisioningRetried"}
 )
 
-#: The detail-type that tombstones a row and erases the family's indexes.
+#: The detail-type that tombstones a row. For a family with an owner (below) the indexes
+#: stay until the owner acknowledges; a family without one erases them at once.
 TOMBSTONE_TRIGGERS: frozenset[str] = frozenset({"TenantDeletionRequested"})
+
+#: The detail-type of the owning domain's erasure acknowledgement: the signal that no
+#: writer of the family's documents is left, so its indexes can go.
+ERASURE_ACK_TRIGGER = "TenantDataErased"
+
+#: The domain whose ``TenantDataErased`` ack releases a family's index deletion, as
+#: ``(EventBridge source, ack domain)``. Deleting an index while the owner's erasure is
+#: still running is the race: a write in flight meets a missing index before the owner has
+#: recorded that the tenant is being erased. After the ack the owner has recorded it (and
+#: finished), so a late write finds the signal. Vectors have no document indexer, so no
+#: owner and no wait.
+ERASURE_OWNERS: Mapping[Family, tuple[str, str]] = MappingProxyType(
+    {
+        Family.ASSETS: ("media-lake.assets", "assets"),
+        Family.ENTITIES: ("media-lake.entities", "entities"),
+    }
+)
 
 #: The router's own message for a periodic sweep, which carries no event.
 SWEEP_MODE = "sweep"
@@ -842,8 +938,8 @@ class ReconcileMessage:
 
     @property
     def tombstones(self) -> bool:
-        """Whether this message tombstones the row and erases the indexes."""
-        return self.detail_type in TOMBSTONE_TRIGGERS
+        """Whether this message belongs to a tenant erasure (the request or the owner's ack)."""
+        return self.detail_type in TOMBSTONE_TRIGGERS or self.detail_type == ERASURE_ACK_TRIGGER
 
     @property
     def group_id(self) -> str:
@@ -937,6 +1033,8 @@ class ReconcileResult:
             counter a publish charges against the field budget. 0 on a run that
             stopped before step 9. The caller emits it for the capacity alarm;
             nothing else computes it.
+        backfilled: The namespaces whose backfill finished in this run. Each may have
+            rewritten documents, so the caller announces them (``backfilled_documents``).
     """
 
     row: ContentIndexRow | None
@@ -952,6 +1050,7 @@ class ReconcileResult:
     namespaces: tuple[NamespaceOutcome, ...] = ()
     mapped_fields: int = 0
     loops: int = 0
+    backfilled: tuple[BackfilledScope, ...] = ()
 
     @property
     def reconciled(self) -> bool:
@@ -1112,7 +1211,10 @@ def reconcile(
             replace(
                 row,
                 state=IndexState.REFUSED_CAPACITY,
-                error=f"capacity: the cluster is at its shard margin for {family.value}",
+                error=(
+                    f"capacity: the cluster is at its shard margin for {family.value}"
+                    + (f" ({ensure.capacity.describe()})" if ensure.capacity else "")
+                ),
                 last_run_at=to_iso(now()),
             )
         )
@@ -1136,6 +1238,7 @@ def reconcile(
     flagged: dict[str, Any] = {}
     outcomes: list[NamespaceOutcome] = []
     refused: list[str] = []
+    backfilled: list[BackfilledScope] = []
     loops = 0
 
     for _ in range(max(1, loop_limit)):
@@ -1274,6 +1377,15 @@ def reconcile(
             ]
             if finished:
                 del tasks[namespace]
+                done_kind = next(
+                    (str(item.kind) for item in read.items if item.namespace == namespace), None
+                )
+                done_since = _earliest(
+                    introduced.get(namespace) or {},
+                    [key.removeprefix(f"{METADATA}.{namespace}.") for key in keys],
+                )
+                if done_kind in kinds and done_since is not None:
+                    backfilled.append(BackfilledScope(namespace, kinds[done_kind], done_since))
                 for key in keys:
                     paths[key] = PathState.READY
                     ready_now.add(key)
@@ -1401,6 +1513,7 @@ def reconcile(
         namespaces=tuple(outcomes),
         loops=loops,
         mapped_fields=mapped_fields,
+        backfilled=tuple(backfilled),
     )
 
 
@@ -1415,6 +1528,32 @@ class EraseResult:
 
     row: ContentIndexRow
     deleted: tuple[str, ...] = ()
+
+
+def tombstone_tenant(
+    family: Family | str,
+    tenant: str,
+    *,
+    store: RowStore,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> ContentIndexRow:
+    """Tombstone the tenant's row so no run reconciles or creates its indexes again.
+
+    The row is written first and unconditionally, so a run queued behind this message in
+    the same FIFO group drops at step 1. The indexes stay: see ``ERASURE_OWNERS``.
+    """
+    if str(tenant) == "default":
+        raise TenantIndexError("The default tenant is never erased.")
+    existing = store.get(tenant)
+    return store.put(
+        replace(
+            existing or ContentIndexRow(tenant=tenant),
+            state=IndexState.TOMBSTONED,
+            last_run_at=to_iso(now()),
+            error=None,
+            tasks=MappingProxyType({}),
+        )
+    )
 
 
 def erase_tenant(
@@ -1435,16 +1574,7 @@ def erase_tenant(
         TenantIndexError: for the ``default`` tenant, which is never erased.
     """
     family = Family(family)
-    existing = store.get(tenant)
-    row = store.put(
-        replace(
-            existing or ContentIndexRow(tenant=tenant),
-            state=IndexState.TOMBSTONED,
-            last_run_at=to_iso(now()),
-            error=None,
-            tasks=MappingProxyType({}),
-        )
-    )
+    row = tombstone_tenant(family, tenant, store=store, now=now)
     return EraseResult(row=row, deleted=tuple(erase_indexes(client, family, tenant)))
 
 
@@ -1471,7 +1601,7 @@ class ParkOutcome(StrEnum):
 PARK_WINDOW = timedelta(hours=24)
 
 
-def _is_index_not_found(exc: BaseException) -> bool:
+def is_index_not_found(exc: BaseException) -> bool:
     """Whether a write failed because the INDEX is missing.
 
     Stricter than :func:`_is_not_found`, deliberately: that one also accepts a bare 404,
@@ -1505,7 +1635,7 @@ def park_outcome(
         now: Injectable clock.
         window: The retry window.
     """
-    if not _is_index_not_found(error):
+    if not is_index_not_found(error):
         return ParkOutcome.RAISE
     if row is not None and row.tombstoned:
         return ParkOutcome.DROP

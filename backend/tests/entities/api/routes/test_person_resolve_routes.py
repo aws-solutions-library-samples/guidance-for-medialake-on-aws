@@ -361,7 +361,7 @@ def test_duplicate_handles_are_refused():
         _req("a1", _obs(), _obs())
 
 
-# --- phase 2: split, knowledge-base evidence, affiliations -----------------
+# --- split, knowledge-base evidence, affiliations -----------------
 
 
 def _user():

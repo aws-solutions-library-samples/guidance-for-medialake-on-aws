@@ -20,7 +20,7 @@ The two sanctioned exceptions are asserted, not assumed:
 
 * ``infra/stacks/pipelines_service_stack.py`` and the pipelines deploy worker
   inject the legacy names into runtime-provisioned NODE Lambdas.
-* ``backend/src/connectors/api/provisioner.py`` does the same for runtime
+* ``backend/src/connectors/infra/connector_plans.py`` does the same for runtime
   provisioned CONNECTOR Lambdas.
 
 Both exist because published artifacts under ``extensions/**/<version>/`` are
@@ -72,7 +72,9 @@ ALLOWED_FILES: dict[str, str] = {
     "backend/src/pipelines/workers/deploy_pipeline/handler.py": (
         "passes legacy names through to node Lambdas"
     ),
-    "backend/src/connectors/api/provisioner.py": ("injects legacy names into connector Lambdas"),
+    "backend/src/connectors/infra/connector_plans.py": (
+        "injects legacy names into connector Lambdas"
+    ),
     # The consolidation itself documents what it replaced.
     "layers/shared-utilities/python/shared_utilities/service_urls.py": (
         "documents the names it replaced"
@@ -141,7 +143,7 @@ def test_allowlisted_provisioners_derive_from_the_single_base_url():
     """
     for rel in (
         "backend/src/pipelines/workers/deploy_pipeline/handler.py",
-        "backend/src/connectors/api/provisioner.py",
+        "backend/src/connectors/infra/connector_plans.py",
     ):
         content = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "PLATFORM_API_BASE_URL" in content, (

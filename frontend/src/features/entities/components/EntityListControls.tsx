@@ -141,6 +141,9 @@ const BUILTIN_SORT_LABEL_KEYS: Record<string, string> = {
   updatedAt: 'SORT_FIELDS.DATE_MODIFIED',
 };
 
+/** Built-in sorts over a moment in time, where A-Z / 9-0 says nothing about the order. */
+const DATE_SORT_FIELDS: ReadonlySet<string> = new Set(['createdAt', 'updatedAt']);
+
 export function EntitySortDropdown({
   className,
   size = 'md',
@@ -203,9 +206,13 @@ export function EntitySortDropdown({
             <span className="flex w-full items-center gap-2">
               <ArrowUpDown className="h-3.5 w-3.5" />
               <span>
-                {sort.direction === 'asc'
-                  ? t('LABELS.SORT_ASCENDING')
-                  : t('LABELS.SORT_DESCENDING')}
+                {DATE_SORT_FIELDS.has(sort.field)
+                  ? sort.direction === 'asc'
+                    ? t('LABELS.SORT_OLDEST_FIRST')
+                    : t('LABELS.SORT_NEWEST_FIRST')
+                  : sort.direction === 'asc'
+                    ? t('LABELS.SORT_ASCENDING')
+                    : t('LABELS.SORT_DESCENDING')}
               </span>
             </span>
           </MenuItem>

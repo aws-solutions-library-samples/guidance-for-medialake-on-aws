@@ -183,8 +183,6 @@ def test_ssm_paths():
         == "/m2/dev/agents/live-check/fixtures-enabled"
     )
     for path in (
-        SSMPaths.agents_run_store_bucket_name("m2", "dev"),
-        SSMPaths.agents_run_store_bucket_arn("m2", "dev"),
         SSMPaths.agents_client_id("m2", "dev", "runtime"),
         SSMPaths.agents_client_secret_arn("m2", "dev", "gateway"),
         SSMPaths.agents_external_gateway_url("m2", "dev"),

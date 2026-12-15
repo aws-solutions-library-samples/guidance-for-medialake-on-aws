@@ -13,7 +13,7 @@ Delivery & isolation:
   **writes only** — denying object *reads* in the bucket policy would block the
   CloudFront OAC service principal (which carries no ``TenantId`` tag).
 * **Writes** are tenant-isolated by an IAM principal-tag bucket policy (the
-  ``pipeline-data`` pattern) keyed on the ``tenant/`` prefix.
+  ``runtime-data`` pattern) keyed on the ``tenant/`` prefix.
 
 Storage class: **S3 Intelligent-Tiering, automatic tiers only** (Frequent ↔
 Infrequent — both millisecond access). Archive tiers are deliberately *not*
@@ -275,11 +275,21 @@ class DerivedBucket(Construct):
             f"{self._props.resource_prefix}-{self._props.environment}-"
             "AssetService*-LambdaFactoryTrashPurgeFn*"
         )
+        # The asset service's tenant-erasure worker deletes a deleted tenant's files under
+        # tenant/{t}/ for the tenant named by the event, so it cannot carry a TenantId tag
+        # either. Its IAM grant is the bound (s3:DeleteObject under tenant/* only). The
+        # logical id part of the role name is truncated to 25 characters.
+        tenant_erasure_role_arn = (
+            f"arn:aws:iam::{stack.account}:role/"
+            f"{self._props.resource_prefix}-{self._props.environment}-"
+            "AssetService*-LambdaFactoryTenantErasur*"
+        )
         exempt_writer_arns = [
             auto_delete_role_arn,
             pipeline_role_arn,
             entities_api_role_arn,
             trash_purge_role_arn,
+            tenant_erasure_role_arn,
             *identity_worker_role_arns,
             *self._props.extra_writer_role_arn_patterns,
         ]

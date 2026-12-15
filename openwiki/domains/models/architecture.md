@@ -54,7 +54,7 @@ flowchart LR
   jq --> worker[async-job-worker]
   worker --> inv
   worker --> prov[Provider APIs]
-  worker --> aout[(async-output bucket)]
+  worker --> aout[(runtime-data bucket, models/)]
   worker --> jq
   dlq[[jobs DLQ]] --> dlqfn[async-job-dlq]
   sweep[async-job-sweeper] --> inv
@@ -122,7 +122,7 @@ and sends failures to a dead-letter queue.
 | `ModelInvocations` DynamoDB table | Invocations, jobs, cost aggregates. Stream enabled, TTL, `SweepIndex`. |
 | `models-runtime` DynamoDB table | Runtime control plane records. |
 | `models-async-jobs`, `models-async-job-wake`, `models-invocations-archival` queues | Job execution, callback wake and the archival buffer. |
-| `models-async-output` bucket | Bedrock asynchronous output, oversized job payloads and presigned media. Block public access, SSL enforced, CORS for ranged reads. |
+| `models/{tenantId}/` in the runtime-data bucket | Bedrock asynchronous output (`embed/{jobId}/`), oversized job payloads and presigned media. The bucket blocks public access, enforces SSL and allows CORS for ranged reads. Bedrock writes with the caller's credentials, so the platform key is named in `s3OutputDataConfig.kmsKeyId`. The Models roles hold `models/*` only. |
 | Pipeline-data bucket, prefix `audio-models/audioshake/` | AudioShake inputs and outputs. |
 | `modelctl-images` repository and `modelctl-artifacts` bucket | Runtime model images and artifacts. |
 | OpenSearch `models-0001` and the invocations alias | Model search and the invocation fast tier. |

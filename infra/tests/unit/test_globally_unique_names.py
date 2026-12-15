@@ -70,19 +70,19 @@ class TestTheAcceptedShape:
         """The property that matters. Same prefix, same environment, same bucket — and the
         two deployments must not claim one string."""
         first = ResourceNames.bucket_name(
-            "media-assets", "dev", "ml2", account_id="123456789012", region="us-east-1"
+            "uploads", "dev", "ml2", account_id="123456789012", region="us-east-1"
         )
         second = ResourceNames.bucket_name(
-            "media-assets", "dev", "ml2", account_id="999999999999", region="us-east-1"
+            "uploads", "dev", "ml2", account_id="999999999999", region="us-east-1"
         )
         assert first != second
 
     def test_two_regions_get_different_names(self) -> None:
         first = ResourceNames.bucket_name(
-            "media-assets", "dev", "ml2", account_id="123456789012", region="us-east-1"
+            "uploads", "dev", "ml2", account_id="123456789012", region="us-east-1"
         )
         second = ResourceNames.bucket_name(
-            "media-assets", "dev", "ml2", account_id="123456789012", region="eu-west-1"
+            "uploads", "dev", "ml2", account_id="123456789012", region="eu-west-1"
         )
         assert first != second
 
@@ -90,7 +90,7 @@ class TestTheAcceptedShape:
         """Seven characters, because a bucket name is capped at 63 and the suffix has to
         leave room for the longest ``name`` this platform uses."""
         name = ResourceNames.bucket_name(
-            "connector-artifacts", "dev", "ml2", account_id="123456789012", region="us-east-1"
+            "artifacts", "dev", "ml2", account_id="123456789012", region="us-east-1"
         )
         assert "1234567" in name
         assert "123456789012" not in name

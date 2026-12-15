@@ -48,7 +48,10 @@ BASELINE: dict[str, int] = {
     # the guarantee: a trigger lost before the router is healed by the next 15-minute
     # sweep (schema single-version Phase D).
     "constructs/domain/content_index_reconcile.py": 2,
-    "constructs/domain/integration_service.py": 1,
+    # +1 (2): the token refresh scheduler, a SCHEDULE every 5 minutes. A tick lost or
+    # failed is replaced by the next one, and a refresh that runs late still lands
+    # inside the token's lifetime (it queues from 10 minutes before expiry).
+    "constructs/domain/integration_service.py": 2,
     # +1 (6): the runtime-model status sync (ModelDeploymentStatusChanged -> catalog
     # sync). Best effort: the nightly catalog sync rebuilds the same rows.
     "constructs/domain/models_service.py": 6,
@@ -69,7 +72,8 @@ BASELINE: dict[str, int] = {
     # tick retries, and the outbox keeps every unpublished row).
     "constructs/data/event_outbox.py": 1,
     "stacks/audit_service_stack.py": 2,
-    "stacks/collections_service_stack.py": 4,
+    # collections_service_stack: 0 — every consumer is a BufferedSubscription or a queue
+    # behind the Scheduler group (the rule evaluator and its schedule were removed).
     # +1 (7): the stored-voiceprint erasure route (EntityDeleted and
     # VoiceprintPurgeRequested into the identity erasure worker), the same direct
     # target with retries and a dead-letter queue as the face-index erasure routes
@@ -204,5 +208,7 @@ def test_the_scanner_sees_the_targets_it_guards():
     # 61: main's 54 plus the 7 runtime-model targets.
     # 62: plus the assets storage-tier sweep schedule (asset-storage-tiering, 2026-11-26).
     # 64: the update-index-mapping targets are gone (schema single-version refactor).
-    # 66: main's content-index router target and sweep.
-    assert sum(_direct_lambda_targets().values()) == sum(BASELINE.values()) == 66
+    # 67 on main: the content-index router target and sweep, and the token refresh schedule.
+    # 63 here: the Collections redesign removed the four collections targets (cleanup rule,
+    # rule evaluator schedule and change rule, purge sweep schedule).
+    assert sum(_direct_lambda_targets().values()) == sum(BASELINE.values()) == 63

@@ -61,3 +61,17 @@ def connection_subscriptions_keys(connection_id: str, channel: str) -> tuple[str
 def connection_subscriptions_pk(connection_id: str) -> str:
     """PK to list every channel a connection is subscribed to (for cleanup)."""
     return f"CONN#{connection_id}"
+
+
+def ancestor_index_pk(tenant_id: str, ancestor_id: str) -> str:
+    """PK of the descendants-of-an-ancestor index (tenant-scoped).
+
+    One row per (ancestor, subscription) lists the subscriptions whose resource sits
+    below ``ancestor_id``, so a change on the ancestor can re-check them without a scan.
+    """
+    return f"DESC#{tenant_id}#{ancestor_id}"
+
+
+def ancestor_index_sk(connection_id: str, channel: str) -> str:
+    """SK of an ancestor-index row: the connection and the subscribed (descendant) channel."""
+    return f"CONN#{connection_id}#{channel}"

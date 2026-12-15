@@ -60,7 +60,7 @@ class TestDecision:
             ("out/a.mov", "conn-1"),
             ("i", "conn-1"),
             ("in/a.mov", "other-connector"),
-            ("in/a.mov", "managed:media-assets"),
+            ("in/a.mov", "managed:uploads"),
         ],
     )
     def test_objects_outside_the_root_are_refused_in_any_state(self, key, root_id):

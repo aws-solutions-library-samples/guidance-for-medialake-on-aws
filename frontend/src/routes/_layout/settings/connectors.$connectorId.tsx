@@ -79,11 +79,20 @@ import {
   useRollbackConnector,
   useTestConnectivity,
   useDlqSummary,
+  useProvisionConnector,
   useUpdateConnector,
 } from '@/features/connectors/api';
 import { ConnectorEditModal } from '@/features/connectors/components/ConnectorEditModal';
 import { ConnectorLiveBadge } from '@/features/connectors/components/ConnectorLiveBadge';
+import { ConnectorProvisioningPanel } from '@/features/connectors/components/ConnectorProvisioningPanel';
+import { useConnectorLive } from '@/features/connectors/hooks/useConnectorQueueLive';
+import {
+  hasProvisioningFailed,
+  isProvisioning,
+  provisioningRefusalKey,
+} from '@/features/connectors/model/provisioning';
 import { ConnectorSettingsList } from '@/features/connectors/components/ConnectorSettingsList';
+import { ConnectorQueueDepths } from '@/features/connectors/components/ConnectorQueueDepths';
 import { ConnectorWebhookStatus } from '@/features/connectors/components/ConnectorWebhookStatus';
 import { parseRoleArn } from '@/features/connectors/model/roleArn';
 import {
@@ -96,7 +105,9 @@ import { DeleteConnectorDialog } from '@/features/connectors/components/DeleteCo
 import { SyncConfirmDialog } from '@/features/connectors/components/SyncConfirmDialog';
 import { ConnectorSyncProgress } from '@/features/connectors/components/ConnectorSyncProgress';
 import { SyncJobLiveView } from '@/features/connectors/components/SyncJobLiveView';
+import { ConnectorAuthorizationLost } from '@/features/connectors/components/ConnectorAuthorizationLost';
 import { syncObjectCounts } from '@/features/connectors/model/syncObjects';
+import { canSyncSources, syncEngine, type SyncEngine } from '@/features/connectors/model/sync';
 import { ConnectorExplorer, objectStorageUri } from '@/features/connectors/components/explorer';
 import { DebugConsole } from '@/features/connectors/components/debug';
 import { ConnectorSourcesSection } from '@/features/connectors/components/sources';
@@ -109,6 +120,8 @@ import {
   sourceStats,
 } from '@/features/connectors/components/sources/sourceStats';
 import { useConnectorSources } from '@/features/connectors/api/sources';
+import { BoxOverview } from '@/features/connectors/components/box/BoxOverview';
+import { connectorTypePage, sourcesKeys } from '@/features/connectors/model/typePages';
 import type {
   Connector,
   SyncHistoryEntry,
@@ -126,6 +139,9 @@ const TAB_IDS = [
   'version-history',
 ] as const;
 type DetailTab = (typeof TAB_IDS)[number];
+
+/** Fallback read of a connector being created, while the socket is not delivering. */
+const PROVISIONING_POLL_MS = 3000;
 
 interface DetailSearch {
   tab?: DetailTab;
@@ -176,6 +192,7 @@ function getStatusClasses(status: string): string {
     inactive: 'bg-status-warning-bg text-status-warning-text',
     error: 'bg-status-error-bg text-status-error-text',
     syncing: 'bg-status-info-bg text-status-info-text',
+    provisioning: 'bg-status-info-bg text-status-info-text',
   };
   return map[status] ?? 'bg-gray-500/20 text-gray-400';
 }
@@ -191,6 +208,7 @@ function getStatusLabel(status: string, t: (key: string) => string): string {
     inactive: t('CONNECTORS.DETAIL.STATUS_INACTIVE'),
     error: t('CONNECTORS.DETAIL.STATUS_ERROR'),
     syncing: t('CONNECTORS.DETAIL.STATUS_SYNCING'),
+    provisioning: t('CONNECTORS.DETAIL.STATUS_PROVISIONING'),
   };
   return map[status] ?? status;
 }
@@ -414,13 +432,15 @@ function ConfigurationTab({ connector, deployedVersion, onEdit, t }: Configurati
 
 interface SyncHistoryTabProps {
   connectorId: string;
+  /** Which engine runs this connector's syncs (a worker sync has no S3 Batch views). */
+  engine: SyncEngine | null;
   syncHistory: SyncHistoryEntry[];
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
 const RUNNING_SYNC = new Set(['running', 'pending', 'discovering', 'processing']);
 
-function SyncHistoryTab({ connectorId, syncHistory, t }: SyncHistoryTabProps) {
+function SyncHistoryTab({ connectorId, engine, syncHistory, t }: SyncHistoryTabProps) {
   // A running sync opens on its live view; any row can be opened for its details.
   const running = syncHistory.find((e) => RUNNING_SYNC.has(e.status))?.syncId;
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
@@ -465,7 +485,18 @@ function SyncHistoryTab({ connectorId, syncHistory, t }: SyncHistoryTabProps) {
           {syncHistory.map((entry) => (
             <Fragment key={entry.syncId}>
               <tr className="border-b border-border/50 last:border-0">
-                <td className="py-3 pr-4 font-mono text-xs text-text">{entry.syncId}</td>
+                <td className="py-3 pr-4 font-mono text-xs text-text">
+                  {entry.syncId}
+                  {/* One watched source, not the whole connector. */}
+                  {entry.type === 'source' && (
+                    <span
+                      className="block font-sans text-text-secondary"
+                      data-testid="sync-history-source"
+                    >
+                      {t('CONNECTORS.SYNC_SOURCE')}
+                    </span>
+                  )}
+                </td>
                 <td className="py-3 pr-4 text-text-secondary text-xs">
                   {formatRelativeTime(new Date(entry.startedAt).getTime())}
                 </td>
@@ -530,7 +561,12 @@ function SyncHistoryTab({ connectorId, syncHistory, t }: SyncHistoryTabProps) {
       {/* The selected sync's live view, full width below the table. */}
       {expanded && (
         <div className="pt-3">
-          <SyncJobLiveView connectorId={connectorId} jobId={expanded} />
+          <SyncJobLiveView
+            connectorId={connectorId}
+            jobId={expanded}
+            engine={engine}
+            stats={syncHistory.find((entry) => entry.syncId === expanded)?.stats}
+          />
         </div>
       )}
     </div>
@@ -641,6 +677,8 @@ interface OverviewTabProps {
   watchesSources: boolean;
   onInvestigate: (storageUri?: string) => void;
   onOpenSources: () => void;
+  /** The connector type's own overview, shown instead of the generic cards (`model/typePages`). */
+  typeOverview?: React.ReactNode;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
@@ -684,6 +722,7 @@ function OverviewTab({
   watchesSources,
   onInvestigate,
   onOpenSources,
+  typeOverview,
   t,
 }: OverviewTabProps) {
   const { data: dlqSummary } = useDlqSummary(connectorId);
@@ -754,202 +793,220 @@ function OverviewTab({
                   issue.band === 'error' ? 'text-status-error-text' : 'text-status-warning-text'
                 )}
               />
-              <span className="text-text">{issue.message}</span>
+              <span className="text-text">
+                {t(`CONNECTORS.HEALTH_ISSUE.${issue.type.toUpperCase()}`, {
+                  defaultValue: issue.message,
+                })}
+              </span>
             </div>
           ))}
         </Surface>
       )}
 
-      {/* Stat cards — `raised` (not `card`): nested inside the glass tab
+      <ConnectorQueueDepths queues={health?.queues} />
+
+      {typeOverview}
+
+      {!typeOverview && (
+        <>
+          {/* Stat cards — `raised` (not `card`): nested inside the glass tab
           container, a second backdrop blur reads as the double-glass smear. Each is
           shown only for what the connector has. */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {watchesSources && (
-          <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {watchesSources && (
+              <>
+                <StatCard
+                  label={t('CONNECTORS.DETAIL.SOURCES_WATCHED')}
+                  value={counts.watched}
+                  tone="neutral"
+                  testId="connector-sources-watched"
+                />
+                <StatCard
+                  label={t('CONNECTORS.DETAIL.SOURCES_LIVE')}
+                  value={counts.live}
+                  tone="neutral"
+                  testId="connector-sources-live"
+                />
+                <StatCard
+                  label={t('CONNECTORS.DETAIL.SOURCES_STALLED')}
+                  value={counts.stalled}
+                  tone="warning"
+                  testId="connector-sources-stalled"
+                />
+                <StatCard
+                  label={t('CONNECTORS.DETAIL.SOURCES_FAILING')}
+                  value={counts.failing}
+                  tone="error"
+                  testId="connector-sources-failing"
+                />
+                {stats.maxHeadLagSeconds != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.SOURCES_HEAD_LAG')}
+                    value={stats.maxHeadLagSeconds}
+                    display={formatDuration(stats.maxHeadLagSeconds)}
+                    tone="neutral"
+                    testId="connector-sources-head-lag"
+                  />
+                )}
+                {stats.maxFailureCount != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.SOURCES_FAILURES_IN_A_ROW')}
+                    value={stats.maxFailureCount}
+                    tone="error"
+                    testId="connector-sources-failures-in-a-row"
+                  />
+                )}
+                {derivedAssets != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.DERIVED_ASSETS_24H')}
+                    value={derivedAssets}
+                    tone="neutral"
+                    testId="connector-derived-assets"
+                  />
+                )}
+                {windowsAnnounced != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.WINDOWS_ANNOUNCED_24H')}
+                    value={windowsAnnounced}
+                    tone="neutral"
+                    testId="connector-windows-announced"
+                  />
+                )}
+                {cutsWritten != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.CUTS_WRITTEN_24H')}
+                    value={cutsWritten}
+                    tone="neutral"
+                    testId="connector-cuts-written"
+                  />
+                )}
+                {cutSegments != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.CUT_SEGMENTS_24H')}
+                    value={cutSegments}
+                    tone="neutral"
+                    testId="connector-cut-segments"
+                  />
+                )}
+                {cutWriteFailures != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.CUT_WRITE_FAILURES_24H')}
+                    value={cutWriteFailures}
+                    tone="error"
+                    testId="connector-cut-write-failures"
+                  />
+                )}
+                {cutsDeleted != null && (
+                  <StatCard
+                    label={t('CONNECTORS.DETAIL.CUTS_DELETED_24H')}
+                    value={cutsDeleted}
+                    tone="neutral"
+                    testId="connector-cuts-deleted"
+                  />
+                )}
+              </>
+            )}
+            {hasQueue && (
+              <>
+                <StatCard
+                  label={t('CONNECTORS.DETAIL.SQS_DEPTH')}
+                  value={sqsDepth}
+                  tone="warning"
+                  testId="connector-sqs-dlq"
+                />
+                <StatCard
+                  label={t('CONNECTORS.DETAIL.LAMBDA_DEPTH')}
+                  value={lambdaDepth}
+                  tone="warning"
+                  testId="connector-lambda-dlq"
+                />
+              </>
+            )}
+            {hasQueue && !watchesSources && (
+              <StatCard
+                label={t('CONNECTORS.DETAIL.HUMAN_REVIEW')}
+                value={humanReview}
+                tone="error"
+                testId="connector-human-review"
+              />
+            )}
             <StatCard
-              label={t('CONNECTORS.DETAIL.SOURCES_WATCHED')}
-              value={counts.watched}
-              tone="neutral"
-              testId="connector-sources-watched"
-            />
-            <StatCard
-              label={t('CONNECTORS.DETAIL.SOURCES_LIVE')}
-              value={counts.live}
-              tone="neutral"
-              testId="connector-sources-live"
-            />
-            <StatCard
-              label={t('CONNECTORS.DETAIL.SOURCES_STALLED')}
-              value={counts.stalled}
-              tone="warning"
-              testId="connector-sources-stalled"
-            />
-            <StatCard
-              label={t('CONNECTORS.DETAIL.SOURCES_FAILING')}
-              value={counts.failing}
+              label={t('CONNECTORS.DETAIL.LAST_24H_FAILED')}
+              value={last24h}
               tone="error"
-              testId="connector-sources-failing"
+              testId="connector-last-24h-failed"
             />
-            {stats.maxHeadLagSeconds != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.SOURCES_HEAD_LAG')}
-                value={stats.maxHeadLagSeconds}
-                display={formatDuration(stats.maxHeadLagSeconds)}
-                tone="neutral"
-                testId="connector-sources-head-lag"
-              />
-            )}
-            {stats.maxFailureCount != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.SOURCES_FAILURES_IN_A_ROW')}
-                value={stats.maxFailureCount}
-                tone="error"
-                testId="connector-sources-failures-in-a-row"
-              />
-            )}
-            {derivedAssets != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.DERIVED_ASSETS_24H')}
-                value={derivedAssets}
-                tone="neutral"
-                testId="connector-derived-assets"
-              />
-            )}
-            {windowsAnnounced != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.WINDOWS_ANNOUNCED_24H')}
-                value={windowsAnnounced}
-                tone="neutral"
-                testId="connector-windows-announced"
-              />
-            )}
-            {cutsWritten != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.CUTS_WRITTEN_24H')}
-                value={cutsWritten}
-                tone="neutral"
-                testId="connector-cuts-written"
-              />
-            )}
-            {cutSegments != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.CUT_SEGMENTS_24H')}
-                value={cutSegments}
-                tone="neutral"
-                testId="connector-cut-segments"
-              />
-            )}
-            {cutWriteFailures != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.CUT_WRITE_FAILURES_24H')}
-                value={cutWriteFailures}
-                tone="error"
-                testId="connector-cut-write-failures"
-              />
-            )}
-            {cutsDeleted != null && (
-              <StatCard
-                label={t('CONNECTORS.DETAIL.CUTS_DELETED_24H')}
-                value={cutsDeleted}
-                tone="neutral"
-                testId="connector-cuts-deleted"
-              />
-            )}
-          </>
-        )}
-        {hasQueue && (
-          <>
-            <StatCard
-              label={t('CONNECTORS.DETAIL.SQS_DEPTH')}
-              value={sqsDepth}
-              tone="warning"
-              testId="connector-sqs-dlq"
-            />
-            <StatCard
-              label={t('CONNECTORS.DETAIL.LAMBDA_DEPTH')}
-              value={lambdaDepth}
-              tone="warning"
-              testId="connector-lambda-dlq"
-            />
-          </>
-        )}
-        {hasQueue && !watchesSources && (
-          <StatCard
-            label={t('CONNECTORS.DETAIL.HUMAN_REVIEW')}
-            value={humanReview}
-            tone="error"
-            testId="connector-human-review"
-          />
-        )}
-        <StatCard
-          label={t('CONNECTORS.DETAIL.LAST_24H_FAILED')}
-          value={last24h}
-          tone="error"
-          testId="connector-last-24h-failed"
-        />
-      </div>
-
-      {/* 24h activity chart */}
-      <Surface variant="raised" className="p-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Activity className="w-4 h-4 text-primary" />
-          <h3 className="text-sm font-medium text-text">{t('CONNECTORS.DETAIL.ACTIVITY_24H')}</h3>
-        </div>
-        <TimeSeriesChart
-          series={chartSeries}
-          ariaLabel={t('CONNECTORS.DETAIL.ACTIVITY_24H')}
-          emptyLabel={t('CONNECTORS.MONITORING.EMPTY_CHART')}
-          colors={[
-            'var(--color-primary)',
-            'var(--color-secondary)',
-            'var(--color-accent)',
-            'var(--color-danger)',
-          ]}
-          formatTime={(ms: number) =>
-            new Date(ms).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit' })
-          }
-          formatValue={(v: number) => Math.round(v).toLocaleString()}
-        />
-      </Surface>
-
-      {/* Recent failures preview → Debug tab with the object pre-traced */}
-      <Surface variant="raised" className="p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-text">
-            {t('CONNECTORS.DETAIL.RECENT_FAILURES')}
-          </h3>
-          <Button size="sm" variant="ghost" onPress={() => onInvestigate()}>
-            <Signal className="w-4 h-4 mr-1" />
-            {t('CONNECTORS.DETAIL.DEBUG_CONSOLE')}
-          </Button>
-        </div>
-        {failureRows.length === 0 ? (
-          <p className="text-sm text-text-secondary">{t('CONNECTORS.DETAIL.NO_RECENT_FAILURES')}</p>
-        ) : (
-          <div className="space-y-1" data-testid="connector-recent-failures">
-            {failureRows.map((inv, i) => (
-              <button
-                key={`${inv.objectKey}-${inv.timestamp}-${i}`}
-                type="button"
-                // A source connector's failure is a source's: its history is on Sources.
-                onClick={() => (watchesSources ? onOpenSources() : onInvestigate(inv.objectKey))}
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-overlay-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span
-                  className="min-w-0 flex-1 truncate font-mono text-xs text-text"
-                  title={inv.objectKey}
-                >
-                  {inv.objectKey}
-                </span>
-                <span className="shrink-0 font-mono text-xs text-status-error-text">
-                  {inv.errorCode ?? ''}
-                </span>
-                <span className="shrink-0 text-xs text-text-secondary">{inv.timestamp}</span>
-              </button>
-            ))}
           </div>
-        )}
-      </Surface>
+
+          {/* 24h activity chart */}
+          <Surface variant="raised" className="p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Activity className="w-4 h-4 text-primary" />
+              <h3 className="text-sm font-medium text-text">
+                {t('CONNECTORS.DETAIL.ACTIVITY_24H')}
+              </h3>
+            </div>
+            <TimeSeriesChart
+              series={chartSeries}
+              ariaLabel={t('CONNECTORS.DETAIL.ACTIVITY_24H')}
+              emptyLabel={t('CONNECTORS.MONITORING.EMPTY_CHART')}
+              colors={[
+                'var(--color-primary)',
+                'var(--color-secondary)',
+                'var(--color-accent)',
+                'var(--color-danger)',
+              ]}
+              formatTime={(ms: number) =>
+                new Date(ms).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit' })
+              }
+              formatValue={(v: number) => Math.round(v).toLocaleString()}
+            />
+          </Surface>
+
+          {/* Recent failures preview → Debug tab with the object pre-traced */}
+          <Surface variant="raised" className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium text-text">
+                {t('CONNECTORS.DETAIL.RECENT_FAILURES')}
+              </h3>
+              <Button size="sm" variant="ghost" onPress={() => onInvestigate()}>
+                <Signal className="w-4 h-4 mr-1" />
+                {t('CONNECTORS.DETAIL.DEBUG_CONSOLE')}
+              </Button>
+            </div>
+            {failureRows.length === 0 ? (
+              <p className="text-sm text-text-secondary">
+                {t('CONNECTORS.DETAIL.NO_RECENT_FAILURES')}
+              </p>
+            ) : (
+              <div className="space-y-1" data-testid="connector-recent-failures">
+                {failureRows.map((inv, i) => (
+                  <button
+                    key={`${inv.objectKey}-${inv.timestamp}-${i}`}
+                    type="button"
+                    // A source connector's failure is a source's: its history is on Sources.
+                    onClick={() =>
+                      watchesSources ? onOpenSources() : onInvestigate(inv.objectKey)
+                    }
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-overlay-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span
+                      className="min-w-0 flex-1 truncate font-mono text-xs text-text"
+                      title={inv.objectKey}
+                    >
+                      {inv.objectKey}
+                    </span>
+                    <span className="shrink-0 font-mono text-xs text-status-error-text">
+                      {inv.errorCode ?? ''}
+                    </span>
+                    <span className="shrink-0 text-xs text-text-secondary">{inv.timestamp}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Surface>
+        </>
+      )}
     </div>
   );
 }
@@ -987,19 +1044,35 @@ function ConnectorDetailPage() {
   const [isSyncConfirmOpen, setIsSyncConfirmOpen] = useState(false);
 
   // Data hooks
-  const { data: connectorData, isLoading, error } = useConnector(connectorId);
+  const live = useConnectorLive();
+  const {
+    data: connectorData,
+    isLoading,
+    error,
+  } = useConnector(connectorId, {
+    // Fallback: while the connector is being created and the socket is not delivering,
+    // read it again every few seconds. The poll stops once the run ends or the page unmounts.
+    refetchInterval: (query) =>
+      query.state.data?.status === 'provisioning' && !live?.isLive ? PROVISIONING_POLL_MS : false,
+  });
   const connector = connectorData as Connector | undefined;
+  // A connector being created has no worker yet: its stats and actions wait for it, and the
+  // progress panel stands in. A failed creation keeps the panel, with Retry and Delete.
+  const showsProvisioning = isProvisioning(connector) || hasProvisioningFailed(connector);
+  const provisionConnector = useProvisionConnector();
   // What the connector's worker answers decides which actions and tabs it gets —
   // never its type.
   const canBrowse = hasCapability(connector, 'browse');
   const canSync = hasCapability(connector, 'sync');
   const canUpload = hasCapability(connector, 'upload');
   const canWatchSources = hasCapability(connector, 'sources');
+  const typePage = connectorTypePage(connector?.connectorType);
+  const sourcesWords = sourcesKeys(connector?.connectorType);
   const hasQueue = connector?.hasQueue === true;
   const { data: syncHistoryData } = useSyncHistory(canSync ? connectorId : '');
-  const { data: versionStatus } = useConnectorVersionStatus(connectorId);
-  const { data: health } = useConnectorHealth(connectorId);
-  const { data: dlqSummary } = useDlqSummary(connectorId);
+  const { data: versionStatus } = useConnectorVersionStatus(showsProvisioning ? '' : connectorId);
+  const { data: health } = useConnectorHealth(showsProvisioning ? '' : connectorId);
+  const { data: dlqSummary } = useDlqSummary(showsProvisioning ? '' : connectorId);
   const triggerSync = useTriggerSync();
   const testConnectivity = useTestConnectivity();
   const rollbackConnector = useRollbackConnector();
@@ -1058,7 +1131,7 @@ function ConnectorDetailPage() {
       },
       onError: (err) => {
         logger.error('[ConnectorDetail] Sync failed', { error: err });
-        toast.error(t('CONNECTORS.TOAST.SYNC_FAILED'));
+        toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.SYNC_FAILED')));
       },
     });
   }, [connectorId, triggerSync, t]);
@@ -1100,7 +1173,7 @@ function ConnectorDetailPage() {
       try {
         await updateConnector.mutateAsync({ id: connector.connectorId, data: updates });
       } catch (err) {
-        toast.error(t('CONNECTORS.TOAST.UPDATE_FAILED'));
+        toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.UPDATE_FAILED')));
         throw err;
       }
       setIsEditOpen(false);
@@ -1129,7 +1202,8 @@ function ConnectorDetailPage() {
       { id: connector.connectorId, data: { status: newStatus } },
       {
         onSuccess: () => toast.success(t('CONNECTORS.TOAST.UPDATE_SUCCESS')),
-        onError: () => toast.error(t('CONNECTORS.TOAST.UPDATE_FAILED')),
+        onError: (err) =>
+          toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.UPDATE_FAILED'))),
       }
     );
   }, [connector, isPaused, updateConnector, t]);
@@ -1139,7 +1213,17 @@ function ConnectorDetailPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const handleDelete = useCallback(() => {
     setIsDeleteDialogOpen(true);
-  }, []);
+  }, [setIsDeleteDialogOpen]);
+
+  const handleRetryProvisioning = useCallback(() => {
+    provisionConnector.mutate(connectorId, {
+      onSuccess: () => toast.success(t('CONNECTORS.PROVISIONING.RETRY_STARTED')),
+      onError: (err) => {
+        logger.error('[ConnectorDetail] Provision retry failed', { error: err });
+        toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.PROVISIONING.RETRY_FAILED')));
+      },
+    });
+  }, [connectorId, provisionConnector, t]);
 
   // Loading state
   if (isLoading) {
@@ -1238,343 +1322,395 @@ function ConnectorDetailPage() {
           {connector.statusMessage && (
             <p className="text-xs text-text-secondary ml-12">{connector.statusMessage}</p>
           )}
+          {connector.authorization?.state === 'lost' && (
+            <div className="ml-12">
+              <ConnectorAuthorizationLost authorization={connector.authorization} />
+            </div>
+          )}
         </div>
 
-        {/* Right side actions — each offered by the capability that answers it */}
-        <div className="flex items-center gap-3">
-          <PermissionGate action="update" subject="Connector">
-            <Button variant="outline" size="sm" onPress={() => setIsEditOpen(true)}>
-              <Pencil className="w-4 h-4 mr-1.5" />
-              {t('common:ACTIONS.EDIT')}
-            </Button>
-          </PermissionGate>
-          {canBrowse && (
+        {/* Right side actions — each offered by the capability that answers it; none
+            while the connector is being created (the API refuses them with 409) */}
+        {!showsProvisioning && (
+          <div className="flex items-center gap-3">
+            <PermissionGate action="update" subject="Connector">
+              <Button variant="outline" size="sm" onPress={() => setIsEditOpen(true)}>
+                <Pencil className="w-4 h-4 mr-1.5" />
+                {t('common:ACTIONS.EDIT')}
+              </Button>
+            </PermissionGate>
+            {canBrowse && (
+              <PermissionGate action="update" subject="Connector">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={handleTestConnectivity}
+                  isPending={testConnectivity.isPending}
+                  aria-label={t('CONNECTORS.DETAIL.TEST_CONNECTIVITY')}
+                >
+                  <Signal className="w-4 h-4 mr-1.5" />
+                  {testConnectivity.isPending
+                    ? t('CONNECTORS.DETAIL.TESTING')
+                    : t('CONNECTORS.DETAIL.TEST_CONNECTIVITY')}
+                </Button>
+              </PermissionGate>
+            )}
+            {canSync && (
+              <PermissionGate action="update" subject="Connector">
+                <Button
+                  onPress={() => setIsSyncConfirmOpen(true)}
+                  isPending={triggerSync.isPending}
+                  isDisabled={connector.status === 'syncing'}
+                  className={clsx('bg-primary text-text-on-primary')}
+                  aria-label={t('CONNECTORS.DETAIL.SYNC_NOW')}
+                >
+                  <RefreshCw className="w-4 h-4 mr-1.5" />
+                  {t('CONNECTORS.DETAIL.SYNC_NOW')}
+                </Button>
+              </PermissionGate>
+            )}
+          </div>
+        )}
+      </div>
+
+      {showsProvisioning && (
+        <ConnectorProvisioningPanel
+          connector={connector}
+          onRetry={handleRetryProvisioning}
+          isRetrying={provisionConnector.isPending}
+          onDelete={handleDelete}
+        />
+      )}
+
+      {!showsProvisioning && (
+        <>
+          {/* ================================================================ */}
+          {/* Quick Stats Row                                                  */}
+          {/* ================================================================ */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {/* What it connects to: the settings fixed at create, as the type labels
+            them — a bucket and region, a store and Source. */}
+            {identity.length > 0 && (
+              <Surface
+                variant="card"
+                className="p-4 sm:col-span-2"
+                data-testid="connector-identity"
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2 text-text-secondary">
+                    <Database className="w-5 h-5" aria-hidden="true" />
+                    <span className="text-xs">{t('CONNECTORS.DETAIL.CONNECTS_TO')}</span>
+                  </div>
+                  {canBrowse && (
+                    <Button size="sm" variant="ghost" onPress={() => setTab('explorer')}>
+                      <FolderSearch className="w-4 h-4 mr-1" aria-hidden="true" />
+                      {t('CONNECTORS.DETAIL.TAB_EXPLORER')}
+                    </Button>
+                  )}
+                </div>
+                <ConnectorSettingsList
+                  parameters={identity}
+                  config={connector.config}
+                  variant="compact"
+                  skipEmpty="all"
+                />
+              </Surface>
+            )}
+            {hasQueue && (
+              <QuickStatCard
+                icon={<ListOrdered className="w-5 h-5" />}
+                label={t('CONNECTORS.DETAIL.QUEUE_DLQ')}
+                value={
+                  <span>
+                    <span className="text-lg font-bold">{queueDepth}</span>
+                    {' / '}
+                    <span
+                      className={clsx(
+                        'text-lg font-bold',
+                        dlqTotal > 0 && 'text-status-error-text'
+                      )}
+                    >
+                      {dlqTotal}
+                    </span>
+                  </span>
+                }
+                onPress={() => setTab('debug')}
+              />
+            )}
+            {canWatchSources && (
+              <QuickStatCard
+                icon={<Radio className="w-5 h-5" />}
+                label={t(sourcesWords.quickStat)}
+                value={
+                  <span data-testid="connector-quick-sources">
+                    <span className="text-lg font-bold">
+                      {sourceTotals[sourcesWords.quickStatCount]}
+                    </span>
+                    {' / '}
+                    <span
+                      className={clsx(
+                        'text-lg font-bold',
+                        sourceTotals.failing > 0 && 'text-status-error-text'
+                      )}
+                    >
+                      {sourceTotals.failing}
+                    </span>
+                  </span>
+                }
+                onPress={() => setTab('sources')}
+              />
+            )}
+            <QuickStatCard
+              icon={<ArrowUpCircle className="w-5 h-5" />}
+              label={t('CONNECTORS.DETAIL.VERSION')}
+              value={
+                <span className="flex items-center gap-1.5">
+                  {deployedVersion}
+                  {hasUpgrade && (
+                    <Chip size="sm" className="bg-primary/20 text-primary text-[10px] px-1.5">
+                      {t('CONNECTORS.DETAIL.UPGRADE_AVAILABLE')}
+                    </Chip>
+                  )}
+                </span>
+              }
+              accent={hasUpgrade}
+              onPress={() => setTab('version-history')}
+            />
+          </div>
+
+          {/* A webhook-mode connector's store webhook: its state and the key rotation. */}
+          {connector.webhook && <ConnectorWebhookStatus connector={connector} />}
+
+          {/* ================================================================ */}
+          {/* Tabbed Content Area                                              */}
+          {/* ================================================================ */}
+          <Surface variant="card" className="p-6">
+            <Tabs
+              selectedKey={activeTab}
+              onSelectionChange={(key) => setTab(key as DetailTab)}
+              aria-label={t('CONNECTORS.DETAIL.TAB_OVERVIEW')}
+            >
+              <TabList aria-label={t('CONNECTORS.DETAIL.TAB_OVERVIEW')}>
+                <Tab id="overview">
+                  <div className="flex items-center gap-1.5">
+                    <Activity className="w-4 h-4" />
+                    {t('CONNECTORS.DETAIL.TAB_OVERVIEW')}
+                  </div>
+                </Tab>
+                {canWatchSources && (
+                  <Tab id="sources">
+                    <div className="flex items-center gap-1.5">
+                      <Radio className="w-4 h-4" />
+                      {t(sourcesWords.tab)}
+                    </div>
+                  </Tab>
+                )}
+                {canBrowse && (
+                  <Tab id="explorer">
+                    <div className="flex items-center gap-1.5">
+                      <FolderSearch className="w-4 h-4" />
+                      {t('CONNECTORS.DETAIL.TAB_EXPLORER')}
+                    </div>
+                  </Tab>
+                )}
+                <Tab id="debug">
+                  <div className="flex items-center gap-1.5">
+                    <Signal className="w-4 h-4" />
+                    {t('CONNECTORS.DETAIL.TAB_DEBUG')}
+                  </div>
+                </Tab>
+                <Tab id="configuration">
+                  <div className="flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    {t('CONNECTORS.DETAIL.TAB_CONFIGURATION')}
+                  </div>
+                </Tab>
+                {canSync && (
+                  <Tab id="sync-history">
+                    <div className="flex items-center gap-1.5">
+                      <RefreshCw className="w-4 h-4" />
+                      {t('CONNECTORS.DETAIL.TAB_SYNC_HISTORY')}
+                    </div>
+                  </Tab>
+                )}
+                <Tab id="version-history">
+                  <div className="flex items-center gap-1.5">
+                    <ArrowUpCircle className="w-4 h-4" />
+                    {t('CONNECTORS.DETAIL.TAB_VERSION_HISTORY')}
+                  </div>
+                </Tab>
+              </TabList>
+
+              <TabPanel id="overview">
+                <OverviewTab
+                  connectorId={connectorId}
+                  hasQueue={hasQueue}
+                  watchesSources={canWatchSources}
+                  onInvestigate={handleInvestigate}
+                  onOpenSources={() => setTab('sources')}
+                  typeOverview={
+                    typePage.overview === 'box' ? (
+                      <BoxOverview
+                        connector={connector}
+                        syncHistory={syncHistory}
+                        canSyncNow={canSync && connector.status === 'active'}
+                        onSyncNow={() => setIsSyncConfirmOpen(true)}
+                        onOpenSources={() => setTab('sources')}
+                      />
+                    ) : undefined
+                  }
+                  t={t}
+                />
+              </TabPanel>
+
+              {canWatchSources && (
+                <TabPanel id="sources">
+                  <ConnectorSourcesSection
+                    connectorId={connectorId}
+                    declaration={connector?.declaration}
+                    connectorType={connector?.connectorType}
+                    capabilities={connector?.capabilities}
+                    canSyncSources={
+                      canSyncSources(connector) &&
+                      connector?.status === 'active' &&
+                      !activeSyncJobId
+                    }
+                    onSyncStarted={setTriggeredSyncJobId}
+                    previewIntegrationId={
+                      hasCapability(connector, 'source_preview')
+                        ? previewIntegrationId(
+                            formParameters(connector?.declaration?.parameters),
+                            connector?.config
+                          )
+                        : null
+                    }
+                  />
+                </TabPanel>
+              )}
+
+              {canBrowse && (
+                <TabPanel id="explorer">
+                  <div className="pt-4">
+                    {/* Read-write path management is gated on connectors:update,
+                    mirroring the standalone explorer page this tab replaces. */}
+                    <PermissionGate
+                      action="update"
+                      subject="Connector"
+                      showFallback
+                      fallback={<ConnectorExplorer connector={connector} readWrite={false} />}
+                    >
+                      <ConnectorExplorer connector={connector} readWrite />
+                    </PermissionGate>
+                  </div>
+                </TabPanel>
+              )}
+
+              <TabPanel id="debug">
+                <div className="pt-4">
+                  {/* keyed on the deep-linked object so a new ?storageUri= re-seeds
+                  the console's trace input (it captures the initial value). */}
+                  <DebugConsole
+                    key={storageUri ?? 'debug'}
+                    connectorId={connectorId}
+                    initialStorageUri={storageUri}
+                    canTrace={canBrowse}
+                    hasBreaker={connector.hasBreaker === true}
+                    capabilities={connector.capabilities}
+                  />
+                </div>
+              </TabPanel>
+
+              <TabPanel id="configuration">
+                <ConfigurationTab
+                  connector={connector}
+                  deployedVersion={deployedVersion}
+                  onEdit={() => setIsEditOpen(true)}
+                  t={t}
+                />
+              </TabPanel>
+
+              {canSync && (
+                <TabPanel id="sync-history">
+                  <div className="space-y-4 pt-4">
+                    {activeSyncJobId ? (
+                      <ConnectorSyncProgress
+                        connectorId={connectorId}
+                        jobId={activeSyncJobId}
+                        onDone={() => setTriggeredSyncJobId(null)}
+                      />
+                    ) : null}
+                    <SyncHistoryTab
+                      connectorId={connectorId}
+                      engine={syncEngine(connector)}
+                      syncHistory={syncHistory}
+                      t={t}
+                    />
+                  </div>
+                </TabPanel>
+              )}
+
+              <TabPanel id="version-history">
+                <VersionHistoryTab
+                  previousVersions={versionStatus?.previousVersions ?? []}
+                  hasUpgrade={hasUpgrade}
+                  connectorId={connectorId}
+                  onUpgrade={() => setIsUpgradeOpen(true)}
+                  onRollback={handleRollback}
+                  isRollingBack={rollbackConnector.isPending}
+                  t={t}
+                />
+              </TabPanel>
+            </Tabs>
+          </Surface>
+
+          {/* ================================================================ */}
+          {/* Action Bar                                                       */}
+          {/* ================================================================ */}
+          <div className="flex items-center justify-between pt-2">
+            {isManaged ? (
+              <span />
+            ) : (
+              <PermissionGate action="delete" subject="Connector">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={handleDelete}
+                  className={clsx('border-danger/40 text-danger hover:bg-danger/10')}
+                  aria-label={t('CONNECTORS.DETAIL.DELETE_CONNECTOR')}
+                >
+                  <Trash2 className="w-4 h-4 mr-1.5" />
+                  {t('CONNECTORS.DETAIL.DELETE_CONNECTOR')}
+                </Button>
+              </PermissionGate>
+            )}
             <PermissionGate action="update" subject="Connector">
               <Button
                 variant="ghost"
                 size="sm"
-                onPress={handleTestConnectivity}
-                isPending={testConnectivity.isPending}
-                aria-label={t('CONNECTORS.DETAIL.TEST_CONNECTIVITY')}
-              >
-                <Signal className="w-4 h-4 mr-1.5" />
-                {testConnectivity.isPending
-                  ? t('CONNECTORS.DETAIL.TESTING')
-                  : t('CONNECTORS.DETAIL.TEST_CONNECTIVITY')}
-              </Button>
-            </PermissionGate>
-          )}
-          {canSync && (
-            <PermissionGate action="update" subject="Connector">
-              <Button
-                onPress={() => setIsSyncConfirmOpen(true)}
-                isPending={triggerSync.isPending}
-                isDisabled={connector.status === 'syncing'}
-                className={clsx('bg-primary text-text-on-primary')}
-                aria-label={t('CONNECTORS.DETAIL.SYNC_NOW')}
-              >
-                <RefreshCw className="w-4 h-4 mr-1.5" />
-                {t('CONNECTORS.DETAIL.SYNC_NOW')}
-              </Button>
-            </PermissionGate>
-          )}
-        </div>
-      </div>
-
-      {/* ================================================================ */}
-      {/* Quick Stats Row                                                  */}
-      {/* ================================================================ */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* What it connects to: the settings fixed at create, as the type labels
-            them — a bucket and region, a store and Source. */}
-        {identity.length > 0 && (
-          <Surface variant="card" className="p-4 sm:col-span-2" data-testid="connector-identity">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-2 text-text-secondary">
-                <Database className="w-5 h-5" aria-hidden="true" />
-                <span className="text-xs">{t('CONNECTORS.DETAIL.CONNECTS_TO')}</span>
-              </div>
-              {canBrowse && (
-                <Button size="sm" variant="ghost" onPress={() => setTab('explorer')}>
-                  <FolderSearch className="w-4 h-4 mr-1" aria-hidden="true" />
-                  {t('CONNECTORS.DETAIL.TAB_EXPLORER')}
-                </Button>
-              )}
-            </div>
-            <ConnectorSettingsList
-              parameters={identity}
-              config={connector.config}
-              variant="compact"
-              skipEmpty="all"
-            />
-          </Surface>
-        )}
-        {hasQueue && (
-          <QuickStatCard
-            icon={<ListOrdered className="w-5 h-5" />}
-            label={t('CONNECTORS.DETAIL.QUEUE_DLQ')}
-            value={
-              <span>
-                <span className="text-lg font-bold">{queueDepth}</span>
-                {' / '}
-                <span
-                  className={clsx('text-lg font-bold', dlqTotal > 0 && 'text-status-error-text')}
-                >
-                  {dlqTotal}
-                </span>
-              </span>
-            }
-            onPress={() => setTab('debug')}
-          />
-        )}
-        {canWatchSources && (
-          <QuickStatCard
-            icon={<Radio className="w-5 h-5" />}
-            label={t('CONNECTORS.DETAIL.SOURCES_LIVE_FAILING')}
-            value={
-              <span data-testid="connector-quick-sources">
-                <span className="text-lg font-bold">{sourceTotals.live}</span>
-                {' / '}
-                <span
-                  className={clsx(
-                    'text-lg font-bold',
-                    sourceTotals.failing > 0 && 'text-status-error-text'
-                  )}
-                >
-                  {sourceTotals.failing}
-                </span>
-              </span>
-            }
-            onPress={() => setTab('sources')}
-          />
-        )}
-        <QuickStatCard
-          icon={<ArrowUpCircle className="w-5 h-5" />}
-          label={t('CONNECTORS.DETAIL.VERSION')}
-          value={
-            <span className="flex items-center gap-1.5">
-              {deployedVersion}
-              {hasUpgrade && (
-                <Chip size="sm" className="bg-primary/20 text-primary text-[10px] px-1.5">
-                  {t('CONNECTORS.DETAIL.UPGRADE_AVAILABLE')}
-                </Chip>
-              )}
-            </span>
-          }
-          accent={hasUpgrade}
-          onPress={() => setTab('version-history')}
-        />
-      </div>
-
-      {/* A webhook-mode connector's store webhook: its state and the key rotation. */}
-      {connector.webhook && <ConnectorWebhookStatus connector={connector} />}
-
-      {/* ================================================================ */}
-      {/* Tabbed Content Area                                              */}
-      {/* ================================================================ */}
-      <Surface variant="card" className="p-6">
-        <Tabs
-          selectedKey={activeTab}
-          onSelectionChange={(key) => setTab(key as DetailTab)}
-          aria-label={t('CONNECTORS.DETAIL.TAB_OVERVIEW')}
-        >
-          <TabList aria-label={t('CONNECTORS.DETAIL.TAB_OVERVIEW')}>
-            <Tab id="overview">
-              <div className="flex items-center gap-1.5">
-                <Activity className="w-4 h-4" />
-                {t('CONNECTORS.DETAIL.TAB_OVERVIEW')}
-              </div>
-            </Tab>
-            {canWatchSources && (
-              <Tab id="sources">
-                <div className="flex items-center gap-1.5">
-                  <Radio className="w-4 h-4" />
-                  {t('CONNECTORS.DETAIL.TAB_SOURCES')}
-                </div>
-              </Tab>
-            )}
-            {canBrowse && (
-              <Tab id="explorer">
-                <div className="flex items-center gap-1.5">
-                  <FolderSearch className="w-4 h-4" />
-                  {t('CONNECTORS.DETAIL.TAB_EXPLORER')}
-                </div>
-              </Tab>
-            )}
-            <Tab id="debug">
-              <div className="flex items-center gap-1.5">
-                <Signal className="w-4 h-4" />
-                {t('CONNECTORS.DETAIL.TAB_DEBUG')}
-              </div>
-            </Tab>
-            <Tab id="configuration">
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4" />
-                {t('CONNECTORS.DETAIL.TAB_CONFIGURATION')}
-              </div>
-            </Tab>
-            {canSync && (
-              <Tab id="sync-history">
-                <div className="flex items-center gap-1.5">
-                  <RefreshCw className="w-4 h-4" />
-                  {t('CONNECTORS.DETAIL.TAB_SYNC_HISTORY')}
-                </div>
-              </Tab>
-            )}
-            <Tab id="version-history">
-              <div className="flex items-center gap-1.5">
-                <ArrowUpCircle className="w-4 h-4" />
-                {t('CONNECTORS.DETAIL.TAB_VERSION_HISTORY')}
-              </div>
-            </Tab>
-          </TabList>
-
-          <TabPanel id="overview">
-            <OverviewTab
-              connectorId={connectorId}
-              hasQueue={hasQueue}
-              watchesSources={canWatchSources}
-              onInvestigate={handleInvestigate}
-              onOpenSources={() => setTab('sources')}
-              t={t}
-            />
-          </TabPanel>
-
-          {canWatchSources && (
-            <TabPanel id="sources">
-              <ConnectorSourcesSection
-                connectorId={connectorId}
-                declaration={connector?.declaration}
-                connectorType={connector?.connectorType}
-                capabilities={connector?.capabilities}
-                previewIntegrationId={
-                  hasCapability(connector, 'source_preview')
-                    ? previewIntegrationId(
-                        formParameters(connector?.declaration?.parameters),
-                        connector?.config
-                      )
-                    : null
+                onPress={handleTogglePause}
+                isPending={updateConnector.isPending}
+                aria-label={
+                  isPaused
+                    ? t('CONNECTORS.DETAIL.RESUME_CONNECTOR')
+                    : t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')
                 }
-              />
-            </TabPanel>
-          )}
-
-          {canBrowse && (
-            <TabPanel id="explorer">
-              <div className="pt-4">
-                {/* Read-write path management is gated on connectors:update,
-                    mirroring the standalone explorer page this tab replaces. */}
-                <PermissionGate
-                  action="update"
-                  subject="Connector"
-                  showFallback
-                  fallback={<ConnectorExplorer connector={connector} readWrite={false} />}
-                >
-                  <ConnectorExplorer connector={connector} readWrite />
-                </PermissionGate>
-              </div>
-            </TabPanel>
-          )}
-
-          <TabPanel id="debug">
-            <div className="pt-4">
-              {/* keyed on the deep-linked object so a new ?storageUri= re-seeds
-                  the console's trace input (it captures the initial value). */}
-              <DebugConsole
-                key={storageUri ?? 'debug'}
-                connectorId={connectorId}
-                initialStorageUri={storageUri}
-                canTrace={canBrowse}
-                hasBreaker={connector.hasBreaker === true}
-                capabilities={connector.capabilities}
-              />
-            </div>
-          </TabPanel>
-
-          <TabPanel id="configuration">
-            <ConfigurationTab
-              connector={connector}
-              deployedVersion={deployedVersion}
-              onEdit={() => setIsEditOpen(true)}
-              t={t}
-            />
-          </TabPanel>
-
-          {canSync && (
-            <TabPanel id="sync-history">
-              <div className="space-y-4 pt-4">
-                {activeSyncJobId ? (
-                  <ConnectorSyncProgress
-                    connectorId={connectorId}
-                    jobId={activeSyncJobId}
-                    onDone={() => setTriggeredSyncJobId(null)}
-                  />
-                ) : null}
-                <SyncHistoryTab connectorId={connectorId} syncHistory={syncHistory} t={t} />
-              </div>
-            </TabPanel>
-          )}
-
-          <TabPanel id="version-history">
-            <VersionHistoryTab
-              previousVersions={versionStatus?.previousVersions ?? []}
-              hasUpgrade={hasUpgrade}
-              connectorId={connectorId}
-              onUpgrade={() => setIsUpgradeOpen(true)}
-              onRollback={handleRollback}
-              isRollingBack={rollbackConnector.isPending}
-              t={t}
-            />
-          </TabPanel>
-        </Tabs>
-      </Surface>
-
-      {/* ================================================================ */}
-      {/* Action Bar                                                       */}
-      {/* ================================================================ */}
-      <div className="flex items-center justify-between pt-2">
-        {isManaged ? (
-          <span />
-        ) : (
-          <PermissionGate action="delete" subject="Connector">
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={handleDelete}
-              className={clsx('border-danger/40 text-danger hover:bg-danger/10')}
-              aria-label={t('CONNECTORS.DETAIL.DELETE_CONNECTOR')}
-            >
-              <Trash2 className="w-4 h-4 mr-1.5" />
-              {t('CONNECTORS.DETAIL.DELETE_CONNECTOR')}
-            </Button>
-          </PermissionGate>
-        )}
-        <PermissionGate action="update" subject="Connector">
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={handleTogglePause}
-            isPending={updateConnector.isPending}
-            aria-label={
-              isPaused
-                ? t('CONNECTORS.DETAIL.RESUME_CONNECTOR')
-                : t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')
-            }
-          >
-            {isPaused ? (
-              <>
-                <Play className="w-4 h-4 mr-1.5" />
-                {t('CONNECTORS.DETAIL.RESUME_CONNECTOR')}
-              </>
-            ) : (
-              <>
-                <Pause className="w-4 h-4 mr-1.5" />
-                {t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')}
-              </>
-            )}
-          </Button>
-        </PermissionGate>
-      </div>
+              >
+                {isPaused ? (
+                  <>
+                    <Play className="w-4 h-4 mr-1.5" />
+                    {t('CONNECTORS.DETAIL.RESUME_CONNECTOR')}
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-4 h-4 mr-1.5" />
+                    {t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')}
+                  </>
+                )}
+              </Button>
+            </PermissionGate>
+          </div>
+        </>
+      )}
 
       {/* ================================================================ */}
       {/* Modals                                                           */}

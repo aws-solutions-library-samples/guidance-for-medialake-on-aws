@@ -121,6 +121,12 @@ def test_doc_seq_is_monotonic_and_lives_off_the_core(repo):
     assert repo.current_doc_seq(T, A) is None
     assert [repo.next_doc_seq(T, A) for _ in range(3)] == [1, 2, 3]
     assert repo.current_doc_seq(T, A) == 3
+    assert repo.next_doc_seq(T, "fresh") == 1
+    # Overlapping index events for an erased asset leave the counter past 1; it still goes.
+    assert repo.next_doc_seq(T, "fresh") == 2
+    repo.discard_doc_seq(T, "fresh")
+    assert repo.current_doc_seq(T, "fresh") is None
+    repo.discard_doc_seq(T, "fresh")  # already gone: no error
     # Never on META#CORE: the segment indexer's stream filter matches core writes.
     assert "doc_seq" not in repo.find_meta_core(T, A)
     assert all(r.get("entity_type") != "asset_seq" for r in repo.get_asset_tree(T, A))

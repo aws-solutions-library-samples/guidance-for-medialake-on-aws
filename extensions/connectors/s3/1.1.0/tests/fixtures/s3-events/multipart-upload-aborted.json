@@ -1,0 +1,28 @@
+{
+  "version": "0",
+  "id": "3fc020e6-ee5a-7166-a024-62eebfb4b10d",
+  "detail-type": "Object Multipart Upload Aborted",
+  "source": "aws.s3",
+  "account": "111122223333",
+  "time": "2026-11-19T21:25:10Z",
+  "region": "ca-central-1",
+  "resources": [
+    "arn:aws:s3:::s3pe-tmp-1795123417"
+  ],
+  "detail": {
+    "version": "0",
+    "event-version": "1.3",
+    "bucket": {
+      "name": "s3pe-tmp-1795123417"
+    },
+    "object": {
+      "key": "mp/aborted.bin"
+    },
+    "multipart-upload-event-data": {
+      "upload-id": "vc86ebR7YJpap1o5x4ruH2d.6rVoA6UqxZJaqy.Cm06HWfxeFPQV_khHsvGAgTohbQnhYLTXfvHWgdcUNiT5d.d5a763G1BKG058KRSjhwKD5O4wCyS3i4KkmTEd2FR8yeFWp7R0sDb41aHn8JiTLNFoqxywZWgmlYIgoK9je7s-"
+    },
+    "request-id": "SZDSK84YCXVECCT2",
+    "requester": "111122223333",
+    "source-ip-address": "192.0.2.10"
+  }
+}

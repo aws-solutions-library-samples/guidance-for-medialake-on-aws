@@ -47,6 +47,7 @@ from aws_lambda_powertools.utilities.batch import (
 from aws_lambda_powertools.utilities.batch.types import PartialItemFailureResponse
 from aws_lambda_powertools.utilities.data_classes.sqs_event import SQSRecord
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain.field_summary import field_summaries_for_row
 from domain.schema_events import (
     PRESENTATION_DETAIL_TYPES,
     PUBLISH_DETAIL_TYPES,
@@ -96,13 +97,25 @@ def _stored_majors(tenant_id: str, schema_id: str) -> tuple[dict[str, str], int 
     return statuses, int(revision) if revision is not None else None
 
 
+def _ontology_refs(detail: dict[str, Any]) -> list[str]:
+    """The block's interop CURIEs (``omc:NarrativeLocation``) off its presentation.
+
+    An annotation, shown and never enforced, so a malformed entry is dropped rather than
+    failing the projection of a type that is otherwise fine.
+    """
+    raw = (detail.get("presentation") or {}).get("ontology_refs") or []
+    return [str(ref) for ref in raw if isinstance(ref, str) and ":" in ref][:8]
+
+
 def _project_entity_type(
     tenant_id: str, schema_id: str, detail: dict[str, Any], *, published_major: int | None
 ) -> None:
     """Upsert an entity-type catalog row from a ``scope=entity`` publish or presentation edit.
 
     ``published_major`` is the major a publish made active; ``None`` for a presentation
-    edit, which moves no major.
+    edit, which moves no major. A presentation edit carries no field summary and the row
+    write is a full replace, so the summary the last publish stored is read and written
+    back rather than dropped.
     """
     slug = detail.get("name")
     if not slug:
@@ -124,6 +137,12 @@ def _project_entity_type(
     plural_display_name = presentation.get("plural_display_name") or None
     icon = presentation.get("icon") or None
     origin = _origin_for(tenant_id)
+    # The type's field summary: what the view validator and the wizard read instead of
+    # resolving the compiled artifact.
+    fields = field_summaries_for_row(detail.get("fields"))
+    if fields is None and published_major is None:
+        existing = _repository.get_entity_type(tenant_id, schema_id) or {}
+        fields = field_summaries_for_row(existing.get("fields"))
     wrote = _repository.upsert_entity_type(
         tenant_id,
         schema_id,
@@ -137,6 +156,9 @@ def _project_entity_type(
         title_field=presentation.get("title_field") or None,
         subtitle_field=presentation.get("subtitle_field") or None,
         thumbnail_field=presentation.get("thumbnail_field") or None,
+        # The geo display role: the read-plane projector copies this field's point
+        # into every relationship document's counterpart block.
+        geo_field=presentation.get("geo_field") or None,
         # Identity hue.
         color=presentation.get("color") or None,
         # The ordered summary columns a card shows — the consumer
@@ -150,6 +172,7 @@ def _project_entity_type(
             for column in (presentation.get("list_columns") or [])
             if isinstance(column, str) and column
         ],
+        ontology_refs=_ontology_refs(detail),
         status="active",
         origin=origin,
         # The ordering fact. Two event families feed this row and delivery is
@@ -158,6 +181,7 @@ def _project_entity_type(
         source_updated_at=str(detail.get("updated_at") or "") or None,
         major_statuses=major_statuses,
         majors_revision=majors_revision,
+        fields=fields,
     )
     logger.info(
         "Projected entity type" if wrote else "Skipped stale entity-type projection",
@@ -212,8 +236,16 @@ def _project_relationship_type(tenant_id: str, schema_id: str, detail: dict[str,
         # Hierarchy-contract classification: target-is-parent
         # edges the context-summary ancestry walker keys on. Absent = False.
         hierarchy=bool(contract.get("hierarchy", False)),
+        # The legal type pairings and the edge values each determines. The ONLY copy
+        # link-time enforcement reads, so dropping it would silently widen a paired
+        # contract back to its cross product and stop stamping its edge values.
+        endpoint_pairs=contract.get("endpoint_pairs") or [],
+        ontology_refs=_ontology_refs(detail),
         status="active",
         origin=origin,
+        # The contract's EDGE fields: what the link path checks an edge's values against
+        # and what the relationship-type wire offers the link dialog.
+        fields=field_summaries_for_row(detail.get("fields")),
     )
     logger.info(
         "Projected relationship type",

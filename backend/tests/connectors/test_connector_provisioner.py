@@ -29,7 +29,7 @@ import pytest
 # connectors/api onto sys.path as well, as this module used to, makes the bare
 # name ``repository`` resolve to connectors/api/repository.py for the whole
 # process — which is what broke the config domain's ConfigRepository import.
-from api.provisioner import ConnectorProvisioner  # noqa: E402
+from api.provisioner import ConnectorProvisioner, PlatformBucketError  # noqa: E402
 
 # Every connector now provisions its own Worker from a published version artifact —
 # there is NO shared-Lambda fallback. These kwargs supply that artifact.
@@ -612,7 +612,7 @@ class TestBuildEventPattern:
         assert pattern["detail"]["object"]["key"] == [{"prefix": "media/"}]
 
 
-class TestProvisionAlarmAndInventory:
+class TestProvisionAlarm:
     """Tests for alarm and inventory wiring in provision_connector."""
 
     def test_provisions_error_alarm_when_sns_arn_provided(self, provisioner, mock_sqs, mock_lambda):
@@ -647,17 +647,9 @@ class TestProvisionAlarmAndInventory:
         mock_cw.put_metric_alarm.assert_not_called()
         assert "errorAlarmName" not in result
 
-    def test_provisions_inventory_when_destination_bucket_provided(
-        self, provisioner, mock_sqs, mock_s3
-    ):
-        result = _provision(provisioner, inventory_destination_bucket="artifact-bucket")
-        mock_s3.put_bucket_inventory_configuration.assert_called_once()
-        inv_kwargs = mock_s3.put_bucket_inventory_configuration.call_args.kwargs
-        assert inv_kwargs["Bucket"] == BUCKET_NAME
-        assert "inventoryConfigId" in result
-
-    def test_skips_inventory_when_no_destination_bucket(self, provisioner, mock_sqs, mock_s3):
-        result = _provision(provisioner, inventory_destination_bucket="")
+    def test_provisions_no_inventory_configuration(self, provisioner, mock_sqs, mock_s3):
+        """Nothing reads an inventory report: sync lists the bucket through S3 Batch."""
+        result = _provision(provisioner)
         mock_s3.put_bucket_inventory_configuration.assert_not_called()
         assert "inventoryConfigId" not in result
 
@@ -958,6 +950,14 @@ STEM = "ml-dev"
 EVENT_BUS = "ml-dev-events"
 CHECKSUM_QUEUE_ARN = f"arn:aws:sqs:us-east-1:{ACCOUNT}:ml-dev-connector-checksum-compute"
 HUMAN_REVIEW_TABLE = "ml-dev-connector-human-review"
+MANAGED_BUCKET = "ml-dev-uploads-1234567-us-east-1"
+#: The shape ``PlatformBuckets.arn_patterns`` produces (a subset is enough here).
+PLATFORM_PATTERNS = [
+    "arn:aws:s3:::ml-dev-uploads-1234567-*",
+    "arn:aws:s3:::ml-dev-reports-1234567-*",
+    "arn:aws:s3:::ml-dev-derived-1234567-*",
+    "arn:aws:s3:::cdk-*",
+]
 
 
 def _connector_boundary():
@@ -971,6 +971,8 @@ def _connector_boundary():
             "EventBusName": EVENT_BUS,
             "ChecksumComputeQueueArn": CHECKSUM_QUEUE_ARN,
             "HumanReviewTableArn": f"arn:aws:dynamodb:us-east-1:{ACCOUNT}:table/{HUMAN_REVIEW_TABLE}",
+            "ManagedIntakeBucket": MANAGED_BUCKET,
+            "PlatformBucketArnPatterns": PLATFORM_PATTERNS,
         },
     )
 
@@ -1022,6 +1024,47 @@ def test_the_boundary_allows_every_grant_a_connector_role_gets(
     assert_allowed(_connector_boundary(), json.loads(document)["Statement"])
 
 
+@pytest.mark.parametrize("region", ["us-east-1", "eu-west-1"])
+@pytest.mark.parametrize("webhook", [False, True])
+@pytest.mark.parametrize("publish", [False, True])
+@pytest.mark.parametrize("delete_rows", [False, True])
+@pytest.mark.parametrize("cmk", [False, True])
+@pytest.mark.parametrize("integrations", [0, 2])
+@pytest.mark.parametrize("functions", [False, True])
+@pytest.mark.parametrize("copies", [False, True])
+def test_the_boundary_allows_every_grant_a_poll_connector_role_gets(
+    monkeypatch, region, webhook, publish, delete_rows, cmk, integrations, functions, copies
+):
+    """The poll-shape document fits the boundary too, every optional grant included."""
+    from tests._support.iam_policy_subset import assert_allowed
+
+    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    prov = ConnectorProvisioner(region=region, account_id=ACCOUNT)
+    base = prov._names.base(CONNECTOR_ID)
+    document = prov._poll_role_policy_document(
+        CONNECTOR_ID,
+        tenant_id=TENANT_ID,
+        state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
+        connectors_table=f"{STEM}-connectors",
+        function_name=prov._names.poll_lambda(CONNECTOR_ID),
+        integration_ids=[f"int-{n}" for n in range(integrations)],
+        execute_api_arns=[f"arn:aws:execute-api:us-east-1:{ACCOUNT}:restid/v1/*/assets*"],
+        integrations_cmk_arn=f"arn:aws:kms:{region}:{ACCOUNT}:key/k" if cmk else "",
+        delete_rows=delete_rows,
+        hooks_queue_arn=f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-hooks.fifo" if webhook else "",
+        webhook_key_secret_name=(
+            f"{STEM}/{TENANT_ID}/connector/{CONNECTOR_ID}/webhook-key" if webhook else ""
+        ),
+        event_bus_name=EVENT_BUS if publish else "",
+        published_detail_types=("TamsSourceIdle",) if publish else (),
+        function_queue_arns=[f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-fn-copy"] if functions else (),
+        copy_bucket="media" if copies else "",
+        copy_prefix="in/box/abcd1234/" if copies else "",
+    )
+    assert_allowed(_connector_boundary(), json.loads(document)["Statement"])
+
+
 def test_the_boundary_check_catches_a_grant_outside_it(monkeypatch):
     """The subset check is live against this boundary: an IAM grant is capped."""
     from tests._support.iam_policy_subset import uncovered
@@ -1030,3 +1073,184 @@ def test_the_boundary_check_catches_a_grant_outside_it(monkeypatch):
         _connector_boundary(),
         [{"Effect": "Allow", "Action": "iam:PutRolePolicy", "Resource": "*"}],
     )
+
+
+def _policy(prov, bucket_name, **overrides):
+    base = prov._names.base(CONNECTOR_ID)
+    kwargs = {
+        "bucket_name": bucket_name,
+        "queue_arn": f"arn:aws:sqs:us-east-1:{ACCOUNT}:{base}-ingestion",
+        "dlq_t1_arn": f"arn:aws:sqs:us-east-1:{ACCOUNT}:{base}-dlq",
+        "event_bus_name": EVENT_BUS,
+        "upload_permission": "read_write",
+    }
+    kwargs.update(overrides)
+    return json.loads(prov._connector_role_policy_document(CONNECTOR_ID, **kwargs))
+
+
+def _s3_resources(document):
+    out = []
+    for statement in document["Statement"]:
+        actions = statement["Action"]
+        actions = [actions] if isinstance(actions, str) else actions
+        if any(a.lower().startswith("s3:") for a in actions):
+            resources = statement["Resource"]
+            out += [resources] if isinstance(resources, str) else list(resources)
+    return out
+
+
+def _reaches_platform(resource):
+    import fnmatch
+
+    return any(fnmatch.fnmatchcase(resource, p) for p in PLATFORM_PATTERNS)
+
+
+class TestGeneratedPolicyStaysOffPlatformBuckets:
+    """A connector role names its bucket, so it reaches a platform bucket only by being
+    pointed at one. The managed intake bucket is the single allowed name."""
+
+    @pytest.fixture
+    def prov(self, monkeypatch):
+        monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+        monkeypatch.setenv("ENVIRONMENT", "dev")
+        return ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
+
+    def test_a_customer_bucket_policy_reaches_no_platform_bucket(self, prov):
+        document = _policy(prov, "customer-media", prefix="incoming/")
+        resources = _s3_resources(document)
+        assert resources
+        assert not [r for r in resources if _reaches_platform(r)]
+
+    def test_the_managed_intake_policy_reaches_only_its_own_bucket(self, prov):
+        document = _policy(prov, MANAGED_BUCKET)
+        reached = {r for r in _s3_resources(document) if _reaches_platform(r)}
+        # By asset root, never the whole bucket: scratch/ is agent scratch, not assets.
+        assert reached == {
+            f"arn:aws:s3:::{MANAGED_BUCKET}",
+            f"arn:aws:s3:::{MANAGED_BUCKET}/user/*",
+            f"arn:aws:s3:::{MANAGED_BUCKET}/shared/*",
+        }
+
+    @pytest.mark.parametrize(
+        "bucket",
+        [
+            "ml-dev-reports-1234567-us-east-1",
+            "ml-dev-derived-1234567-eu-west-1",
+            "cdk-hnb659fds-assets-1234567-us-east-1",
+        ],
+    )
+    def test_a_connector_on_another_platform_bucket_is_refused(self, prov, bucket):
+        with pytest.raises(PlatformBucketError):
+            _policy(prov, bucket)
+
+    @pytest.mark.parametrize("missing", ["PLATFORM_BUCKET_ARN_PATTERNS", "MANAGED_INTAKE_BUCKET"])
+    def test_a_missing_input_fails_closed(self, prov, monkeypatch, missing):
+        monkeypatch.delenv(missing)
+        with pytest.raises(PlatformBucketError):
+            _policy(prov, "customer-media")
+
+    def test_the_boundary_covers_the_managed_intake_policy_and_a_customer_policy(self, prov):
+        from tests._support.iam_policy_subset import assert_allowed
+
+        for bucket in ("customer-media", MANAGED_BUCKET):
+            assert_allowed(_connector_boundary(), _policy(prov, bucket)["Statement"])
+
+    @pytest.mark.parametrize(
+        "bucket", ["ml-dev-reports-1234567-us-east-1", "ml-dev-derived-1234567-x"]
+    )
+    def test_the_boundary_caps_a_policy_that_names_another_platform_bucket(self, bucket):
+        """Even if the guard were bypassed, IAM would drop the grant."""
+        from tests._support.iam_policy_subset import uncovered
+
+        statement = {
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject"],
+            "Resource": [f"arn:aws:s3:::{bucket}/*"],
+        }
+        assert uncovered(_connector_boundary(), [statement])
+
+
+def test_a_copying_poll_role_writes_under_its_own_path_only(monkeypatch):
+    """A copying type's worker writes, reads back and cleans up under its own path of
+    the target bucket, and asks KMS through S3 only. Without a target: no S3 at all."""
+    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
+
+    def statements(**copy):
+        document = prov._poll_role_policy_document(
+            CONNECTOR_ID,
+            tenant_id=TENANT_ID,
+            state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
+            connectors_table=f"{STEM}-connectors",
+            function_name=prov._names.poll_lambda(CONNECTOR_ID),
+            integration_ids=[],
+            execute_api_arns=[],
+            **copy,
+        )
+        return {s["Sid"]: s for s in json.loads(document)["Statement"]}
+
+    plain = statements()
+    assert not [s for s in plain.values() if any(a.startswith("s3:") for a in s["Action"])]
+    copying = statements(copy_bucket="media", copy_prefix="in/box/abcd1234/")
+    writes = copying["CopyTargetWrites"]
+    assert writes["Resource"] == "arn:aws:s3:::media/in/box/abcd1234/*"
+    assert "s3:DeleteObjectVersion" in writes["Action"]
+    assert "s3:DeleteObject" not in writes["Action"]
+    kms = copying["CopyTargetKmsViaS3"]
+    assert kms["Condition"] == {"StringLike": {"kms:ViaService": "s3.*.amazonaws.com"}}
+    assert set(kms["Action"]) == {"kms:GenerateDataKey", "kms:Decrypt"}
+
+
+@pytest.mark.parametrize("copies", [False, True])
+def test_the_boundary_allows_a_box_role_in_webhook_mode(monkeypatch, copies):
+    """A type whose signing keys are on its integration has the hooks queue and no key
+    secret; its role (the integration's secret, the copy target, the hooks queue) fits."""
+    from tests._support.iam_policy_subset import assert_allowed
+
+    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
+    base = prov._names.base(CONNECTOR_ID)
+    document = prov._poll_role_policy_document(
+        CONNECTOR_ID,
+        tenant_id=TENANT_ID,
+        state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
+        connectors_table=f"{STEM}-connectors",
+        function_name=prov._names.poll_lambda(CONNECTOR_ID),
+        integration_ids=["int-1"],
+        execute_api_arns=[f"arn:aws:execute-api:us-east-1:{ACCOUNT}:restid/v1/*/assets*"],
+        owns_state=True,
+        hooks_queue_arn=f"arn:aws:sqs:us-east-1:{ACCOUNT}:{base}-hooks.fifo",
+        webhook_key_secret_name="",
+        function_queue_arns=[f"arn:aws:sqs:us-east-1:{ACCOUNT}:{base}-fn-copy"],
+        copy_bucket="media" if copies else "",
+        copy_prefix="in/box/abcd1234/" if copies else "",
+    )
+    statements = json.loads(document)["Statement"]
+    sids = {s["Sid"] for s in statements}
+    assert "HooksQueue" in sids and not sids & {"WebhookKey", "WebhookKeyGenerate"}
+    assert_allowed(_connector_boundary(), statements)
+
+
+def test_the_boundary_allows_copying_into_the_managed_intake_shared_root(monkeypatch):
+    """A copying connector whose target is the managed intake connector writes under
+    ``shared/{tenant}/`` (``domain.copy_target``), which the boundary's managed intake
+    statement covers, including the version delete of a copy that failed its check."""
+    from tests._support.iam_policy_subset import assert_allowed
+
+    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
+    document = prov._poll_role_policy_document(
+        CONNECTOR_ID,
+        tenant_id=TENANT_ID,
+        state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
+        connectors_table=f"{STEM}-connectors",
+        function_name=prov._names.poll_lambda(CONNECTOR_ID),
+        integration_ids=[],
+        execute_api_arns=[],
+        copy_bucket=MANAGED_BUCKET,
+        copy_prefix=f"shared/{TENANT_ID}/box/abcd1234/",
+    )
+    assert_allowed(_connector_boundary(), json.loads(document)["Statement"])

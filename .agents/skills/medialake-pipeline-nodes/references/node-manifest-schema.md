@@ -205,8 +205,8 @@ Logs, X-Ray, `s3:Get*`/`Head*` on `{prefix}-*-nodes/*`, and SQS; add only what y
 
 Deploy-resolved environment variables available to node Lambdas (injected by the deploy worker;
 do **not** hardcode bucket names/ARNs — read these): `ASSET_SERVICE_URL`, `MODELS_SERVICE_URL`,
-`CONTENT_BUCKET`, `EVENT_BUS_NAME`, `PIPELINE_DATA_BUCKET`, `DERIVED_BUCKET`,
-`MEDIACONVERT_ENDPOINT_URL`, `MEDIACONVERT_EXECUTION_ROLE_ARN`, `MEDIA_ASSETS_BUCKET`,
+`CONTENT_BUCKET`, `EVENT_BUS_NAME`, `RUNTIME_DATA_BUCKET`, `DERIVED_BUCKET`,
+`MEDIACONVERT_ENDPOINT_URL`, `MEDIACONVERT_EXECUTION_ROLE_ARN`,
 `PENDING_JOBS_TABLE`. (Most nodes never touch these directly — the middleware wires `ctx.s3`,
 `ctx.models`, `ctx.data_bucket`, `ctx.derived_bucket`, `ctx.execution_prefix` for you.)
 

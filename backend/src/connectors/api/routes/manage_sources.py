@@ -15,7 +15,8 @@ the connector's own worker (:mod:`infra.worker_dispatch`), which knows the remot
   the worker is asked (asynchronously) to ``release`` it: complete the asset's timeline
   at the last reported head;
 * ``GET /connectors/{id}/sources/available`` — ``list_available_sources`` on the worker
-  (``q`` → ``query``, ``cursor``, ``limit`` 1–100, default 50);
+  (``q`` → ``query``, ``cursor``, ``limit`` 1–100, default 50, and ``parent`` for a type that
+  lists a tree, such as the folders inside one Box folder);
 * ``POST /connectors/{id}/sources/{sourceRef}/read`` — ``read_range`` on the worker;
   service callers holding ``connectors.sources:read-range`` only (the media service); a
   watched source, or an unwatched one whose asset this connector holds;
@@ -43,9 +44,11 @@ from typing import Any
 from urllib.parse import unquote
 
 from aws_lambda_powertools.metrics import MetricUnit
+from domain import box_watch
 from domain.declaration import ConfigInvalid
 from domain.sources import (
     MAX_LABEL_LENGTH,
+    MAX_SOURCE_REF_LENGTH,
     WATCHING,
     SourceRefInvalid,
     normalize_source_ref,
@@ -61,7 +64,15 @@ from shared_utilities import (
 from shared_utilities.exceptions import NotFoundError
 from shared_utilities.tams import TOPOLOGY_MAX_FLOWS, TOPOLOGY_MAX_SOURCES
 
-from handler import app, declaration_for, logger, metrics, repository, tracer
+from handler import (
+    app,
+    declaration_for,
+    logger,
+    metrics,
+    repository,
+    tracer,
+)
+from provisioning_guard import refuse_while_provisioning
 
 #: The service capability the read route requires (granted to ``media-service`` only).
 READ_RANGE_PERMISSION = "connectors.sources:read-range"
@@ -90,12 +101,16 @@ def _refused(failure: WorkerCallFailed):
     return error_response(failure.status, failure.code, failure.message)
 
 
-def _connector(connector_id: str, *capabilities: str) -> tuple[dict | None, Any]:
+def _connector(
+    connector_id: str, *capabilities: str, guard: bool = True
+) -> tuple[dict | None, Any]:
     """``(item, None)`` for this tenant's connector declaring every capability, else
     ``(None, <error response>)``. A missing or deleted connector is a 404."""
     item = repository.get_connector(connector_id, get_current_context().tenant_id)
     if not item or item.get("status") == "deleted":
         raise NotFoundError(f"Connector {connector_id} not found")
+    if guard and (blocked := refuse_while_provisioning(item)) is not None:
+        return None, blocked
     declaration = declaration_for(item)
     for capability in ("sources", *capabilities):
         if not declaration.supports(capability):
@@ -129,7 +144,7 @@ def _body() -> dict | None:
 def list_sources(connector_id: str):
     """The connector's watched sources, each merged with its state row."""
     metrics.add_metric(name="ListConnectorSources", unit=MetricUnit.Count, value=1)
-    item, refused = _connector(connector_id)
+    item, refused = _connector(connector_id, guard=False)
     if refused is not None:
         return refused
     now = datetime.now(UTC)
@@ -147,6 +162,9 @@ def list_available_sources(connector_id: str):
     query = (event.get_query_string_value("q") or "").strip()
     cursor = event.get_query_string_value("cursor") or ""
     raw_limit = event.get_query_string_value("limit")
+    parent = (event.get_query_string_value("parent") or "").strip()
+    if len(parent) > MAX_SOURCE_REF_LENGTH:
+        return _invalid(f"parent is at most {MAX_SOURCE_REF_LENGTH} characters", "parent")
     if len(query) > MAX_QUERY_LENGTH:
         return _invalid(f"q is at most {MAX_QUERY_LENGTH} characters", "q")
     if len(cursor) > MAX_CURSOR_LENGTH:
@@ -168,6 +186,9 @@ def list_available_sources(connector_id: str):
         payload["query"] = query
     if cursor:
         payload["cursor"] = cursor
+    if parent:
+        # A tree picker (a type declaring ``browse``): the entries inside one parent.
+        payload["parent"] = parent
     try:
         result = invoke_worker(item, "list_available_sources", payload)
     except WorkerCallFailed as failure:
@@ -187,6 +208,52 @@ def list_available_sources(connector_id: str):
         {"items": items, "nextCursor": next_cursor if isinstance(next_cursor, str) else None},
         convert_case=False,
     )
+
+
+def _refuse_box_folder(item: dict, ref: str):
+    """The Box rules for a folder to watch (:mod:`domain.box_watch`), or ``None``.
+
+    Fails closed: the folder's position in Box comes from the connector's worker, and a
+    folder that cannot be placed is not watched, because the overlap rule could not be
+    kept.
+    """
+    try:
+        answer = invoke_worker(item, "check_watchable", {"sourceRef": ref})
+    except WorkerCallFailed as failure:
+        return _refused(failure)
+    ancestors = (answer or {}).get("ancestors") if isinstance(answer, dict) else None
+    if not isinstance(ancestors, list):
+        return error_response(
+            502, "WORKER_RESPONSE_INVALID", "The connector's worker did not place the folder"
+        )
+    integration = (item.get("config") or {}).get("integrationId")
+    tenant_id = item["tenant_id"]
+    watched: list[box_watch.BoxFolder] = []
+    token = None
+    while True:
+        peers, token = repository.list_connectors(
+            tenant_id=tenant_id, connector_type="box", limit=200, next_token=token
+        )
+        for peer in peers:
+            if peer.get("status") == "deleted":
+                continue
+            if (peer.get("config") or {}).get("integrationId") != integration:
+                continue
+            watched += box_watch.folders_of(
+                peer["connector_id"], repository.list_sources(tenant_id, peer["connector_id"])
+            )
+        if not token:
+            break
+    try:
+        box_watch.check_watch(
+            connector_id=item["connector_id"],
+            ref=ref,
+            ancestors=[str(a) for a in ancestors],
+            watched=watched,
+        )
+    except box_watch.WatchRefused as refusal:
+        return error_response(409, refusal.code, refusal.message)
+    return None
 
 
 @app.put("/connectors/<connector_id>/sources/<source_ref>")
@@ -234,6 +301,10 @@ def watch_source(connector_id: str, source_ref: str):
             )
     ctx = get_current_context()
     declared = declaration_for(item)
+    if item.get("connector_type") == "box":
+        refused = _refuse_box_folder(item, ref)
+        if refused is not None:
+            return refused
     if declared.supports("create_derived_asset_sources") or declared.supports("publish_events"):
         # A connector whose derived assets get their own sources in the store (written by
         # the worker, or by the TAMS pipelines for a version that publishes its events)

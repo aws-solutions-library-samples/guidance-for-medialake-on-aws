@@ -21,6 +21,7 @@ export const PLUGIN_TOOL_IDS: readonly string[] = [
   'remove_from_collection',
   'resolve_refs',
   'search_assets',
+  'search_collection',
   'show_assets',
   'update_asset',
   'update_asset_details',

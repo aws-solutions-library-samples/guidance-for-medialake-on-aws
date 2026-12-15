@@ -481,6 +481,11 @@ def check_ancestor_package_imports() -> list[str]:
                 elif isinstance(node, ast.Import):
                     heads.extend(alias.name.split(".")[0] for alias in node.names)
                 for head in heads:
+                    # A standard-library import is never "through a directory above the
+                    # root": the directory is absent at /var/task, so the name resolves to the
+                    # stdlib (``collections.abc`` in the ``collections`` domain).
+                    if head in sys.stdlib_module_names:
+                        continue
                     if head in forbidden:
                         if str(module.relative_to(repo_root)) in known_unreachable:
                             continue

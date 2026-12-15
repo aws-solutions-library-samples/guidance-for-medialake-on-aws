@@ -1,6 +1,6 @@
 """Config domain models — pure Python, no AWS imports.
 
-Defines domain models for system settings and collection types.
+Defines domain models for system settings, onboarding and theme policy.
 
 Per the snake_case backend refactor spec (Config is a Simple_Domain), these
 models inherit from ``InternalModel`` and do not need a
@@ -22,7 +22,6 @@ from shared_utilities.models import InternalModel
 class BucketConfig(InternalModel):
     """S3 bucket configuration."""
 
-    media_assets: str = ""
     thumbnails: str = ""
     processing: str = ""
 
@@ -118,21 +117,3 @@ class ThemePolicy(InternalModel):
     branding: TenantBranding = Field(default_factory=TenantBranding)
     updated_at: str | None = None
     updated_by: str | None = None
-
-
-class CollectionType(InternalModel):
-    """Collection type domain entity."""
-
-    id: str
-    name: str
-    description: str = ""
-    color: str = "#6B7280"
-    icon: str = "Folder"
-    is_active: bool = True
-    is_system: bool = False
-    allowed_item_types: list[str] = Field(
-        default_factory=lambda: ["image", "video", "audio", "document", "other"]
-    )
-    tenant_id: str = ""
-    created_at: str | None = None
-    updated_at: str | None = None

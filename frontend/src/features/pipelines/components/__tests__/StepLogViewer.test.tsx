@@ -82,11 +82,53 @@ describe('StepLogViewer', () => {
 
   // The four outcomes
 
-  it('renders log lines in a monospace container', () => {
+  it('renders each log line as a row in a list', () => {
     renderViewer();
-    const pre = screen.getByTestId('logs-lines');
-    expect(pre.tagName).toBe('PRE');
-    expect(pre).toHaveTextContent('hello');
+    const list = screen.getByTestId('log-lines');
+    expect(list.tagName).toBe('OL');
+    expect(list).toHaveTextContent('hello');
+    expect(screen.getAllByTestId('log-row')).toHaveLength(1);
+  });
+
+  it('shows a structured line as level + sentence and folds the run identity away', async () => {
+    const line = JSON.stringify({
+      level: 'ERROR',
+      location: 'handler:12',
+      message: 'proxy failed',
+      timestamp: '2026-01-01T00:00:00.000+00:00',
+      service: 'node',
+      node_run_id: 'nr_1',
+      bucket: 'b',
+    });
+    useStepLogsMock.mockReturnValue(
+      state({ data: response({ logLines: [{ timestamp: 0, message: line, logStream: 's' }] }) })
+    );
+    renderViewer();
+
+    expect(screen.getByTestId('log-row-message')).toHaveTextContent('proxy failed');
+    expect(screen.getByTestId('log-row')).toHaveAttribute('data-level', 'error');
+    // The raw JSON blob is not what the row shows.
+    expect(screen.getByTestId('log-row-message')).not.toHaveTextContent('node_run_id');
+
+    await userEvent.click(screen.getByTestId('log-row-toggle'));
+    expect(screen.getByTestId('log-row-details')).toBeInTheDocument();
+    // Identity sits behind its own disclosure.
+    expect(screen.getByTestId('log-row-identity').tagName).toBe('DETAILS');
+  });
+
+  it('narrows the loaded lines by level and says it is not a search', async () => {
+    const lines = [
+      { timestamp: 0, message: JSON.stringify({ level: 'INFO', message: 'fine' }), logStream: 's' },
+      { timestamp: 1, message: JSON.stringify({ level: 'ERROR', message: 'bad' }), logStream: 's' },
+    ];
+    useStepLogsMock.mockReturnValue(state({ data: response({ logLines: lines }) }));
+    renderViewer();
+    await userEvent.click(screen.getByTestId('log-level-error'));
+
+    expect(screen.getAllByTestId('log-row')).toHaveLength(1);
+    expect(screen.getByTestId('log-showing')).toBeInTheDocument();
+    // A view filter narrows what is loaded; it never becomes a server search.
+    expect(lastOptions().q).toBeUndefined();
   });
 
   it('reports expired retention instead of an empty result', () => {
@@ -115,7 +157,7 @@ describe('StepLogViewer', () => {
     // Filter first, then the (mocked) result comes back empty.
     await userEvent.type(screen.getByRole('searchbox'), 'nope{Enter}');
     useStepLogsMock.mockReturnValue(state({ data: response({ logLines: [] }) }));
-    await userEvent.click(screen.getByTestId('logs-timestamp-toggle')); // force a re-render
+    await userEvent.click(screen.getByTestId('logs-order-toggle')); // force a re-render
 
     expect(screen.getByTestId('logs-no-matches')).toBeInTheDocument();
     expect(screen.queryByTestId('logs-empty')).not.toBeInTheDocument();
@@ -204,9 +246,9 @@ describe('StepLogViewer', () => {
     );
     await userEvent.click(screen.getByTestId('logs-load-more'));
 
-    const pre = screen.getByTestId('logs-lines');
-    expect(pre).toHaveTextContent('page one');
-    expect(pre).toHaveTextContent('page two');
+    const list = screen.getByTestId('log-lines');
+    expect(list).toHaveTextContent('page one');
+    expect(list).toHaveTextContent('page two');
   });
 
   it('offers no "load more" without a cursor', () => {
@@ -223,20 +265,32 @@ describe('StepLogViewer', () => {
 
   // Ergonomics
 
-  it('shows timestamps by default and can hide them', async () => {
+  it('shows timestamps by default, in UTC on request, and can hide them', async () => {
     useStepLogsMock.mockReturnValue(
       state({ data: response({ logLines: [{ timestamp: 0, message: 'x', logStream: 's' }] }) })
     );
     renderViewer();
 
-    expect(screen.getByTestId('logs-lines')).toHaveTextContent('00:00:00.000');
-    await userEvent.click(screen.getByTestId('logs-timestamp-toggle'));
-    expect(screen.getByTestId('logs-lines')).not.toHaveTextContent('00:00:00.000');
+    // The test environment's zone is not UTC, so the default reading differs.
+    expect(screen.getByTestId('log-lines')).not.toHaveTextContent('00:00:00.000');
+    await userEvent.click(screen.getByTestId('log-zone-toggle'));
+    expect(screen.getByTestId('log-lines')).toHaveTextContent('00:00:00.000');
+    await userEvent.click(screen.getByTestId('log-timestamp-toggle'));
+    expect(screen.getByTestId('log-lines')).not.toHaveTextContent('00:00:00.000');
   });
 
   it('names the log group so the query can be widened in the console', () => {
     renderViewer();
     expect(screen.getByTestId('logs-source')).toHaveTextContent('ex2-dev-pipe-abc-stepa');
+  });
+
+  it('lets the log group name be copied, since it is there to be taken elsewhere', async () => {
+    // `setup()` is what installs a clipboard in this environment.
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    renderViewer();
+    await user.click(screen.getByTestId('logs-source-copy'));
+    expect(writeText).toHaveBeenCalledWith('/aws/lambda/ex2-dev-pipe-abc-stepa');
   });
 
   it('tails a running step and marks it as following', () => {

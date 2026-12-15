@@ -11,9 +11,9 @@ const navigate = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 const m = vi.hoisted(() => ({
   bulkAdd: vi.fn(async () => ({
-    added: { count: 3, items: [] },
-    skipped: { count: 0, items: [] },
-    failed: { count: 0, items: [] },
+    summary: { added: 3, removed: 0, skipped: 0, failed: 0 },
+    results: [],
+    items: [],
   })),
 }));
 const actions = {
@@ -101,10 +101,10 @@ vi.mock('../api/runGroups', () => ({
 }));
 vi.mock('@/features/collections/api', () => ({
   useCollections: () => ({
-    data: [{ collectionId: 'col-1', name: 'Reel', assetCount: 0 }],
+    data: [{ id: 'col-1', name: 'Reel', counts: { itemCount: 0 } }],
     isLoading: false,
   }),
-  useBulkAddItemsToCollection: () => ({ mutateAsync: m.bulkAdd }),
+  useAddItems: () => ({ mutateAsync: m.bulkAdd }),
 }));
 vi.mock('../components/PipelinePicker', () => ({
   PipelinePicker: ({
@@ -229,7 +229,7 @@ describe('AssetBinPanel segments', () => {
     expect(body.subjects.some((s) => 'assetIds' in s || 'id' in s)).toBe(false);
   });
 
-  it('adds segments to a collection as segments, with their provenance', async () => {
+  it('adds segments to a collection as segments', async () => {
     render(<AssetBinPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'CARD_ACTIONS.ADD_TO_COLLECTION' }));
     fireEvent.click(screen.getByRole('option'));
@@ -241,11 +241,7 @@ describe('AssetBinPanel segments', () => {
 
     expect(m.bulkAdd).toHaveBeenCalledWith({
       collectionId: 'col-1',
-      items: [
-        { ref: assetItem.ref },
-        { ref: segmentItem.ref, provenance: segmentItem.provenance },
-        { ref: drawnItem.ref },
-      ],
+      data: { items: [assetItem.ref, segmentItem.ref, drawnItem.ref] },
     });
   });
 

@@ -384,8 +384,9 @@ def _from_item(config: dict[str, Any], data: dict[str, Any], *names: str) -> Any
     real defect: every window would have ignored its item, extracted the whole asset, and
     either tripped the frame cap or written every window's frames over the same ordinals.
 
-    Config is checked first so an author can override one field of a planned window without
-    rewriting the plan.
+    Config is checked first for the fields an author sets (the source, the asset). The
+    window's own geometry is read through :func:`_planned` instead, which puts the plan
+    first.
     """
     for source in (config, _map_item(data) if isinstance(data, dict) else data):
         if not isinstance(source, dict):
@@ -395,6 +396,32 @@ def _from_item(config: dict[str, Any], data: dict[str, Any], *names: str) -> Any
             if value not in (None, ""):
                 return value
     return None
+
+
+def _planned(config: dict[str, Any], data: dict[str, Any], *names: str) -> Any:
+    """A field the PLAN owns: the map item's value first, then config.
+
+    The rate, the span, the ordinal block and the prefix of a planned window are one
+    consistent set computed by `frame-extract-plan`, and the plan publishes the same rate
+    as ``frame_interval_seconds`` to every consumer that times the frames. Config cannot
+    win here, because deploy writes each parameter's manifest default into it
+    (``fps: 4``, ``startSeconds: 0``, ``firstFrameIndex: 0``) whenever the node's settings
+    leave it out, and the handler cannot tell an injected default from a typed value. With
+    config first, a 1 fps plan was extracted at 4 fps while the consumers timed frames
+    1 s apart, so every appearance landed at four times its real time and past the end of
+    the asset; and every window seeked to 0 and wrote the first window's ordinals.
+
+    Outside a fan-out (no ``items`` in the input) there is no plan, and this is
+    :func:`_from_item`: config first, then the upstream data.
+    """
+    if not (isinstance(data, dict) and isinstance(data.get("items"), list)):
+        return _from_item(config, data, *names)
+    item = _map_item(data)
+    for name in names:
+        value = item.get(name)
+        if value not in (None, ""):
+            return value
+    return _from_item(config, {}, *names)
 
 
 #: What this node reads, in preference order. Mirrors the manifest's ``consumes.accepts``.
@@ -475,9 +502,9 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     source_uri = _resolve_source_uri(config, data, ctx)
     src_bucket, src_key = parse_s3_uri(source_uri)
 
-    fps = _positive_float(_from_item(config, data, "fps"), DEFAULT_FPS)
+    fps = _positive_float(_planned(config, data, "fps"), DEFAULT_FPS)
     start_seconds = max(
-        0.0, _positive_float(_from_item(config, data, "startSeconds", "start_seconds"), 0.0)
+        0.0, _positive_float(_planned(config, data, "start_seconds", "startSeconds"), 0.0)
     )
     jpeg_quality = int(config.get("jpegQuality") or DEFAULT_JPEG_QUALITY)
     # `or DEFAULT` rather than a presence check, so an explicit 0 and an absent value
@@ -497,7 +524,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if not bucket:
         raise ExtractFramesError("no data bucket configured; frames have nowhere to go")
     prefix = str(
-        _from_item(config, data, "outputPrefix", "output_prefix")
+        _planned(config, data, "output_prefix", "outputPrefix")
         or f"{(ctx.execution_prefix or '').rstrip('/')}/frames/{asset_id}"
     ).strip("/")
 
@@ -508,7 +535,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         ctx.s3.client.download_file(src_bucket, src_key, source_path)
 
         duration = _positive_float(
-            _from_item(config, data, "durationSeconds", "duration_seconds"), 0.0
+            _planned(config, data, "duration_seconds", "durationSeconds"), 0.0
         )
         if duration <= 0:
             probed = _probe_duration_seconds(ffmpeg, source_path)
@@ -532,7 +559,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                 "'firstFrameIndex' keeps the ordinals continuous."
             )
 
-        first_index = int(_from_item(config, data, "firstFrameIndex", "first_frame_index") or 0)
+        first_index = int(_planned(config, data, "first_frame_index", "firstFrameIndex") or 0)
         if first_index < 0:
             raise ExtractFramesError(f"firstFrameIndex must be >= 0, got {first_index}")
 

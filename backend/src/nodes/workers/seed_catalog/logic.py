@@ -10,7 +10,7 @@ processing of remaining manifests (continue-on-error).
 
 S3 sync behavior:
     If ``NODES_CONTENT_BUCKET`` is set, the seeder downloads all objects
-    under ``{NODES_CONTENT_PREFIX}`` (default: ``nodes/``) to ``/tmp/nodes/``
+    under ``{NODES_CONTENT_PREFIX}`` (default: ``nodes-content/nodes/``) to ``/tmp/nodes/``
     and scans that directory. This lets node definitions live in S3 (uploaded
     via CDK BucketDeployment from ``extensions/nodes/``) instead of being
     bundled into the Lambda ZIP.
@@ -129,7 +129,7 @@ def seed_catalog(definitions_dir: str | None = None) -> dict:
     1. Explicit ``definitions_dir`` argument (primarily for tests).
     2. ``NODES_CONTENT_BUCKET`` env var → download from S3 to
        ``/tmp/nodes/`` and use that path. ``NODES_CONTENT_PREFIX`` controls
-       the S3 key prefix (default: ``nodes/``).
+       the S3 key prefix (default: ``nodes-content/nodes/``).
     3. ``_DEFAULT_DEFINITIONS_DIR`` (``extensions/nodes``) relative to cwd.
 
     Returns:
@@ -143,7 +143,7 @@ def seed_catalog(definitions_dir: str | None = None) -> dict:
     elif os.environ.get("NODES_CONTENT_BUCKET"):
         base_dir = _sync_from_s3(
             bucket=os.environ["NODES_CONTENT_BUCKET"],
-            prefix=os.environ.get("NODES_CONTENT_PREFIX", "nodes/"),
+            prefix=os.environ.get("NODES_CONTENT_PREFIX", "nodes-content/nodes/"),
             dest=Path(_LOCAL_CACHE_DIR),
         )
     else:
@@ -156,7 +156,7 @@ def seed_catalog(definitions_dir: str | None = None) -> dict:
     elif os.environ.get("NODES_CONTENT_BUCKET"):
         blocks_dir = _sync_from_s3(
             bucket=os.environ["NODES_CONTENT_BUCKET"],
-            prefix=os.environ.get("BLOCKS_CONTENT_PREFIX", "blocks/"),
+            prefix=os.environ.get("BLOCKS_CONTENT_PREFIX", "nodes-content/blocks/"),
             dest=Path(_BLOCKS_CACHE_DIR),
         )
     else:

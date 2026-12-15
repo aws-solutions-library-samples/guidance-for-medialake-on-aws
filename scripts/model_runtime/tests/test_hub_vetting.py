@@ -7,6 +7,7 @@ test starts from a response the Hub actually returned.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -524,6 +525,73 @@ def test_the_smallest_instance_that_fits_is_chosen(snap) -> None:
     )
 
 
+def _drop_encoders(snap: dict, weight_gb: float) -> None:
+    """Resize the transformer's one weight file so the repository holds ``weight_gb`` GB."""
+    target = "transformer/diffusion_pytorch_model-00001-of-00003.safetensors"
+    assert any(s["rfilename"] == target for s in snap["api"]["siblings"])
+    for s in snap["api"]["siblings"]:
+        if s["rfilename"].endswith(".safetensors"):
+            s["size"] = int(weight_gb * 10**9) if s["rfilename"] == target else 0
+
+
+@pytest.mark.parametrize(
+    ("gb", "instance", "plan", "gpus"),
+    [
+        (10, "ml.g6.2xlarge", "gpu", 1),  # one 24 GB GPU
+        (33.7, "ml.g6e.xlarge", "gpu", 1),  # FLUX.1-schnell: unchanged
+        (57.7, "ml.p4d.24xlarge", "multi-gpu", 8),  # Qwen-Image: split across 8 x 40 GB
+        (300, "ml.p4d.24xlarge", "offload", 8),  # past 320 GB of GPUs, within host memory
+    ],
+)
+def test_the_diffusers_fit_plan(snap, gb, instance, plan, gpus) -> None:
+    _drop_encoders(snap, gb)
+    v = _vet(snap)
+    assert v.fit["instanceType"] == instance and v.fit["plan"] == plan
+    assert v.fit["gpuCount"] == gpus
+    assert not [r for r in v.refusals if r.code == "DOES_NOT_FIT"]
+
+
+def test_the_diffusers_fit_refuses_what_no_instance_holds(snap) -> None:
+    _drop_encoders(snap, 1200)  # 1200 GB: past 640 GB of GPUs and 2048 GB / 1.9 of host memory
+    v = _vet(snap)
+    assert "DOES_NOT_FIT" in {r.code for r in v.refusals}
+    assert "instanceType" not in v.fit
+
+
+def test_the_multi_gpu_plan_prefers_the_listed_order_and_falls_back_on_size() -> None:
+    prof = hv.DIFFUSERS_ASYNC
+    # The listed primary (p4d) first; g5.12xlarge is the admin's fallback choice.
+    assert [n for n, *_ in prof.multi_gpu_instances] == [
+        "ml.p4d.24xlarge",
+        "ml.g5.12xlarge",
+        "ml.g6e.12xlarge",
+        "ml.g6.12xlarge",
+        "ml.g5.48xlarge",
+        "ml.g6.48xlarge",
+        "ml.g6e.24xlarge",
+        "ml.g6e.48xlarge",
+        "ml.g5.24xlarge",
+        "ml.g6.24xlarge",
+        "ml.p4de.24xlarge",
+        "ml.p5.48xlarge",
+    ]
+    assert prof.plan(57_699_249_390)[:2] == ("multi-gpu", "ml.p4d.24xlarge")
+    assert prof.plan(10 * 10**9)[:2] == ("gpu", "ml.g6.2xlarge")
+
+
+def test_offload_needs_host_memory_at_the_serving_ratio() -> None:
+    prof = dataclasses.replace(
+        hv.DIFFUSERS_ASYNC, multi_gpu_instances=(("ml.g5.12xlarge", 24 * 10**9, 4, 192 * 10**9),)
+    )
+    # 100 GB: past 96 GB of GPUs (with headroom); 100 x 1.9 = 190 GB fits 192 GB of host memory.
+    assert prof.plan(100 * 10**9)[:2] == ("offload", "ml.g5.12xlarge")
+    assert prof.plan(102 * 10**9) is None  # 193.8 GB does not
+
+
+def test_qwen_may_carry_a_scan_review() -> None:
+    assert "Qwen" in hv.SCAN_REVIEW_OWNERS
+
+
 # ── tei-async ──────────────────────────────────────────────────
 
 BGE = (
@@ -803,3 +871,59 @@ def test_scan_review_owners_match_the_catalog() -> None:
     from models.runtime.hf_catalog import SCAN_REVIEW_OWNERS  # noqa: PLC0415
 
     assert hv.SCAN_REVIEW_OWNERS == SCAN_REVIEW_OWNERS
+
+
+def test_flux2_dev_is_admitted_by_the_multi_gpu_rule() -> None:
+    # ~64 GB transformer + ~48 GB Mistral3 text encoder + the VAE, in bf16.
+    weights = 114 * 10**9
+    prof = hv.DIFFUSERS_ASYNC
+    assert prof.plan(weights)[:2] == ("multi-gpu", "ml.p4d.24xlarge")
+    need = weights + prof.headroom(weights)
+    fits = [n for n, per_gpu, count, _ in prof.multi_gpu_instances if need <= per_gpu * count]
+    assert "ml.g6e.12xlarge" in fits  # 4 x 48 GB: the us-east-1 choice
+    assert "Flux2Pipeline" in prof.diffusers_pipelines
+    assert ("transformers", "Mistral3ForConditionalGeneration") in prof.diffusers_components
+    assert ("transformers", "PixtralProcessor") in prof.diffusers_components
+
+
+@pytest.mark.parametrize(
+    ("spdx", "repo"),
+    [
+        ("LicenseRef-FLUX-Non-Commercial", "black-forest-labs/FLUX.2-dev"),
+        ("LicenseRef-FLUX-Non-Commercial", "black-forest-labs/FLUX.2-klein-9B"),
+        ("LicenseRef-FLUX-1-dev-Non-Commercial", "black-forest-labs/FLUX.1-dev"),
+        ("LicenseRef-FLUX-1-dev-Non-Commercial", "InstantX/FLUX.1-dev-Controlnet-Union"),
+        ("LicenseRef-LTX-2-Community", "Lightricks/LTX-2.5"),
+        ("LicenseRef-LTX-2-Community", "Lightricks/LTX-2.5-Diffusers"),
+        ("LicenseRef-FLUX-1-dev-Non-Commercial", "Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0"),
+        ("LicenseRef-MiniMax-H3-Community", "lightx2v/Minimax-h3-Turbo"),
+    ],
+)
+def test_a_scoped_licence_resolves_for_its_repository_only(spdx, repo) -> None:
+    api = {"cardData": {"license": "other"}}
+    override = hv.LicenseOverride("Name", spdx, "reviewed", "legal", "!3")
+    assert hv.resolve_license(api, override, repo) == spdx
+    with pytest.raises(hv.Refusal):
+        hv.resolve_license(api, override, "someone/else")
+
+
+def test_flux2_dev_selects_its_pixtral_processor_files_and_all_weights() -> None:
+    names = [
+        ("model_index.json", 431),
+        ("flux2-dev.safetensors", 64_446_596_128),  # the root copy is never staged
+        ("tokenizer/tokenizer.json", 17_078_037),
+        ("tokenizer/preprocessor_config.json", 700),
+        ("tokenizer/processor_config.json", 189),
+        ("tokenizer/chat_template.jinja", 2670),
+        ("text_encoder/model-00001-of-00010.safetensors", 4_883_550_696),
+        ("transformer/diffusion_pytorch_model-00001-of-00007.safetensors", 9_935_797_200),
+        ("vae/diffusion_pytorch_model.safetensors", 336_213_556),
+        ("teaser_generation.png", 23_264_407),
+    ]
+    siblings = [{"rfilename": n, "size": z, "blobId": "a" * 40} for n, z in names]
+    selected, refusals = hv.select_files(siblings, hv.DIFFUSERS_ASYNC)
+    assert not [r for r in refusals if r.code == "FILE_NOT_ALLOWED"]
+    files = {f.path for f in selected}
+    assert "tokenizer/preprocessor_config.json" in files
+    assert "tokenizer/processor_config.json" in files
+    assert "flux2-dev.safetensors" not in files and "teaser_generation.png" not in files

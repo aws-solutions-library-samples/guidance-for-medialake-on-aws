@@ -127,6 +127,8 @@ function OpenActivityPanel({
       escapeScope="panel"
       onClose={onClose}
       title={t('ACTIVITY.PANEL_TITLE')}
+      // Which entity this is about: the panel covers the page's own header.
+      subtitle={entity?.name}
       initialWidth={narrow ? 4000 : rememberedWidth()}
       minWidth={narrow ? 320 : MIN_WIDTH}
       maxWidth={narrow ? 4000 : MAX_WIDTH}
@@ -158,7 +160,7 @@ function OpenActivityPanel({
           <Tab id="origin">{t('ACTIVITY.TAB_ORIGIN')}</Tab>
           <Tab id="activity">{t('ACTIVITY.TAB_ACTIVITY')}</Tab>
         </TabList>
-        <TabPanel id="origin" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <TabPanel id="origin" className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
           <OriginTab entity={entity} entityId={entityId} />
         </TabPanel>
         <TabPanel id="activity" className="flex min-h-0 flex-1 flex-col">
@@ -479,7 +481,10 @@ function ActivityTab({
             </p>
           )
         ) : (
-          <ul className="space-y-1" aria-label={t('ACTIVITY.TAB_ACTIVITY')}>
+          <ul
+            className="divide-y divide-[var(--surface-border)]"
+            aria-label={t('ACTIVITY.TAB_ACTIVITY')}
+          >
             {entries.map((entry) => (
               <EntryView
                 key={entry.type === 'row' ? entry.item.activityId : entry.id}
@@ -543,24 +548,29 @@ function EntryView({
     .join(', ');
   const actor = entry.items[0];
   return (
-    <li data-testid="activity-group">
+    <li data-testid="activity-group" className="py-2.5">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-start gap-1 rounded px-1 py-1 text-left text-sm hover:bg-[var(--surface-hover)]"
+        className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-sm leading-5 hover:bg-[var(--surface-hover)]"
       >
         {open ? (
-          <ChevronDown aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <ChevronDown aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-text-secondary" />
         ) : (
-          <ChevronRight aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-text-secondary" />
         )}
-        <span>
-          <ActorName item={actor} />{' '}
-          {t('ACTIVITY.GROUP_SUMMARY', { count: entry.items.length, summary })}
-          {entry.continued ? (
-            <span className="ml-1 text-text-tertiary">{t('ACTIVITY.CONTINUED')}</span>
-          ) : null}
+        {/* Who, then what: the same two lines a single row reads as (see `RowView`). */}
+        <span className="min-w-0">
+          <span className={ACTOR_LINE_CLASS}>
+            <ActorName item={actor} />
+          </span>{' '}
+          <span className={ACTION_LINE_CLASS}>
+            {t('ACTIVITY.GROUP_SUMMARY', { count: entry.items.length, summary })}
+            {entry.continued ? (
+              <span className="ml-1 text-text-secondary">{t('ACTIVITY.CONTINUED')}</span>
+            ) : null}
+          </span>
         </span>
       </button>
       {entry.runId ? (
@@ -575,7 +585,7 @@ function EntryView({
         </Button>
       ) : null}
       {open ? (
-        <ul className="ml-5 space-y-1 border-l border-[var(--surface-border)] pl-2">
+        <ul className="ml-2.5 mt-1 divide-y divide-[var(--surface-border)] border-l border-[var(--surface-border)] pl-3">
           {entry.items.map((item) => (
             <RowView
               key={item.activityId}
@@ -619,8 +629,23 @@ function ActorName({ item }: { item: ActivityItem }) {
           : actor.kind === 'agent'
             ? t('ACTIVITY.ACTOR_AGENT', { name: actor.name ?? '' })
             : t('ACTIVITY.ACTOR_SYSTEM');
-  return <strong className="font-semibold">{label}</strong>;
+  return <strong className="font-medium">{label}</strong>;
 }
+
+/*
+  How one change reads. Each row used to be a single run of text that opened with the
+  actor in bold: "Pipeline Live-Hour-Interviews-Incremental · step
+  materialize-entity-graph wrote Person metadata (version 3) 4 hours ago". In a list
+  where most rows share one actor, that put the same two bold lines on every row and
+  left the part that differs, what changed, at the end with the time wrapped under it.
+
+  A row is two lines now. The actor is a quiet caption with the time on its right;
+  the change is the line at body size and colour, starting with a capital because it
+  stands on its own line. The DOM order stays actor, change, time, so a screen reader
+  and `textContent` still read the sentence the i18n keys were written as.
+*/
+const ACTOR_LINE_CLASS = 'block min-w-0 break-words text-xs text-text-secondary';
+const ACTION_LINE_CLASS = 'block min-w-0 break-words text-text first-letter:uppercase';
 
 function RowView({
   item,
@@ -690,31 +715,31 @@ function RowView({
       data-automated={isAutomated(item) ? 'true' : 'false'}
       data-entity={entityId}
       className={clsx(
-        'group flex items-start gap-2 rounded px-1 py-1 text-sm',
+        // Two columns: the text, and the time with the copy-link control. The grid
+        // places the time on the actor's line while it stays last in the DOM.
+        'group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5',
+        'rounded px-1 py-2.5 text-sm leading-5',
         focused && 'ring-2 ring-primary',
         item.role === 'mirror' && 'text-text-secondary',
         item.pending && 'opacity-80'
       )}
       data-pending={item.pending ? 'true' : undefined}
     >
-      <span className="min-w-0 flex-1">
-        <ActorName item={item} /> {t(sentence.key, sentence.values)}{' '}
-        <Tooltip
-          content={`${absolute.toISOString()} UTC · ${absolute.toLocaleString(undefined, {
-            timeZoneName: 'short',
-          })}`}
-        >
-          <time
-            dateTime={item.occurredAt}
-            tabIndex={0}
-            className="text-xs text-text-tertiary outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            {formatRelativeTime(item.occurredAt)}
-          </time>
-        </Tooltip>
+      <span className={clsx(ACTOR_LINE_CLASS, 'col-start-1 row-start-1')}>
+        <ActorName item={item} />
+      </span>{' '}
+      <span
+        className={clsx(
+          ACTION_LINE_CLASS,
+          'col-start-1 row-start-2',
+          item.role === 'mirror' && 'text-text-secondary'
+        )}
+        data-testid="activity-row-action"
+      >
+        {t(sentence.key, sentence.values)}
         <span className="sr-only">{t(CATEGORY_KEY[categoryOf(item.kind)])}</span>
         {item.pending ? (
-          <span className="ml-1 text-xs italic text-text-tertiary" data-testid="activity-syncing">
+          <span className="ml-1 text-xs italic text-text-secondary" data-testid="activity-syncing">
             {t('ACTIVITY.SYNCING')}
           </span>
         ) : null}
@@ -723,7 +748,7 @@ function RowView({
             {' '}
             <button
               type="button"
-              className="text-xs underline"
+              className="text-xs text-primary underline-offset-2 hover:underline"
               aria-expanded={diffOpen}
               onClick={() => setDiffOpen((o) => !o)}
               data-testid="activity-diff-toggle"
@@ -737,11 +762,35 @@ function RowView({
             ) : null}
           </>
         ) : null}
+      </span>{' '}
+      {/* The time sits on the actor's line, flush right, where the eye scans a log. */}
+      <span className="col-start-2 row-start-1 justify-self-end whitespace-nowrap">
+        <Tooltip
+          content={`${absolute.toISOString()} UTC · ${absolute.toLocaleString(undefined, {
+            timeZoneName: 'short',
+          })}`}
+        >
+          <time
+            dateTime={item.occurredAt}
+            tabIndex={0}
+            className="text-xs text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {formatRelativeTime(item.occurredAt)}
+          </time>
+        </Tooltip>
       </span>
+      {/*
+        Under the time, on the change's line. It is 24px (the WCAG 2.2 minimum target)
+        so a control that is hidden until hover does not make every row taller.
+      */}
       <Button
         variant="ghost"
         size="sm"
-        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        isIconOnly
+        className={clsx(
+          'col-start-2 row-start-2 h-6 w-6 min-w-6 justify-self-end',
+          'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+        )}
         aria-label={t('ACTIVITY.COPY_LINK')}
         onPress={() => void copyLink()}
       >

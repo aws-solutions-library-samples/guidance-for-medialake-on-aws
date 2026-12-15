@@ -1,6 +1,6 @@
 """live-hour-interviews-incremental 1.2.0: live entities and the finalize backstop.
 
-Rollout phase 3. The body
+The body
 contract: three triggers including the hourly finalize sweep, the sweep re-drives through
 requeue-self under PIPE_041's guard, classify's and prepare's close reach the reconcile step
 without a model, the live path writes the lane, the entity actions and acknowledges, a

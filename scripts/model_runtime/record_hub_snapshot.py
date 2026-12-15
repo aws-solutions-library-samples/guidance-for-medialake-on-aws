@@ -56,7 +56,13 @@ def _get(url: str, token: str | None) -> bytes:
 
 
 def record(
-    repo: str, revision: str, profile: str, token: str | None
+    repo: str,
+    revision: str,
+    profile: str,
+    token: str | None,
+    scan_review: hv.ScanReview | None = None,
+    license_override: hv.LicenseOverride | None = None,
+    companion: str | None = None,
 ) -> tuple[Path, hv.Vetting]:
     if not hv.COMMIT_PATTERN.fullmatch(revision):
         raise SystemExit("the revision must be a full 40-character commit")
@@ -70,7 +76,8 @@ def record(
     if api.get("sha") != revision:
         raise SystemExit(f"the Hub answered commit {api.get('sha')}, not {revision}")
     api = {k: api[k] for k in API_FIELDS if k in api}
-    selected, _ = hv.select_files(list(api.get("siblings") or []), hv.PROFILES[profile])
+    prof = hv.COMPANION_PROFILES[companion] if companion else hv.PROFILES[profile]
+    selected, _ = hv.select_files(list(api.get("siblings") or []), prof)
     files: dict[str, dict[str, str]] = {}
     for f in selected:
         if f.lfs:
@@ -100,10 +107,12 @@ def record(
     vetting = hv.vet_hub_model(
         repo=repo,
         revision=revision,
-        profile=profile,
+        profile=prof,
         api=api,
         contents=contents,
         has_import_token=True,
+        scan_review=scan_review,
+        license_override=license_override,
     )
     vetting.selected = [
         f if f.lfs else dataclasses.replace(f, sha256=files[f.path]["sha256"])
@@ -117,8 +126,40 @@ def main() -> None:
     ap.add_argument("repo")
     ap.add_argument("revision")
     ap.add_argument("--profile", default="diffusers-async")
+    ap.add_argument(
+        "--scan-review",
+        action="store_true",
+        help="vet as the catalog entry will, with a scan_review (the entry carries the real one)",
+    )
+    ap.add_argument(
+        "--license",
+        help="vet as the entry will, with a license_override naming this scoped SPDX id",
+    )
+    ap.add_argument(
+        "--companion",
+        choices=sorted(hv.COMPANION_PROFILES),
+        help="the repository is a companion of this kind (a ControlNet), not a model",
+    )
     args = ap.parse_args()
-    path, v = record(args.repo, args.revision, args.profile, os.environ.get("HF_TOKEN"))
+    override = (
+        hv.LicenseOverride("recording", args.license, "recording", "recorder", "none")
+        if args.license
+        else None
+    )
+    review = (
+        hv.ScanReview(decision="recording", reviewer="recorder", mr="none")
+        if args.scan_review
+        else None
+    )
+    path, v = record(
+        args.repo,
+        args.revision,
+        args.profile,
+        os.environ.get("HF_TOKEN"),
+        review,
+        override,
+        args.companion,
+    )
     print(f"wrote {path.relative_to(ROOT)}")
     if v.refusals:
         for r in v.refusals:

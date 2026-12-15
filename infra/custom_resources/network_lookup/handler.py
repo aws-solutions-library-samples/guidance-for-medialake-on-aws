@@ -17,7 +17,12 @@ design), told apart by ``Action``:
     cases route tables cannot: a Transit Gateway in another account, Cloud WAN, a
     firewall's rules, on-premises breakout.
 
-Delete is a no-op for both: nothing here creates anything.
+``endpoint-subnets``
+    For the additional interface endpoints (``network.endpoints``, in a created or an
+    existing VPC): returns, per endpoint, the private subnets whose availability zone
+    its service is offered in, and raises when a service has none.
+
+Delete is a no-op for all three: nothing here creates anything.
 """
 
 from __future__ import annotations
@@ -161,6 +166,29 @@ def probe(props: dict[str, Any], lam: Any) -> dict[str, Any]:
     return {"PhysicalResourceId": f"egress-probe-{props.get('VpcId', '')}", "Data": {}}
 
 
+def endpoint_subnets(props: dict[str, Any], ec2: Any) -> dict[str, Any]:
+    """The private subnets each additional interface endpoint can be placed in."""
+    services = {str(k): str(v) for k, v in (props.get("Services") or {}).items()}
+    subnet_ids = _csv(props.get("SubnetIds"))
+    call = make_call(ec2)
+    found = {
+        s["SubnetId"]: s for s in call("DescribeSubnets", {"SubnetIds": subnet_ids})["Subnets"]
+    }
+    offered = call(
+        "DescribeVpcEndpointServices",
+        {"Filters": [{"Name": "service-name", "Values": sorted(services.values())}]},
+    ).get("ServiceDetails", [])
+    placed, problems = checks.endpoint_subnets(
+        services, [found[i] for i in subnet_ids if i in found], offered
+    )
+    logger.info(json.dumps({"endpoint_subnets": placed, "problems": problems}))
+    if problems:
+        text = "VPC endpoint check failed:\n" + "\n".join(problems)
+        raise RuntimeError(text[:_MAX_REASON])
+    data = {checks.endpoint_attribute(key): ",".join(ids) for key, ids in placed.items()}
+    return {"PhysicalResourceId": props.get("Name", "endpoint-subnets"), "Data": data}
+
+
 def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     props = event.get("ResourceProperties", {})
     if event["RequestType"] == "Delete":
@@ -168,4 +196,6 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     session = boto3.session.Session()
     if props.get("Action") == "probe":
         return probe(props, session.client("lambda", config=_CONFIG))
+    if props.get("Action") == "endpoint-subnets":
+        return endpoint_subnets(props, session.client("ec2", config=_CONFIG))
     return lookup(props, session.client("ec2", config=_CONFIG))

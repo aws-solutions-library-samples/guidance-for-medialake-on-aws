@@ -310,7 +310,7 @@ class PipelinesService:
 
             Unlike the other patterns in this class this role is CDK-managed
             (created in ``AsyncJobInfra``), not runtime-provisioned. It is
-            explicitly named so the pipeline-data bucket policy can exempt it
+            explicitly named so the runtime-data bucket policy can exempt it
             from the untagged-principal deny by EXACT ARN. A CloudFormation
             auto-generated role name gets truncated to IAM's 64-char cap,
             which silently breaks any glob written against it (the root cause

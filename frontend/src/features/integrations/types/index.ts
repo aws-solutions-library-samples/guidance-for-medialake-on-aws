@@ -95,7 +95,16 @@ export interface Integration extends BaseEntity {
   oauthState?: {
     tokenExpiresAt: string;
     tokenRefreshedAt?: string;
-    authorizationStatus: 'pending' | 'authorized' | 'expired' | 'revoked';
+    /**
+     * `authorized`: signed in. `lost`: the provider refused the refresh token for
+     * good, so the user must sign in again. Absent: nobody has signed in yet.
+     */
+    authorizationStatus: 'pending' | 'authorized' | 'lost' | 'expired' | 'revoked';
+    /** Set when authorization was lost. */
+    lostAt?: string;
+    connectedAt?: string;
+    /** The provider account that signed in (non-secret). */
+    account?: { id: string; login: string };
   };
   owner: string;
   createdBy: string;

@@ -137,7 +137,7 @@ class PipelineNodeBuild(Construct):
             self,
             "Project",
             # Shared with PipelineTriggerBuild: the union adds the other build's
-            # pipeline-data prefix and SSM path, both this deployment's own artifacts.
+            # runtime-data prefix and SSM path, both this deployment's own artifacts.
             role=shared_codebuild_role(
                 self,
                 "PipelineArtifactBuild",

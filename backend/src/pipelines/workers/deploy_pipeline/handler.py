@@ -114,7 +114,7 @@ EVENT_BUS_ARN = (
 )
 NODES_TABLE = os.environ.get("NODES_TABLE", "")
 CONTENT_BUCKET = os.environ.get("CONTENT_BUCKET", "")
-PIPELINE_DATA_BUCKET = os.environ.get("PIPELINE_DATA_BUCKET", "")
+RUNTIME_DATA_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "")
 # Retention (days) applied to each provisioned node/trigger Lambda log group.
 # Same value the API Lambda reports on the step-logs response, so the retention
 # in force and the retention reported cannot diverge. 0 / unset / unparseable
@@ -141,7 +141,7 @@ SFN_EVENTS_INGEST_FN_ARN = os.environ.get("SFN_EVENTS_INGEST_FN_ARN", "")
 # trigger Lambda env so it flows down the SFN context to producer nodes
 # (MediaConvert proxy finalize copies the proxy here as origin=managed).
 DERIVED_BUCKET = os.environ.get("DERIVED_BUCKET", "")
-NODE_ARTIFACT_BUCKET = os.environ.get("PIPELINE_DATA_BUCKET", "") or os.environ.get(
+NODE_ARTIFACT_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "") or os.environ.get(
     "CONTENT_BUCKET", ""
 )
 NODE_MIDDLEWARE_PYTHON_LAYER_ARN = os.environ.get("NODE_MIDDLEWARE_PYTHON_LAYER_ARN", "")
@@ -174,7 +174,6 @@ MEDIACONVERT_ENDPOINT_URL = os.environ.get("MEDIACONVERT_ENDPOINT_URL", "")
 MEDIACONVERT_EXECUTION_ROLE_ARN = os.environ.get("MEDIACONVERT_EXECUTION_ROLE_ARN", "")
 # 2.4.0: the pipeline queue (its concurrent-feed budget is what lets smart crop run).
 MEDIACONVERT_QUEUE_ARN = os.environ.get("MEDIACONVERT_QUEUE_ARN", "")
-MEDIA_ASSETS_BUCKET = os.environ.get("MEDIA_ASSETS_BUCKET", "")
 # --- ECS Fargate node tier (all CDK-owned, from PipelinesServiceStack) -------
 # The shared dispatcher Lambda every ecs_fargate node's SFN state invokes with
 # .waitForTaskToken. Empty when the environment has no ECS node tier; deploying
@@ -308,14 +307,13 @@ def _node_service_env() -> dict[str, str]:
         # Without it every node published classic, which kept every consumer of
         # node events (lineage, step IO, realtime) on the classic bus.
         "EVENT_BUS_ARN": EVENT_BUS_ARN,
-        "PIPELINE_DATA_BUCKET": PIPELINE_DATA_BUCKET,
+        "RUNTIME_DATA_BUCKET": RUNTIME_DATA_BUCKET,
         # Managed derived-media bucket — the proxy-finalize node falls back to this
         # env when the SFN context omits derived_bucket (robust copy-to-Derived).
         "DERIVED_BUCKET": DERIVED_BUCKET,
         "MEDIACONVERT_ENDPOINT_URL": MEDIACONVERT_ENDPOINT_URL,
         "MEDIACONVERT_EXECUTION_ROLE_ARN": MEDIACONVERT_EXECUTION_ROLE_ARN,
         "MEDIACONVERT_QUEUE_ARN": MEDIACONVERT_QUEUE_ARN,
-        "MEDIA_ASSETS_BUCKET": MEDIA_ASSETS_BUCKET,
         # Async-wait nodes register their task-token record here so the
         # completion router can resume the paused SFN execution.
         "PENDING_JOBS_TABLE": PENDING_JOBS_TABLE,
@@ -459,7 +457,7 @@ def _get_provisioner(override: Any = None) -> Any:
         environment=ENVIRONMENT,
         # Enables tenant-scoped S3 statements on per-pipeline roles
         # (enforced at the identity layer).
-        pipeline_data_bucket=PIPELINE_DATA_BUCKET or None,
+        runtime_data_bucket=RUNTIME_DATA_BUCKET or None,
         step_log_retention_days=STEP_LOG_RETENTION_DAYS,
         sfn_logging_enabled=SFN_LOGGING_ENABLED,
         sfn_events_ingest_arn=SFN_EVENTS_INGEST_FN_ARN or None,
@@ -1430,7 +1428,7 @@ def _fetch_node_definitions(
     _refuse_retired_pins(catalog_items)
 
     definitions: dict[str, dict[str, Any]] = {}
-    content_bucket = os.environ.get("PIPELINE_DATA_BUCKET", "") or os.environ.get(
+    content_bucket = os.environ.get("RUNTIME_DATA_BUCKET", "") or os.environ.get(
         "CONTENT_BUCKET", CONTENT_BUCKET
     )
     for node_type in node_types:
@@ -2426,7 +2424,7 @@ def _state_repository(state_repo: Any = None) -> Any:
     from infra.pipeline_state_repository import PipelineStateRepository  # noqa: PLC0415
 
     return PipelineStateRepository(
-        table, bucket=os.environ.get("PIPELINE_DATA_BUCKET", PIPELINE_DATA_BUCKET)
+        table, bucket=os.environ.get("RUNTIME_DATA_BUCKET", RUNTIME_DATA_BUCKET)
     )
 
 
@@ -2561,7 +2559,7 @@ def _state_context(
         table=os.environ.get("TRIGGER_STATE_TABLE", TRIGGER_STATE_TABLE),
         tenant_id=tenant_id,
         pipeline_id=pipeline_id,
-        overflow_bucket=os.environ.get("PIPELINE_DATA_BUCKET", PIPELINE_DATA_BUCKET),
+        overflow_bucket=os.environ.get("RUNTIME_DATA_BUCKET", RUNTIME_DATA_BUCKET),
         timeout_seconds=getattr(settings, "timeout", None),
         test=test,
     )
@@ -2827,7 +2825,7 @@ def _compound_trigger_conditions_env(trigger_nodes: list[Any]) -> str:
 
 
 def _data_expiration_days() -> int:
-    """The pipeline data bucket's object expiration (``PIPELINE_DATA_EXPIRATION_DAYS``)."""
+    """The runtime-data bucket's object expiration (``PIPELINE_DATA_EXPIRATION_DAYS``)."""
     from domain.state_settings import DEFAULT_DATA_EXPIRATION_DAYS  # noqa: PLC0415
 
     try:
@@ -4037,9 +4035,7 @@ def deploy_pipeline(
         )
 
         if trigger_configs:
-            trigger_lambda_code_bucket = os.environ.get(
-                "PIPELINE_DATA_BUCKET", PIPELINE_DATA_BUCKET
-            )
+            trigger_lambda_code_bucket = os.environ.get("RUNTIME_DATA_BUCKET", RUNTIME_DATA_BUCKET)
             trigger_lambda_code_key = _resolve_trigger_artifact_s3_key()
             # The trigger's OWN role, shared by every pipeline of this
             # tenant. Idempotent: created by the tenant's first deploy, policy
@@ -4092,9 +4088,7 @@ def deploy_pipeline(
                     or getattr(pipeline, "created_by", None)
                     or ""
                 ),
-                "PIPELINE_DATA_BUCKET": os.environ.get(
-                    "PIPELINE_DATA_BUCKET", PIPELINE_DATA_BUCKET
-                ),
+                "RUNTIME_DATA_BUCKET": os.environ.get("RUNTIME_DATA_BUCKET", RUNTIME_DATA_BUCKET),
                 # Flows down the SFN context to producer nodes so the MediaConvert
                 # proxy finalize can copy the proxy into the managed Derived bucket.
                 "DERIVED_BUCKET": os.environ.get("DERIVED_BUCKET", DERIVED_BUCKET),
@@ -5266,7 +5260,7 @@ def test_pipeline(
         "context": {
             "tenant_id": tenant_id,
             "pipeline_id": pipeline_id,
-            "data_bucket": os.environ.get("PIPELINE_DATA_BUCKET", PIPELINE_DATA_BUCKET),
+            "data_bucket": os.environ.get("RUNTIME_DATA_BUCKET", RUNTIME_DATA_BUCKET),
             "execution_prefix": f"test/{tenant_id}/{pipeline_id}/{execution_id}/",
             "correlation_id": correlation_id,
             "is_test": True,

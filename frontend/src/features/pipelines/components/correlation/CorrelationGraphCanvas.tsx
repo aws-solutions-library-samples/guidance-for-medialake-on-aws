@@ -24,7 +24,7 @@ import '@xyflow/react/dist/style.css';
 import { Layers } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useReduceEffects } from '@/stores/themeStore';
-import { formatDateTime } from '@/shared/utils';
+import { formatRunTimestamp } from '../runStepModel';
 import { Badge, Button, type BadgeVariant } from '@/shared/components/ui/primitives';
 import type { CorrelationGraph, CorrelationNode } from '../../api/correlations';
 import {
@@ -86,18 +86,28 @@ function ExecutionFlowNode({ data }: NodeProps<Node<ExecutionNodeData>>) {
         style={{ width: NODE_WIDTH, minHeight: NODE_HEIGHT }}
       >
         <div className="flex items-start justify-between gap-2">
-          <span className="truncate text-sm font-medium text-text">
+          <span
+            className="min-w-0 truncate text-sm font-medium text-text"
+            title={node.pipelineName ?? undefined}
+          >
             {node.pipelineName ?? node.pipelineId ?? node.executionId}
           </span>
           <Badge variant={variant}>
             {t(`PIPELINES.EXECUTIONS.STATUS.${node.status.toUpperCase()}`)}
           </Badge>
         </div>
-        <div className="mt-1 truncate font-mono text-[11px] text-text-secondary">
-          {node.executionId}
-        </div>
+        {/* The file the run worked on when it recorded one; the run id otherwise. */}
+        {node.subjectName ? (
+          <div className="mt-1 truncate text-[11px] text-text" title={node.subjectName}>
+            {node.subjectName}
+          </div>
+        ) : (
+          <div className="mt-1 truncate font-mono text-[11px] text-text-secondary">
+            {node.executionId}
+          </div>
+        )}
         <div className="mt-1 flex items-center justify-between text-[11px] text-text-secondary">
-          <span>{node.startTime ? formatDateTime(node.startTime) : '—'}</span>
+          <span>{node.startTime ? formatRunTimestamp(node.startTime) : '—'}</span>
           {node.causeResolution === 'unresolved' && (
             <span title={t('PIPELINES.CORRELATIONS.CAUSE_UNRESOLVED')}>
               {t('PIPELINES.CORRELATIONS.CAUSE_UNRESOLVED_SHORT')}
@@ -223,6 +233,12 @@ export function CorrelationGraphCanvas({
       deleteKeyCode={null}
       fitView
       fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+      // The graph sits in the middle of a scrolling page. With the wheel bound to
+      // zoom, a reader scrolling down to the cost panel had the page stop and the
+      // graph shrink instead. The wheel now scrolls the page; Ctrl (or ⌘) + wheel
+      // and a pinch still zoom, and drag still pans.
+      zoomOnScroll={false}
+      preventScrolling={false}
       proOptions={{ hideAttribution: true }}
       className="bg-wf-canvas-bg"
     >

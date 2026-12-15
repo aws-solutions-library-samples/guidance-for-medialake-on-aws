@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KEY_ART_ASPECT,
   SUBTITLE_SEPARATOR,
+  displayHeaderValue,
   entityMonogram,
   entityStateChips,
   isBreadcrumbEnabled,
@@ -425,5 +426,62 @@ describe('breadcrumb toggle', () => {
     expect(isBreadcrumbEnabled({})).toBe(true);
     expect(isBreadcrumbEnabled({ breadcrumb: true })).toBe(true);
     expect(isBreadcrumbEnabled({ breadcrumb: false })).toBe(false);
+  });
+});
+
+describe('analysis status is stated once', () => {
+  const live = entity({
+    entityTypeId: 'story',
+    metadata: { analysisStatus: 'final', startAt: '2026-12-11T19:00:00.161Z', edition: 'final' },
+  });
+
+  it('drops a subtitle part that restates the status badge', () => {
+    expect(resolveSubtitle(live, { subtitleBindings: ['analysisStatus', 'edition'] }, null)).toBe(
+      'final'
+    );
+  });
+
+  it('renders no subtitle when the status was its only part', () => {
+    expect(resolveSubtitle(live, { subtitleBindings: ['analysisStatus'] }, null)).toBeNull();
+    expect(
+      resolveSubtitle(live, undefined, { titleField: 'name', subtitleField: 'analysisStatus' })
+    ).toBeNull();
+  });
+
+  it('drops a bound badge that restates the status badge', () => {
+    expect(resolveBoundBadges(live, { badgeBindings: ['analysisStatus', 'edition'] })).toEqual([
+      { id: 'edition', text: 'final', kind: 'bound' },
+    ]);
+  });
+
+  it('keeps the binding on an entity that has no status badge to restate', () => {
+    const other = entity({ metadata: { analysisStatus: 'queued' } });
+    expect(resolveSubtitle(other, { subtitleBindings: ['analysisStatus'] }, null)).toBe('queued');
+  });
+});
+
+describe('displayHeaderValue', () => {
+  it('makes a machine timestamp readable', () => {
+    const shown = displayHeaderValue('2026-12-11T19:00:00.161Z');
+    expect(shown).not.toContain('T19:00:00.161Z');
+    expect(shown).toContain('2026');
+  });
+
+  it('shows a day widened to midnight UTC as that calendar day', () => {
+    expect(displayHeaderValue('2026-09-19T00:00:00Z')).toBe('Sep 19, 2026');
+  });
+
+  it.each(['Director', '1984', '2026-09-19', 'T-1000', '2026-12-11 19:00'])(
+    'leaves %s as entered',
+    (value) => {
+      expect(displayHeaderValue(value)).toBe(value);
+    }
+  );
+
+  it('is applied to subtitle parts only when the caller asks', () => {
+    const subject = entity({ metadata: { startAt: '2026-12-11T19:00:00.161Z' } });
+    const header = { subtitleBindings: ['startAt'] };
+    expect(resolveSubtitle(subject, header, null)).toBe('2026-12-11T19:00:00.161Z');
+    expect(resolveSubtitle(subject, header, null, displayHeaderValue)).not.toContain('T19:00');
   });
 });

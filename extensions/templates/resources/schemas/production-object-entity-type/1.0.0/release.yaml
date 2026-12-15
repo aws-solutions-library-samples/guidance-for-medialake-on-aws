@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. A physical object the production uses — the prop, set dressing, vehicle or greenery that stands in for a narrative object (MovieLabs OMC Production Object).

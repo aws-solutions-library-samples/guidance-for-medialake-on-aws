@@ -114,25 +114,59 @@ class RemoteModel(_Strict):
 #: Track C serving profiles with an implementation; later profiles join as they land.
 IMPORT_PROFILES = (
     "diffusers-async",
+    "diffusers-video-async",
     "tei-async",
     "onnx-asr-lambda",
     "onnx-vision-lambda",
     "vllm-async",
     "sam-async",
+    "seedvr-async",
 )
 #: The tasks each import profile serves.
 PROFILE_TASKS = {
     "diffusers-async": ("text-to-image", "image-to-image"),
+    "diffusers-video-async": ("text-to-video", "image-to-video"),
     "tei-async": ("feature-extraction", "sentence-similarity"),
     "onnx-asr-lambda": ("automatic-speech-recognition",),
     "onnx-vision-lambda": ("image-classification", "object-detection"),
     "vllm-async": ("text-generation",),
     "sam-async": ("mask-generation",),
+    "seedvr-async": ("video-to-video",),
 }
 #: Must equal ``manifest.ALLOWED_LICENSES`` and ``hub_vetting.ALLOWED_LICENSES``.
-IMPORT_LICENSES = frozenset({"Apache-2.0", "MIT", "BSD-3-Clause", "CC-BY-4.0", "LicenseRef-SAM"})
+IMPORT_LICENSES = frozenset(
+    {
+        "Apache-2.0",
+        "MIT",
+        "BSD-3-Clause",
+        "CC-BY-4.0",
+        "LicenseRef-SAM",
+        "LicenseRef-FLUX-Non-Commercial",
+        "LicenseRef-FLUX-1-dev-Non-Commercial",
+        "LicenseRef-LTX-2-Community",
+        "LicenseRef-MiniMax-H3-Community",
+    }
+)
 #: Must equal ``manifest.SCOPED_LICENSES``: a licence approved for named repositories only.
-SCOPED_LICENSES: dict[str, frozenset[str]] = {"LicenseRef-SAM": frozenset({"facebook/sam3"})}
+SCOPED_LICENSES: dict[str, frozenset[str]] = {
+    "LicenseRef-SAM": frozenset({"facebook/sam3", "unsloth/sam3.1"}),
+    "LicenseRef-FLUX-Non-Commercial": frozenset(
+        {"black-forest-labs/FLUX.2-dev", "black-forest-labs/FLUX.2-klein-9B"}
+    ),
+    "LicenseRef-FLUX-1-dev-Non-Commercial": frozenset(
+        {
+            "black-forest-labs/FLUX.1-dev",
+            "InstantX/FLUX.1-dev-Controlnet-Union",
+            "Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0",
+        }
+    ),
+    "LicenseRef-LTX-2-Community": frozenset(
+        {"Lightricks/LTX-2", "Lightricks/LTX-2.5", "Lightricks/LTX-2.5-Diffusers"}
+    ),
+    "LicenseRef-MiniMax-H3-Community": frozenset(
+        {"MiniMaxAI/MiniMax-H3", "lightx2v/Minimax-h3-Turbo"}
+    ),
+}
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _VARIANT = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
@@ -160,7 +194,18 @@ class ScanReview(_Strict):
 
 
 #: Must equal ``hub_vetting.SCAN_REVIEW_OWNERS``.
-SCAN_REVIEW_OWNERS = frozenset({"facebook"})
+SCAN_REVIEW_OWNERS = frozenset(
+    {
+        "facebook",
+        "Qwen",
+        "Wan-AI",
+        "InstantX",
+        "Shakker-Labs",
+        "lightx2v",
+        "black-forest-labs",
+        "Lightricks",
+    }
+)
 
 
 class ImportFile(_Strict):
@@ -185,6 +230,59 @@ class ImportFile(_Strict):
         return self
 
 
+#: What a companion may be, by its ``mount`` folder. Must equal
+#: ``hub_vetting.COMPANION_PROFILES``: ``controlnet`` is a diffusers ControlNet, ``lora`` a
+#: MiniMax-H3 LoRA adapter.
+COMPANION_MOUNTS = ("controlnet", "lora")
+#: The profiles whose model serves each companion kind (``hf-diffusers-serving`` loads
+#: ``controlnet/`` for Flux and ``lora/`` for MiniMax-H3).
+COMPANION_PROFILES_FOR: dict[str, frozenset[str]] = {
+    "controlnet": frozenset({"diffusers-async"}),
+    "lora": frozenset({"diffusers-video-async"}),
+}
+
+
+class Companion(_Strict):
+    """A second Hub repository staged beside the entry's model and served as part of it.
+
+    One catalog entry stays one installable model: the base repository's files and each
+    companion's files are pinned in the entry, vetted repository by repository, and staged into
+    one bundle (the companion's under ``<mount>/``). Example: FLUX.1-dev plus a ControlNet.
+    """
+
+    repo: str
+    revision: str
+    mount: Literal["controlnet", "lora"]
+    license: str
+    license_override: LicenseOverride | None = None
+    scan_review: ScanReview | None = None
+    files: list[ImportFile] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _rules(self) -> Companion:
+        if not _REPO.fullmatch(self.repo) or ".." in self.repo or "--" in self.repo:
+            raise ValueError(f"companion {self.repo!r} is not a Hub repository id (owner/name)")
+        if not _COMMIT.fullmatch(self.revision):
+            raise ValueError(f"{self.repo}: revision must be a full 40-character commit SHA")
+        if self.license not in IMPORT_LICENSES:
+            raise ValueError(
+                f"{self.repo}: license {self.license!r} is not in {sorted(IMPORT_LICENSES)}"
+            )
+        scoped = SCOPED_LICENSES.get(self.license)
+        if scoped is not None and self.repo not in scoped:
+            raise ValueError(
+                f"{self.repo}: license {self.license} is approved only for {sorted(scoped)}"
+            )
+        if self.scan_review is not None and self.repo.split("/")[0] not in SCAN_REVIEW_OWNERS:
+            raise ValueError(
+                f"{self.repo}: a scan_review is allowed only for {sorted(SCAN_REVIEW_OWNERS)}"
+            )
+        names = [f.file for f in self.files]
+        if len(set(names)) != len(names):
+            raise ValueError(f"{self.repo}: a file is listed twice")
+        return self
+
+
 class ImportModel(_Strict):
     """A Hub model installable in-account."""
 
@@ -193,6 +291,8 @@ class ImportModel(_Strict):
     task: Literal[
         "text-to-image",
         "image-to-image",
+        "text-to-video",
+        "image-to-video",
         "automatic-speech-recognition",
         "feature-extraction",
         "sentence-similarity",
@@ -200,6 +300,7 @@ class ImportModel(_Strict):
         "object-detection",
         "text-generation",
         "mask-generation",
+        "video-to-video",
     ]
     profile: str
     variant: str = "default"
@@ -211,6 +312,13 @@ class ImportModel(_Strict):
     #: Required for ``tested``; G22 checks it against its test set.
     trust_evidence: TrustEvidence | None = None
     files: list[ImportFile] = Field(min_length=1)
+    #: Further repositories installed with this one (see :class:`Companion`).
+    companions: list[Companion] = Field(default_factory=list)
+
+    @property
+    def all_files(self) -> list[ImportFile]:
+        """The base's files, then each companion's (names are relative to their own repository)."""
+        return [*self.files, *(f for c in self.companions for f in c.files)]
 
     @model_validator(mode="after")
     def _rules(self) -> ImportModel:
@@ -244,6 +352,24 @@ class ImportModel(_Strict):
         names = [f.file for f in self.files]
         if len(set(names)) != len(names):
             raise ValueError(f"{self.repo}: a file is listed twice")
+        if self.companions:
+            for c in self.companions:
+                if self.profile not in COMPANION_PROFILES_FOR[c.mount]:
+                    raise ValueError(
+                        f"{self.repo}: profile {self.profile} takes no companions of kind {c.mount}"
+                    )
+            mounts = [c.mount for c in self.companions]
+            if len(set(mounts)) != len(mounts):
+                raise ValueError(f"{self.repo}: a companion mount is used twice")
+            for c in self.companions:
+                if c.license != self.license:
+                    raise ValueError(
+                        f"{self.repo}: companion {c.repo} is {c.license}, the model {self.license}"
+                    )
+                if c.repo == self.repo:
+                    raise ValueError(f"{self.repo}: a companion cannot be the model itself")
+                if any(n == c.mount or n.startswith(f"{c.mount}/") for n in names):
+                    raise ValueError(f"{self.repo}: a file collides with the {c.mount}/ folder")
         return self
 
 

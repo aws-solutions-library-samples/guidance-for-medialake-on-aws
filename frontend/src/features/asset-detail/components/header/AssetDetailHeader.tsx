@@ -47,6 +47,8 @@ export interface AssetDetailHeaderProps {
   onSetThumbnail?: () => void;
   /** Merge this asset into another as its next version. */
   onLinkAsVersion?: () => void;
+  /** Upscale this asset (image and video assets only). */
+  onUpscale?: () => void;
   /** Open the video editor (video assets only). */
   onOpenEditor?: () => void;
   /** Toggle Reframe mode (video assets only). */
@@ -136,6 +138,7 @@ export const AssetDetailHeader = memo(function AssetDetailHeader({
   onDuplicate,
   onSetThumbnail,
   onLinkAsVersion,
+  onUpscale,
   onOpenEditor,
   onToggleReframe,
   reframeOpen,
@@ -246,6 +249,7 @@ export const AssetDetailHeader = memo(function AssetDetailHeader({
           onDuplicate={onDuplicate}
           onSetThumbnail={onSetThumbnail}
           onLinkAsVersion={onLinkAsVersion}
+          onUpscale={onUpscale}
           onOpenEditor={onOpenEditor}
           onToggleReframe={onToggleReframe}
           reframeOpen={reframeOpen}

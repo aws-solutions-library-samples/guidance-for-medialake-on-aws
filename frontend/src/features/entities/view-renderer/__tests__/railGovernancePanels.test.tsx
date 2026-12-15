@@ -194,8 +194,8 @@ describe('identity rail governance panels', () => {
     await waitFor(() => expect(screen.getByText('FACES.HOME_INDEX:Cast')).toBeInTheDocument());
   });
 
-  it('issues neither identity read for a non-person type', async () => {
-    renderRail('location');
+  it('issues neither identity read for a non-person type that is not an identity', async () => {
+    renderRail('location', { identityKind: undefined });
 
     // Awaiting the rail itself, so this is not a vacuous pass on an unrendered tree.
     await waitFor(() =>
@@ -252,13 +252,13 @@ describe('identity rail governance panels', () => {
  * arrangement puts it.
  */
 describe('IdentityGovernancePanels', () => {
-  function renderPanels(entityTypeId?: string) {
+  function renderPanels(entityTypeId?: string, overrides: Partial<Entity> = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={client}>
         <IdentityGovernancePanels
           entityId={ENTITY_ID}
-          entity={entityTypeId ? entity(entityTypeId) : undefined}
+          entity={entityTypeId ? entity(entityTypeId, overrides) : undefined}
         />
       </QueryClientProvider>
     );
@@ -269,9 +269,17 @@ describe('IdentityGovernancePanels', () => {
     await waitFor(() => expect(screen.getByText('FACES.TITLE')).toBeInTheDocument());
   });
 
-  it('renders nothing at all for another type', () => {
-    const { container } = renderPanels('location');
+  it('renders nothing at all for another type that is not an identity', () => {
+    const { container } = renderPanels('location', { identityKind: undefined });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('mounts for an identity of a custom type, which has no other home for its faces', async () => {
+    // A tenant whose cast members are a custom type. The entity says it is an identity;
+    // the type catalog cannot. The retired generic screen was where these showed.
+    renderPanels('cast-member');
+    await waitFor(() => expect(screen.getByText('FACES.TITLE')).toBeInTheDocument());
+    expect(mockGet).toHaveBeenCalledWith(`entities/${ENTITY_ID}/faces`);
   });
 
   it('renders nothing while the type is still unknown, rather than guessing', () => {
@@ -333,7 +341,7 @@ describe('key art falls back to a stored face', () => {
   });
 
   it('issues no face read for a non-person, so other types pay nothing', async () => {
-    renderRail('location');
+    renderRail('location', { identityKind: undefined });
 
     await waitFor(() =>
       expect(screen.getByTestId('entity-view-identity-rail')).toBeInTheDocument()

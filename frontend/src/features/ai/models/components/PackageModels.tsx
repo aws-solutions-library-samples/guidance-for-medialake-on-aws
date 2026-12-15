@@ -13,6 +13,7 @@ import { useI18n } from '@/i18n';
 import { toast } from '@/shared/toast';
 import type { ApiError } from '@/shared/api';
 import { useCreatePackagePreview, useInstallPackage, usePackageCatalog } from '../api';
+import { LicenseLabel } from './LicenseLabel';
 import type { PackageCatalogEntry, PlacementPreview } from '../types';
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -87,7 +88,9 @@ function InstallDialog({ entry, onClose }: { entry: PackageCatalogEntry; onClose
           <dt className="text-[var(--color-text-secondary)]">
             {t('AI_MODELS.SELF_HOSTED.LICENSE')}
           </dt>
-          <dd>{entry.license}</dd>
+          <dd>
+            <LicenseLabel license={entry.license} info={entry.licenseInfo} />
+          </dd>
           {isLambda ? (
             <>
               <dt className="text-[var(--color-text-secondary)]">
@@ -187,7 +190,7 @@ export function PackageModels() {
                 {t(`AI_MODELS.SELF_HOSTED.CAPABILITY_${e.capability.toUpperCase()}`, {
                   defaultValue: e.capability,
                 })}{' '}
-                · {e.license} · {runsOn(t, e)}
+                · <LicenseLabel license={e.license} info={e.licenseInfo} /> · {runsOn(t, e)}
               </div>
               <div className="truncate text-xs text-[var(--color-text-secondary)]">
                 {e.description}

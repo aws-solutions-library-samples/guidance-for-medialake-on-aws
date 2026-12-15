@@ -444,3 +444,119 @@ class TestAssetRowsWordSearch:
         section_asset_rows(_T, "ent-1", page_size=25, search="   ")
 
         assert "must" not in _search_body(mock_client)["query"]["bool"]["must"][0]["bool"]
+
+
+# ---------------------------------------------------------------------------
+# Two-hop rows — relationshipProfile.via
+# ---------------------------------------------------------------------------
+
+
+def _first_hop_hit(i: int) -> dict:
+    """A FIRST-hop doc: production scene --represents--> the page scene (incoming)."""
+    return {
+        "_source": {
+            "relationship_id": f"rel-rep-{i}",
+            "source_id": f"pscn-{i}",
+            "target_id": "nscn-1",
+            "source_display": {"title": f"Production {i}", "type": "production-scene"},
+        },
+        "sort": [1700000000000 + i, f"rel-rep-{i}"],
+    }
+
+
+class TestViaRows:
+    def test_two_bounded_searches_the_second_over_the_first_hops_counterparts(self, mock_client):
+        from infra.search_gateway import VIA_FIRST_HOP_LIMIT, section_via_rows
+
+        mock_client.search.side_effect = [
+            {"hits": {"total": {"value": 2}, "hits": [_first_hop_hit(1), _first_hop_hit(2)]}},
+            _search_response(n=1, total=1),
+        ]
+
+        page = section_via_rows(
+            _T,
+            "nscn-1",
+            "represents",
+            "incoming",
+            "uses-location",
+            "outgoing",
+            page_size=25,
+            counterpart_types=["location"],
+        )
+
+        assert mock_client.search.call_count == 2
+        first = mock_client.search.call_args_list[0].kwargs["body"]
+        # The first hop is the one-hop section's own filters, oldest first, bounded.
+        assert first["size"] == VIA_FIRST_HOP_LIMIT
+        assert {"term": {"target_id": "nscn-1"}} in _filters(first)
+        assert {"term": {"relationship_type": "represents"}} in _filters(first)
+        assert first["sort"][0] == {"created_at": {"order": "asc"}}
+
+        second = mock_client.search.call_args_list[1].kwargs["body"]
+        filters = _filters(second)
+        assert {"terms": {"source_id": ["pscn-1", "pscn-2"]}} in filters
+        assert {"term": {"relationship_type": "uses-location"}} in filters
+        # counterpartTypes narrows the SECOND hop's far side.
+        assert {"terms": {"target_display.type": ["location"]}} in filters
+        # The page entity is never its own second-hop counterpart.
+        inner = second["query"]["bool"]["must"][0]["bool"]
+        assert inner["must_not"] == [{"term": {"target_id": "nscn-1"}}]
+        assert second["size"] == 25
+
+        assert page.total == 1
+        assert set(page.intermediates) == {"pscn-1", "pscn-2"}
+        assert page.intermediates["pscn-1"]["title"] == "Production 1"
+        assert page.first_hop_truncated is False
+
+    def test_an_empty_first_hop_issues_no_second_query(self, mock_client):
+        from infra.search_gateway import section_via_rows
+
+        mock_client.search.return_value = {"hits": {"total": {"value": 0}, "hits": []}}
+
+        page = section_via_rows(
+            _T,
+            "nscn-1",
+            "represents",
+            "incoming",
+            "uses-location",
+            "outgoing",
+            page_size=25,
+        )
+
+        assert mock_client.search.call_count == 1
+        assert (page.rows, page.total, page.intermediates) == ([], 0, {})
+
+    def test_more_first_hop_counterparts_than_the_limit_is_reported(self, mock_client):
+        from infra.search_gateway import section_via_rows
+
+        mock_client.search.side_effect = [
+            {"hits": {"total": {"value": 250}, "hits": [_first_hop_hit(1)]}},
+            _search_response(n=0, total=0),
+        ]
+
+        page = section_via_rows(
+            _T,
+            "nscn-1",
+            "represents",
+            "incoming",
+            "uses-location",
+            "outgoing",
+            page_size=25,
+        )
+
+        assert page.first_hop_truncated is True
+
+    def test_an_unknown_direction_is_refused(self, mock_client):
+        from infra.search_gateway import section_via_rows
+
+        with pytest.raises(ValueError):
+            section_via_rows(
+                _T,
+                "nscn-1",
+                "represents",
+                "incoming",
+                "uses-location",
+                "sideways",
+                page_size=25,
+            )
+        assert mock_client.search.call_count == 0

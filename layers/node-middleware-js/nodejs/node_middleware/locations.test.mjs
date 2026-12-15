@@ -15,7 +15,6 @@ describe("StorageRoots", () => {
     const roots = new StorageRoots({
         "managed:derived": "derived",
         "managed:pipeline-data": "data",
-        "managed:media-assets": "",
     });
 
     it("names an object in a managed bucket by root and key", () => {
@@ -47,7 +46,7 @@ describe("StorageRoots", () => {
 
     it("reads the node's buckets from its context or environment", () => {
         process.env.DERIVED_BUCKET = "env-derived";
-        delete process.env.PIPELINE_DATA_BUCKET;
+        delete process.env.RUNTIME_DATA_BUCKET;
         delete process.env.DATA_BUCKET;
         const fromEnv = StorageRoots.fromEnvironment({ dataBucket: "ctx-data" });
         assert.equal(fromEnv.buckets["managed:derived"], "env-derived");

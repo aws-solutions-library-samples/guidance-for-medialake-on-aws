@@ -106,7 +106,7 @@ tenant if delegation allows it.
 
 **Delegation** ([open](app:/platform/delegation)) sets, for the tenant you are
 working in, which capabilities its tenant admins may change. Each capability —
-Branding, Feature toggles, Onboarding experience, Tenant limits, Collection types,
+Branding, Feature toggles, Onboarding experience, Tenant limits,
 Schemas, Prompts, Templates, Node presets, Connectors, Bucket infrastructure, and
 more — has a posture:
 

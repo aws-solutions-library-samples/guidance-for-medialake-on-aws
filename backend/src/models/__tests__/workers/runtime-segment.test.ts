@@ -11,6 +11,9 @@ import { createHash } from "node:crypto";
 
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DescribeEndpointCommand, SageMakerClient } from "@aws-sdk/client-sagemaker";
+import { mockClient } from "aws-sdk-client-mock";
+import { resetServingInstanceCache } from "../../infra/serving-instance.js";
 
 import type {
   JobRouting,
@@ -21,7 +24,7 @@ import type {
   RuntimeModelView,
 } from "../../infra/runtime-descriptors.js";
 import type { HydratedJobPayload } from "../../infra/sqs-client.js";
-import { fixtureView } from "../infra/runtime-fixture.js";
+import { singleTypeFixtureView } from "../infra/runtime-fixture.js";
 
 const submitAsyncRequest = vi.hoisted(() => vi.fn());
 const pollAsyncInference = vi.hoisted(() => vi.fn());
@@ -51,8 +54,38 @@ const DEPLOYMENT = "01JC8ZK00000000000000000FX";
 const ROOT = "s3://b/runtime/hf-flux/";
 const RESULTS = `${ROOT}async-output/results/job-1/`;
 
+
+// A pooled Deployment lists two instance types; SageMaker serves from the second.
+let pooledDeployment = false;
+const sagemakerMock = mockClient(SageMakerClient);
+function poolBilling<T extends Record<string, string | undefined>>(billing: T): T {
+  return pooledDeployment
+    ? { ...billing, instanceType: "ml.p5.4xlarge", instanceTypes: "ml.p5.4xlarge,ml.p4de.24xlarge" }
+    : billing;
+}
+function servedByPool() {
+  pooledDeployment = true;
+  resetServingInstanceCache();
+  sagemakerMock.reset();
+  sagemakerMock.on(DescribeEndpointCommand).resolves({
+    ProductionVariants: [
+      {
+        InstancePools: [
+          { InstanceType: "ml.p5.4xlarge", CurrentInstanceCount: 0 },
+          { InstanceType: "ml.p4de.24xlarge", CurrentInstanceCount: 1 },
+        ],
+      },
+    ],
+  });
+}
+afterEach(() => {
+  pooledDeployment = false;
+  sagemakerMock.reset();
+  resetServingInstanceCache();
+});
+
 function view(): RuntimeModelView {
-  const base = fixtureView();
+  const base = singleTypeFixtureView();
   const d = base.deployments[0]!;
   return {
     model: { ...base.model, providerModelId: MODEL },
@@ -64,6 +97,7 @@ function view(): RuntimeModelView {
           ...d.targetDescriptor!,
           deploymentId: DEPLOYMENT,
           endpointName: "ml-dev-hf-flux",
+          billing: poolBilling(d.targetDescriptor!.billing),
           io: {
             bucket: "b",
             inputPrefix: "runtime/hf-flux/async-input",
@@ -337,6 +371,24 @@ describe("a later pickup", () => {
     expect(outcome.segmented.mediaOutputs[0]).toMatchObject({
       role: "mask",
       sha256: PNG_SHA,
+    });
+  });
+
+  it("reports and prices the pool that served a pooled Deployment", async () => {
+    servedByPool();
+    pollAsyncInference.mockResolvedValue({
+      status: "succeeded",
+      resultUri: `${RESULTS}result.json`,
+    });
+    objects.set(`${RESULTS}result.json`, resultJson());
+    objects.set(`${RESULTS}masks/0.png`, PNG);
+    const outcome = await processRuntimeSegmentStep(payload(), later);
+    if (outcome.outcome !== "done") throw new Error("expected done");
+    expect(outcome.segmented.result).toMatchObject({
+      provider: { instanceType: "ml.p4de.24xlarge" },
+    });
+    expect(outcome.segmented.pricedInstance).toMatchObject({
+      instanceType: "ml.p4de.24xlarge",
     });
   });
 

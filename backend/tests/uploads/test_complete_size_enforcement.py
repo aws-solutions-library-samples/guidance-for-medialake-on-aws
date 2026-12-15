@@ -65,10 +65,6 @@ def _run(mod, body, *, session, head, **extra):
         "head_object": lambda *_a, **_k: head,
         "delete_object": lambda *_a, **_k: None,
         "complete_multipart_upload": lambda *_a, **_k: {"eTag": '"multi-etag"'},
-        # Registration-core handoff collaborators (asset context): stubbed so these
-        # size/key tests exercise only the completion path, not the handoff.
-        "put_object_tags": lambda *a, **k: None,
-        "register_uploaded_asset": lambda *a, **k: (None, "disabled"),
     }
     patches.update(extra)
     with patch.multiple(mod, **patches):
@@ -276,7 +272,7 @@ class TestDeployedPresignBindsDeclaredSize:
             resolve_destination=lambda *_a, **_k: SimpleNamespace(
                 s3_key=SESSION_KEY, mints_asset=True, registrant="core", retention_ttl=86400
             ),
-            generate_presigned_put_url=lambda *args: (
+            generate_presigned_put_url=lambda *args, **_kw: (
                 generated.append(args) or {"url": "https://example", "headers": {}}
             ),
             create_upload_session=lambda **_kwargs: {},

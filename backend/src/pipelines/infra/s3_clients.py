@@ -1,6 +1,6 @@
 """S3 client construction for routes that hand presigned URLs to a browser.
 
-Every object under the pipeline data bucket is SSE-KMS encrypted, and S3
+Every object under the runtime-data bucket is SSE-KMS encrypted, and S3
 rejects a KMS-encrypted GET signed with anything older than SigV4:
 
     400 InvalidArgument — "Requests specifying Server Side Encryption with

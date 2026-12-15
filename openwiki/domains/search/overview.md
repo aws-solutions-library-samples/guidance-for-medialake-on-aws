@@ -57,6 +57,12 @@ The service owns:
 
 - the query path: `POST /search`, its capabilities, suggestions and telemetry companions, and
   graph search;
+- the rule document grammar and field catalog that collection rules are written in
+  (`GET /search/rule-fields`, see [Rules](rules.md));
+- the saved matches that collection rules register, their table and their per-tenant percolator
+  index and the backfill of the documents that already match (`PUT` and `DELETE
+  /search/saved-matches/{ownerRef}`, `POST /search/saved-matches/{ownerRef}/backfill`, see
+  [Saved matches](saved-matches.md));
 - the read model of search profiles and field bindings, which it builds from events so that the
   query path never calls Config;
 - the mapping of every searchable field to a physical OpenSearch field, through bindings that a
@@ -206,15 +212,18 @@ how they are written.
 | Profile read model | [Profiles](profiles.md) |
 | Channels and field bindings | [Projections](projections.md) |
 | Knowledge-base provider | [Providers](providers.md) |
+| Collection rule documents and the rule field catalog | [Rules](rules.md) |
+| Saved matches, their registration and the percolator index | [Saved matches](saved-matches.md) |
 | Graph search | [Graph search](graph-search.md) |
 | Events | [Events](events.md) |
 | Error codes | The error tables of each topic page and the shared catalog in `layers/shared-utilities/python/shared_utilities/exceptions.py` |
 | Permissions | `backend/src/auth/custom_authorizer/route_permissions.py` |
 
-Every route needs a permission at the API edge. `POST /search`, `POST /search/graph`,
-`GET /search/profiles`, `GET /search/capabilities`, `POST /search/suggestions`,
+Every route needs a permission at the API edge. `POST /search`, `POST /search/collections/<collection_id>`, `POST /search/graph`,
+`GET /search/profiles`, `GET /search/capabilities`, `GET /search/rule-fields`, `POST /search/suggestions`,
 `POST /search/telemetry`, `GET /search/providers` and `GET /search/providers/<provider_id>` need
-`search:read`. `POST /search/providers`, `DELETE /search/providers/<provider_id>` and
+`search:read`. `PUT` and `DELETE /search/saved-matches/<owner_ref>`, `POST /search/saved-matches/<owner_ref>/backfill` and `POST /search/saved-matches/preview` need `search.saved-matches:write`,
+which only the Collections service identity holds. `POST /search/providers`, `DELETE /search/providers/<provider_id>` and
 `POST /search/providers/<provider_id>/sync` need `search:update`. The health route (`GET`
 `/search/health`) needs `platform.observability:read`. A profile can additionally name a
 `selectionPermission`; a caller without it does not see the profile and cannot select it.
@@ -311,9 +320,10 @@ configure at runtime (channels, fusion, rerank, syntax, facets, scope) is descri
 | Entity filter | 32 ids and 16 type ids | [Search requests](query.md) |
 | Suggestion limit | 1 to 50, default 20 | [Search requests](query.md) |
 | Providers per tenant | 1 | [Providers](providers.md) |
+| Rule document | Depth 5, 20 leaf clauses, 100 values per `in` | [Rules](rules.md) |
 | Graph plan | 6 sets, 3 hops, 50 results | [Graph search](graph-search.md) |
 | API function | 10,240 MB, 35 s timeout | [architecture](architecture.md) |
-| Fields per content index | 3,000, set by the Indexes service | [Projections](projections.md) |
+| Fields per content index | 12,000, set by the Indexes service | [Projections](projections.md) |
 
 ## Operations
 
@@ -333,6 +343,8 @@ configure at runtime (channels, fusion, rerank, syntax, facets, scope) is descri
 - [Profiles](profiles.md)
 - [Projections](projections.md)
 - [Providers](providers.md)
+- [Rules](rules.md)
+- [Saved matches](saved-matches.md)
 - [Graph search](graph-search.md)
 - [Events](events.md)
 - [Architecture](architecture.md)

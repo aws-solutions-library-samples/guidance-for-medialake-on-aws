@@ -771,3 +771,52 @@ class TestParseS3Uri:
     def test_invalid_uri_raises(self):
         with pytest.raises(ValueError, match="Invalid S3 URI"):
             SatellitePipelineProvisioner._parse_s3_uri("https://example.com/file.zip")
+
+
+class TestSatelliteRoleS3Scope:
+    """The satellite pipeline role's only S3 grant names its own I/O bucket."""
+
+    @patch("pipelines.infra.satellite_pipeline_provisioner.time.sleep")
+    def test_the_only_s3_statement_names_the_io_bucket(self, mock_sleep, provisioner, mock_clients):
+        _setup_all_mocks(mock_clients)
+        provisioner.provision_pipeline_resources(
+            pipeline_id=PIPELINE_ID,
+            tenant_id=TENANT_ID,
+            configuration=_make_configuration(),
+            event_bus_name=EVENT_BUS,
+            pipeline_io_bucket=IO_BUCKET,
+            node_packages=NODE_PACKAGES,
+            lambda_layers=LAMBDA_LAYERS,
+        )
+        documents = [
+            json.loads(call.kwargs["PolicyDocument"])
+            for call in mock_clients["iam"].put_role_policy.call_args_list
+        ]
+        s3_statements = [
+            s
+            for d in documents
+            for s in d["Statement"]
+            if any(str(a).startswith("s3:") or a == "*" for a in s["Action"])
+        ]
+        assert s3_statements
+        for statement in s3_statements:
+            assert "NotResource" not in statement
+            resources = statement["Resource"]
+            resources = [resources] if isinstance(resources, str) else resources
+            assert set(resources) <= {
+                f"arn:aws:s3:::{IO_BUCKET}",
+                f"arn:aws:s3:::{IO_BUCKET}/*",
+            }, resources
+
+    @pytest.mark.parametrize("bucket", ["", "*", "ml-dev-*", "a/b"])
+    def test_a_missing_or_patterned_bucket_is_refused(self, provisioner, bucket):
+        with pytest.raises(ValueError, match="I/O bucket"):
+            provisioner._create_pipeline_role(
+                pipeline_id=PIPELINE_ID,
+                short_id=SHORT_ID,
+                tenant_id=TENANT_ID,
+                pipeline_io_bucket=bucket,
+                queue_arn="arn:aws:sqs:eu-west-1:222222222222:q",
+                dlq_arn="arn:aws:sqs:eu-west-1:222222222222:dlq",
+                event_bus_name=EVENT_BUS,
+            )

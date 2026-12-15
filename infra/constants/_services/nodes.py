@@ -23,10 +23,11 @@ class NodesService:
     # OpenSearch index name
     OPENSEARCH_INDEX = "nodes"
 
-    # S3 prefix for node manifests in the content bucket
-    CONTENT_PREFIX = "nodes/"
+    # S3 prefix for node manifests: under ``nodes-content/`` in the artifacts bucket, the
+    # only prefix the manifest BucketDeployments may prune.
+    CONTENT_PREFIX = "nodes-content/nodes/"
     #: Saved subgraphs (`extensions/blocks/`), seeded beside the nodes.
-    BLOCKS_PREFIX = "blocks/"
+    BLOCKS_PREFIX = "nodes-content/blocks/"
 
     class SSMPaths:
         """SSM parameter paths for Nodes Service resources."""

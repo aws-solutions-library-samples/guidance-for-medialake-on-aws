@@ -1,0 +1,73 @@
+{
+  "namespace": "entity.narrative-scene",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Narrative Scene",
+  "description": "A scene as the script tells it (OMC Narrative Scene).",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-ccca960a-6423-44f0-b342-5354f6566b46",
+      "name": "sceneNumber"
+    },
+    {
+      "fieldId": "fld-2b0559bc-45dd-434b-b185-fcbefa180682",
+      "name": "slugline"
+    },
+    {
+      "fieldId": "fld-ce4246c2-da5b-4405-8b25-c9a55af0e586",
+      "name": "intExt"
+    },
+    {
+      "fieldId": "fld-cdb0b38d-429c-43ec-8469-1d355c3b6b21",
+      "name": "timeOfDay"
+    },
+    {
+      "fieldId": "fld-76b104f0-6cb5-4ab4-ae06-a6311fba91c8",
+      "name": "sceneName"
+    },
+    {
+      "fieldId": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis"
+    },
+    {
+      "fieldId": "fld-8cb33c15-1286-49c7-aaae-4a941c949f3e",
+      "name": "pageRef"
+    },
+    {
+      "fieldId": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds"
+    }
+  ],
+  "presentation": {
+    "icon": "scroll-text",
+    "color": "violet",
+    "pluralDisplayName": "Narrative scenes",
+    "titleField": "name",
+    "subtitleField": "slugline",
+    "listColumns": [
+      "sceneNumber",
+      "name",
+      "intExt",
+      "timeOfDay"
+    ],
+    "facetOrder": [
+      "intExt",
+      "timeOfDay"
+    ],
+    "ontologyRefs": [
+      "omc:NarrativeScene"
+    ]
+  },
+  "keyPolicy": [
+    "slug"
+  ]
+}

@@ -69,6 +69,7 @@ import {
   sagemakerAcceptanceOf,
   submitAsyncRequest,
   type SageMakerEndpointEntry,
+  failureLocationFor,
 } from "../../infra/drivers/sagemaker-async.js";
 import {
   getJobRouting,
@@ -95,6 +96,7 @@ import {
   type TargetDescriptor,
 } from "../../infra/runtime-descriptors.js";
 import type { HydratedJobPayload } from "../../infra/sqs-client.js";
+import { resolveServingInstance, type PricedInstance } from "../../infra/serving-instance.js";
 import {
   runProviderTask,
   type ProviderTaskAdapter,
@@ -415,9 +417,7 @@ function locationsFor(
     outputLocation:
       handle.outputS3Uri ||
       `${entry.outputPrefix.replace(/\/$/, "")}/${handle.invocationArn}.out`,
-    failureLocation: `${entry.failurePrefix.replace(/\/$/, "")}/${
-      assigned || `${handle.invocationArn}.out`
-    }`,
+    failureLocation: failureLocationFor(entry.failurePrefix, assigned || `${handle.invocationArn}.out`),
     resultPrefix: resultPrefixFor(entry, jobId),
     ...(entry.gateway ? { gateway: entry.gateway } : {}),
   };
@@ -609,6 +609,8 @@ async function readResult(
 }
 
 export interface RuntimeSegmented {
+  /** Set when a pool of instance types served the job: the type to price at. */
+  pricedInstance?: PricedInstance;
   result: Record<string, unknown>;
   mediaOutputs: Record<string, unknown>[];
   usage: { images: number; outputs: number; computeSeconds?: number };
@@ -621,6 +623,7 @@ async function storeMasks(
   pinned: Pinned,
   handle: ProviderInvocationHandle,
 ): Promise<RuntimeSegmented> {
+  const serving = await resolveServingInstance(pinned.entry);
   const mediaOutputs: Record<string, unknown>[] = [];
   const instances: Record<string, unknown>[] = [];
   for (const [index, instance] of result.instances.entries()) {
@@ -680,6 +683,7 @@ async function storeMasks(
     });
   }
   return {
+    ...(serving.priced ? { pricedInstance: serving.priced } : {}),
     result: {
       task: "image-segmentation",
       ...(result.family ? { family: result.family } : {}),
@@ -703,9 +707,7 @@ async function storeMasks(
         inferenceId: handle.invocationArn,
         deploymentId: pinned.routing.deploymentId,
         locationId: pinned.routing.locationId,
-        ...(pinned.entry.billing.instanceType
-          ? { instanceType: pinned.entry.billing.instanceType }
-          : {}),
+        ...(serving.instanceType ? { instanceType: serving.instanceType } : {}),
         ...(pinned.entry.billing.region
           ? { region: pinned.entry.billing.region }
           : {}),

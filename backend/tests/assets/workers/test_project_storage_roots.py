@@ -87,6 +87,27 @@ class TestRepository:
         assert repo.put_if_newer(_root(rev=4, name="four"))
         assert repo.get("t1", "c-1").name == "four"
 
+    def test_no_root_is_written_while_the_tenant_is_being_erased(self, repo, table):
+        """A connector event arriving after the erasure began (a sync still running) is refused."""
+        from infra import keys
+
+        table.put_item(Item=keys.tenant_erasing_key("t1"))
+        assert not repo.put_if_newer(_root(rev=1))
+        assert repo.get("t1", "c-1") is None
+        # Another tenant is unaffected, and the root can be written once the marker is gone.
+        assert repo.put_if_newer(_root(rev=1, tenant_id="t2"))
+        table.delete_item(Key=keys.tenant_erasing_key("t1"))
+        assert repo.put_if_newer(_root(rev=1))
+
+    def test_no_root_is_written_after_the_erasure_finished(self, repo, table):
+        """The marker is gone by then; the tombstone the erasure left still refuses the write."""
+        from infra import keys
+
+        table.put_item(Item=keys.tenant_erased_key("t1"))
+        assert not repo.put_if_newer(_root(rev=1))
+        assert repo.get("t1", "c-1") is None
+        assert repo.put_if_newer(_root(rev=1, tenant_id="t2"))
+
     def test_roots_are_tenant_keyed(self, repo):
         repo.put_if_newer(_root(rev=1))
         assert repo.get("t2", "c-1") is None

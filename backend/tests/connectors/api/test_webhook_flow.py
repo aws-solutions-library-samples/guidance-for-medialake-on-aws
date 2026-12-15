@@ -23,6 +23,7 @@ from moto import mock_aws
 
 from connectors.api.repository import ConnectorRepository
 from connectors.domain import webhook_lifecycle as hooks
+from connectors.domain.declaration import ConnectorDeclaration
 from connectors.domain.keys import connector_pk
 
 _SRC = Path(__file__).resolve().parents[3] / "src" / "connectors"
@@ -98,6 +99,8 @@ def env(monkeypatch):
         handler.provisioner = prov
         handler.repository = repo
         handler._parse_lambda_layers = MagicMock(return_value=[])
+        # A connector type with no ``webhook`` declaration (TAMS): the platform's own key.
+        handler.declaration_for = lambda _item: ConnectorDeclaration()
         # provisioning_flow imports the lifecycle-event builder; these flows record none.
         handler.recording = lambda detail_type, performed_by, **_kw: (lambda after: [], [])
         monkeypatch.setitem(sys.modules, "handler", handler)
@@ -505,6 +508,25 @@ class TestStepOne:
         deleted = {c.args[0] for c in env.prov.delete_hooks_mapping.call_args_list}
         assert deleted == {"esm-1", "esm-old"}
         assert ("event_source_mapping", "esm-old") not in _registered(env)
+
+    def test_the_first_attempt_keeps_the_mappings_of_the_types_own_functions(self, env) -> None:
+        _record(env, _activating(), worker_function_mapping_uuids="esm-copy,esm-other")
+        for mapping in ("esm-copy", "esm-other"):
+            env.registry.register(
+                tenant_id=TENANT,
+                service="connectors",
+                resource_type="event_source_mapping",
+                physical_id=mapping,
+                parent_entity_id=CID,
+            )
+
+        assert env.flow.run_activate(_event(), None)["status"] == "active"
+
+        env.prov.delete_hooks_mapping.assert_not_called()
+        assert {
+            ("event_source_mapping", "esm-copy"),
+            ("event_source_mapping", "esm-other"),
+        } <= _registered(env)
 
 
 class TestConditionalWrites:

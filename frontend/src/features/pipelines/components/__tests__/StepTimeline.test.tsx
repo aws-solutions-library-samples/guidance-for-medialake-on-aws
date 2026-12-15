@@ -3,6 +3,7 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@/i18n', () => ({
@@ -157,15 +158,68 @@ describe('StepTimeline', () => {
     expect(screen.getByTestId('timeline-empty')).toBeInTheDocument();
   });
 
-  it('windows a very large list around the anchor (stays bounded)', () => {
+  describe('a very large run', () => {
     const many: TimelineEntry[] = Array.from({ length: 200 }, (_, i) =>
       entry({ stepName: `s${i}` })
     );
-    render(<StepTimeline steps={many} anchorStepName="s150" />);
-    // Windowed — not all 200 rendered.
-    const rows = screen.getAllByRole('listitem');
-    expect(rows.length).toBeLessThanOrEqual(60);
-    // The anchor is within the window.
-    expect(document.querySelector('[data-step="s150"]')).toBeTruthy();
+
+    it('renders a page around the anchor (stays bounded)', () => {
+      render(<StepTimeline steps={many} anchorStepName="s150" />);
+      // Paged — not all 200 rendered.
+      expect(screen.getAllByRole('listitem').length).toBeLessThanOrEqual(60);
+      // The anchor is within the page.
+      expect(document.querySelector('[data-step="s150"]')).toBeTruthy();
+    });
+
+    it('says it is showing part of the run instead of stopping silently', () => {
+      render(<StepTimeline steps={many} />);
+      expect(screen.getAllByRole('listitem')).toHaveLength(60);
+      expect(screen.getByTestId('timeline-showing')).toHaveTextContent('"shown":60,"total":200');
+    });
+
+    it('reveals the next page on request, so every step can be reached', async () => {
+      render(<StepTimeline steps={many} />);
+      expect(document.querySelector('[data-step="s60"]')).toBeNull();
+
+      await userEvent.click(screen.getByTestId('timeline-show-more'));
+      expect(screen.getAllByRole('listitem')).toHaveLength(120);
+      expect(document.querySelector('[data-step="s60"]')).toBeTruthy();
+    });
+
+    it('reveals the rows before an anchored page too', async () => {
+      render(<StepTimeline steps={many} anchorStepName="s150" />);
+      expect(document.querySelector('[data-step="s100"]')).toBeNull();
+
+      await userEvent.click(screen.getByTestId('timeline-show-earlier'));
+      expect(document.querySelector('[data-step="s100"]')).toBeTruthy();
+    });
+
+    it('scrolls a deep-linked step to the top of the view, once', () => {
+      const scrolled: string[] = [];
+      const original = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+        scrolled.push(this.dataset.step ?? '');
+      };
+      try {
+        const { rerender } = render(<StepTimeline steps={many} anchorStepName="s150" />);
+        rerender(<StepTimeline steps={[...many]} anchorStepName="s150" />);
+        expect(scrolled).toEqual(['s150']);
+      } finally {
+        HTMLElement.prototype.scrollIntoView = original;
+      }
+    });
+
+    it('brings a followed link into the page and marks it', () => {
+      render(<StepTimeline steps={many} focus={{ stepName: 's190', nonce: 1 }} />);
+      const row = document.querySelector('[data-step="s190"]');
+      expect(row).toBeTruthy();
+      expect(row).toHaveAttribute('data-focused', 'true');
+    });
+  });
+
+  it('offers no paging on a run that fits on one page', () => {
+    render(<StepTimeline steps={[entry({ stepName: 'a' }), entry({ stepName: 'b' })]} />);
+    expect(screen.queryByTestId('timeline-showing')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-show-more')).not.toBeInTheDocument();
   });
 });

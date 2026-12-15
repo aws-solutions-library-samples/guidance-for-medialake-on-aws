@@ -16,7 +16,7 @@ from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from domain.events import TenantDataErased
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -61,11 +61,12 @@ def handler(event: dict[str, Any], context: LambdaContext) -> None:  # noqa: ARG
         name="TenantTeamsErased", unit=MetricUnit.Count, value=result["teams_deleted"]
     )
 
-    publish_event(
+    tenant_erasure.publish_ack(
         TenantDataErased(
             tenant_id=tenant_id,
             teams_deleted=result["teams_deleted"],
             members_deleted=result["members_deleted"],
             erasure_contract_version=contract_version,
-        )
+        ),
+        publish=publish_event,
     )

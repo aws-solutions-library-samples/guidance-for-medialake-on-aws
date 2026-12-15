@@ -52,7 +52,7 @@ class PricingClient:
             Defaults to the shared module-level client, so every warm worker
             shares one in-process cache.
         region / provider: Dimensions the rates lookup is keyed by. ``provider``
-            defaults to ``"bedrock"`` because phase-1 models are Bedrock.
+            defaults to ``"bedrock"`` because the current models are Bedrock.
     """
 
     def __init__(

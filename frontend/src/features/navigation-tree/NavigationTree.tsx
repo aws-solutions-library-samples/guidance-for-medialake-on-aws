@@ -16,17 +16,17 @@ import { clsx } from 'clsx';
 import type { TreeApi } from 'react-arborist';
 import { Spinner } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
-import { CollectionFormDialog, DeleteCollectionDialog } from '@/features/collections/components';
 import {
   domainParentId,
   isLoadMoreId,
+  isSyntheticId,
   countVisibleRows,
   projectTree,
   TREE_INDENT,
   TREE_ROW_HEIGHT,
   type TreeProjectionNode,
 } from './tree-model';
-import { planFromDrop } from './tree-dnd-policy';
+import { planFromDrop, type MovePlan } from './tree-dnd-policy';
 import { useTreeCommands } from './tree-commands';
 import { useLoadChildren, useTreeRoots } from './tree-selectors';
 import { useTreeStore, type NodeId } from './tree-store';
@@ -37,11 +37,26 @@ import { TreeNodeRow, type TreeNodeRowCallbacks } from './TreeNodeRow';
  * line up with the indentation Arborist applies. Two sources would drift.
  */
 
+export interface NavigationTreeHandlers {
+  /** A legal drop was made. The handler confirms and then moves. */
+  onMoveRequest: (plan: MovePlan) => void;
+  /** Move chosen from a row menu: the handler picks the destination. */
+  onMoveMenu: (id: string) => void;
+  onDelete: (id: string) => void;
+  onRecover: (id: string) => void;
+}
+
 export interface NavigationTreeProps {
   /** Highlighted node, e.g. the collection currently open. */
   selectedId?: string | null;
   /** Called when a row is activated (click or Enter). */
   onSelect?: (id: string) => void;
+  /**
+   * What the row actions and a drop do beyond the tree itself. The collections tree
+   * (`features/collections/tree`) supplies the move confirmation and the dialogs; without
+   * handlers a drop moves at once and the menu actions that need a dialog do nothing.
+   */
+  handlers?: NavigationTreeHandlers;
   /** Explicit height in px. Omit to size to the row count. */
   height?: number;
   /**
@@ -60,6 +75,7 @@ export interface NavigationTreeProps {
 export function NavigationTree({
   selectedId = null,
   onSelect,
+  handlers,
   height,
   fillHeight = false,
   width = '100%',
@@ -123,28 +139,55 @@ export function NavigationTree({
 
   const { isLoading } = useTreeRoots();
   const loadChildren = useLoadChildren();
-  const { canDrop, executeMove, rename, removeNode } = useTreeCommands();
+  const { canDrop, executeMove, rename, createChild, recover } = useTreeCommands();
+  const creating = useTreeStore((s) => s.creating);
+  const showDeleted = useTreeStore((s) => s.showDeleted);
+  const startCreate = useTreeStore((s) => s.startCreate);
+  const cancelCreate = useTreeStore((s) => s.cancelCreate);
+  const [menuNodeId, setMenuNodeId] = useState<NodeId | null>(null);
 
   const entities = useTreeStore((s) => s.entities);
   const roots = useTreeStore((s) => s.roots);
   const expanded = useTreeStore((s) => s.expanded);
   const toggleExpanded = useTreeStore((s) => s.toggleExpanded);
 
-  const [createUnder, setCreateUnder] = useState<NodeId | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NodeId | null>(null);
-
   // Memoized so Arborist is not handed a new array identity every render.
-  const data = useMemo(() => projectTree({ entities, roots }), [entities, roots]);
+  const data = useMemo(
+    () => projectTree({ entities, roots, creating, showDeleted }),
+    [entities, roots, creating, showDeleted]
+  );
 
   const callbacks = useMemo<TreeNodeRowCallbacks>(
     () => ({
       onRename: (id, name) => void rename(id, name),
-      onCreateChild: (parentId) => setCreateUnder(parentId),
-      onDelete: (id) => setDeleteTarget(id),
+      // Create in place: open the row, and load the branch so its children show with it.
+      onCreateChild: (parentId) => {
+        startCreate(parentId);
+        const node = useTreeStore.getState().entities[parentId];
+        if (node && !node.childrenLoaded) void loadChildren(parentId);
+      },
+      onDelete: (id) => handlers?.onDelete(id),
+      onMove: (id) => handlers?.onMoveMenu(id),
+      onRecover: (id) => (handlers ? handlers.onRecover(id) : void recover(id)),
       onLoadMore: (parentId) => void loadChildren(parentId, { more: true }),
       onActivate: (id) => onSelect?.(id),
+      onCreateSubmit: (parentId, name) => void createChild(parentId, name),
+      onCreateCancel: () => cancelCreate(),
+      menuNodeId,
+      onMenuOpenChange: (id, open) =>
+        setMenuNodeId((current) => (open ? id : current === id ? null : current)),
     }),
-    [rename, loadChildren, onSelect]
+    [
+      rename,
+      loadChildren,
+      onSelect,
+      handlers,
+      recover,
+      createChild,
+      startCreate,
+      cancelCreate,
+      menuNodeId,
+    ]
   );
 
   /** Expanding an unloaded branch is what triggers its fetch. */
@@ -161,11 +204,14 @@ export function NavigationTree({
   const handleMove = useCallback(
     (args: { dragIds: string[]; parentId: string | null; index: number }) => {
       // The paging row is not a droppable target or a movable item.
-      if (args.dragIds.some(isLoadMoreId) || (args.parentId && isLoadMoreId(args.parentId))) return;
+      if (args.dragIds.some(isSyntheticId) || (args.parentId && isSyntheticId(args.parentId)))
+        return;
       const state = useTreeStore.getState();
-      void executeMove(planFromDrop(state, args));
+      const plan = planFromDrop(state, args);
+      if (handlers) handlers.onMoveRequest(plan);
+      else void executeMove(plan);
     },
-    [executeMove]
+    [executeMove, handlers]
   );
 
   const disableDrop = useCallback(
@@ -178,7 +224,7 @@ export function NavigationTree({
       // synthetic root, and treating its id as a destination refuses every
       // top-level drop.
       const parentId = domainParentId(args.parentNode);
-      const dragIds = args.dragNodes.map((n) => n.id).filter((id) => !isLoadMoreId(id));
+      const dragIds = args.dragNodes.map((n) => n.id).filter((id) => !isSyntheticId(id));
       if (dragIds.length === 0) return true;
       // Refusing here is what removes the insertion affordance, so an illegal drop
       // is never offered rather than being accepted and snapped back.
@@ -233,6 +279,15 @@ export function NavigationTree({
       )}
       data-testid="navigation-tree"
       ref={setFillEl}
+      onKeyDown={(e) => {
+        // The context-menu key and Shift+F10 open the focused row's actions menu: the same
+        // menu a right click opens, so the keyboard loses nothing the pointer has.
+        if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+        const focused = treeRef.current?.focusedNode;
+        if (!focused || isSyntheticId(focused.id)) return;
+        e.preventDefault();
+        setMenuNodeId(focused.id);
+      }}
     >
       {/* Nothing to virtualize until the viewport has been measured; rendering at
           height 0 makes Arborist mount an empty list it never re-measures. */}
@@ -257,22 +312,6 @@ export function NavigationTree({
           {(props) => <TreeNodeRow {...props} callbacks={callbacks} />}
         </Tree>
       )}
-
-      <CollectionFormDialog
-        isOpen={createUnder !== null}
-        onClose={() => setCreateUnder(null)}
-        parentCollectionId={createUnder ?? undefined}
-      />
-      <DeleteCollectionDialog
-        isOpen={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        collectionId={deleteTarget}
-        collectionName={deleteTarget ? entities[deleteTarget]?.name : undefined}
-        subCollectionCount={deleteTarget ? (entities[deleteTarget]?.childIds.length ?? 0) : 0}
-        onDeleted={() => {
-          if (deleteTarget) void removeNode(deleteTarget);
-        }}
-      />
     </div>
   );
 }

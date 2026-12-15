@@ -20,6 +20,7 @@ from domain.representation_search import (
     facet_fields,
     representation_members,
 )
+from domain.source_facts import search_projection as source_search_projection
 from domain.storage_tier import StorageTier, classify_location, storage_tier_for
 from infra.entity_links import (
     EMPTY_LINKS,
@@ -30,7 +31,14 @@ from infra.entity_links import (
 from infra.repositories import AssetRepository
 from infra.tree import assemble_tree
 
+from shared_utilities.collection_membership import ITEMS_ATTRIBUTE, collection_ids_of
+from shared_utilities.document_events import (
+    document_deleted,
+    document_indexed,
+    publish_document_events,
+)
 from shared_utilities.provenance import search_projection
+from shared_utilities.tenant_index import is_index_not_found
 
 try:  # Lambda runtime: the handler's directory is the import root (flat modules)
     import search_gateway
@@ -39,6 +47,10 @@ try:  # Lambda runtime: the handler's directory is the import root (flat modules
 except ModuleNotFoundError:  # tests import as a package (backend/src/assets on path)
     from workers.index_assets import search_gateway
     from workers.index_assets.models import AssetIndexDocument
+
+#: ``DocumentKind.ASSET``. The plain value keeps this module off ``content_indexes``: the
+#: indexer reaches the index only through its search gateway.
+_ASSET_KIND = "asset"
 
 logger = Logger()
 
@@ -300,6 +312,7 @@ def _build_index_document(
     reps = active_representations(clean.get("representations", []))
     links = entity_links or EMPTY_LINKS
     timeline = timeline_search_projection(clean.get("media_timeline"))
+    source = source_search_projection(clean)
     doc = AssetIndexDocument(
         asset_id=clean.get("asset_id", ""),
         tenant_id=clean.get("tenant_id", ""),
@@ -316,7 +329,7 @@ def _build_index_document(
         # mirror, which always holds the production value.
         description=base_value(clean).get("description") or None,
         tags=list(base_value(clean).get("tags") or []),
-        collections=list(clean.get("collections", []) or []),
+        collection_ids=collection_ids_of(clean.get(ITEMS_ATTRIBUTE)),
         projects=list(clean.get("projects", []) or []),
         effective_storage_class=clean.get("effective_storage_class"),
         effective_storage_status=clean.get("effective_storage_status"),
@@ -342,12 +355,12 @@ def _build_index_document(
         # sort tiebreak can read it as a field. A tiebreak on `_id` would work for
         # ordering but cannot be returned in `sort`, so the cursor could not encode it.
         doc_id=f"{clean.get('tenant_id', '')}:{clean.get('asset_id', '')}",
-        access=build_access_envelope(
-            projects=clean.get("projects"),
-            collections=clean.get("collections"),
-        ),
+        access=build_access_envelope(projects=clean.get("projects")),
         media_timeline=timeline,
         live_state="live" if (timeline or {}).get("liveness") == "live" else None,
+        source=source,
+        source_system=(source or {}).get("system"),
+        removed_at_source=True if (source or {}).get("removedAtSource") else None,
     )
     return asdict(doc)
 
@@ -366,6 +379,9 @@ def _fetch_and_index(tenant_id: str, asset_id: str) -> None:
             "Asset tree not found for indexing",
             extra={"tenant_id": tenant_id, "asset_id": asset_id},
         )
+        # A purged or erased asset: do not leave the allocation above as a SEQ row. The
+        # erasure worker's closing pass removes any row written before the rows went.
+        _repository.discard_doc_seq(tenant_id, asset_id)
         return
     tree = assemble_tree(rows)
     if state_of(tree) is LifecycleState.PURGING:
@@ -383,7 +399,40 @@ def _fetch_and_index(tenant_id: str, asset_id: str) -> None:
         # here (see AssetEntityLinkIndexRule) rebuilds the document with the new links.
         entity_links=entity_links_for_asset(tenant_id, asset_id),
     )
-    search_gateway.index_asset(doc, doc_seq=doc_seq)
+    # A write the index refused as stale is not announced: a newer one already was.
+    try:
+        indexed = search_gateway.index_asset(doc, doc_seq=doc_seq)
+    except Exception as exc:  # noqa: BLE001 - re-raised unless the asset is gone too
+        if is_index_not_found(exc) and (
+            # Marker first, rows second: the worker removes the marker only after the rows
+            # are gone, so no marker means the rows are read after they were deleted.
+            _repository.tenant_erasing(tenant_id)
+            or not _repository.get_asset_tree(tenant_id, asset_id)
+        ):
+            # The tenant's erasure removed the index (and the asset's rows, or soon will)
+            # while this event was in flight. Nothing is worth indexing: no park, no retry,
+            # no error.
+            logger.info(
+                "Index is gone and the tenant is erased or being erased; dropping the late"
+                " index event",
+                extra={"tenant_id": tenant_id, "asset_id": asset_id},
+            )
+            _repository.discard_doc_seq(tenant_id, asset_id)
+            return
+        raise
+    if indexed:
+        publish_document_events([document_indexed(tenant_id, _ASSET_KIND, asset_id, doc_seq)])
+
+
+def _delete_document(tenant_id: str, asset_id: str) -> None:
+    """Delete the asset's document and announce it (``DocumentDeleted``).
+
+    The sequence is the next one after the last allocated, read without writing: the
+    purge has removed the asset's rows, and an allocation here would recreate its SEQ row.
+    """
+    search_gateway.delete_asset(tenant_id, asset_id)
+    doc_seq = (_repository.current_doc_seq(tenant_id, asset_id) or 0) + 1
+    publish_document_events([document_deleted(tenant_id, _ASSET_KIND, asset_id, doc_seq)])
 
 
 #: Entity-service events that change which entity ids an asset's documents carry without
@@ -524,7 +573,7 @@ def process_event(event_id: str, tenant_id: str, detail_type: str, detail: dict)
     )
 
     if detail_type == "AssetPermanentlyDeleted":
-        search_gateway.delete_asset(tenant_id, asset_id)
+        _delete_document(tenant_id, asset_id)
     else:
         # Every lifecycle change (trash, restore, archive, hold) is a full rebuild from
         # the consistent core, not a partial status write: a partial update could

@@ -288,7 +288,9 @@ a document from nothing.
    - `component` values must come from the component catalog.
    - every field name in a binding must be one of the listed fields.
    - every relationship type id must be one of the listed relationship types, and its \
-endpoints must admit this entity type.
+endpoints must admit this entity type. A `relationshipProfile.via` names a SECOND hop: its \
+type must be listed too, and its `direction` end must admit the first hop's counterpart, \
+not this entity type.
    - saved-filter predicates must come from the queryable predicate list.
 5. Author NO action slots. `actions` must be an empty array. Workflow ids are not in this \
 bundle and one you invent will be refused.

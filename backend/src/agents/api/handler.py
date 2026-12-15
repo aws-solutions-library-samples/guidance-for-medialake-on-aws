@@ -67,7 +67,7 @@ register_health_route(
 )
 
 
-# Route registration — one module per route group (phase 1). The legacy
+# Route registration — one module per route group. The legacy
 # invoke/task-prepare/task-completion/invocation seams were removed; their routes are replaced by the run contract
 # (runs, service_routes) and the message/version routes below.
 # Invocation reads register first: "/agents/invocations/recent" must win over

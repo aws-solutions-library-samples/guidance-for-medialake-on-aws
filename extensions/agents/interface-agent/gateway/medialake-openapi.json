@@ -1998,7 +1998,7 @@
    "get": {
     "operationId": "list_collections",
     "summary": "List the collections the user can see",
-    "description": "List Media Lake collections the user can read, newest activity first. Use search to find one by name. Each item has id, name, description, itemCount and the user's permission on it. Call this before add_to_collection when the user names a collection rather than giving its id.",
+    "description": "List the Media Lake collections the user can read, most recently updated first. Each item has id, name, description, parentId, path (the ancestor ids, root first), owner, myPermission.level (viewer, contributor, editor or owner) and counts (itemCount, subCollectionCount, subtreeItemCount). Use search to find one by name, rootOnly for the top level, or parentId for the sub-collections of one collection. Call this before add_to_collection when the user names a collection rather than giving its id.",
     "parameters": [
      {
       "name": "search",
@@ -2010,6 +2010,24 @@
       "description": "Words in the collection name."
      },
      {
+      "name": "parentId",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the direct sub-collections of this collection."
+     },
+     {
+      "name": "rootOnly",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "Only top-level collections."
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -2018,7 +2036,7 @@
        "minimum": 1,
        "maximum": 100
       },
-      "description": "Page size, 1 to 100 (default 20 is plenty)."
+      "description": "Page size, 1 to 100 (default 50)."
      },
      {
       "name": "cursor",
@@ -2051,7 +2069,7 @@
    "post": {
     "operationId": "create_collection",
     "summary": "Create a collection owned by the user",
-    "description": "Create a new, empty manual collection owned by the user. This is a write: confirm the name with the user first, and check list_collections so you do not create a duplicate. Returns the new collection with its id; add assets with add_to_collection.",
+    "description": "Create a new, empty collection owned by the user, at the top level or inside the collection named by parentId. This is a write: confirm the name with the user first, and check list_collections so you do not create a duplicate. Returns the new collection with its id; add assets with add_to_collection.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2069,6 +2087,10 @@
           "type": "string",
           "maxLength": 2000,
           "description": "Optional description."
+         },
+         "parentId": {
+          "type": "string",
+          "description": "Id of the collection to create this one inside. Omit for a top-level collection. The user needs to be able to add to it."
          }
         },
         "required": [
@@ -2102,7 +2124,7 @@
    "get": {
     "operationId": "get_collection",
     "summary": "Get one collection's details",
-    "description": "Get a collection's name, description, owner, item count and the user's permission on it.",
+    "description": "Get one collection: name, description, parentId, path (the ancestor ids, root first), owner, myPermission.level (viewer, contributor, editor or owner), counts (itemCount, subCollectionCount, subtreeItemCount) and version.",
     "parameters": [
      {
       "name": "collection_id",
@@ -2136,7 +2158,7 @@
    "get": {
     "operationId": "list_collection_items",
     "summary": "List the assets and clips in a collection",
-    "description": "List a collection's items. Each item has refKey, ref (kind asset, or asset_segment with a time range for a clip) and when it was added. Pass the assetIds to show_assets to show them as cards. Pass refKey to remove_from_collection.",
+    "description": "List a collection's items in the collection's own order, 100 at most per page. Each item has refKey, kind (asset, asset_segment or entity), refId (the asset id for an asset or a clip, the entity id for an entity) orderKey, ref (the reference: assetId, extent with the in and out of a clip, or entityId) and inclusions (manual: added by hand; ruleIds: the rules that include it). Pass the refIds of assets and clips to show_assets to show them as cards. Pass refKeys to remove_from_collection. Follow nextCursor for more.",
     "parameters": [
      {
       "name": "collection_id",
@@ -2184,13 +2206,11 @@
      "destructive": false,
      "idempotent": true
     }
-   }
-  },
-  "/collections/{collection_id}/items/bulk": {
+   },
    "post": {
     "operationId": "add_to_collection",
     "summary": "Add assets or clips to a collection",
-    "description": "Add up to 100 assets, or clips of assets, to a collection the user can edit. This is a write: say which collection and which items first. Re-adding an item that is already there is not an error. The result reports per-item outcomes; tell the user about any that failed.",
+    "description": "Add up to 250 assets, or clips of assets, to a collection the user can add to. This is a write: say which collection and which items first. Re-adding an item that is already there is not an error (it comes back skipped). The result has one entry per item in `results` (status added, skipped or failed, with an error code for a failure) and a `summary` of counts; tell the user about any that failed.",
     "parameters": [
      {
       "name": "collection_id",
@@ -2211,39 +2231,30 @@
          "items": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 100,
-          "description": "Items to add.",
+          "maxItems": 250,
+          "description": "The assets or clips to add, each a reference.",
           "items": {
            "type": "object",
+           "description": "{\"kind\":\"asset\",\"assetId\":\"<id>\"} for a whole asset, or a clip of the asset: {\"kind\":\"asset_segment\",\"assetId\":\"<id>\",\"extent\":{\"kind\":\"time_range\",\"timeRange\":{\"start_time\":{\"value\":<startMs>,\"rate\":1000},\"duration\":{\"value\":<endMs-startMs>,\"rate\":1000}}}}. A single moment uses \"extent\":{\"kind\":\"time_point\",\"time\":{\"value\":<ms>,\"rate\":1000}}.",
            "properties": {
-            "ref": {
-             "type": "object",
-             "description": "{\"kind\":\"asset\",\"assetId\":\"<id>\"} for a whole asset, or A clip of the asset: {\"kind\":\"asset_segment\",\"assetId\":\"<id>\",\"extent\":{\"kind\":\"time_range\",\"timeRange\":{\"start_time\":{\"value\":<startMs>,\"rate\":1000},\"duration\":{\"value\":<endMs-startMs>,\"rate\":1000}}}}. A single moment uses \"extent\":{\"kind\":\"time_point\",\"time\":{\"value\":<ms>,\"rate\":1000}}.",
-             "properties": {
-              "kind": {
-               "type": "string",
-               "enum": [
-                "asset",
-                "asset_segment"
-               ]
-              },
-              "assetId": {
-               "type": "string"
-              },
-              "extent": {
-               "type": "object"
-              }
-             },
-             "required": [
-              "kind",
-              "assetId"
+            "kind": {
+             "type": "string",
+             "enum": [
+              "asset",
+              "asset_segment"
              ]
+            },
+            "assetId": {
+             "type": "string"
+            },
+            "extent": {
+             "type": "object"
             }
            },
            "required": [
-            "ref"
-           ],
-           "additionalProperties": false
+            "kind",
+            "assetId"
+           ]
           }
          }
         },
@@ -2270,49 +2281,6 @@
     "x-medialake-tool": {
      "readOnly": false,
      "destructive": false,
-     "idempotent": true
-    }
-   }
-  },
-  "/collections/{collection_id}/items/{ref_key}": {
-   "delete": {
-    "operationId": "remove_from_collection",
-    "summary": "Remove one item from a collection",
-    "description": "Remove one item from a collection, by the refKey that list_collection_items returned (for example ASSET#<assetId>). The asset itself is not deleted, only its place in this collection. This is a write: confirm with the user first.",
-    "parameters": [
-     {
-      "name": "collection_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "name": "ref_key",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The item's refKey from list_collection_items."
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
-     }
-    },
-    "x-medialake-tool": {
-     "readOnly": false,
-     "destructive": true,
      "idempotent": true
     }
    }
@@ -2617,7 +2585,7 @@
    "get": {
     "operationId": "list_prompts",
     "summary": "List or search prompts",
-    "description": "List the tenant's prompts from the Prompt Service, newest first. Use before configuring a node that takes a prompt (analyze-image, generate-text): find existing prompts that fit and show them to the user to choose from before creating one. Filter with q (name/slug text), category (vision for image prompts), inputModality (image), status (active). Each item has promptId, slug, name, category, modalityIo, aliases (name -> version) and latestPublishedVersion; a prompt with no published version cannot be used by a pipeline yet.",
+    "description": "List the tenant's prompts from the Prompt Service, newest first. Use before configuring a node that takes a prompt (analyze-image, generate-text): find existing prompts that fit and show them to the user to choose from before creating one. Filter with q (name/slug text), category (vision for image prompts; a prompt category, not the model capability that list_selectable_models filters on), inputModality (image), status (active). Each item has promptId, slug, name, category, modalityIo, aliases (name -> version) and latestPublishedVersion; a prompt with no published version cannot be used by a pipeline yet.",
     "parameters": [
      {
       "name": "q",
@@ -3560,7 +3528,7 @@
    "get": {
     "operationId": "list_selectable_models",
     "summary": "List the models this deployment can run",
-    "description": "The models a node's model setting can use here: aliases and onboarded provider models that are active and allowed by policy, each with kind, providerId, providerModelId (or aliasId), displayName and capabilities. Filter by capability: vision for image or video understanding, chat for text, transcribe for speech to text, embed for embeddings, image for image generation. A node's default model may come from a provider this deployment does not have; set the node's model from this list.",
+    "description": "The models a node's model setting can use here: aliases and onboarded provider models that are active and allowed by policy, each with kind, providerId, providerModelId (or aliasId), displayName and capabilities. Filter by the capability the node's model field declares (its capability in get_node_version's fields), for example chat for analyze-image, analyze-video, analyze-text and generate-text. A multimodal model that describes or answers questions about images or video is chat. vision is only for label and bounding-box detection models, never for image or video understanding. The others: segment for instance masks, decide for decision models, media-embedding for media embedding models, transcribe for speech to text, embed for embeddings, image, video and audio for generation, rerank for rerankers. A node's default model may come from a provider this deployment does not have; set the node's model from this list.",
     "parameters": [
      {
       "name": "capability",
@@ -3569,7 +3537,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "One capability, for example vision, chat, transcribe or embed."
+      "description": "One capability: the one the node's model field declares, for example chat (also for image and video understanding), transcribe, embed or segment. vision means label and box detection only."
      }
     ],
     "responses": {
@@ -3957,6 +3925,236 @@
      },
      "503": {
       "description": "Graph temporarily unavailable"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/collections/{collection_id}/items/remove": {
+   "post": {
+    "operationId": "remove_from_collection",
+    "summary": "Remove items from a collection",
+    "description": "Remove up to 250 items from a collection by the refKeys that list_collection_items returned (for example ASSET#<assetId>). The assets themselves are not deleted, only their place in this collection. An item that a rule keeps matching is hidden from the collection rather than lost, and the user can restore it. This is a write: confirm with the user first. The result has one entry per refKey in `results` and a `summary` of counts.",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": true,
+     "idempotent": true
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "refKeys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 250,
+          "description": "The refKey of each item to remove, from list_collection_items.",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "refKeys"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/search/collections/{collection_id}": {
+   "post": {
+    "operationId": "search_collection",
+    "summary": "Search inside one collection",
+    "description": "Search only the assets, clips and entities that are in one collection the user can read. Same request and results as search_assets, limited to the collection: send q for a text query (empty lists the collection newest first), types to choose kinds, and pageSize 5 (at most 10). Use this instead of list_collection_items when the user wants to find something in a collection. Stop after three searches for one question. Follow nextCursor for more.",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "q": {
+          "type": "string",
+          "description": "Free-text query (e.g. 'sunset', 'q4 launch'). Empty or absent returns everything newest-first."
+         },
+         "types": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "asset",
+            "segment",
+            "entity"
+           ]
+          },
+          "description": "Kinds to return: ['asset','segment'] for media and moments, ['entity'] for people, places and organisations. Omit for all."
+         },
+         "filters": {
+          "type": "object",
+          "description": "Narrow the results inside the collection. Keyed by field id (asset.assetType, not assetType): values, ranges, presence, entities. Unapplied fields come back in searchPlan.degradations.",
+          "properties": {
+           "values": {
+            "type": "object",
+            "description": "Field id -> LIST of accepted values (OR within a field, AND across fields). Send a list even for one value.",
+            "properties": {
+             "asset.assetType": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "e.g. ['Video'], ['Image'], ['Audio']."
+             },
+             "asset.format": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Sub-type, e.g. ['MP4'], ['JPG']."
+             },
+             "asset.status": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Processing status."
+             },
+             "fld-system-asset-base-tags": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Tag labels."
+             }
+            },
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "ranges": {
+            "type": "object",
+            "description": "Field id -> bounds for numeric and date fields, e.g. `{\"asset.createdAt\": {\"gte\": \"2025-01-01\"}}`.",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "gte": {},
+              "lte": {}
+             },
+             "additionalProperties": false
+            }
+           },
+           "presence": {
+            "type": "object",
+            "description": "Field id -> `exists` or `missing`, to ask whether a field has ANY value: `{\"fld-system-asset-base-tags\": \"missing\"}` finds assets with no tags.",
+            "additionalProperties": {
+             "type": "string",
+             "enum": [
+              "exists",
+              "missing"
+             ]
+            }
+           },
+           "entities": {
+            "type": "object",
+            "description": "Narrow media to assets linked to entity ids or type ids, e.g. {\"ids\":[\"entity-...\"]}. Use ids, never names.",
+            "properties": {
+             "ids": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "maxItems": 32
+             },
+             "typeIds": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "maxItems": 16
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "additionalProperties": false
+         },
+         "order": {
+          "type": "string",
+          "enum": [
+           "asc",
+           "desc"
+          ]
+         },
+         "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Send 5, at most 10."
+         },
+         "cursor": {
+          "type": "string",
+          "description": "Opaque pagination cursor from a previous response. Do not construct one."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
      }
     },
     "x-medialake-tool": {

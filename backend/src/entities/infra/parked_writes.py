@@ -9,9 +9,11 @@ indexer's parked queue and retried for up to 24 hours, then dead-lettered. The d
 the parked queue redelivers it after its 15-minute visibility timeout and its redrive (96
 receives) dead-letters it at the end of the window.
 
-**No tombstone check.** The indexes service owns the tenant's ``CONTENTINDEX`` row, and this
-service may not read another service's table, so a write for an erased tenant reaches the
-DLQ at the end of its window instead of being dropped early.
+**No tombstone check, but the tenant lifecycle row.** The indexes service owns the tenant's
+``CONTENTINDEX`` row, and this service may not read another service's table. The entities
+erasure worker flips its own tenant lifecycle row to ``deleted`` before it removes anything,
+and a missing-index write for such a tenant is dropped (INFO). Any other tenant keeps the
+park and retry, and reaches the DLQ at the end of the window if the index never appears.
 """
 
 from __future__ import annotations
@@ -20,13 +22,17 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from aws_lambda_powertools import Logger
+
 from shared_utilities import parked_writes as shared
 from shared_utilities.content_mapping import Family
-from shared_utilities.tenant_index import ParkOutcome
+from shared_utilities.tenant_index import ParkOutcome, is_index_not_found
 
 __all__ = ["PARKED_QUEUE_ENV", "on_write_failure", "reset", "unwrap"]
 
 PARKED_QUEUE_ENV = "PARKED_WRITES_QUEUE_URL"
+
+logger = Logger(child=True)
 
 _sqs: Any | None = None
 
@@ -48,6 +54,12 @@ def _client() -> Any:
     return _sqs
 
 
+def _tenant_erasing(tenant_id: str) -> bool:
+    from infra.repositories import EntityRepository
+
+    return EntityRepository().tenant_erasing(tenant_id)
+
+
 def on_write_failure(
     error: BaseException,
     body: Mapping[str, Any],
@@ -56,7 +68,17 @@ def on_write_failure(
     previous: shared.ParkedEnvelope | None = None,
     metrics: Any = None,
 ) -> ParkOutcome:
-    """Park or re-raise one failed entities index write."""
+    """Park, drop or re-raise one failed entities index write.
+
+    A missing index for a deleted or erasing tenant is dropped at INFO: the erasure removed
+    it on purpose. Any other tenant keeps the park and retry.
+    """
+    if tenant_id and is_index_not_found(error) and _tenant_erasing(tenant_id):
+        logger.info(
+            "Index is gone because the tenant is being erased; dropping the write",
+            extra={"tenant_id": tenant_id, "family": Family.ENTITIES.value},
+        )
+        return ParkOutcome.DROP
     if previous is not None:
         raise error
     url = shared.queue_url(PARKED_QUEUE_ENV)

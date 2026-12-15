@@ -47,13 +47,11 @@ describe('toAssetInstance', () => {
 });
 
 describe('toCollectionInstance', () => {
-  it('attaches __typename "Collection" and preserves all fields', () => {
+  it('attaches __typename "Collection" and carries the API level and canDelete', () => {
     const input = {
       id: 'c-1',
       tenantId: 'tenant-1',
-      ownerId: 'user-1',
-      visibility: 'shared',
-      memberIds: ['user-2', 'user-3'],
+      myPermission: { level: 'editor', canDelete: false },
     };
 
     const result = toCollectionInstance(input);
@@ -61,23 +59,8 @@ describe('toCollectionInstance', () => {
     expect(result.__typename).toBe('Collection');
     expect(result.id).toBe('c-1');
     expect(result.tenantId).toBe('tenant-1');
-    expect(result.ownerId).toBe('user-1');
-    expect(result.visibility).toBe('shared');
-    expect(result.memberIds).toEqual(['user-2', 'user-3']);
-  });
-
-  it('handles optional memberIds as undefined', () => {
-    const input = {
-      id: 'c-2',
-      tenantId: 'tenant-1',
-      ownerId: 'user-1',
-      visibility: 'private',
-    };
-
-    const result = toCollectionInstance(input);
-
-    expect(result.__typename).toBe('Collection');
-    expect(result.memberIds).toBeUndefined();
+    expect(result.myLevel).toBe('editor');
+    expect(result.canDelete).toBe(false);
   });
 });
 
@@ -153,9 +136,10 @@ describe('Instance builder type tag and field preservation', () => {
   const collectionInputArb = fc.record({
     id: fc.string({ minLength: 1 }),
     tenantId: fc.string({ minLength: 1 }),
-    ownerId: fc.string({ minLength: 1 }),
-    visibility: fc.constantFrom('public', 'private', 'shared'),
-    memberIds: fc.option(fc.array(fc.string()), { nil: undefined }),
+    myPermission: fc.record({
+      level: fc.constantFrom('viewer', 'contributor', 'editor', 'admin', 'owner'),
+      canDelete: fc.boolean(),
+    }),
   });
 
   const workflowInputArb = fc.record({
@@ -197,9 +181,8 @@ describe('Instance builder type tag and field preservation', () => {
           result.__typename === 'Collection' &&
           result.id === input.id &&
           result.tenantId === input.tenantId &&
-          result.ownerId === input.ownerId &&
-          result.visibility === input.visibility &&
-          result.memberIds === input.memberIds
+          result.myLevel === input.myPermission.level &&
+          result.canDelete === input.myPermission.canDelete
         );
       })
     );

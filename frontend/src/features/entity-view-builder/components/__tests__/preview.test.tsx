@@ -543,10 +543,8 @@ describe('the preview scrolls its OWN container, under no app chrome', () => {
     expect(page.style.getPropertyValue('--ev-top-chrome-h')).toBe('0px');
     // The bar height is unchanged — this is about the chrome above, not the bar itself.
     expect(page.style.getPropertyValue('--ev-jump-bar-h')).toBe('35px');
-    // And the rail's `top` reads the property rather than a baked-in 80px.
-    expect(screen.getByTestId('entity-view-identity-rail')).toHaveStyle({
-      top: 'var(--ev-top-chrome-h)',
-    });
+    // The rail is not pinned (it runs its full length), so it carries no `top` to get wrong.
+    expect(screen.getByTestId('entity-view-identity-rail').style.top).toBe('');
   });
 
   it('caps the rail at THIS scrollport, not at the window', async () => {

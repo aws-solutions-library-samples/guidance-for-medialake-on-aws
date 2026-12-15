@@ -1,6 +1,6 @@
 """Demucs v4 (htdemucs) separation server.
 
-Same container interface as the phase-0 stub (``/ping`` + ``/invocations`` on 8080) and
+Same container interface as the stub (``/ping`` + ``/invocations`` on 8080) and
 the same ``audio.model-request.v1`` contract, so the transport, the job lifecycle and the
 collect node do not change when a real model replaces the echo. What changes is that this
 one actually demixes.

@@ -1,14 +1,14 @@
 """Agent Fabric — run store adapter.
 
-The run store (new ``{prefix}-{env}-agent-runs`` bucket) holds recorded model
+The run store (``agent-runs/`` in the runtime-data bucket) holds recorded model
 calls and large payloads under a run's own tenant and run prefix, so a caller
 can never place a body outside the run it belongs to. Keys follow the
 Layout:
 
-* model calls: ``runs/{tenant_id}/{run_id}/model-calls/{sequence}/request.json``
+* model calls: ``agent-runs/{tenant_id}/{run_id}/model-calls/{sequence}/request.json``
   and ``response.json``;
 * tool payloads over 64 KB:
-  ``runs/{tenant_id}/{run_id}/tool-calls/{toolCallId}/arguments.json`` and
+  ``agent-runs/{tenant_id}/{run_id}/tool-calls/{toolCallId}/arguments.json`` and
   ``result.json``.
 
 A body of 64 KB or less is returned inline; a larger one is stored and a
@@ -93,26 +93,26 @@ class RunStore:
 
     @staticmethod
     def model_call_key(tenant_id: str, run_id: str, sequence: int | str, part: str) -> str:
-        """``runs/{tenant}/{run}/model-calls/{sequence}/{request|response}.json``."""
+        """``agent-runs/{tenant}/{run}/model-calls/{sequence}/{request|response}.json``."""
         _require(
             part in ("request", "response"),
             f"model-call part must be request|response, got {part!r}",
         )
-        return f"runs/{tenant_id}/{run_id}/model-calls/{sequence}/{part}.json"
+        return f"agent-runs/{tenant_id}/{run_id}/model-calls/{sequence}/{part}.json"
 
     @staticmethod
     def tool_call_key(tenant_id: str, run_id: str, tool_call_id: str, part: str) -> str:
-        """``runs/{tenant}/{run}/tool-calls/{toolCallId}/{arguments|result}.json``."""
+        """``agent-runs/{tenant}/{run}/tool-calls/{toolCallId}/{arguments|result}.json``."""
         _require(
             part in ("arguments", "result"),
             f"tool-call part must be arguments|result, got {part!r}",
         )
-        return f"runs/{tenant_id}/{run_id}/tool-calls/{tool_call_id}/{part}.json"
+        return f"agent-runs/{tenant_id}/{run_id}/tool-calls/{tool_call_id}/{part}.json"
 
     @staticmethod
     def payload_key(tenant_id: str, run_id: str, name: str) -> str:
         """A generic large-payload key under the run's own prefix."""
-        return f"runs/{tenant_id}/{run_id}/payloads/{name}"
+        return f"agent-runs/{tenant_id}/{run_id}/payloads/{name}"
 
     # -- writes -------------------------------------------------------------
 

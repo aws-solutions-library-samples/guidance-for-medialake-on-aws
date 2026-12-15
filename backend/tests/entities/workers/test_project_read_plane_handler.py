@@ -741,6 +741,29 @@ class TestBlockVersionPublished:
         mock_repository.upsert_asset_predicate_fields.assert_not_called()
         mock_repository.advance_display_sweep_watermark.assert_not_called()
 
+    @pytest.mark.parametrize("detail_type", ["BlockPresentationUpdated", "SomeFutureSchemaEvent"])
+    def test_platform_partition_presentation_and_unknown_events_are_acknowledged(
+        self, detail_type, mock_repository, mock_gateway, mock_capabilities, lambda_context
+    ):
+        """Nearby inputs: a SYSTEM presentation edit and an unrecognised detail-type ack too."""
+        from workers.project_read_plane.handler import handler
+
+        detail = {
+            "tenant_id": "SYSTEM",
+            "block_id": "blk-seeded",
+            "scope": "entity",
+            "namespace": "entity.person",
+            "presentation": {"title_field": "name"},
+            "previous_presentation": {"title_field": "label"},
+        }
+        result = handler(
+            _make_sqs_event([_envelope(detail_type, detail, "media-lake.schema")]),
+            lambda_context,
+        )
+
+        assert result["batchItemFailures"] == []
+        mock_gateway.iter_distinct_ids.assert_not_called()
+
 
 class TestAssetFamily:
     def test_asset_metadata_updated_refreshes_link_docs(

@@ -40,6 +40,8 @@ wheels only (`--only-binary=:all:`) and does not copy those libraries to `lib/`.
 The layer is built via CodeBuild using the `build-native-layer.yml` buildspec.
 It installs `file-libs` from the Amazon Linux 2023 repos for libmagic and downloads
 the static ffprobe binary from John Van Sickle's builds (GitHub-hosted fallback).
+Only the ffprobe major version is pinned (`FFMPEG_MAJOR` in `build.sh`); minor and patch
+releases flow through, and a different major fails the build.
 
 The build fails when libmagic, the magic database, or a library a wheel should
 have bundled is missing. `LIB_DIRS` and `MAGIC_DB_PATHS` override where it looks

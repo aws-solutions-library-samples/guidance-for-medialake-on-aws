@@ -88,7 +88,7 @@ describe('nextSearchAddress', () => {
       expect(plain.scope).toBe('entities');
       expect(next).toMatchObject({
         q: 'harbour night',
-        // `@` facet tokens ask for the media side (search plan, @ grammar): an explicit
+        // `@` facet tokens ask for the media side (@ grammar): an explicit
         // Entities becomes Assets; only an explicit All is kept.
         scope: 'assets',
         sort: 'createdAt',

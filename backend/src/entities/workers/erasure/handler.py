@@ -46,7 +46,7 @@ from infra.identity_proposals_repository import IdentityProposalsRepository
 from infra.identity_repository import PURGE_REASON_ERASURE, IdentityRepository
 from infra.repositories import EntityRepository
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -73,7 +73,7 @@ _OTHER_PROPOSAL_PREFIXES: tuple[str, ...] = (
 IDENTITY_LANES: tuple[str, ...] = ("appearances.people", "audio.speaker-turns")
 
 FACE_CROP_BUCKET = os.environ.get("DERIVED_BUCKET", "")
-PIPELINE_BUCKET = os.environ.get("PIPELINE_DATA_BUCKET", "")
+PIPELINE_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "")
 DISPLAY_BUCKET = os.environ.get("DISPLAY_BUCKET", "")
 
 #: Run artifacts live under the execution prefix; the crops sit in the same prefix,
@@ -755,13 +755,14 @@ def _erase_tenant_indexes(detail: dict[str, Any]) -> dict[str, Any]:
     for record in records:
         for key in totals:
             totals[key] += int((record.get("step_counts") or {}).get(key) or 0)
-    publish_event(
+    tenant_erasure.publish_ack(
         TenantDataErased(
             tenant_id=tenant_id,
             indexes_erased=len(records),
             vectors_deleted=totals["vectors_deleted"],
             identities_cleared=totals["identities_cleared"],
-        )
+        ),
+        publish=publish_event,
     )
     metrics.add_metric(name="TenantFaceIndexesErased", unit=MetricUnit.Count, value=len(records))
     return {

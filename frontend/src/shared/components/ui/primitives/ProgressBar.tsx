@@ -31,13 +31,13 @@ const trackClasses = clsx(
 const fillClasses = clsx(
   'h-full rounded-full',
   'bg-[var(--color-primary)]',
-  'transition-all duration-300'
+  'transition-all duration-300 motion-reduce:transition-none'
 );
 
 const indeterminateFillClasses = clsx(
   'h-full w-1/3 rounded-full',
   'bg-[var(--color-primary)]',
-  'animate-[progress-indeterminate_1.5s_ease-in-out_infinite]'
+  'animate-[progress-indeterminate_1.5s_ease-in-out_infinite] motion-reduce:animate-none'
 );
 
 // ProgressBar

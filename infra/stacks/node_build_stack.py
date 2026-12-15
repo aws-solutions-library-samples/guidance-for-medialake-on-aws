@@ -24,9 +24,10 @@ from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_ssm as ssm
 from aws_cdk import custom_resources as cr
 
-from constants import CloudWatch, CodeBuild, NodeLambdaBuild, ResourceNames
+from constants import ArtifactsBucket, CloudWatch, CodeBuild, NodeLambdaBuild, ResourceNames
 from constructs._cdk import Construct
 from constructs.compute.node_artifact_digest import node_service_source_digest
+from constructs.data.artifacts_bucket import ArtifactsBucketConstruct
 from constructs.edge.codebuild_trigger import CodeBuildTriggerConstruct, CodeBuildTriggerProps
 
 
@@ -55,7 +56,8 @@ class NodeBuildStackProps:
     Attributes:
         environment: Deployment environment (dev, staging, prod)
         resource_prefix: Resource prefix (e.g., "ml2")
-        artifact_bucket: Existing infrastructure S3 bucket for artifacts
+        artifact_bucket: Artifacts bucket override; defaults to the shared ``artifacts``
+            bucket from CoreStack. Bundles are written under ``node-lambdas/``.
         removal_policy: Removal policy for resources (default: DESTROY)
         trigger_builds: Whether to trigger CodeBuild during deployment (default: True)
         lambda_builds: List of Node.js Lambda build definitions
@@ -106,8 +108,10 @@ class NodeBuildStack(Stack):
             CloudWatch.DEFAULT_RETENTION_DAYS
         )
 
-        # Store reference to the existing infrastructure bucket
-        self._artifact_bucket = props.artifact_bucket or self._create_artifact_bucket()
+        # Bundles go under node-lambdas/ in the shared artifacts bucket (CoreStack)
+        self._artifact_bucket = props.artifact_bucket or ArtifactsBucketConstruct.from_name(
+            self, "ArtifactsBucket", props.environment, props.resource_prefix
+        )
 
         # Generate build manifest from registered lambda builds
         self._manifest = self._generate_build_manifest()
@@ -131,30 +135,6 @@ class NodeBuildStack(Stack):
 
         # Create outputs
         self._create_outputs()
-
-    def _create_artifact_bucket(self) -> s3.Bucket:
-        """Create an S3 bucket for Node.js Lambda build artifacts.
-
-        Only called when no external artifact_bucket is provided in props.
-        """
-        props = self._props
-        stack = Stack.of(self)
-        return s3.Bucket(
-            self,
-            "NodeLambdaArtifacts",
-            bucket_name=ResourceNames.bucket_name(
-                "node-lambda-artifacts",
-                props.environment,
-                props.resource_prefix,
-                account_id=stack.account,
-                region=stack.region,
-            ),
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            removal_policy=props.removal_policy,
-            auto_delete_objects=props.removal_policy == RemovalPolicy.DESTROY,
-        )
 
     def _generate_build_manifest(self) -> dict:
         """Generate node-build-manifest.json from registered NodeLambdaBuildDef entries.
@@ -273,10 +253,12 @@ class NodeBuildStack(Stack):
             # Cache the pnpm content-addressable store across builds so repeated
             # `pnpm install` runs skip re-downloading packages. Only effective in
             # tandem with the `cache:` section in buildspec-node-lambda.yml.
-            cache=codebuild.Cache.bucket(
-                self._artifact_bucket,
-                prefix=f"codebuild-cache/node-lambdas-{props.environment}",
-            ),
+            # shortcut: a local cache lives on the build host only, so it helps back-to-back
+            # builds and nothing else. An S3 cache would need `Cache.bucket`, which grants the
+            # project read/write on the WHOLE bucket (CDK has no prefix option), which the
+            # artifacts bucket must never allow; move the cache to a bucket with a
+            # codebuild-cache/ prefix of its own if cold builds get slow.
+            cache=codebuild.Cache.local(codebuild.LocalCacheMode.CUSTOM),
         )
 
         # Grant permissions
@@ -286,8 +268,8 @@ class NodeBuildStack(Stack):
 
     def _grant_codebuild_permissions(self, project: codebuild.Project) -> None:
         """Grant least-privilege permissions to the CodeBuild project."""
-        # S3: read/write to node-lambdas/ prefix in the artifact bucket
-        self._artifact_bucket.grant_read_write(project)
+        # S3: read/write to the node-lambdas/ prefix in the artifact bucket
+        self._artifact_bucket.grant_read_write(project, f"{ArtifactsBucket.NODE_LAMBDAS_PREFIX}*")
 
         # Grant read access to source asset
         if self._source_asset:
@@ -337,7 +319,7 @@ class NodeBuildStack(Stack):
         )
 
     def _create_ssm_parameters(self) -> None:
-        """Store artifact bucket name and seed placeholder artifact keys in SSM.
+        """Seed placeholder artifact keys in SSM.
 
         Placeholder s3-key parameters are created for every registered Lambda build
         so that dependent stacks (e.g. ModelsServiceStack) can resolve them during
@@ -345,17 +327,6 @@ class NodeBuildStack(Stack):
         when the build completes.
 
         """
-        ssm.StringParameter(
-            self,
-            "ArtifactBucketNameParam",
-            parameter_name=NodeLambdaBuild.SSMPaths.bucket_name(
-                self._props.resource_prefix,
-                self._props.environment,
-            ),
-            string_value=self._artifact_bucket.bucket_name,
-            description="S3 bucket name for Node.js Lambda build artifacts",
-        )
-
         # Seed placeholder artifact S3 key parameters for each registered Lambda.
         # CodeBuild overwrites these with real artifact paths on successful build.
         for build_def in self._props.lambda_builds:

@@ -248,6 +248,16 @@ interface FaceParamChipProps {
 const FaceParamChip = memo(
   ({ field, value, validateField, onCommit, onOpenSettings }: FaceParamChipProps) => {
     const { t } = useI18n('workflows');
+    // A manifest may give its label as a key in this namespace
+    // (conditional-branch: `WORKFLOWS.CONDITIONAL_BRANCH.FIELD.LABEL`). The
+    // settings form draws that field itself and translates there; the chip
+    // printed the raw key on the node face.
+    const chipLabel = useMemo(() => {
+      const match = /^WORKFLOWS\.([A-Z0-9_.]+)$/.exec(field.label);
+      if (!match) return field.label;
+      const translated = t(match[1]);
+      return translated && translated !== match[1] ? translated : field.label;
+    }, [field.label, t]);
     // An API-sourced select (e.g. "Source Pipeline" → /pipelines) stores an id.
     // The chip must read as the thing the user chose, not its uid, so the
     // fetched option list resolves the label here; React Query shares the
@@ -288,7 +298,7 @@ const FaceParamChip = memo(
     // Full values on hover/focus via native title.
     const chipBody = (
       <span className="flex min-w-0 items-center gap-1" title={fullValueTitle(value)}>
-        <span className="shrink-0 text-wf-text-muted">{field.label}</span>
+        <span className="shrink-0 text-wf-text-muted">{chipLabel}</span>
         <span className="truncate text-wf-text-primary">{valueLabel ?? '…'}</span>
       </span>
     );
@@ -299,7 +309,7 @@ const FaceParamChip = memo(
         <Button
           variant="unstyled"
           className={chipClasses}
-          aria-label={t('CANVAS.FACE_PARAM_OPEN_SETTINGS', { label: field.label })}
+          aria-label={t('CANVAS.FACE_PARAM_OPEN_SETTINGS', { label: chipLabel })}
           onPress={() => onOpenSettings?.()}
         >
           {chipBody}

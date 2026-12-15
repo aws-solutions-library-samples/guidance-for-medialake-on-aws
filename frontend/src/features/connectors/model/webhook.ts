@@ -61,6 +61,14 @@ export const WEBHOOK_REASON_CODES: ReadonlySet<string> = new Set([
   'WEBHOOK_KEY_UNAVAILABLE',
   'WEBHOOK_TRANSITION_IN_PROGRESS',
   'WEBHOOK_WORKER_UNCONFIGURED',
+  // A Box webhook: why it could not be set up, or why one folder is without its webhook.
+  'WEBHOOK_INTEGRATION_UNAVAILABLE',
+  'WEBHOOK_REFUSED',
+  'WEBHOOK_CONFLICT',
+  'SOURCE_NOT_FOUND',
+  'BOX_SIGN_IN_LOST',
+  'BOX_RATE_LIMITED',
+  'BOX_UNAVAILABLE',
 ]);
 
 /**

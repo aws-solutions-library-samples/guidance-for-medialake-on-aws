@@ -38,24 +38,34 @@ import { COLLAPSE_THRESHOLD } from './correlationGraphModel';
 
 export interface CorrelationViewProps {
   correlationId: string;
-  /** Deep link: open this run's drawer on mount. */
+  /**
+   * Deep link: the run the reader came from. It is OUTLINED in the graph and the
+   * table, not opened: "View run chain" is pressed from that run's own panel, so
+   * opening the panel again covered the chain the reader had asked to see — and
+   * its "View run chain" button led straight back here.
+   */
   initialExecutionId?: string;
-  /** Deep link: start in the table rather than the graph. */
+  /** Deep link: start in the graph or the table. Unset picks by chain size. */
   initialView?: 'graph' | 'table';
 }
 
 export function CorrelationView({
   correlationId,
   initialExecutionId,
-  initialView = 'graph',
+  initialView,
 }: CorrelationViewProps) {
   const { t } = useI18n(['workflows', 'common']);
   const { canViewCosts } = usePipelinePermissions();
   const { data, isLoading, error, refetch, isFetching } = useCorrelationGraph(correlationId);
   const live = useCorrelationLive(correlationId);
 
-  const [view, setView] = useState<'graph' | 'table'>(initialView);
-  const [openExecutionId, setOpenExecutionId] = useState<string | null>(initialExecutionId ?? null);
+  // The reader's own choice of view, once they make one. Until then the view
+  // follows the chain: a graph of one run is a single box in an empty frame, so a
+  // one-run chain opens as the table.
+  const [viewChoice, setViewChoice] = useState<'graph' | 'table' | null>(initialView ?? null);
+  const [openExecutionId, setOpenExecutionId] = useState<string | null>(null);
+  // The run to mark: the open one, else the one the link named.
+  const markedExecutionId = openExecutionId ?? initialExecutionId ?? null;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
 
   const onExpandGroup = useCallback((groupId: string) => {
@@ -82,6 +92,8 @@ export function CorrelationView({
     );
   }
 
+  const view = viewChoice ?? (data.counts.executions <= 1 ? 'table' : 'graph');
+
   return (
     <div className="space-y-4" data-testid="correlation-view">
       <Header
@@ -91,7 +103,7 @@ export function CorrelationView({
         isFetching={isFetching}
         onRefresh={() => void refetch()}
         view={view}
-        onViewChange={setView}
+        onViewChange={setViewChoice}
       />
       <CompletenessNotice graph={data} />
 
@@ -101,7 +113,7 @@ export function CorrelationView({
             <ReactFlowProvider>
               <CorrelationGraphCanvas
                 graph={data}
-                selectedExecutionId={openExecutionId}
+                selectedExecutionId={markedExecutionId}
                 onSelectExecution={setOpenExecutionId}
                 expandedGroups={expandedGroups}
                 onExpandGroup={onExpandGroup}
@@ -112,7 +124,7 @@ export function CorrelationView({
       ) : (
         <CorrelationTable
           graph={data}
-          selectedExecutionId={openExecutionId}
+          selectedExecutionId={markedExecutionId}
           onSelectExecution={setOpenExecutionId}
         />
       )}
@@ -123,10 +135,16 @@ export function CorrelationView({
         isOpen={openExecutionId !== null}
         onClose={() => setOpenExecutionId(null)}
         placement="right"
-        size="xl"
+        size="wide"
         aria-label={t('PIPELINES.EXECUTIONS.DETAIL.TITLE')}
       >
-        {openExecutionId && <ExecutionDetail executionId={openExecutionId} layout="drawer" />}
+        {openExecutionId && (
+          <ExecutionDetail
+            executionId={openExecutionId}
+            layout="drawer"
+            onClose={() => setOpenExecutionId(null)}
+          />
+        )}
       </Dialog>
     </div>
   );
@@ -181,24 +199,29 @@ function Header({
                   {t('PIPELINES.CORRELATIONS.FAILED', { count: failed })}
                 </Badge>
               )}
-              <span
-                className="inline-flex items-center gap-1 text-xs text-text-secondary"
-                data-testid={isLive ? 'correlation-live' : 'correlation-paused'}
-                title={
-                  isLive ? t('PIPELINES.CORRELATIONS.LIVE') : t('PIPELINES.CORRELATIONS.PAUSED')
-                }
-              >
-                <Radio
-                  size={12}
-                  aria-hidden="true"
-                  className={isLive ? 'text-success' : 'text-text-secondary'}
-                />
-                {isLive
-                  ? t('PIPELINES.CORRELATIONS.LIVE')
-                  : showPaused
-                    ? t('PIPELINES.CORRELATIONS.PAUSED')
-                    : null}
-              </span>
+              {/* Whether updates are arriving — only while there is something left
+                  to arrive. On a finished chain "Live" sat beside "Complete" and
+                  the two read as a contradiction. */}
+              {!graph.final && (
+                <span
+                  className="inline-flex items-center gap-1 text-xs text-text-secondary"
+                  data-testid={isLive ? 'correlation-live' : 'correlation-paused'}
+                  title={
+                    isLive ? t('PIPELINES.CORRELATIONS.LIVE') : t('PIPELINES.CORRELATIONS.PAUSED')
+                  }
+                >
+                  <Radio
+                    size={12}
+                    aria-hidden="true"
+                    className={isLive ? 'text-success' : 'text-text-secondary'}
+                  />
+                  {isLive
+                    ? t('PIPELINES.CORRELATIONS.LIVE')
+                    : showPaused
+                      ? t('PIPELINES.CORRELATIONS.PAUSED')
+                      : null}
+                </span>
+              )}
             </div>
             <p className="mt-1 truncate font-mono text-xs text-text-secondary">
               {t('PIPELINES.CORRELATIONS.ID', { correlationId: graph.correlationId })}
@@ -228,8 +251,14 @@ function Header({
               value={view}
               onChange={(value) => onViewChange(value as 'graph' | 'table')}
             >
-              <Segment value="graph">{t('PIPELINES.CORRELATIONS.VIEW_GRAPH')}</Segment>
-              <Segment value="table">{t('PIPELINES.CORRELATIONS.VIEW_TABLE')}</Segment>
+              {/* A segment has no padding of its own (callers size it), and with
+                  none the two labels ran together as "GraphTable". */}
+              <Segment value="graph" className="px-2.5 py-1 text-sm">
+                {t('PIPELINES.CORRELATIONS.VIEW_GRAPH')}
+              </Segment>
+              <Segment value="table" className="px-2.5 py-1 text-sm">
+                {t('PIPELINES.CORRELATIONS.VIEW_TABLE')}
+              </Segment>
             </SegmentedGroup>
             <Button
               size="sm"

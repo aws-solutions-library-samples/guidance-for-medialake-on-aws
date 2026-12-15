@@ -9,7 +9,7 @@
 import type { AssetInstance, CollectionInstance, WorkflowInstance, UserInstance } from '../types';
 import type {
   AssetStatusType,
-  CollectionVisibilityType,
+  CollectionAccessLevelType,
   Role,
   WorkflowStatusType,
 } from '../constants';
@@ -40,23 +40,20 @@ export function toAssetInstance(asset: {
 /**
  * Creates a CASL-compatible Collection instance from API response data.
  *
- * @param collection - Object with collection permission-relevant fields
+ * @param collection - The API collection (its `myPermission`) and the caller's tenant id
  * @returns CollectionInstance with `__typename: 'Collection'`
  */
 export function toCollectionInstance(collection: {
   id: string;
   tenantId: string;
-  ownerId: string;
-  visibility: string;
-  memberIds?: string[];
+  myPermission: { level: string; canDelete: boolean };
 }): CollectionInstance {
   return {
     __typename: 'Collection',
     id: collection.id,
     tenantId: collection.tenantId,
-    ownerId: collection.ownerId,
-    visibility: collection.visibility as CollectionVisibilityType,
-    memberIds: collection.memberIds,
+    myLevel: collection.myPermission.level as CollectionAccessLevelType,
+    canDelete: collection.myPermission.canDelete,
   };
 }
 

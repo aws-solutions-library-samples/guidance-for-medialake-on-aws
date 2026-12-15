@@ -37,6 +37,7 @@ SERVICES: dict[str, str] = {
     "cloudwatch": "cloudwatch",
     "s3": "s3",
     "service_quotas": "service-quotas",
+    "logs": "logs",
     "pricing": "pricing",
 }
 PRICING_REGION = "us-east-1"
@@ -93,6 +94,10 @@ class SageMakerClients:
     @property
     def s3(self) -> Any:
         return self._get("s3")
+
+    @property
+    def logs(self) -> Any:
+        return self._get("logs")
 
     @property
     def service_quotas(self) -> Any:

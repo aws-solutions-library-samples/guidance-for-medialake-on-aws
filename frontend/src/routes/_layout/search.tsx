@@ -53,6 +53,7 @@ import { transformSearchResultToCardData } from '@/features/assets/utils/transfo
 import { AssetShowcase } from '@/shared/components/assets';
 import { ResultsHeader } from '@/shared/components/assets/ResultsHeader';
 import { AppearanceDropdown, FieldsDropdown } from '@/shared/components/cards';
+import { CreateRuleFromSearchButton } from '@/features/collections/rules';
 import { RelevanceSlider } from '@/features/search/components';
 import {
   DEFAULT_RELEVANCE,
@@ -418,9 +419,7 @@ function SearchPage() {
     list can be shorter than the viewport, so it would either never fire (stalling a list
     that should grow) or fire forever against pages that add nothing.
   */
-  const canFetchMore = shouldFetchMore(results, relevance, Boolean(hasNextPage), {
-    ordered: relevanceGateActive,
-  });
+  const canFetchMore = shouldFetchMore(Boolean(hasNextPage));
 
   // Canonical search-hit projection (shared with the assets transform module). Only
   // reached on the asset-only path — a moment has none of the fields a card renders.
@@ -561,6 +560,7 @@ function SearchPage() {
                         facetRanges={filters.facetRanges ?? {}}
                         facetPresence={filters.facetPresence ?? {}}
                       />
+                      <CreateRuleFromSearchButton />
                       <FieldsDropdown />
                       <SearchSortMenu
                         sort={sort}

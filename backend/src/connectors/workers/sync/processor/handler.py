@@ -22,7 +22,14 @@ from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from botocore.exceptions import ClientError
-from infra import sync_failures
+from infra import sync_failures, sync_job_state
+
+try:
+    from domain.prefix_scope import matches_prefix_filter
+    from domain.sync_keys import manifest_base
+except ImportError:  # pragma: no cover - test path (backend/src root)
+    from connectors.domain.prefix_scope import matches_prefix_filter
+    from connectors.domain.sync_keys import manifest_base
 
 from shared_utilities.service_urls import ServicePaths, base_url_configured, service_url
 
@@ -35,9 +42,9 @@ SYNC_JOB_TABLE = os.environ.get("SYNC_JOB_TABLE", "")
 RELAY_QUEUE_URL = os.environ.get("RELAY_QUEUE_URL", "")
 
 #: The bucket the sync engine writes chunk files to. A chunk task naming any other
-#: bucket, or a key outside this job's ``sync-manifests/{connector}/{job}/chunks/``
+#: bucket, or a key outside this job's ``connector-sync/sync-manifests/{connector}/{job}/chunks/``
 #: prefix, is refused without being read.
-INFRASTRUCTURE_BUCKET = os.environ.get("INFRASTRUCTURE_BUCKET", "")
+REPORTS_BUCKET = os.environ.get("REPORTS_BUCKET", "")
 
 #: The sync work queue. In generated-manifest mode S3 Batch only puts each object
 #: here; this function's event source on the queue does the work, and that event
@@ -218,6 +225,7 @@ def _process_object(
         if unchanged:
             metrics.add_metric(name="SyncHistoryOnlyObjects", unit=MetricUnit.Count, value=1)
             return "history"
+        _add_bytes(version_stats, bucket_name, key, version_id, retry)
         metrics.add_metric(name="SyncModifiedObjects", unit=MetricUnit.Count, value=1)
         return "modified"
 
@@ -248,6 +256,7 @@ def _process_object(
             metrics.add_metric(
                 name="SyncHistoryVersionsImported", unit=MetricUnit.Count, value=len(history)
             )
+        _add_bytes(version_stats, bucket_name, key, version_id, retry)
         return "new"
 
     logger.warning(
@@ -257,6 +266,44 @@ def _process_object(
     if reasons is not None:
         reasons[key] = f"asset lookup returned {status}"
     return "error"
+
+
+def _add_bytes(
+    stats: dict[str, int], bucket: str, key: str, version_id: str | None, retry: bool
+) -> None:
+    """Add a relayed object's bytes to ``stats``.
+
+    shortcut: a retried object (``retry``) is not counted, because the retry path
+    does not write bytes; upgrade ``_update_retry_stats`` if retried bytes matter.
+    """
+    if not retry:
+        stats["bytes_processed"] = stats.get("bytes_processed", 0) + _object_size(
+            bucket, key, version_id
+        )
+
+
+def _object_size(bucket: str, key: str, version_id: str | None) -> int:
+    """Bytes of the object version a sync just handed to the relay; 0 when unknown.
+
+    The sync path carries only ``{key, versionId}``, so the size is read with the one
+    S3 permission the processor already has (``s3:ListBucketVersions``). Best-effort:
+    a failure counts 0 bytes and never fails the object.
+    """
+    try:
+        for page in s3_client.get_paginator("list_object_versions").paginate(
+            Bucket=bucket, Prefix=key
+        ):
+            for v in page.get("Versions", []):
+                if v.get("Key") != key:
+                    continue
+                if version_id and version_id != "null":
+                    if v.get("VersionId") == version_id:
+                        return int(v.get("Size") or 0)
+                elif v.get("IsLatest"):
+                    return int(v.get("Size") or 0)
+    except Exception as exc:  # noqa: BLE001 — bytes are best-effort
+        logger.warning("Could not read object size", extra={"key": key, "error": str(exc)})
+    return 0
 
 
 def _older_versions(
@@ -387,7 +434,7 @@ def _update_job_stats(
                 "stats.error_chunks = if_not_exists(stats.error_chunks, :zero) + :error_chunks, "
                 + "".join(
                     f"stats.{name} = if_not_exists(stats.{name}, :zero) + :{name}, "
-                    for name in VERSION_STATS
+                    for name in JOB_COUNTERS
                 )
                 + "last_updated = :now"
             ),
@@ -399,7 +446,7 @@ def _update_job_stats(
                 ":done": skipped + (errors if errors_processed else 0),
                 ":errors": errors,
                 ":error_chunks": error_chunks,
-                **{f":{name}": int((versions or {}).get(name, 0)) for name in VERSION_STATS},
+                **{f":{name}": int((versions or {}).get(name, 0)) for name in JOB_COUNTERS},
                 ":zero": 0,
                 ":now": datetime.now(UTC).isoformat(),
             },
@@ -410,6 +457,9 @@ def _update_job_stats(
 
 #: Per-job version counts; see :func:`_process_object`.
 VERSION_STATS = ("versions_imported", "versions_skipped", "versions_beyond_retention")
+#: Every per-job counter ``_update_job_stats`` adds: the version counts and the bytes
+#: of the objects relayed for ingest.
+JOB_COUNTERS = (*VERSION_STATS, "bytes_processed")
 
 
 def _bucket_from_arn(bucket_arn: str) -> str:
@@ -447,9 +497,9 @@ def _read_chunk(task: dict[str, Any], connector_id: str, job_id: str) -> list[di
 
     bucket = _task_bucket(task)
     chunk_key = unquote_plus(task.get("s3Key", ""))
-    expected_prefix = f"sync-manifests/{connector_id}/{job_id}/chunks/"
-    if not INFRASTRUCTURE_BUCKET or bucket != INFRASTRUCTURE_BUCKET:
-        raise _ChunkRefused(f"chunk bucket {bucket!r} is not the sync infrastructure bucket")
+    expected_prefix = f"{manifest_base(connector_id, job_id)}/chunks/"
+    if not REPORTS_BUCKET or bucket != REPORTS_BUCKET:
+        raise _ChunkRefused(f"chunk bucket {bucket!r} is not the reports bucket")
     if not connector_id or not job_id or not chunk_key.startswith(expected_prefix):
         raise _ChunkRefused(f"chunk {chunk_key!r} is outside {expected_prefix!r}")
     try:
@@ -470,6 +520,24 @@ def _read_chunk(task: dict[str, Any], connector_id: str, job_id: str) -> list[di
     return objs
 
 
+def _parse_filter(raw: Any) -> dict[str, Any] | None:
+    """The connector's ``{include, exclude}`` filter as the engine sent it, or None.
+
+    Unreadable text is no filter: the Worker still applies the real one, so a bad value
+    can only make the sync's skipped count less exact, never ingest the wrong objects.
+    """
+    if isinstance(raw, dict):
+        return raw or None
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        logger.warning("Unreadable prefixFilter argument; not applied in the sync")
+        return None
+    return parsed if isinstance(parsed, dict) and parsed else None
+
+
 def _run_objects(
     objs: list[dict[str, Any]],
     connector_id: str,
@@ -482,8 +550,13 @@ def _run_objects(
     max_versions: int = 0,
     reasons: dict[str, str] | None = None,
     retry: bool = False,
+    prefix_filter: dict[str, Any] | None = None,
 ) -> tuple[dict[str, int], list[str], dict[str, int]]:
     """Process each object, ``SYNC_CHUNK_CONCURRENCY`` at a time.
+
+    An object the connector's ``prefix_filter`` leaves out is counted ``skipped``
+    without a catalog lookup or a relay (the Worker would only skip it later, and the
+    sync would have counted it as created).
 
     Returns the outcome counts, the keys that ended in error (each error's reason in
     ``reasons``) and the version counts. One object's exception is counted
@@ -498,6 +571,8 @@ def _run_objects(
             # A folder placeholder. The engine's own listing never yielded these; a
             # Batch-generated manifest does, and registering one would make an
             # asset out of a folder.
+            return key, "skipped", stats
+        if not matches_prefix_filter(key, prefix_filter):
             return key, "skipped", stats
         try:
             outcome = _process_object(
@@ -654,7 +729,7 @@ def _consume_work_queue(event: dict[str, Any]) -> dict[str, Any]:
     was already retried) rather than returned to the queue, so the sync can complete;
     only a message that cannot be read goes back, and on to the DLQ.
     """
-    groups: dict[tuple[str, str, str, str, str, bool, bool, int], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str, str, str, str, bool, bool, int, str], list[dict[str, Any]]] = {}
     failures: list[dict[str, str]] = []
     for record in event.get("Records") or []:
         try:
@@ -668,6 +743,7 @@ def _consume_work_queue(event: dict[str, Any]) -> dict[str, Any]:
                 bool(body.get("retry")),
                 bool(body.get("importHistory")),
                 int(body.get("maxVersions") or 0),
+                body.get("prefixFilter") or "",
             )
             obj: dict[str, Any] = {"key": body["key"]}
             if body.get("versionId"):
@@ -688,8 +764,17 @@ def _consume_work_queue(event: dict[str, Any]) -> dict[str, Any]:
         retry,
         import_history,
         max_versions,
+        filter_text,
     ), objs in groups.items():
         keys = [o["key"] for o in objs]
+        if SYNC_JOB_TABLE and not sync_job_state.is_live(_job_table(), job_id):
+            # The sync was cancelled or its connector erased: ingest nothing for it.
+            logger.info(
+                "Dropping work of a sync that is gone or cancelled",
+                extra={"job_id": job_id, "connector_id": connector_id, "objects": len(keys)},
+            )
+            metrics.add_metric(name="SyncWorkDropped", unit=MetricUnit.Count, value=len(keys))
+            continue
         reasons: dict[str, str] = {}
         counts, failed, versions = _run_objects(
             objs,
@@ -702,6 +787,7 @@ def _consume_work_queue(event: dict[str, Any]) -> dict[str, Any]:
             max_versions=max_versions,
             reasons=reasons,
             retry=retry,
+            prefix_filter=_parse_filter(filter_text),
         )
         if retry:
             _settle_retries(job_id, keys, counts, failed, reasons)
@@ -781,6 +867,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
 
     import_history = str(user_args.get("importHistory", "")).lower() == "true"
     max_versions = int(user_args.get("maxVersions") or 0)
+    prefix_filter = _parse_filter(user_args.get("prefixFilter"))
     totals = {"new": 0, "modified": 0, "history": 0, "skipped": 0, "error": 0}
     version_counts: dict[str, int] = {}
     error_chunks = 0
@@ -812,8 +899,9 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
                 continue
         elif queued:
             key = unquote_plus(task.get("s3Key", ""))
-            if not key or key.endswith("/"):
-                # A folder placeholder: counted as skipped, never queued.
+            if not key or key.endswith("/") or not matches_prefix_filter(key, prefix_filter):
+                # A folder placeholder, or a key the connector's filter leaves out:
+                # counted as skipped, never queued.
                 totals["skipped"] += 1
                 results.append(
                     {"taskId": task_id, "resultCode": "Succeeded", "resultString": "skipped"}
@@ -859,6 +947,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
             import_history=import_history,
             max_versions=max_versions,
             reasons=reasons,
+            prefix_filter=prefix_filter,
         )
         _record_failures(job_id, {k: reasons.get(k, "unknown") for k in failed})
         for k, v in counts.items():

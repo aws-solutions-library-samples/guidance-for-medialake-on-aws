@@ -1,0 +1,253 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "production-location",
+  "scope": "platform",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "description"
+    ],
+    "badgeBindings": [
+      "locationType",
+      "country"
+    ],
+    "keyArt": true,
+    "aspect": "16:10",
+    "breadcrumb": true
+  },
+  "groups": [
+    {
+      "id": "story",
+      "label": "Stands in for",
+      "chipLabel": "Story"
+    },
+    {
+      "id": "shooting",
+      "label": "Shot here",
+      "chipLabel": "Shooting"
+    },
+    {
+      "id": "details",
+      "label": "Production details",
+      "chipLabel": "Details"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "map",
+      "component": "map",
+      "label": "Map & coordinates",
+      "placement": {
+        "group": "details"
+      },
+      "bindings": {
+        "fields": [
+          "coordinates",
+          "address",
+          "timezone"
+        ]
+      }
+    },
+    {
+      "id": "stands-in-for",
+      "component": "relationship-list",
+      "label": "Stands in for",
+      "placement": {
+        "group": "story",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "narrative-location"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "depictionScope",
+          "startDate",
+          "endDate",
+          "description"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "stood-in-over-time",
+      "component": "timeline",
+      "label": "When it stood in",
+      "placement": {
+        "group": "story",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "counterpartTypes": [
+          "narrative-location"
+        ],
+        "edgeFields": [
+          "depictionScope",
+          "startDate",
+          "endDate"
+        ],
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "production-scenes",
+      "component": "relationship-list",
+      "label": "Production scenes",
+      "placement": {
+        "group": "shooting",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-location",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "production-scene"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "note"
+        ],
+        "pageSize": 50,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "story-scenes",
+      "component": "relationship-list",
+      "label": "Story scenes shot here",
+      "placement": {
+        "group": "shooting",
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-location",
+        "via": {
+          "relationshipType": "represents",
+          "direction": "outgoing"
+        },
+        "renderer": "list",
+        "counterpartTypes": [
+          "narrative-scene"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 50,
+        "previewSize": 8
+      }
+    },
+    {
+      "id": "shoot-days",
+      "component": "relationship-list",
+      "label": "Shoot days",
+      "placement": {
+        "group": "shooting",
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-location",
+        "via": {
+          "relationshipType": "scheduled-on",
+          "direction": "outgoing"
+        },
+        "renderer": "list",
+        "counterpartTypes": [
+          "shoot-day"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 50,
+        "previewSize": 8
+      }
+    },
+    {
+      "id": "sets-built-here",
+      "component": "relationship-list",
+      "label": "Sets built here",
+      "placement": {
+        "group": "shooting",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "built-at",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "production-set"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "production-details",
+      "component": "field-group",
+      "label": "Production details",
+      "placement": {
+        "group": "details",
+        "span": 2
+      },
+      "bindings": {
+        "fields": [
+          "locationType",
+          "contact",
+          "permits",
+          "availability",
+          "accessNotes"
+        ]
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets",
+        "span": 2
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "group": "assets",
+        "span": 2
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

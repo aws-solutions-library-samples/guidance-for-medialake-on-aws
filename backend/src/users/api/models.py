@@ -10,7 +10,7 @@ All models use Pydantic v2 for validation and serialization.
 import re
 from typing import Annotated
 
-from pydantic import Field, StringConstraints, field_validator, model_validator
+from pydantic import ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from shared_utilities.membership_types import MemberRole
 from shared_utilities.models import BaseRequest
@@ -33,7 +33,29 @@ UserId = Annotated[
 # =============================================================================
 
 
-class CreateUserRequest(BaseRequest):
+class _CamelCaseRequest(BaseRequest):
+    """A request body that takes the documented camelCase names only.
+
+    ``BaseRequest`` also accepts the Python field names (``populate_by_name``), so
+    this API took ``given_name`` as well as ``givenName`` while the tenants API took
+    only ``givenName``. One spelling per field, the one every response and the
+    frontend already use: a snake_case key is now an unknown field (400).
+    """
+
+    # Pydantic 2.11+ turns ``populate_by_name`` into ``validate_by_name``, so the
+    # by-name switch is the one to turn off; aliases stay the way in.
+    model_config = ConfigDict(
+        **{
+            k: v
+            for k, v in BaseRequest.model_config.items()
+            if k not in ("populate_by_name", "validate_by_name", "validate_by_alias")
+        },
+        validate_by_name=False,
+        validate_by_alias=True,
+    )
+
+
+class CreateUserRequest(_CamelCaseRequest):
     """Request model for creating a user.
 
     ``tenant_id`` is optional: when absent (or blank) the route defaults to the
@@ -74,7 +96,7 @@ class CreateUserRequest(BaseRequest):
         return v or None
 
 
-class UpdateUserRequest(BaseRequest):
+class UpdateUserRequest(_CamelCaseRequest):
     """Request model for updating user attributes."""
 
     given_name: str | None = Field(default=None, max_length=100)

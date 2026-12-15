@@ -77,6 +77,8 @@ Usage:
 
 from __future__ import annotations
 
+import logging
+import random
 import re
 import time
 from decimal import Decimal
@@ -112,6 +114,17 @@ _TYPE = re.compile(
     r"varchar\(\s*\d{1,5}\s*\)|map\(varchar,\s*varchar\)|array\(varchar\))$",
     re.IGNORECASE,
 )
+
+logger = logging.getLogger(__name__)
+
+#: Athena's failure reason when two writers commit to one Iceberg table at once (two tenant
+#: erasures, or an erasure and the archiver). The loser fails and a retry succeeds.
+_COMMIT_CONFLICT = "ICEBERG_COMMIT_ERROR"
+#: Attempts per statement (one try plus retries), and the backoff between them: full jitter
+#: over ``min(cap, base * 2**retry)`` seconds. Bounded so the invocation keeps its time.
+COMMIT_ATTEMPTS = 10  # four erasures at once exhausted 5 on dev20
+COMMIT_BACKOFF_BASE_S = 2.0
+COMMIT_BACKOFF_CAP_S = 15.0
 
 _TERMINAL_STATES = frozenset({"SUCCEEDED", "FAILED", "CANCELLED"})
 
@@ -445,22 +458,33 @@ class AthenaIcebergColdStore:
         literal = sql_string_literal(str(value), "retention bound")
         self._execute(f'DELETE FROM {qualified} WHERE "{column}" < {literal}')
 
-    def delete_where(self, *, column: str, value: str) -> None:
+    def delete_where(
+        self, *, column: str, value: str, keep: tuple[str, tuple[str, ...]] | None = None
+    ) -> None:
         """Delete every row whose ``column`` equals ``value`` (a tenant's rows).
 
-        Same guards as :meth:`delete_before`: ``column`` must be a declared column
-        and is validated as an identifier; ``value`` goes through
+        ``keep=(column, values)`` spares the rows whose ``column`` is one of ``values``
+        (the audit service keeps a tenant's erasure events as proof of the wipe).
+
+        Same guards as :meth:`delete_before`: every column must be a declared column
+        and is validated as an identifier; every value goes through
         :func:`sql_string_literal`. Idempotent: deleting nothing is a no-op.
         """
-        if column not in self._column_types:
-            raise ValueError(
-                f"cannot delete on {column!r}: it is not a declared column, and an "
-                "identifier cannot be parameterised so it must be one we know"
-            )
-        validate_sql_identifier(column, "column")
+        names = (column, *((keep[0],) if keep else ()))
+        for name in names:
+            if name not in self._column_types:
+                raise ValueError(
+                    f"cannot delete on {name!r}: it is not a declared column, and an "
+                    "identifier cannot be parameterised so it must be one we know"
+                )
+            validate_sql_identifier(name, "column")
         qualified = f'"{self._catalog}"."{self._database}"."{self._table}"'
         literal = sql_string_literal(str(value), "delete value")
-        self._execute(f'DELETE FROM {qualified} WHERE "{column}" = {literal}')
+        sql = f'DELETE FROM {qualified} WHERE "{column}" = {literal}'
+        if keep:
+            kept = ", ".join(sql_string_literal(str(v), "kept value") for v in keep[1])
+            sql += f' AND "{keep[0]}" NOT IN ({kept})'
+        self._execute(sql)
 
     def select(
         self,
@@ -611,6 +635,28 @@ class AthenaIcebergColdStore:
         return "\n".join(clauses)
 
     def _execute(self, sql: str) -> None:
+        """Run one statement; an Iceberg commit conflict is retried with backoff and jitter.
+
+        Each retry logs a WARNING; only the exhausted retries raise (the caller logs the
+        ERROR). Every other failure raises at once, as before. A repeated MERGE or DELETE
+        is idempotent, so a retry cannot duplicate or lose a row.
+        """
+        for attempt in range(1, COMMIT_ATTEMPTS + 1):
+            try:
+                return self._execute_once(sql)
+            except ColdStoreError as exc:
+                if _COMMIT_CONFLICT not in str(exc) or attempt == COMMIT_ATTEMPTS:
+                    raise
+                delay = random.uniform(
+                    0, min(COMMIT_BACKOFF_CAP_S, COMMIT_BACKOFF_BASE_S * 2 ** (attempt - 1))
+                )
+                logger.warning(
+                    "Iceberg commit conflict; retrying",
+                    extra={"attempt": attempt, "max_attempts": COMMIT_ATTEMPTS, "delay_s": delay},
+                )
+                time.sleep(delay)
+
+    def _execute_once(self, sql: str) -> None:
         client = self._athena()
         try:
             started = client.start_query_execution(

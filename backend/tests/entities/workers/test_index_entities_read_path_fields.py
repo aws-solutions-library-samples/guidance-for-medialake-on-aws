@@ -50,22 +50,22 @@ def _indexed_body(client: MagicMock) -> dict:
 
 class TestTheReadPathFields:
     def test_doc_id_is_written_into_the_body_not_only_used_as_the_id(self, client):
-        gw.index_entity(_doc())
+        gw.index_entity(_doc(), doc_seq=1)
         body = _indexed_body(client)
         assert body["doc_id"] == "tnt_0123456789abcdef:entity-abc"
         # And still the _id, so a re-index replaces rather than duplicates.
         assert client.index.call_args.kwargs["id"] == "tnt_0123456789abcdef:entity-abc"
 
     def test_document_kind_is_written(self, client):
-        gw.index_entity(_doc())
+        gw.index_entity(_doc(), doc_seq=1)
         assert _indexed_body(client)["document_kind"] == "entity"
 
     def test_no_latest_version_flag_is_written(self, client):
-        gw.index_entity(_doc())
+        gw.index_entity(_doc(), doc_seq=1)
         assert "is_latest_version" not in _indexed_body(client)
 
     def test_the_original_document_survives_untouched(self, client):
-        gw.index_entity(_doc())
+        gw.index_entity(_doc(), doc_seq=1)
         body = _indexed_body(client)
         assert body["name"] == "Ingrid Solveig"
         assert body["aliases"] == ["Solveig"]

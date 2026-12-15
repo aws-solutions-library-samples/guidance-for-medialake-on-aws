@@ -35,7 +35,7 @@ ScopeToken = Annotated[
 class ConnectionExpectationsRequest(BaseRequest):
     """What the credential must be able to do; every field optional."""
 
-    purpose: Literal["read", "write", "webhook"] | None = None
+    purpose: Literal["read", "write", "webhook", "webhook_signing"] | None = None
     required_scopes: list[ScopeToken] = Field(default_factory=list, max_length=20)
     same_endpoint_as: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
 

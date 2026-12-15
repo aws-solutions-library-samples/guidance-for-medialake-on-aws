@@ -20,7 +20,9 @@ set -euo pipefail
 ARCHITECTURE="${ARCHITECTURE:-arm64}"
 PYTHON_VERSION="${PYTHON_VERSION:-3.13}"
 OUTPUT_DIR="${OUTPUT_DIR:-/tmp/connector-layer}"
-FFMPEG_VERSION="7.1"
+# Pin the ffprobe MAJOR version only. Minor and patch releases are accepted, a new
+# major (changed output or flags) fails the build instead of reaching the Lambda.
+FFMPEG_MAJOR="7"
 
 echo "=== Building consolidated connector layer for ${ARCHITECTURE} ==="
 
@@ -68,14 +70,23 @@ if curl -fsSL --retry 3 --retry-delay 5 --retry-connrefused \
    && [ -s /tmp/ffmpeg-static.tar.xz ] \
    && tar -tf /tmp/ffmpeg-static.tar.xz >/dev/null 2>&1; then
   echo "Extracting ffprobe binary..."
+  # The archive's top directory is ffmpeg-<version>-<arch>-static.
+  # sed, not head: head exits after one line, tar then dies of SIGPIPE, and
+  # pipefail ends the script with status 141. sed reads the whole listing.
+  archive_top=$(tar -tf /tmp/ffmpeg-static.tar.xz | sed -n 1p)
+  archive_major=$(echo "$archive_top" | sed -n 's/^ffmpeg-\([0-9]*\)\..*/\1/p')
+  if [ "$archive_major" != "$FFMPEG_MAJOR" ]; then
+    echo "ERROR: primary archive is ffmpeg major '${archive_major:-unknown}' ($archive_top); this layer pins major ${FFMPEG_MAJOR}"
+    exit 1
+  fi
   tar -xf /tmp/ffmpeg-static.tar.xz -C /tmp/
-  FFPROBE_BIN=$(find /tmp -name ffprobe -type f 2>/dev/null | head -1)
+  FFPROBE_BIN=$(find /tmp -name ffprobe -type f 2>/dev/null | sed -n 1p)
   if [ -n "$FFPROBE_BIN" ]; then
     cp "$FFPROBE_BIN" "$FFPROBE_OUT"
     download_ok="primary"
   else
     echo "WARNING: ffprobe not found in archive; contents were:"
-    tar -tf /tmp/ffmpeg-static.tar.xz | head -20
+    tar -tf /tmp/ffmpeg-static.tar.xz | sed -n 1,20p
   fi
   rm -f /tmp/ffmpeg-static.tar.xz
 else
@@ -101,6 +112,13 @@ if [ ! -s "$FFPROBE_OUT" ]; then
   exit 1
 fi
 chmod +x "$FFPROBE_OUT"
+# Enforce the major pin on the binary itself (also covers the floating fallback).
+ffprobe_banner=$("$FFPROBE_OUT" -version 2>/dev/null | head -1 || true)
+ffprobe_major=$(echo "$ffprobe_banner" | sed -n 's/^ffprobe version [^0-9]*\([0-9]*\)\..*/\1/p')
+if [ "$ffprobe_major" != "$FFMPEG_MAJOR" ]; then
+  echo "ERROR: ffprobe major '${ffprobe_major:-unknown}' ($ffprobe_banner) does not match pinned major ${FFMPEG_MAJOR}"
+  exit 1
+fi
 echo "ffprobe obtained via: $download_ok"
 
 echo "ffprobe binary size: $(stat -f%z "$OUTPUT_DIR/bin/ffprobe" 2>/dev/null || stat -c%s "$OUTPUT_DIR/bin/ffprobe") bytes"

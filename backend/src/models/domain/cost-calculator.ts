@@ -99,6 +99,27 @@ export interface CostOptions {
 }
 
 /**
+ * Sum USD amounts without float drift: 0.1 + 0.2 must be 0.3, not
+ * 0.30000000000000004, and a long run of small attempts must not creep.
+ *
+ * Neumaier compensated summation keeps the low-order bits each addition drops, and
+ * the total is then rounded to 1e-12 USD (a trillionth of a dollar), far below any
+ * rate this module prices, so the rounding only removes representation noise.
+ * The output stays a plain number, as before.
+ */
+export function sumMoney(amounts: number[]): number {
+    let sum = 0;
+    let compensation = 0;
+    for (const x of amounts) {
+        const t = sum + x;
+        compensation += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum;
+        sum = t;
+    }
+    if (!Number.isFinite(sum)) return sum;
+    return Math.round((sum + compensation) * 1e12) / 1e12;
+}
+
+/**
  * Calculate the cost of a single invocation attempt.
  *
  * @param model - The resolved model with pricing metadata
@@ -171,7 +192,7 @@ export function calculateCost(
     const appliedRates: Partial<Record<UsageUnit, number>> = {};
     const unpriced: UsageUnit[] = [];
     const informational: UsageUnit[] = [];
-    let totalCost = 0;
+    const terms: number[] = [];
 
     // Expected units are priced even at a measured zero, so a missing rate on a
     // unit the invocation genuinely billed on is caught rather than skipped.
@@ -193,7 +214,7 @@ export function calculateCost(
             continue;
         }
         appliedRates[unit] = rate;
-        totalCost += costForUnit(unit, usage[unit] ?? 0, rate);
+        terms.push(costForUnit(unit, usage[unit] ?? 0, rate));
     }
 
     if (unpriced.length > 0) {
@@ -210,7 +231,7 @@ export function calculateCost(
     }
 
     return {
-        totalCost,
+        totalCost: sumMoney(terms),
         currency,
         appliedRates,
         // Measured, recorded, and not charged because this model does not bill on
@@ -261,7 +282,7 @@ export function accumulateCosts(costs: CostResult[]): CostResult {
         };
     }
 
-    const totalCost = costs.reduce((sum, c) => sum + (c.totalCost as number), 0);
+    const totalCost = sumMoney(costs.map((c) => c.totalCost as number));
 
     // All attempts ran against the same model under the same conditions, so the
     // rate snapshot is shared.

@@ -34,6 +34,7 @@ __all__ = [
     "IntegrationLookupError",
     "IntegrationLookupUnavailable",
     "IntegrationTestOutcome",
+    "integration_secret_arn",
     "lookup_integration",
     "test_integration",
 ]
@@ -57,8 +58,8 @@ class IntegrationLookupUnavailable(Exception):
     """The integrations service did not answer; nothing can be decided."""
 
 
-def lookup_integration(tenant_id: str, integration_id: str) -> IntegrationFit:
-    """Resolve ``integration_id`` for ``tenant_id`` to its provider, auth method and type."""
+def _resolve(tenant_id: str, integration_id: str) -> dict[str, Any]:
+    """The integrations service's resolve answer (``data``) for an integration."""
     if not base_url_configured():
         raise IntegrationLookupUnavailable("the platform API base URL is not configured")
     from botocore.awsrequest import AWSRequest
@@ -98,11 +99,32 @@ def lookup_integration(tenant_id: str, integration_id: str) -> IntegrationFit:
     data = body.get("data") if isinstance(body, dict) else None
     if not isinstance(data, dict):
         raise IntegrationLookupUnavailable("malformed resolve response")
+    return data
+
+
+def lookup_integration(tenant_id: str, integration_id: str) -> IntegrationFit:
+    """Resolve ``integration_id`` for ``tenant_id`` to its provider, auth method and type."""
+    data = _resolve(tenant_id, integration_id)
     return IntegrationFit(
         provider=_text(data.get("provider")),
         auth_method=_text(data.get("authMethod") or data.get("auth_method")),
         integration_type=_text(data.get("type")),
     )
+
+
+def integration_secret_arn(tenant_id: str, integration_id: str) -> str:
+    """The ARN of the secret an integration keeps its credential in.
+
+    An endpoint whose sender signs with keys that live on an integration names that secret
+    (the webhooks service reads the keys from it; this service never does). The resolve
+    answer carries the ARN, not a value. Raises :class:`IntegrationLookupError` for a
+    missing or inactive integration and :class:`IntegrationLookupUnavailable` for an answer
+    without one.
+    """
+    arn = _text(_resolve(tenant_id, integration_id).get("secretArn"))
+    if arn is None:
+        raise IntegrationLookupUnavailable("the resolve answer names no secret")
+    return arn
 
 
 def _text(value: object) -> str | None:

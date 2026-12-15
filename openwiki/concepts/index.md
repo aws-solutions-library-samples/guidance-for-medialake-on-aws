@@ -10,6 +10,14 @@
 * [geoPoint Field Type (Observed Contract)](geo-point-field-type.md) - The geoPoint schema field type, its latitude/longitude contract, and its frontend rendering support.
 * [Infrastructure Architecture (Observed CDK Graph)](infrastructure-architecture.md) - CDK stack hierarchy, Lambda factory profiles, SSM contracts, FGAC roles, naming, and deployment gates.
 * [Metadata Versioning and Projection (Observed)](metadata-versioning.md) - Verified routes include metadata read/write, namespace versions, diff, promote and rollback.
+* [Network connectivity matrix](network/connectivity-matrix.md) - Every network path in the platform with its source, destination, protocol, port, route and the control that allows it.
+* [Existing VPC mode](network/existing-vpc.md) - What changes when Media Lake deploys into a customer VPC, the deploy-time network checks and the egress the customer network must allow.
+* [Internet egress](network/internet-egress.md) - What still needs internet access from the VPC when every VPC endpoint is turned on, and what removing that need would take.
+* [Network overview](network/overview.md) - How Media Lake is wired at the network level, with an index of the VPC, security group, port and traffic flow pages.
+* [Network review notes](network/review-notes.md) - Network questions raised in a deployment review, each traced to its cause in code.
+* [Security groups and ports](network/security-groups-and-ports.md) - Every security group, its inbound and outbound rules, and every port in use.
+* [Network traffic flows](network/traffic-flows.md) - One diagram per network flow, with the protocol and port on every arrow.
+* [VPC and subnets](network/vpc-and-subnets.md) - The VPC, its subnets, route tables, gateways and VPC endpoints, and what runs in each subnet tier.
 * [Node Middleware Multi-Runtime Contract (Observed)](node-middleware.md) - Media Lake pipeline nodes run through Python or JavaScript middleware packages.
 * [Persistence and Projection Planes (Observed)](persistence-projection-planes.md) - Domain CDK constructs create multiple DynamoDB tables, not one universal single-table model.
 * [Pipeline Replay, Reuse and Playback (Observed)](pipeline-replay-playback.md) - Digest-based step reuse, replay pointers, playback records, and cross-pipeline artifact reuse.

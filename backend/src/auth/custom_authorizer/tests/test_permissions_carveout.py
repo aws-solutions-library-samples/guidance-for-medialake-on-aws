@@ -103,7 +103,7 @@ class TestVerticalActionWildcard:
 
     def test_star_read_grants_resource_read(self):
         assert permission_granted({"*:read"}, "assets:read") is True
-        assert permission_granted({"*:read"}, "collections.members:read") is True
+        assert permission_granted({"*:read"}, "collections.items:read") is True
 
     def test_star_read_does_not_grant_other_actions(self):
         assert permission_granted({"*:read"}, "assets:create") is False

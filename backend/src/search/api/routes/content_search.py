@@ -126,6 +126,7 @@ from domain.result_set import (
 )
 from handler import app, tracer
 from infra import (
+    collection_access_gateway,
     diagnostics,
     intent_router_gateway,
     profile_store,
@@ -270,7 +271,26 @@ def _body_mapping(raw: object, *, name: str) -> dict:
 
 #: The only keys ``filters`` may carry. Anything else is a request this contract does not
 #: speak, refused rather than reinterpreted (4).
-_FILTER_KEYS: tuple[str, ...] = ("values", "ranges", "presence", "entities")
+_FILTER_KEYS: tuple[str, ...] = ("values", "ranges", "presence", "entities", "collectionId")
+
+#: Longest collection id the filter accepts. Ids are minted by Collections and are short;
+#: the bound keeps a hostile value out of the query body and the cache key.
+_COLLECTION_ID_MAX = 128
+
+
+def _collection_id(raw: object) -> str | None:
+    """Validate ``filters.collectionId``: one collection id, or ``None`` when absent.
+
+    A string, not a list: the filter answers "what is in this collection", and one
+    request names one collection. Anything else is a 400 the caller can fix.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > _COLLECTION_ID_MAX:
+        raise ValidationError(
+            f"filters.collectionId must be a collection id of 1 to {_COLLECTION_ID_MAX} characters"
+        )
+    return raw.strip()
 
 
 def _split_filters(raw: dict) -> tuple[dict, dict, dict]:
@@ -949,12 +969,32 @@ def _channels_unavailable(exc: AllChannelsUnavailable):
     )
 
 
+def _pin_collection(body: object, collection_id: str) -> dict:
+    """The body of ``POST /search/collections/<id>``: the path's collection as the filter."""
+    pinned = dict(_body_mapping(body, name="body"))
+    filters = dict(_body_mapping(pinned.get("filters"), name="filters"))
+    named = filters.get("collectionId")
+    if named is not None and named != collection_id:
+        raise ValidationError("filters.collectionId must match the collection in the path")
+    filters["collectionId"] = collection_id
+    pinned["filters"] = filters
+    return pinned
+
+
 @app.post("/search")
+@app.post("/search/collections/<collection_id>")
 @tracer.capture_method
-def content_search():
-    """Execute one profile-resolved search over every kind the profile targets."""
+def content_search(collection_id: str | None = None):
+    """Execute one profile-resolved search over every kind the profile targets.
+
+    ``POST /search/collections/<collection_id>`` is the same search limited to one collection
+    (the Gateway's ``search_collection`` tool): the id from the path becomes
+    ``filters.collectionId``, and a body that names another collection is a 400.
+    """
     ctx = get_current_context()
     body = app.current_event.json_body or {}
+    if collection_id is not None:
+        body = _pin_collection(body, collection_id)
     # Wall time per phase, reported as `searchPlan.timings` and in one log line.
     timings = PhaseTimings()
 
@@ -1073,6 +1113,14 @@ def content_search():
     # disagree with another about what the caller asked for.
     facet_selections, facet_ranges, facet_presence = _split_filters(filters)
     _validate_presence_modes(facet_presence)
+    # `filters.collectionId`: members of one collection, an exact match on `collection_ids` that
+    # every channel compiles (assets, moments and entities all carry it).
+    collection_id = _collection_id(filters.get("collectionId"))
+    # Whether the caller may read that collection, asked of Collections once per request (see
+    # `infra.collection_access_gateway`). A collection they cannot read matches nothing.
+    collection_readable = (
+        collection_access_gateway.readability_for(ctx)(collection_id) if collection_id else None
+    )
     # `filters.entities` is its own member, NOT folded into facet values by the client
     # (2): the profile decides what a selection does to media
     # (`entities.assetCombination`) and at which depth (`entities.linkDepth`), so the server
@@ -1209,6 +1257,12 @@ def content_search():
                     ),
                     facet_ranges=facet_ranges,
                     facet_presence=facet_presence,
+                    collection_id=collection_id,
+                    # The caller's readable-collection check, answered once above. See
+                    # `query_builder._collection_filter`.
+                    collection_readable=(
+                        None if collection_readable is None else lambda _id: collection_readable
+                    ),
                     # RELEVANCE under `post_fusion_order`, not the requested key. The
                     # channels must be ranked comparably for fusion to mean anything; the
                     # requested field is applied to the fused window afterwards.
@@ -1315,7 +1369,9 @@ def content_search():
             if clauses:
                 provider_constraints = tuple(clauses)
                 break
-        if not provider_constraints and (facet_selections or facet_ranges or facet_presence):
+        if not provider_constraints and (
+            facet_selections or facet_ranges or facet_presence or collection_id
+        ):
             # Said out loud rather than filtered on a best effort. A provider-backed profile
             # with no lexical lane on the provider's projection has nothing to intersect
             # against, so a selected facet cannot narrow the rows — and a filter that
@@ -1465,6 +1521,10 @@ def content_search():
             "values": facet_selections,
             "ranges": facet_ranges,
             "presence": facet_presence,
+            "collectionId": collection_id or "",
+            # A caller who may not read the collection gets an empty ordering; keyed apart so
+            # one caller's cursor never pages through an ordering materialized for another.
+            **({"collectionReadable": collection_readable} if collection_id else {}),
             # The NORMALIZED selection plus how this profile applies it: the same ids under
             # `none` and under `and` are two different orderings.
             "entities": (
@@ -2871,7 +2931,14 @@ def search_capabilities():
                 for b in runnable.facets
             ],
             "sorts": [
-                {"fieldId": b.field_id, "defaultOrder": b.default_order} for b in runnable.sorts
+                # The bound field's name, like facets: a minted id must never reach the
+                # sort menu as "Fld system asset video duration".
+                {
+                    "fieldId": b.field_id,
+                    "defaultOrder": b.default_order,
+                    "label": _label(b.field_id),
+                }
+                for b in runnable.sorts
             ],
             "inlineCommands": [c.as_dict() for c in runnable.inline_commands],
             "suggestFieldIds": list(runnable.suggest_field_ids),

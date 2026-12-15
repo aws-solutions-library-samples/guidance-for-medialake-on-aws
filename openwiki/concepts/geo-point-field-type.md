@@ -96,8 +96,9 @@ The compiler does not set `additionalProperties: false`. OpenSearch mapping gene
 ## Frontend consumption
 
 The entity view renderer's `geoPointOf()` checks capability classification, resolves an object
-value and accepts only `lat`/`lon`. It also retains a separate legacy metadata fallback for
-`latitude|lat` plus `longitude|lon|lng`.
+value and accepts only `lat`/`lon`. A `map` section has two point sources: the page entity's own
+geo-typed bound fields, which give the anchor pin, and, when the section carries a
+`relationshipProfile`, each related row's projected `counterpart.geo`, which gives the numbered pins.
 
 ## Verified limitations
 
@@ -109,6 +110,22 @@ value and accepts only `lat`/`lon`. It also retains a separate legacy metadata f
   requires both `lat` and `lon`.
 
 These limitations are current code behavior, not roadmap commitments.
+
+An entity cannot carry a list of points. Several places are modelled as several entities joined by
+relationships.
+
+## Plotting related entities: the `geo_field` display role
+
+An entity type's presentation can name its `geoPoint` field as the `geo_field` display role. The seeded
+`location` and `production-location` name `coordinates`, and publish checks that the named field is a
+`geoPoint`. The entities read-plane projector copies that point into every relationship document's
+counterpart display block as `geo` with `lat` and `lon` (`build_entity_display` in
+`entities/domain/read_plane.py`). Only `lat` and `lon` are read, within WGS-84 bounds, and the value is
+omitted when invalid. The section route returns it as `counterpart.geo`.
+
+A `map` section bound to a relationship plots one pin per counterpart that has a point. This is how a
+`narrative-location` page maps its shooting locations without a coordinate of its own. Rule
+`ENTITYVIEW-046` refuses a relationship-sourced map whose far side has no type that declares the role.
 
 ## Related
 

@@ -19,6 +19,9 @@ sources:
 - id: fanout
   title: backend/src/websocket_transport/transport/fanout.py
   resource: ../../../backend/src/websocket_transport/transport/fanout.py
+- id: access-revocation
+  title: backend/src/websocket_transport/ws/access_revocation.py
+  resource: ../../../backend/src/websocket_transport/ws/access_revocation.py
 - id: websocket-transport-stack
   title: infra/stacks/websocket_transport_stack.py
   resource: ../../../infra/stacks/websocket_transport_stack.py
@@ -28,11 +31,11 @@ sources:
 
 ## Overview
 
-The service emits no events. It consumes one event, `RealtimePublishRequested`, which any service
-publishes through `publish_realtime` in `shared_utilities.events`. The event has no schema in
-`contracts/events/` and no entry in `contracts/consumers.json`; this page and the envelope parser
-in `transport/envelope.py` define it. The event carries no examples, because its payload is
-defined by each publishing service.
+The service emits no events. It consumes two. `RealtimePublishRequested`, which any service
+publishes through `publish_realtime` in `shared_utilities.events`, has no schema in
+`contracts/events/`; this page and the envelope parser in `transport/envelope.py` define it. It
+carries no examples, because its payload is defined by each publishing service.
+`CollectionAccessChanged` is described [below](#consumed-event-collectionaccesschanged).
 
 ## Consumed event: `RealtimePublishRequested`
 
@@ -101,6 +104,23 @@ subscriptions whose connection is gone.
 - **Direct invocation.** An event passed to the function without `Records` is treated as one
   EventBridge event. A delivery failure then raises, so the invoker retries.
 
+## Consumed event: `CollectionAccessChanged`
+
+An EventBridge rule on the central bus matches source `media-lake.collections` and detail type
+`CollectionAccessChanged` and sends the events to the `websocket-access-revocation` queue, which
+has its own dead-letter queue and alarms. The access-revocation function reads the event's
+`tenant_id`, `collection_id`, `version`, `pathVersion`, `status`, `owner`, `parent_id`, `path`,
+`inherit` and `grants` (schema `contracts/events/collection-access-changed.schema.json`, registered
+as `websocket-collection-realtime` in `contracts/consumers.json`) and removes the subscriptions of
+the connections on `collections:collection:{collection_id}` whose user cannot read it any more. See
+[Dropping a subscription when access falls](overview.md#dropping-a-subscription-when-access-falls).
+The function emits no event and posts no frame to the connection it drops.
+
+Records are handled one at a time. A malformed record, an ancestor row that is not projected yet
+and a storage error are reported in `batchItemFailures`, redelivered and then dead-lettered.
+Dropping a subscription is idempotent, so a replay is harmless. The function writes the metrics
+`SubscriptionsDroppedOnRevocation`, `AccessRevocationMalformed` and `AccessRevocationFailed`.
+
 ## Producers
 
 | Source domain | Channels |
@@ -109,7 +129,7 @@ subscriptions whose connection is gone.
 | Pipelines | `executions:execution:{id}`, `executions:pipeline:{id}`, `executions:asset:{id}`, `executions:tenant:{tenantId}` and, when present, `executions:rungroup:{id}` and `executions:correlation:{id}` |
 | Collections | `collections:collection:{id}`, `collections:tenant:{tenantId}` |
 | Dashboard | `dashboard:user:{userId}` |
-| Connectors | `connectors:tenant:{tenantId}` |
+| Connectors | `connectors:tenant:{tenantId}`: frames `connector.queue_stats` and `connector.provisioning` |
 | Comments (shared utilities) | `comments:{owner kind}:{owner id}`, for example `comments:asset:{assetId}`. The deployed subscription check denies every `comments:asset:{id}` subscription, so no client receives these frames. |
 
 Subscription rules for each channel domain are in [overview](overview.md#subscription-authorization).

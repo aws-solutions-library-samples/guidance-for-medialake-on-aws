@@ -150,11 +150,11 @@ The activity document derives its fields from the detail:
 
 | Field | Source |
 |---|---|
-| `actor_id` | The first present of `performed_by`, `actor_id` and the `created_by`, `updated_by`, `deleted_by`, `added_by`, `removed_by`, `restored_by`, `replaced_by`, `enabled_by`, `disabled_by`, `initiated_by`, `cancelled_by` and `user_id` keys; `system` when none is present. |
+| `actor_id` | The first present of `performed_by`, `actor_id` and the `created_by`, `updated_by`, `deleted_by`, `added_by`, `removed_by`, `restored_by`, `granted_by`, `revoked_by`, `replaced_by`, `enabled_by`, `disabled_by`, `initiated_by`, `cancelled_by` and `user_id` keys; `system` when none is present. |
 | `actor_type` | `detail.actor_type`; `user` by default. |
-| `action_type` | The trailing word of the detail type (`Created`, `Updated`, `Failed` and similar), lower-cased; `updated` when no known suffix matches. |
-| `resource_id` | The first present of `resource_id`, `asset_id`, `collection_id`, `team_id`, `pipeline_id`, `connector_id`, `index_id`, `user_id` and `id`; empty when none is present. |
-| `resource_type` | Mapped from the source, for example `media-lake.assets` to `asset`; `unknown` for an unmapped source. |
+| `action_type` | The trailing word of the detail type (`Created`, `Updated`, `Failed`, and for Collections `Recovered`, `Purged`, `Moved`, `Granted` and `Revoked`), lower-cased; `updated` when no known suffix matches. |
+| `resource_id` | The first present of `resource_id`, then for a `media-lake.collections` event `collection_id` (a collection's item events also carry the item's `asset_id`), then `asset_id`, `collection_id`, `team_id`, `pipeline_id`, `connector_id`, `index_id`, `user_id` and `id`; empty when none is present. |
+| `resource_type` | Mapped from the source, for example `media-lake.assets` to `asset` and `media-lake.collections` to `collection`; `unknown` for an unmapped source. |
 | `outcome` | `detail.outcome`; `success` by default. |
 | `metadata` | The remaining detail keys. |
 
@@ -201,17 +201,49 @@ tenant `default`, which it never erases or verifies, and events without `tenant_
 `TenantDataErased` event that names no `domain`, so that event is neither stored nor counted.
 
 On `TenantDeletionRequested`, the worker applies the erasure mode. In `erase` mode it deletes
-every item in the partition `TENANT#<tenant_id>` of the audit table and, where the cold tier is
-configured, deletes the tenant's rows from the cold table. In `retain` mode it deletes nothing.
+every item in the partition `TENANT#<tenant_id>` of the audit table except the tenant's erasure
+events (`TenantDeletionRequested`, `TenantDataErased`, `TenantErasureVerified`), which stay as proof
+of the wipe, and, where the cold tier is configured, does the same in the cold table. A kept row is
+rewritten with no personal data (`backend/src/audit/domain/erasure_records.py`): its `detail` keeps only `tenant_id`,
+`tenant_generation`, `event_id`, `at`, `erased_at`, `correlation_id`, `domain`, `action`,
+`records_deleted`, `erasure_contract_version`, `verified`, `acked_domains`, `missing_domains` and the
+numeric `counts`. `requested_by` and `performed_by` stay only when they start with `system:`, and
+are otherwise set to an empty string. Every other field (names, emails, user ids, free text) is
+removed. The `ERASURE#<tenant_id>` acknowledgements hold only a domain name and stay. 
+
+Domains emit events while they erase, so the worker first writes an erasure marker
+(`ERASURE#<tenant_id>`, `STARTED`, never deleted) and only then deletes. Every writer honours it.
+The hot writer reads the marker with a strongly consistent GetItem (once per tenant and batch) and
+then does a plain conditional Put; a transaction on the marker made concurrent writers conflict. A
+record can therefore land just after the marker is written. The window is closed by ordering: the
+marker exists before the first wipe, and verification runs only after every domain has acknowledged,
+when the closing erase pass removes anything written in between. After the marker, only the three erasure events are stored, with their detail
+scrubbed; every other event is dropped before it is stored or indexed. The cold archiver reads the
+marker once per tenant and batch and drops the same events. A MERGE cannot be conditional on another
+store, so when the verification completes, the worker runs the hot and cold erase pass once more,
+before it publishes `TenantErasureVerified`. In `retain` mode it deletes nothing and writes no marker.
 In both modes it publishes `TenantDataErased` with `domain` `audit`, `action` `erased` or
-`retained`, and the number of deleted records. The worker does not delete documents from the
-`audit-logs` and `activity-logs` indices; they leave when their index is deleted.
+`retained`, and the number of deleted records. In `erase` mode the worker also deletes the tenant's documents from the OpenSearch `audit-logs-*`
+and `activity-logs-*` indices (`backend/src/audit/infra/search_erasure.py`), in the same two passes
+(before the ack, and again before `TenantErasureVerified`). It runs a bounded `_delete_by_query` on
+the `tenant_id` term (5,000 documents per call, scroll batches of 500 kept for one minute, no `slices`, which the role could not run; a 429 "too many scroll contexts" from other erasures running at once is retried up to 6 times with jittered exponential backoff, a WARNING per retry and an ERROR only when the tries run out), excluding
+the three erasure events, then rewrites any of those it finds with the same scrub as the table rows
+(`detail` and `metadata` cut to the kept fields, actor, description, resource id, IP and user agent
+cleared). The `activity-audit` role already holds `write`, which includes
+`indices:data/write/delete/byquery`; no role change was needed. Any OpenSearch failure, a
+timed-out call, or documents still counted afterwards raises (the calls never ask for a refresh, which
+the role may not run; a document indexed just before the delete is not searchable until the 30-second index refresh, so the delete cannot see it; each non-zero leftover count is followed by a pause of 5 seconds and another delete round, up to 12 times; the rounds log at INFO and only the last failure raises), so no ack goes out. An index the
+lifecycle policy has made read-only refuses the delete, so a tenant with documents in such an
+index fails the erasure until the write block is lifted.
 
 On `TenantDataErased` from any domain, including its own, the worker stores the acknowledgement
 at `ERASURE#<tenant_id>`, `ACK#<domain>`, reads all acknowledgements for the tenant, and
 compares them with the expected set. When every expected domain has acknowledged, it publishes
 `TenantErasureVerified` with the acknowledged domains. The expected set is `tenants`, `users`,
-`teams`, `resources`, `audit`, `entities`, `agents`, `templates`, `me` and `indexes`. An acknowledgement from
+`teams`, `collections`, `audit`, `entities`, `agents`, `templates`, `me`,
+`pipeline-state`, `indexes`, `assets`, `connectors`, `notifications`, `authz-projection`, `search-saved-matches`, `permissions` and `config`. `collections` is acknowledged by the Collections erasure sweeper,
+`authz-projection` by the Auth worker that deletes the tenant's projection rows and `search-saved-matches` by the
+Search worker that deletes the tenant's saved matches, match state, search-config rows and percolator index. `permissions` and `config` are acknowledged by the workers that delete the tenant's rows in the `permissions` and `config` tables. An acknowledgement from
 a domain outside the set is stored and never blocks verification. While a domain is missing, no
 event is published.
 

@@ -16,7 +16,13 @@
 import { describe, it, expect } from 'vitest';
 import { createAbilityFor } from '../ability';
 import { users, createAsset, createCollection, createWorkflow } from './fixtures';
-import { Actions, Subjects, AssetStatus, WorkflowStatus, CollectionVisibility } from '../constants';
+import {
+  Actions,
+  Subjects,
+  AssetStatus,
+  WorkflowStatus,
+  CollectionAccessLevel,
+} from '../constants';
 import type { Action, Subject } from '../constants';
 import type { MediaLakeUser, AssetInstance, CollectionInstance, WorkflowInstance } from '../types';
 
@@ -192,15 +198,11 @@ describe('E2E: Viewer persona', () => {
       expect(canOnInstance(viewer, Actions.PUBLISH, asset)).toBe(false);
     });
 
-    it('can read public collections but not create or manage', () => {
-      const publicCol = createCollection({
-        visibility: CollectionVisibility.PUBLIC,
-        ownerId: 'other-user',
-      });
-      expect(canOnInstance(viewer, Actions.READ, publicCol)).toBe(true);
-      expect(canOnInstance(viewer, Actions.UPDATE, publicCol)).toBe(false);
-      expect(canOnInstance(viewer, Actions.DELETE, publicCol)).toBe(false);
-      expect(canOnInstance(viewer, Actions.ADD_MEMBER, publicCol)).toBe(false);
+    it('can read a collection but not create or manage it', () => {
+      const col = createCollection({ myLevel: CollectionAccessLevel.VIEWER, canDelete: false });
+      expect(canOnInstance(viewer, Actions.READ, col)).toBe(true);
+      expect(canOnInstance(viewer, Actions.UPDATE, col)).toBe(false);
+      expect(canOnInstance(viewer, Actions.DELETE, col)).toBe(false);
     });
 
     it('cannot create or execute workflows', () => {
@@ -319,14 +321,10 @@ describe('E2E: Admin persona', () => {
     });
 
     it('can manage all collections in tenant', () => {
-      const collection = createCollection({
-        ownerId: 'other-user',
-        visibility: CollectionVisibility.PUBLIC,
-      });
+      const collection = createCollection();
       expect(canOnInstance(admin, Actions.READ, collection)).toBe(true);
       expect(canOnInstance(admin, Actions.UPDATE, collection)).toBe(true);
       expect(canOnInstance(admin, Actions.DELETE, collection)).toBe(true);
-      expect(canOnInstance(admin, Actions.ADD_MEMBER, collection)).toBe(true);
     });
 
     it('can update templates; active workflows resist deletion except for super-admins', () => {
@@ -385,7 +383,7 @@ describe('E2E: Tenant Admin persona', () => {
   describe('component actions', () => {
     it('can manage all resources', () => {
       const asset = createAsset({ ownerId: 'other-user' });
-      const collection = createCollection({ ownerId: 'other-user' });
+      const collection = createCollection();
       const workflow = createWorkflow({ ownerId: 'other-user', status: WorkflowStatus.DRAFT });
 
       expect(canOnInstance(tenantAdmin, Actions.UPDATE, asset)).toBe(true);
@@ -669,7 +667,7 @@ describe('E2E: Full flow scenarios', () => {
 
     // All resource management
     const asset = createAsset({ ownerId: 'other-user' });
-    const collection = createCollection({ ownerId: 'other-user' });
+    const collection = createCollection();
     const workflow = createWorkflow({ ownerId: 'other-user', status: WorkflowStatus.ACTIVE });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

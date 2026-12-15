@@ -12,9 +12,12 @@ import { useI18n } from '@/i18n';
 import { useEntityTypes } from '../../api';
 import { humanizeNamespace, type NamespaceLabeler } from '../../model/activityModel';
 
-export function useNamespaceLabel(): NamespaceLabeler {
+export function useNamespaceLabel(options?: { enabled?: boolean }): NamespaceLabeler {
   const { t } = useI18n('entities');
-  const { data: types } = useEntityTypes();
+  // `enabled: false` skips the catalog read and labels by humanizing alone. The entity
+  // page passes it so the catalog is not a page-open read on a designed page, which
+  // never asks for a label.
+  const { data: types } = useEntityTypes({ enabled: options?.enabled ?? true });
   const byNamespace = useMemo(() => {
     const map = new Map<string, string>();
     for (const type of types ?? []) {

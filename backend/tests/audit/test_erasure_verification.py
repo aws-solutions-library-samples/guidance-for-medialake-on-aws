@@ -34,3 +34,25 @@ def test_empty_acks_reports_all_missing():
     out = verify_erasure("t1", set())
     assert out.verified is False
     assert set(out.missing_domains) == set(EXPECTED_ERASURE_DOMAINS)
+
+
+def test_auth_projection_is_an_expected_domain():
+    """Auth's authz-projection erasure acks with this name; verification must wait for it."""
+    assert "authz-projection" in EXPECTED_ERASURE_DOMAINS
+    assert verify_erasure(
+        "t1", set(EXPECTED_ERASURE_DOMAINS) - {"authz-projection"}
+    ).missing_domains == ("authz-projection",)
+
+
+def test_every_expected_domain_has_a_producer():
+    # ``resources`` sat in the set with nothing acknowledging it, so verification never finished.
+    assert "resources" not in EXPECTED_ERASURE_DOMAINS
+    assert "tenants" in EXPECTED_ERASURE_DOMAINS
+
+
+def test_search_saved_matches_is_an_expected_domain():
+    """Search's tenant-erasure worker acks with this name; verification must wait for it."""
+    assert "search-saved-matches" in EXPECTED_ERASURE_DOMAINS
+    assert verify_erasure(
+        "t1", set(EXPECTED_ERASURE_DOMAINS) - {"search-saved-matches"}
+    ).missing_domains == ("search-saved-matches",)

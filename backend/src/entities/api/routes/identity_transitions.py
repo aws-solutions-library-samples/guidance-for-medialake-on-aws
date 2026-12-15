@@ -28,11 +28,16 @@ does not perform them, so every consumer downstream reacts to a
 completed, attributed write instead of to a worker's opinion.
 
 ``promote`` additionally re-validates the entity's EXISTING relationships against
-their contracts' kind constraints before it lands. ``portrays`` requires a
-``human_person`` source and a character target, so demoting a portrayer would
-leave an edge no contract permits — and nothing would notice, because endpoint
-enforcement runs at link time. The transition is refused with the offending
-relationship ids (``ENT_KIND_CONSTRAINT_VIOLATION``).
+their contracts' kind constraints before it lands. A contract may require,
+say, a ``human_person`` source, so re-kinding an endpoint would leave an edge no
+contract permits — and nothing would notice, because endpoint enforcement runs at
+link time. The transition is refused with the offending relationship ids
+(``ENT_KIND_CONSTRAINT_VIOLATION``). No seeded contract narrows by kind since
+``portrays`` was retired; the check guards tenant-authored ones.
+
+All three routes refuse a NARRATIVE entity — a ``character`` or a
+``narrative-location`` — by type (``ENT_NOT_AN_IDENTITY``), at either end of a merge. A role has no face to identify and no identity
+history to curate; the person who plays it does, linked by ``depicts``.
 
 All three routes are additionally gated by ``faces.unattended_identities``:
 with the flag off, a ``policyRef`` is not acceptable evidence and the transition is
@@ -51,6 +56,7 @@ from domain.identity import (
     ARCHIVED,
     MERGED,
     IdentityTransitionError,
+    require_identity_bearing,
     validate_identity_kind,
     validate_lifecycle_transition,
     validate_verification_transition,
@@ -144,9 +150,16 @@ def _require_unattended_permitted(authorization: IdentityAuthorization, action: 
 
 
 def _load(tenant_id: str, entity_id: str) -> dict[str, Any]:
+    """The live entity a transition addresses — refused if it is not an identity.
+
+    Every caller is a transition route, so the narrative-type refusal lives here
+    rather than at three call sites that could drift: a ``character`` or a story
+    place is refused before anything else about it is read or written.
+    """
     item = _repository.get(tenant_id, entity_id)
     if item is None or item.get("status") == "deleted":
         raise NotFoundError(f"Entity '{entity_id}' not found")
+    require_identity_bearing(item)
     return item
 
 
@@ -234,11 +247,10 @@ def _assert_kind_transition_leaves_no_invalid_edges(
 ) -> None:
     """Refuse a kind transition that would invalidate this entity's existing edges.
 
-    A relationship type may narrow an endpoint by identity kind — ``portrays``
-    requires a ``human_person`` source and a character target. Changing
-    an entity's kind after such a link exists would leave an edge
-    the contract no longer permits, and nothing would ever notice: link-time
-    enforcement runs at link time.
+    A relationship type may narrow an endpoint by identity kind — a tenant contract
+    may require, say, a ``human_person`` source. Changing an
+    entity's kind after such a link exists would leave an edge the contract no longer
+    permits, and nothing would ever notice: link-time enforcement runs at link time.
 
     So the promotion is refused, with the ids of the offending relationships, and
     the caller unlinks first. It refuses rather than cascading a delete because an

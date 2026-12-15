@@ -160,9 +160,9 @@ def _follow_up_lambda(
 ) -> None:
     """Follow this command's provisioning Lambda and draining Deployments until they move on.
 
-    Observes them every few seconds while this invocation has time (a draining one only
-    once its deadline has passed); anything still waiting is handed to a fresh invocation
-    as an ``observe`` command. Best effort: a failure here is logged and left to the
+    Observes them every few seconds while this invocation has time (a draining one too, so
+    an idle endpoint is removed before its drain bound); anything still waiting is handed
+    to a fresh invocation as an ``observe`` command. Best effort: a failure here is logged and left to the
     reconcile schedule.
     """
     if outcome.status != "ok" or outcome.action not in _FOLLOW_UP_ACTIONS:
@@ -178,11 +178,9 @@ def _follow_up_lambda(
             ):
                 break
             _sleep(FOLLOW_UP_POLL_SECONDS)
-            now = dispatcher.now()
             for did in sorted(pending):
-                deadline = pending[did]
-                if deadline is not None and deadline > now:
-                    continue  # still draining in-flight work
+                # A draining Deployment is observed every round too: the driver reports an
+                # idle endpoint (nothing queued or running) well before the drain bound.
                 try:
                     status = dispatcher.observe_deployment(iid, did, actor=ACTOR_DEPLOY)
                 except StateError as exc:

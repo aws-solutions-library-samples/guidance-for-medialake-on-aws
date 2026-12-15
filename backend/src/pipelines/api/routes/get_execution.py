@@ -8,7 +8,7 @@ from aws_lambda_powertools import Logger, Tracer
 from aws_lambda_powertools.event_handler import APIGatewayRestResolver
 from domain.models import Execution
 from domain.produced_ref import refs_to_wire
-from infra.repositories import ExecutionRepository
+from infra.repositories import ExecutionRepository, _execution_from_item
 
 from shared_utilities import get_current_context, json_response
 from shared_utilities.exceptions import NotFoundError
@@ -53,6 +53,22 @@ def _execution_to_dict(execution: Execution) -> dict:
     # Re-serialized through the shared ref serializer so this surface and the
     # list's include=produced hydration emit byte-identical refs.
     data["produced_assets"] = refs_to_wire(execution.produced_assets)
+    return data
+
+
+def _cold_to_dict(cold) -> dict:
+    """Serialize a cold read with the SAME shape as a hot execution.
+
+    The archived parent row is rebuilt into the ``Execution`` model and run
+    through ``_execution_to_dict``, so a caller sees identical keys whichever tier
+    answered. Cold-only facts (steps, completeness) are added alongside, under the
+    markers ``ColdReadResult.to_dict`` always used.
+    """
+    data = _execution_to_dict(_execution_from_item(cold.execution))
+    data["steps"] = cold.steps
+    data["_cold"] = True
+    data["_read_only"] = True
+    data["_complete"] = cold.complete
     return data
 
 
@@ -110,6 +126,6 @@ def register_get_execution_route(app: APIGatewayRestResolver) -> None:
         # Cold records resolve read-only; interactive archive search is out of v1.
         cold = _try_cold_read(ctx.tenant_id, executionId, repo)
         if cold is not None:
-            return json_response(data=cold.to_dict(), preserve_keys=_REF_PRESERVE)
+            return json_response(data=_cold_to_dict(cold), preserve_keys=_REF_PRESERVE)
 
         raise NotFoundError(f"Execution {executionId} not found")

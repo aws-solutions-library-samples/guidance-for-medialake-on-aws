@@ -36,7 +36,7 @@ import hashlib
 import json
 import posixpath
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -55,12 +55,38 @@ HF_TO_SPDX: Mapping[str, str] = {
 }
 #: Must equal ``models.runtime.manifest.ALLOWED_LICENSES`` (a test pins the two together).
 ALLOWED_LICENSES: frozenset[str] = frozenset(
-    {"Apache-2.0", "MIT", "BSD-3-Clause", "CC-BY-4.0", "LicenseRef-SAM"}
+    {
+        "Apache-2.0",
+        "MIT",
+        "BSD-3-Clause",
+        "CC-BY-4.0",
+        "LicenseRef-SAM",
+        "LicenseRef-FLUX-Non-Commercial",
+        "LicenseRef-FLUX-1-dev-Non-Commercial",
+        "LicenseRef-LTX-2-Community",
+        "LicenseRef-MiniMax-H3-Community",
+    }
 )
 #: Licences approved for named repositories only, reached only through a reviewed catalog
 #: override (never an admin import). Must equal ``models.runtime.manifest.SCOPED_LICENSES``.
 SCOPED_LICENSES: Mapping[str, frozenset[str]] = {
-    "LicenseRef-SAM": frozenset({"facebook/sam3"})
+    "LicenseRef-SAM": frozenset({"facebook/sam3", "unsloth/sam3.1"}),
+    "LicenseRef-FLUX-Non-Commercial": frozenset(
+        {"black-forest-labs/FLUX.2-dev", "black-forest-labs/FLUX.2-klein-9B"}
+    ),
+    "LicenseRef-FLUX-1-dev-Non-Commercial": frozenset(
+        {
+            "black-forest-labs/FLUX.1-dev",
+            "InstantX/FLUX.1-dev-Controlnet-Union",
+            "Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0",
+        }
+    ),
+    "LicenseRef-LTX-2-Community": frozenset(
+        {"Lightricks/LTX-2", "Lightricks/LTX-2.5", "Lightricks/LTX-2.5-Diffusers"}
+    ),
+    "LicenseRef-MiniMax-H3-Community": frozenset(
+        {"MiniMaxAI/MiniMax-H3", "lightx2v/Minimax-h3-Turbo"}
+    ),
 }
 #: Hub values that are not a license and need a reviewed catalog override.
 OVERRIDE_ONLY = frozenset({"other"})
@@ -154,6 +180,9 @@ class Profile:
     weights: tuple[str, ...]
     files: tuple[str, ...]
     required: tuple[str, ...] = ()
+    #: Glob patterns never selected, even when ``weights`` or ``files`` match (a repository's
+    #: alternate copy of a component, such as LTX-2.5's ``transformer_full/``).
+    exclude: tuple[str, ...] = ()
     memory_bytes: int = 0
     headroom_ratio: float = 0.0
     headroom_min_bytes: int = 0
@@ -162,9 +191,18 @@ class Profile:
     #: picks the first one the weights and headroom fit (``fit.instanceType``); an empty tuple
     #: means ``memory_bytes`` alone (no instance choice, e.g. Lambda).
     instances: tuple[tuple[str, int], ...] = ()
+    #: Multi-GPU instances tried after ``instances`` when no single GPU fits, in preference
+    #: order: ``(name, per-GPU bytes, GPU count, host bytes)``. The serving image splits the
+    #: pipeline across the GPUs (``multi-gpu``) or, when even that does not fit, streams it from
+    #: host memory (``offload``, only when ``host_bytes`` holds ``OFFLOAD_HOST_RATIO`` times the
+    #: weights). Must match ``hub_package.INSTANCES`` (a test pins the two).
+    multi_gpu_instances: tuple[tuple[str, int, int, int], ...] = ()
     #: diffusers ``model_index.json``: allowed ``_class_name`` values and component pairs.
     diffusers_pipelines: frozenset[str] = frozenset()
     diffusers_components: frozenset[tuple[str, str]] = frozenset()
+    #: ``_class_name`` values a staged ``controlnet/config.json`` may carry (the serving image
+    #: builds the ControlNet pipeline itself; ``model_index.json`` never names it).
+    diffusers_controlnets: frozenset[str] = frozenset()
     #: ``config.json`` ``architectures`` the engine serves (empty: not checked). A
     #: transformers profile also reads the embedding width from ``hidden_size``.
     architectures: frozenset[str] = frozenset()
@@ -179,12 +217,44 @@ class Profile:
     #: A segmentation profile: ``pipeline_tag`` must be ``mask-generation`` and ``config.json``
     #: a SAM 3 config (``model_type`` in ``segmentation_model_types``).
     segmentation_model_types: frozenset[str] = frozenset()
+    #: An upscaling profile: the model family its fixed two-file selection serves (``seedvr2``).
+    #: The repository has no ``config.json``; ``weights`` names the exact files and ``required``
+    #: demands both, so nothing else can be staged.
+    upscale_family: str = ""
+    #: Alternative weight files of which exactly one is staged: the one the catalog entry names
+    #: (``only_files`` of :func:`select_files`). They are also listed in ``weights``, so they
+    #: are checked like any weight, and every other file of the profile is staged as usual.
+    one_of: tuple[str, ...] = ()
 
     def headroom(self, weights: int) -> int:
         return max(int(weights * self.headroom_ratio), self.headroom_min_bytes)
 
+    def plan(self, weights: int, min_gpu: int = 0) -> tuple[str, str, int, int] | None:
+        """``(plan, instance, limit_bytes, gpu_count)`` for the weights, or None if none fits.
+
+        ``gpu``: one GPU of the smallest single-GPU instance that fits. Otherwise the first
+        multi-GPU instance that fits, as ``multi-gpu`` (weights plus headroom within the summed
+        GPU memory) or ``offload`` (weights within host memory at ``OFFLOAD_HOST_RATIO``).
+        """
+        need = weights + self.headroom(weights)
+        for name, vram in self.instances:
+            if need <= vram and vram >= min_gpu:
+                return "gpu", name, vram, 1
+        for name, per_gpu, count, host in self.multi_gpu_instances:
+            if per_gpu < min_gpu:
+                continue  # a component that cannot be split does not fit this GPU
+            if need <= per_gpu * count:
+                return "multi-gpu", name, per_gpu * count, count
+            if weights * OFFLOAD_HOST_RATIO <= host:
+                return "offload", name, per_gpu * count, count
+        return None
+
 
 GIB = 1024**3
+
+#: Host memory a model served by offload needs, times its weights (measured on FLUX.1-schnell).
+#: Must equal ``hf-diffusers-serving``'s ``OFFLOAD_HOST_RATIO`` (a test pins the two).
+OFFLOAD_HOST_RATIO = 1.9
 
 #: ``diffusers-async`` on ``ml.g6e.xlarge`` (48 GB L40S), the first profile. The class
 #: allowlist must equal the ``hf-diffusers-serving`` image's own (task 5.4 pins the two).
@@ -196,16 +266,53 @@ DIFFUSERS_ASYNC = Profile(
         "*/config.json",
         "scheduler/scheduler_config.json",
         "*/*.safetensors.index.json",
+        "*/generation_config.json",
         "tokenizer*/tokenizer.json",
         "tokenizer*/tokenizer_config.json",
         "tokenizer*/special_tokens_map.json",
+        "tokenizer*/added_tokens.json",
+        "tokenizer*/chat_template.jinja",
         "tokenizer*/vocab.json",
         "tokenizer*/merges.txt",
         "tokenizer*/spiece.model",
+        # A Pixtral processor (FLUX.2 [dev]): its image and processor settings.
+        "tokenizer*/preprocessor_config.json",
+        "tokenizer*/processor_config.json",
+        # A Qwen2-VL processor (Qwen-Image-Edit): its tokenizer files and image settings.
+        "processor/preprocessor_config.json",
+        "processor/video_preprocessor_config.json",
+        "processor/tokenizer.json",
+        "processor/tokenizer_config.json",
+        "processor/special_tokens_map.json",
+        "processor/added_tokens.json",
+        "processor/chat_template.jinja",
+        "processor/vocab.json",
+        "processor/merges.txt",
     ),
     required=("model_index.json",),
     memory_bytes=48 * 10**9,
     instances=(("ml.g6.2xlarge", 24 * 10**9), ("ml.g6e.xlarge", 48 * 10**9)),
+    # Regions without g6e (eu-west-1): p4d.24xlarge is the primary (8 x A100 40 GB, 1152 GB host
+    # memory), g5.12xlarge the cheaper fallback (4 x A10G 24 GB, 192 GB host memory). Only a
+    # model that fits no single GPU reaches them. g6.12xlarge, g5.48xlarge and g6.48xlarge are
+    # further admin choices for when the region has no capacity for the first two.
+    multi_gpu_instances=(
+        ("ml.p4d.24xlarge", 40 * 10**9, 8, 1152 * 10**9),
+        ("ml.g5.12xlarge", 24 * 10**9, 4, 192 * 10**9),
+        # 4 x L40S (48 GB each), 384 GB host memory: where the region offers g6e (us-east-1).
+        ("ml.g6e.12xlarge", 48 * 10**9, 4, 384 * 10**9),
+        ("ml.g6.12xlarge", 24 * 10**9, 4, 192 * 10**9),
+        ("ml.g5.48xlarge", 24 * 10**9, 8, 768 * 10**9),
+        ("ml.g6.48xlarge", 24 * 10**9, 8, 768 * 10**9),
+        ("ml.g6e.24xlarge", 48 * 10**9, 4, 768 * 10**9),
+        ("ml.g6e.48xlarge", 48 * 10**9, 8, 1536 * 10**9),
+        ("ml.g5.24xlarge", 24 * 10**9, 4, 384 * 10**9),
+        ("ml.g6.24xlarge", 24 * 10**9, 4, 384 * 10**9),
+        # 8 x A100 80 GB / 8 x H100 80 GB: the choices for a model past 320 GB of GPU memory
+        # or where the g6e quota is used up (FLUX.2 [dev]: 135 GB with headroom). Last: dearest.
+        ("ml.p4de.24xlarge", 80 * 10**9, 8, 1152 * 10**9),
+        ("ml.p5.48xlarge", 80 * 10**9, 8, 2048 * 10**9),
+    ),
     headroom_ratio=0.20,
     headroom_min_bytes=6 * 10**9,
     diffusers_pipelines=frozenset(
@@ -214,8 +321,14 @@ DIFFUSERS_ASYNC = Profile(
             "FluxImg2ImgPipeline",
             "StableDiffusion3Pipeline",
             "StableDiffusionXLPipeline",
+            "Flux2Pipeline",
+            "Flux2KleinPipeline",
+            "QwenImagePipeline",
+            "QwenImageEditPipeline",
+            "ZImagePipeline",
         }
     ),
+    diffusers_controlnets=frozenset({"FluxControlNetModel"}),
     diffusers_components=frozenset(
         {
             ("diffusers", "FlowMatchEulerDiscreteScheduler"),
@@ -229,6 +342,161 @@ DIFFUSERS_ASYNC = Profile(
             ("transformers", "T5EncoderModel"),
             ("transformers", "CLIPTokenizer"),
             ("transformers", "T5TokenizerFast"),
+            ("diffusers", "Flux2Transformer2DModel"),
+            ("diffusers", "AutoencoderKLFlux2"),
+            ("diffusers", "QwenImageTransformer2DModel"),
+            ("diffusers", "AutoencoderKLQwenImage"),
+            ("diffusers", "ZImageTransformer2DModel"),
+            ("transformers", "Qwen3ForCausalLM"),
+            ("transformers", "Qwen3Model"),
+            ("transformers", "Qwen2_5_VLForConditionalGeneration"),
+            ("transformers", "Qwen2Tokenizer"),
+            ("transformers", "Qwen2TokenizerFast"),
+            ("transformers", "Qwen2VLProcessor"),
+            ("transformers", "Mistral3ForConditionalGeneration"),
+            ("transformers", "PixtralProcessor"),
+        }
+    ),
+)
+
+#: ``diffusers-video-async``: text-to-video and image-to-video on the same ``hf-diffusers-serving``
+#: image, in its own profile so the image allowlist (pipelines, components, files, instances,
+#: headroom) never widens for the image models and the other way round. Video needs more
+#: headroom than an image of the same weights (activations scale with frames x pixels, and
+#: the VAE decode peaks), so 30 % or 8 GB. The weight globs are narrower than the image
+#: profile's: a repository may carry a second copy of the text encoder (LTX-2 ships
+#: ``text_encoder/diffusion_pytorch_model-*`` beside ``text_encoder/model-*``) and the unused
+#: copy must not be staged. The tokenizers are the fast ones (``tokenizer.json``); the
+#: SentencePiece ``spiece.model`` / ``tokenizer.model`` are not staged, so a reviewed unscanned
+#: import stays within ``SCAN_REVIEW_SUFFIXES``. The pipeline and component lists must equal the image's video
+#: part (``hf-diffusers-serving`` ``VIDEO_PIPELINES`` and ``VIDEO_COMPONENTS``; a test pins it).
+DIFFUSERS_VIDEO_ASYNC = Profile(
+    profile_id="diffusers-video-async",
+    weights=(
+        # ``transformer`` and Wan A14B's ``transformer_2`` only: MiniMax-H3's second partition
+        # (``transformer_ref``, 66 GB, reference-to-video) is never staged.
+        "transformer/diffusion_pytorch_model*.safetensors",
+        "transformer_2/diffusion_pytorch_model*.safetensors",
+        "vae/diffusion_pytorch_model*.safetensors",
+        "audio_vae/diffusion_pytorch_model*.safetensors",
+        "connectors/diffusion_pytorch_model*.safetensors",
+        "vocoder/diffusion_pytorch_model*.safetensors",
+        "text_encoder/model*.safetensors",
+        # LTX-2.5: the Gemma 4 prompt enhancer and the duration head.
+        "prompt_enhancer/model*.safetensors",
+        "duration_head/diffusion_pytorch_model*.safetensors",
+    ),
+    files=(
+        "model_index.json",
+        # Named directories, not ``*/``: MiniMax-H3 keeps its original checkpoints (with remote
+        # code) in ``FL2VA/`` and ``Ref2VA/`` beside the diffusers layout, and those are never staged.
+        "transformer/config.json",
+        "transformer_2/config.json",
+        "vae/config.json",
+        "audio_vae/config.json",
+        "connectors/config.json",
+        "vocoder/config.json",
+        "text_encoder/config.json",
+        "latent_upsampler/config.json",
+        "scheduler/scheduler_config.json",
+        "audio_scheduler/scheduler_config.json",
+        "transformer/*.safetensors.index.json",
+        "transformer_2/*.safetensors.index.json",
+        "connectors/*.safetensors.index.json",
+        "vae/*.safetensors.index.json",
+        "text_encoder/model.safetensors.index.json",
+        "text_encoder/generation_config.json",
+        "tokenizer/tokenizer.json",
+        "tokenizer/tokenizer_config.json",
+        "tokenizer/special_tokens_map.json",
+        "tokenizer/added_tokens.json",
+        "tokenizer/chat_template.jinja",
+        # MiniMax-H3's Qwen3-VL processor (image and video preprocessors, chat template).
+        "processor/preprocessor_config.json",
+        "processor/video_preprocessor_config.json",
+        "processor/chat_template.json",
+        "processor/tokenizer.json",
+        "processor/tokenizer_config.json",
+        # LTX-2.5: the prompt enhancer and a Gemma 4 processor.
+        "prompt_enhancer/model.safetensors.index.json",
+        "prompt_enhancer/generation_config.json",
+        "prompt_enhancer/config.json",
+        "duration_head/config.json",
+        "processor/processor_config.json",
+        "processor/special_tokens_map.json",
+        "processor/added_tokens.json",
+        "processor/chat_template.jinja",
+    ),
+    # LTX-2.5 also ships the full (SFT) transformer beside the distilled one the model index
+    # names; it is loaded only by explicit code, so it is never staged.
+    exclude=("transformer_full/*",),
+    required=("model_index.json", "tokenizer/tokenizer.json"),
+    memory_bytes=48 * 10**9,
+    instances=(("ml.g6e.xlarge", 48 * 10**9), ("ml.g6e.2xlarge", 48 * 10**9)),
+    # A 14B Wan or LTX-2 model fits no single 48 GB GPU. ml.g6e.12xlarge (4 x L40S, 192 GB) is
+    # first: it is the multi-GPU type the test deployment has quota for, and the cheapest that
+    # holds the 126 GB Wan A14B repositories. Everything else is an admin choice.
+    multi_gpu_instances=(
+        ("ml.g6e.12xlarge", 48 * 10**9, 4, 384 * 10**9),
+        ("ml.p4d.24xlarge", 40 * 10**9, 8, 1152 * 10**9),
+        ("ml.g6e.24xlarge", 48 * 10**9, 4, 768 * 10**9),
+        ("ml.g6e.48xlarge", 48 * 10**9, 8, 1536 * 10**9),
+        ("ml.g5.12xlarge", 24 * 10**9, 4, 192 * 10**9),
+        ("ml.g6.12xlarge", 24 * 10**9, 4, 192 * 10**9),
+        ("ml.g5.24xlarge", 24 * 10**9, 4, 384 * 10**9),
+        ("ml.g6.24xlarge", 24 * 10**9, 4, 384 * 10**9),
+        ("ml.g5.48xlarge", 24 * 10**9, 8, 768 * 10**9),
+        ("ml.g6.48xlarge", 24 * 10**9, 8, 768 * 10**9),
+        # 8 x 80 GB: the only types that hold a 62 GB component (MiniMax-H3's transformer and
+        # text encoder) on one GPU; ``plan`` skips every smaller GPU for such a model.
+        ("ml.p4de.24xlarge", 80 * 10**9, 8, 1152 * 10**9),
+        ("ml.p5.48xlarge", 80 * 10**9, 8, 2048 * 10**9),
+    ),
+    headroom_ratio=0.30,
+    headroom_min_bytes=8 * 10**9,
+    diffusers_pipelines=frozenset(
+        {
+            "WanPipeline",
+            "WanImageToVideoPipeline",
+            "LTX2Pipeline",
+            "MiniMaxH3ModularPipeline",
+        }
+    ),
+    diffusers_components=frozenset(
+        {
+            ("diffusers", "UniPCMultistepScheduler"),
+            ("diffusers", "FlowMatchEulerDiscreteScheduler"),
+            ("diffusers", "WanTransformer3DModel"),
+            ("diffusers", "AutoencoderKLWan"),
+            ("transformers", "UMT5EncoderModel"),
+            ("transformers", "T5TokenizerFast"),
+            ("diffusers", "LTX2VideoTransformer3DModel"),
+            ("diffusers", "AutoencoderKLLTX2Video"),
+            ("diffusers", "AutoencoderKLLTX2Audio"),
+            ("ltx2", "LTX2TextConnectors"),
+            ("ltx2", "LTX2Vocoder"),
+            ("transformers", "Gemma3ForConditionalGeneration"),
+            ("transformers", "GemmaTokenizerFast"),
+            # MiniMax-H3 (a diffusers modular pipeline).
+            ("transformers", "Qwen3VLForConditionalGeneration"),
+            ("transformers", "Qwen2TokenizerFast"),
+            ("transformers", "Qwen3VLProcessor"),
+            ("diffusers", "AutoencoderKLMiniMaxH3"),
+            ("diffusers", "AutoencoderKLMiniMaxH3Audio"),
+            ("diffusers", "MiniMaxH3Transformer3DModel"),
+            ("diffusers", "MiniMaxH3Scheduler"),
+            # LTX-2.5 (Lightricks/LTX-2.5-Diffusers): a Gemma 4 text encoder, enhancer and
+            # processor, a duration head and the BWE vocoder.
+            ("transformers", "Gemma4UnifiedForConditionalGeneration"),
+            ("transformers", "Gemma4ForConditionalGeneration"),
+            ("transformers", "Gemma4Processor"),
+            ("transformers", "Gemma4UnifiedProcessor"),
+            ("ltx2", "LTX2DurationHead"),
+            ("ltx2", "LTX2VocoderWithBWE"),
+            # Named by LTX-2.5's index; its folder is never staged and LTX2Pipeline has no
+            # such argument, so it is never loaded.
+            ("diffusers", "LTX2VideoDiffusionDecoderModel"),
+            ("transformers", "GemmaTokenizer"),
         }
     ),
 )
@@ -389,6 +657,38 @@ SAM_ASYNC = Profile(
     segmentation_model_types=frozenset({"sam2", "sam2_video", "sam3", "sam3_video"}),
 )
 
+SEEDVR_DITS = (
+    "diffusion_models/seedvr2_3b_fp16.safetensors",
+    "diffusion_models/seedvr2_7b_fp16.safetensors",
+    "diffusion_models/seedvr2_7b_sharp_fp16.safetensors",
+)
+
+#: ``seedvr-async``: ByteDance's SeedVR2 (3B, 7B, 7B sharp) video and image super-resolution on a
+#: SageMaker async GPU endpoint (``seedvr-serving``). The Comfy-Org repack is safetensors files in
+#: fixed folders (a DiT, which also holds the two text embeddings as tensors, and the video VAE)
+#: and has no ``config.json``; the vendored model code in the image defines the architecture and
+#: loads both files strictly, so the selection is exactly one DiT (the catalog entry's) and the VAE
+#: and no other path. Headroom is for video activations and the VAE at up to 1080p input (about
+#: 20 GB, unmeasured), which makes a 48 GB GPU the smallest instance: the 3B's 7.3 GB of weights
+#: plus 20 GB does not fit a 24 GB one, and the 7B's 17 GB leaves about 11 GB of that 48 GB spare.
+SEEDVR_ASYNC = Profile(
+    profile_id="seedvr-async",
+    weights=(*SEEDVR_DITS, "vae/ema_vae_fp16.safetensors"),
+    files=(),
+    required=("vae/ema_vae_fp16.safetensors",),
+    one_of=SEEDVR_DITS,
+    memory_bytes=48 * 10**9,
+    instances=(
+        ("ml.g6e.xlarge", 48 * 10**9),
+        ("ml.g6e.2xlarge", 48 * 10**9),
+        ("ml.g6e.8xlarge", 48 * 10**9),
+        ("ml.g6e.16xlarge", 48 * 10**9),
+    ),
+    headroom_ratio=0.0,
+    headroom_min_bytes=20 * 10**9,
+    upscale_family="seedvr2",
+)
+
 #: ``model_type`` -> the Segment Anything family ``sam-serving`` serves it as.
 SEGMENTATION_FAMILIES: Mapping[str, str] = {
     "sam2": "sam2",
@@ -402,13 +702,44 @@ SEGMENTATION_FAMILY_FILES: Mapping[str, tuple[str, ...]] = {
     "sam3": ("tokenizer.json", "tokenizer_config.json"),
 }
 
+#: A ControlNet companion of a ``diffusers-async`` model (a catalog entry's ``companions:``): one
+#: repository holding a ``config.json`` and safetensors, staged under ``controlnet/`` beside the
+#: base model. Its weights add to the base's for the fit. Never an admin import and not in
+#: ``PROFILES``: it is vetted only as a companion (:func:`vet_companion`).
+DIFFUSERS_CONTROLNET = Profile(
+    profile_id="diffusers-controlnet",
+    weights=("diffusion_pytorch_model*.safetensors",),
+    files=("config.json", "diffusion_pytorch_model.safetensors.index.json"),
+    required=("config.json",),
+    diffusers_controlnets=frozenset({"FluxControlNetModel"}),
+)
+#: The LoRA adapter companion of a ``diffusers-video-async`` MiniMax-H3 model: one named
+#: safetensors file of ``lightx2v/Minimax-h3-Turbo`` (the 8-step FL2VA adapter in diffusers'
+#: key format), staged under ``lora/``. Only this file is selectable, so the repository's other
+#: 24 adapters (ComfyUI key format, 4-step, fp8, reference-to-video) are never staged.
+#: Must equal ``hf-diffusers-serving``'s ``H3_LORA_FILE`` (a test pins it).
+H3_LORA_FILE = "minimax_h3_fl2v_turbo_8step_v1.2_768p_bf16.safetensors"
+MINIMAX_H3_LORA = Profile(
+    profile_id="minimax-h3-lora",
+    weights=(H3_LORA_FILE,),
+    files=(),
+    required=(H3_LORA_FILE,),
+)
+#: The directory each companion kind is staged under (the catalog's ``mount``) and its profile.
+COMPANION_PROFILES: Mapping[str, Profile] = {
+    "controlnet": DIFFUSERS_CONTROLNET,
+    "lora": MINIMAX_H3_LORA,
+}
+
 PROFILES: Mapping[str, Profile] = {
     DIFFUSERS_ASYNC.profile_id: DIFFUSERS_ASYNC,
+    DIFFUSERS_VIDEO_ASYNC.profile_id: DIFFUSERS_VIDEO_ASYNC,
     VLLM_ASYNC.profile_id: VLLM_ASYNC,
     TEI_ASYNC.profile_id: TEI_ASYNC,
     ONNX_ASR_LAMBDA.profile_id: ONNX_ASR_LAMBDA,
     ONNX_VISION_LAMBDA.profile_id: ONNX_VISION_LAMBDA,
     SAM_ASYNC.profile_id: SAM_ASYNC,
+    SEEDVR_ASYNC.profile_id: SEEDVR_ASYNC,
 }
 
 
@@ -460,9 +791,22 @@ class ScanReview:
 
 #: Publishers whose unscanned repositories a reviewed catalog entry may import (approved
 #: 2026-11-20). Widening it is a review decision, not configuration.
-SCAN_REVIEW_OWNERS = frozenset({"facebook"})
+SCAN_REVIEW_OWNERS = frozenset(
+    {
+        "facebook",
+        "Qwen",
+        "Wan-AI",
+        "InstantX",
+        "Shakker-Labs",
+        "lightx2v",
+        "black-forest-labs",
+        "Lightricks",
+    }
+)
 #: What a reviewed unscanned import may stage: weights that hold only tensors, and data files.
-SCAN_REVIEW_SUFFIXES = (".safetensors", ".json", ".txt")
+#: ``.jinja`` is a tokenizer chat template: text that transformers renders in an immutable
+#: sandbox (Qwen-Image stages one); it cannot import or call anything.
+SCAN_REVIEW_SUFFIXES = (".safetensors", ".json", ".txt", ".jinja")
 
 
 @dataclass
@@ -486,6 +830,8 @@ class Vetting:
     text: dict[str, Any] = field(default_factory=dict)
     #: A segmentation profile's ``{family}`` (``sam2`` or ``sam3``), from ``config.json``.
     segmentation: dict[str, Any] = field(default_factory=dict)
+    #: An upscaling profile's ``{family}`` (``seedvr2``): fixed by the profile.
+    upscale: dict[str, Any] = field(default_factory=dict)
     refusals: list[Refusal] = field(default_factory=list)
 
     @property
@@ -508,6 +854,7 @@ class Vetting:
             **({"vision": self.vision} if self.vision else {}),
             **({"text": self.text} if self.text else {}),
             **({"segmentation": self.segmentation} if self.segmentation else {}),
+            **({"upscale": self.upscale} if self.upscale else {}),
             "refusals": [r.as_dict() for r in self.refusals],
         }
 
@@ -636,6 +983,31 @@ def _check_scan_review(
     return []
 
 
+#: A modular pipeline's components are loaded whole onto one GPU, never split by layer. The
+#: marker is the file only such a repository carries (MiniMax-H3 has a second, audio scheduler).
+UNSPLITTABLE_MARKER = "audio_scheduler/scheduler_config.json"
+UNSPLITTABLE_COMPONENTS = ("transformer", "text_encoder")
+
+
+def unsplittable_gpu_floor(files: Iterable[tuple[str, int]], headroom_min_bytes: int) -> int:
+    """The memory one GPU needs for a modular pipeline, or 0 for any other model.
+
+    ``files`` are ``(path, size)`` of the selected files. The largest of the transformer and the
+    text encoder must fit one GPU together with the video headroom (activations and the VAE
+    decode). Must equal ``hub_package.unsplittable_gpu_floor`` (a test pins the two).
+    """
+    sizes: dict[str, int] = {}
+    marker = False
+    for path, size in files:
+        marker = marker or path == UNSPLITTABLE_MARKER
+        top = path.split("/", 1)[0]
+        if top in UNSPLITTABLE_COMPONENTS and path.endswith(".safetensors"):
+            sizes[top] = sizes.get(top, 0) + size
+    if not marker or not sizes:
+        return 0
+    return max(sizes.values()) + headroom_min_bytes
+
+
 # ── selection ────────────────────────────────────────────────
 
 
@@ -646,7 +1018,27 @@ def _matches(path: str, patterns: Iterable[str]) -> bool:
 #: Boolean pipeline settings ``model_index.json`` may carry beside its components (SDXL's
 #: ``force_zeros_for_empty_prompt``). Must equal ``hf-diffusers-serving``'s list (a test pins it).
 DIFFUSERS_PIPELINE_SETTINGS = frozenset(
-    {"force_zeros_for_empty_prompt", "requires_aesthetics_score"}
+    {
+        "force_zeros_for_empty_prompt",
+        "requires_aesthetics_score",
+        "is_distilled",
+        # Wan 2.2 TI2V: the transformer takes one timestep per latent token.
+        "expand_timesteps",
+    }
+)
+#: Numeric pipeline settings ``model_index.json`` may carry (a number in [0, 1]): the Wan 2.2
+#: A14B boundary between its two experts. Must equal ``hf-diffusers-serving``'s list.
+DIFFUSERS_NUMERIC_SETTINGS = frozenset({"boundary_ratio"})
+
+#: Modular diffusers pipelines: the ``_class_name`` and the ``_blocks_class_name`` it must carry.
+#: The serving image builds the blocks itself from this table; the repository never names code.
+#: Must equal ``hf-diffusers-serving``'s ``MODULAR_BLOCKS`` (a test pins it).
+DIFFUSERS_MODULAR_BLOCKS = {"MiniMaxH3ModularPipeline": "MiniMaxH3Blocks"}
+#: The keys of a modular ``model_index.json`` component's loading spec (the third list item).
+#: Only their shape is checked: the image never reads ``pretrained_model_name_or_path`` (it loads
+#: every component from the staged directory by name).
+MODULAR_SPEC_KEYS = frozenset(
+    {"type_hint", "pretrained_model_name_or_path", "subfolder", "variant", "revision"}
 )
 
 #: diffusers weight variants (``<name>.<variant>.safetensors``).
@@ -664,9 +1056,15 @@ def _variant_copy(path: str, by_path: Mapping[str, Any]) -> bool:
 
 
 def select_files(
-    siblings: list[Mapping[str, Any]], profile: Profile
+    siblings: list[Mapping[str, Any]],
+    profile: Profile,
+    only_files: Collection[str] | None = None,
 ) -> tuple[list[SelectedFile], list[Refusal]]:
-    """The profile's subset of the repository, and why any part of it is refused."""
+    """The profile's subset of the repository, and why any part of it is refused.
+
+    ``only_files`` are the paths the catalog entry names. A profile with ``one_of`` stages the
+    one alternative among them and refuses any other count.
+    """
     refusals: list[Refusal] = []
     by_path = {str(s.get("rfilename")): s for s in siblings}
     selected: list[SelectedFile] = []
@@ -685,6 +1083,10 @@ def select_files(
                     f"{path!r} is not a normalized relative path",
                 )
             )
+            continue
+        if _matches(path, profile.exclude):
+            continue
+        if path in profile.one_of and path not in (only_files or ()):
             continue
         is_weight = _matches(path, profile.weights)
         if not (is_weight or _matches(path, profile.files)):
@@ -708,6 +1110,25 @@ def select_files(
                 git_sha1=str(s.get("blobId") or ""),
             )
         )
+    if profile.one_of:
+        chosen = [p for p in profile.one_of if p in (only_files or ())]
+        if len(chosen) != 1:
+            refusals.append(
+                Refusal(
+                    "FILE_NOT_ALLOWED",
+                    "R9.2",
+                    f"the profile stages exactly one of {list(profile.one_of)}; "
+                    f"the entry names {chosen}",
+                )
+            )
+        elif chosen[0] not in by_path:
+            refusals.append(
+                Refusal(
+                    "FILE_MISSING",
+                    "R9.2",
+                    f"the profile needs {chosen[0]}, which the repository lacks",
+                )
+            )
     for req in profile.required:
         if req not in by_path:
             refusals.append(
@@ -828,6 +1249,8 @@ def check_json_files(
                             f"{path} names an unselected shard {shard}",
                         )
                     )
+    if profile.diffusers_controlnets and not profile.diffusers_pipelines:
+        refusals.extend(check_controlnet_config(contents.get("config.json"), profile))
     index = contents.get("model_index.json")
     if profile.diffusers_pipelines and index is not None:
         refusals.extend(check_diffusers_index(index, profile))
@@ -836,6 +1259,67 @@ def check_json_files(
     if profile.architectures and contents:
         refusals.extend(check_architectures(contents.get("config.json"), profile))
     return refusals
+
+
+def prune_unreferenced_weights(
+    selected: list[SelectedFile], contents: Mapping[str, bytes]
+) -> list[SelectedFile]:
+    """Drop weight files a read ``*.safetensors.index.json`` does not name.
+
+    Some repositories keep two copies of a component's weights in one folder (LTX-2.5's
+    ``transformer/`` holds a 4-shard and an 8-shard set, ``connectors/`` a single file beside
+    its shards). diffusers loads what the index names, so the rest is dead weight: it would
+    double the download, the storage and the fit. Only files of the index's own stem in its
+    own folder are dropped; the first pass (API response alone) has no index to read.
+    """
+    dropped: set[str] = set()
+    names = {f.path for f in selected}
+    for path, raw in contents.items():
+        if not path.endswith(".safetensors.index.json") or path not in names:
+            continue
+        try:
+            named = set((json.loads(raw).get("weight_map") or {}).values())
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            continue  # reported by check_json_files
+        base = posixpath.dirname(path)
+        stem = posixpath.basename(path)[: -len(".safetensors.index.json")]
+        keep = {posixpath.normpath(posixpath.join(base, str(n))) for n in named}
+        for f in selected:
+            if (
+                posixpath.dirname(f.path) == base
+                and f.path.endswith(".safetensors")
+                and posixpath.basename(f.path).startswith(stem)
+                and f.path not in keep
+            ):
+                dropped.add(f.path)
+    return [f for f in selected if f.path not in dropped]
+
+
+def check_controlnet_config(raw: bytes | None, profile: Profile) -> list[Refusal]:
+    """A ControlNet's ``config.json``: an allowlisted model class and a sane ``num_mode``.
+
+    Mirrors ``hf-diffusers-serving``'s ``check_controlnet_dir`` so a repository the image would
+    refuse is refused at vetting.
+    """
+    if raw is None:
+        return []  # the first pass vets the API response alone
+    try:
+        doc = json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return []  # reported as WEIGHT_HEADER_INVALID above
+    cls = doc.get("_class_name") if isinstance(doc, dict) else None
+    if cls not in profile.diffusers_controlnets:
+        return [
+            Refusal(
+                "REMOTE_CODE",
+                "R9.6",
+                f"controlnet class {cls!r} is not one of {sorted(profile.diffusers_controlnets)}",
+            )
+        ]
+    modes = doc.get("num_mode")
+    if modes is not None and (isinstance(modes, bool) or not isinstance(modes, int) or modes < 1):
+        return [Refusal("REMOTE_CODE", "R9.6", f"controlnet num_mode {modes!r} is not positive")]
+    return []
 
 
 def check_architectures(raw: bytes | None, profile: Profile) -> list[Refusal]:
@@ -1026,6 +1510,16 @@ def check_diffusers_index(raw: bytes, profile: Profile) -> list[Refusal]:
                 f"diffusers pipeline {cls!r} is not on the image allowlist",
             )
         )
+    modular = cls in DIFFUSERS_MODULAR_BLOCKS
+    if modular and doc.get("_blocks_class_name") != DIFFUSERS_MODULAR_BLOCKS[cls]:
+        refusals.append(
+            Refusal(
+                "REMOTE_CODE",
+                "R9.6",
+                f"modular pipeline blocks {doc.get('_blocks_class_name')!r} are not "
+                f"{DIFFUSERS_MODULAR_BLOCKS[cls]!r}",
+            )
+        )
     for name, value in sorted(doc.items()):
         if name.startswith("_"):
             continue
@@ -1042,6 +1536,36 @@ def check_diffusers_index(raw: bytes, profile: Profile) -> list[Refusal]:
                     )
                 )
             continue
+        if name in DIFFUSERS_NUMERIC_SETTINGS:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not 0 <= value <= 1
+            ):
+                refusals.append(
+                    Refusal(
+                        "REMOTE_CODE",
+                        "R9.6",
+                        f"pipeline setting {name} is not a number in [0, 1]",
+                    )
+                )
+            continue
+        if modular and isinstance(value, list) and len(value) == 3:
+            # [library, class, loading spec]: a modular index's component. The spec is data.
+            spec = value[2]
+            if not (
+                isinstance(spec, dict)
+                and set(spec) <= MODULAR_SPEC_KEYS
+                and all(v is None or isinstance(v, (str, list, dict)) for v in spec.values())
+            ):
+                refusals.append(
+                    Refusal(
+                        "REMOTE_CODE",
+                        "R9.6",
+                        f"component {name} has a loading spec outside {sorted(MODULAR_SPEC_KEYS)}",
+                    )
+                )
+            value = value[:2]
         if not (
             isinstance(value, list)
             and len(value) == 2
@@ -1234,8 +1758,17 @@ def vet_hub_model(
     has_import_token: bool = False,
     license_override: LicenseOverride | None = None,
     scan_review: ScanReview | None = None,
+    extra_weight_bytes: int = 0,
+    only_files: Collection[str] | None = None,
 ) -> Vetting:
     """Apply R9.1–to one Hub API response; collect every refusal rather than the first.
+
+    ``only_files`` are the files the catalog entry names; a profile with alternative weight
+    files (``Profile.one_of``) needs them to choose.
+
+    ``extra_weight_bytes`` are the weights of the entry's companions (a ControlNet staged
+    beside the model): they count towards the fit and ``weight_bytes`` but are not this
+    repository's files.
 
     ``contents`` are the selected JSON/text files the caller read (they are small and needed for). The weight headers and hashes are checked on the bytes during staging.
     """
@@ -1303,7 +1836,9 @@ def vet_hub_model(
             Refusal("REMOTE_CODE", "R9.6", "the repository config declares auto_map")
         )
 
-    selected, refusals = select_files(list(api.get("siblings") or []), prof)
+    selected, refusals = select_files(list(api.get("siblings") or []), prof, only_files)
+    if contents:
+        selected = prune_unreferenced_weights(selected, contents)
     out.selected = selected
     out.refusals.extend(refusals)
     if scan_incomplete:
@@ -1311,6 +1846,7 @@ def vet_hub_model(
     out.refusals.extend(check_json_files(contents or {}, selected, prof))
 
     weights = sum(f.size for f in selected if f.path.endswith(WEIGHT_SUFFIXES))
+    weights += extra_weight_bytes
     out.weight_bytes = weights
     if prof.embedding:
         out.embedding_dim = embedding_dim((contents or {}).get("config.json"))
@@ -1336,13 +1872,23 @@ def vet_hub_model(
         out.refusals.extend(_check_text_generation(api, contents, out))
     if prof.segmentation_model_types:
         out.refusals.extend(_check_segmentation(api, contents, prof, out))
+    if prof.upscale_family:
+        out.upscale = {"family": prof.upscale_family}
     if prof.memory_bytes:
         need = weights + prof.headroom(weights)
-        limit, instance = prof.memory_bytes, None
+        limit, instance, plan, gpus = prof.memory_bytes, None, None, 1
         for name, vram in prof.instances:
             if need <= vram:
-                limit, instance = vram, name
+                limit, instance, plan = vram, name, "gpu"
                 break
+        else:
+            floor = unsplittable_gpu_floor(
+                ((f.path, f.size) for f in selected), prof.headroom_min_bytes
+            )
+            picked = prof.plan(weights, floor) if prof.multi_gpu_instances else None
+            if picked:
+                plan, instance, limit, gpus = picked
+                need = min(need, limit)  # offload fits by host memory, not GPU memory
         out.fit = {
             "weightBytes": weights,
             "headroomBytes": prof.headroom(weights),
@@ -1350,6 +1896,9 @@ def vet_hub_model(
         }
         if instance:
             out.fit["instanceType"] = instance
+            if prof.multi_gpu_instances:
+                out.fit["plan"] = plan
+                out.fit["gpuCount"] = gpus
         if need > limit:
             out.refusals.append(
                 Refusal(
@@ -1362,15 +1911,56 @@ def vet_hub_model(
     return out
 
 
+def vet_companion(
+    *,
+    repo: str,
+    revision: str,
+    mount: str,
+    api: Mapping[str, Any],
+    contents: Mapping[str, bytes] | None = None,
+    has_import_token: bool = False,
+    license_override: LicenseOverride | None = None,
+    scan_review: ScanReview | None = None,
+) -> Vetting:
+    """Vet a catalog entry's companion repository (a ControlNet) as its ``mount`` kind."""
+    profile = COMPANION_PROFILES.get(mount)
+    if profile is None:
+        out = Vetting(repo=repo, revision=revision, profile=f"companion:{mount}")
+        out.refusals.append(
+            Refusal(
+                "FILE_NOT_ALLOWED",
+                "R9.2",
+                f"no companion kind {mount!r}; one of {sorted(COMPANION_PROFILES)}",
+            )
+        )
+        return out
+    return vet_hub_model(
+        repo=repo,
+        revision=revision,
+        profile=profile,
+        api=api,
+        contents=contents,
+        has_import_token=has_import_token,
+        license_override=license_override,
+        scan_review=scan_review,
+    )
+
+
 __all__ = [
     "ALLOWED_LICENSES",
+    "COMPANION_PROFILES",
+    "DIFFUSERS_CONTROLNET",
+    "H3_LORA_FILE",
+    "MINIMAX_H3_LORA",
     "SAM_ASYNC",
     "SCAN_REVIEW_OWNERS",
     "ScanReview",
     "SCOPED_LICENSES",
     "SEGMENTATION_FAMILIES",
     "DIFFUSERS_ASYNC",
+    "DIFFUSERS_NUMERIC_SETTINGS",
     "DIFFUSERS_PIPELINE_SETTINGS",
+    "DIFFUSERS_VIDEO_ASYNC",
     "HF_TO_SPDX",
     "PROFILES",
     "RULES_VERSION",
@@ -1388,12 +1978,15 @@ __all__ = [
     "check_diffusers_index",
     "gated_access_denied",
     "gated_access_help",
+    "check_controlnet_config",
     "check_json_files",
     "check_onnx_external_data",
+    "prune_unreferenced_weights",
     "check_repo_id",
     "check_weight_header",
     "resolve_license",
     "select_files",
     "verify_file",
+    "vet_companion",
     "vet_hub_model",
 ]

@@ -132,6 +132,8 @@
         "ENDED": "Terminé",
         "DURATION": "Durée",
         "TRIGGER": "Déclencheur",
+        "FILE": "Fichier",
+        "ERROR": "Erreur",
         "ASSETS": "Ressources",
         "ASSETS_COUNT_one": "{{count}} ressource",
         "ASSETS_COUNT_other": "{{count}} ressources",
@@ -246,6 +248,9 @@
         "ERROR_PAYLOAD_HIDE": "Masquer la charge utile complète de l'erreur",
         "ERROR_PAYLOAD_LABEL": "Charge utile complète de l'erreur au format JSON",
         "FAILED_STATE": "État échoué",
+        "FAILED_STEP": "Étape en échec",
+        "RUN_REPORTED": "L’exécution a signalé :",
+        "SHOW_INTERNAL_STEPS": "Afficher les étapes internes ({{count}})",
         "STEPS": "Étapes",
         "STEPS_PLACEHOLDER": "Les détails au niveau des étapes seront disponibles dans une version future.",
         "ARCHIVED_READONLY": "Cette exécution est archivée et s'ouvre en lecture seule.",
@@ -320,7 +325,6 @@
         "LOGS_LOAD_MORE": "Charger plus de lignes",
         "UPSTREAM": "En amont",
         "UPSTREAM_HINT": "L'entrée de cette étape est la sortie de :",
-        "REFERENCEABLE_TITLE": "Utiliser dans un autre nœud",
         "REFERENCEABLE_HINT": "Copiez une référence et collez-la dans un champ de n’importe quel nœud en aval de {{alias}}. Les valeurs sont celles produites par cette exécution.",
         "REFERENCEABLE_MORE": "Seuls les {{count}} premiers champs sont listés.",
         "INSPECT_STEP": "Afficher les détails de l'étape",
@@ -361,7 +365,20 @@
             "HTTP": "http",
             "AWS": "aws"
           }
-        }
+        },
+        "FILES_TAB": "Fichiers",
+        "FILES_LIST": "Fichiers produits par cette étape",
+        "UPSTREAM_GO": "Aller à l’étape {{step}}",
+        "ATTEMPT_PICKER": "Tentative affichée",
+        "ATTEMPT_LATEST": "la plus récente",
+        "STEPS_SHOW_MORE": "Afficher {{n}} étapes de plus",
+        "STEPS_SHOWING": "{{shown}} étapes affichées sur {{total}}",
+        "STEPS_SHOW_EARLIER": "Afficher {{n}} étapes précédentes",
+        "LOGS_COPY_SOURCE": "Copier le nom du groupe de journaux",
+        "OUTPUT_VIEW": "Affichage de la sortie",
+        "OUTPUT_VIEW_JSON": "JSON",
+        "OUTPUT_VIEW_FIELDS": "Champs",
+        "OVERVIEW_TAB": "Aperçu"
       },
       "COST": {
         "TITLE": "Coût",
@@ -382,12 +399,17 @@
         "TITLE": "Aucune exécution",
         "DESCRIPTION": "Les exécutions de pipelines apparaîtront ici une fois les pipelines déployés et déclenchés."
       },
+      "NO_MATCH": {
+        "TITLE": "Aucune exécution ne correspond",
+        "DESCRIPTION": "Aucune exécution ne correspond à la recherche et aux filtres définis.",
+        "CLEAR": "Effacer les filtres"
+      },
       "DURATION_SECONDS": "{{count}}s",
       "LIVE": {
         "PAUSED": "Direct en pause — nouvelle tentative"
       },
       "FILTERS": {
-        "SEARCH_PLACEHOLDER": "Rechercher par pipeline ou erreur…",
+        "SEARCH_PLACEHOLDER": "Rechercher par pipeline, fichier ou erreur…",
         "RANGE_LABEL": "Démarré",
         "RANGE": {
           "ALL": "À tout moment",
@@ -397,7 +419,7 @@
           "30D": "30 derniers jours",
           "CUSTOM": "Plage personnalisée…"
         },
-        "NO_FACET_VALUES": "Aucune valeur sur cet axe pour le moment",
+        "NO_FACET_VALUES": "Aucune valeur pour le moment",
         "TRUNCATED_FACET": "Valeurs les plus fréquentes affichées ; certaines ne sont pas listées.",
         "ALL_PIPELINES": "Tous les pipelines",
         "SEARCH_PIPELINES": "Rechercher un pipeline",
@@ -642,10 +664,9 @@
         "PLAY": "Lire l'enregistrement",
         "SCRUB": "Temps enregistré",
         "SPEED": "Vitesse de lecture",
-        "MODE": "Lecture",
-        "EXIT": "Quitter la lecture",
         "LOAD_ERROR": "L'enregistrement n'a pas pu être chargé.",
-        "RETRY": "Réessayer"
+        "RETRY": "Réessayer",
+        "LOADING": "Chargement de l’enregistrement…"
       }
     },
     "TRIGGER_TYPE": {
@@ -669,7 +690,31 @@
       "READ_ONLY": "Lecture seule",
       "CURRENT_DEF_FALLBACK": "définition actuelle (le graphe peut différer de l’exécution)",
       "NODE_DETAIL": "Détail du nœud",
-      "MEDIA_PREVIEW": "Aperçu du média"
+      "MEDIA_PREVIEW": "Aperçu du média",
+      "FAILED_HERE": "Échec ici",
+      "STOPPED": "Arrêté",
+      "STOPPED_BY": "Arrêté parce que {{step}} a échoué. Cette étape n’a pas échoué.",
+      "STOPPED_HINT": "Arrêté avant la fin. Cette étape n’a pas échoué.",
+      "JUMP_TO_FAILED": "Aller à l’étape en échec",
+      "WAVE_FAILED": "{{n}} en échec",
+      "WAVE_TIMED_OUT": "{{n}} en délai dépassé",
+      "WAVE_STOPPED": "{{n}} arrêté(s)",
+      "BACK_TO_EDITOR": "Éditeur",
+      "RUNS": "Exécutions",
+      "RUN_PAGE": "Détails de l’exécution",
+      "BRANCH_TAKEN": "Branche empruntée",
+      "BRANCH_DEFAULT": "Par défaut",
+      "OLDER_RUN": "Exécution plus ancienne",
+      "NEWER_RUN": "Exécution plus récente",
+      "LEGEND": {
+        "TITLE": "Signification des résultats",
+        "FAILED": "Cette étape a échoué. C’est là que l’exécution a mal tourné.",
+        "TIMED_OUT": "Cette étape a dépassé son délai avant de se terminer.",
+        "ABORTED": "Arrêtée avant la fin, car une autre étape a échoué. Cette étape n’a pas échoué.",
+        "SKIPPED": "Non exécutée : l’exécution a pris une autre branche.",
+        "REUSED": "Non réexécutée : son résultat provient d’une exécution précédente.",
+        "RUNNING": "Toujours en cours."
+      }
     },
     "RUNS_DOCK": {
       "OPEN": "Exécutions",
@@ -877,7 +922,14 @@
     "STEP_SETTING": "{{setting}} {{value}}",
     "STEP_SETTINGS_CHANGED": "Réglages de l'étape modifiés : {{changes}}",
     "STEP_NOTE": "Note : {{note}}",
-    "STEP_HAS_NOTE": "Cette étape a une note"
+    "STEP_HAS_NOTE": "Cette étape a une note",
+    "REFERENCE_LAST_RUN_TOGGLE": "Afficher les valeurs de la dernière exécution",
+    "REFERENCE_LAST_RUN_FROM": "Valeurs de l’exécution démarrée {{time}} ({{status}})",
+    "REFERENCE_LAST_RUN_NONE": "Ce pipeline n’a pas encore été exécuté : aucune valeur à afficher.",
+    "REFERENCE_LAST_RUN_LOADING": "Chargement de la dernière exécution…",
+    "REFERENCE_LAST_RUN_ERROR": "Impossible de charger la dernière exécution.",
+    "REFERENCE_LAST_RUN_NO_OUTPUT": "Cette étape n’a pas de sortie dans cette exécution.",
+    "REFERENCE_LAST_RUN_VALUE": "Dans la dernière exécution : {{value}}"
   },
   "CONDITIONAL_BRANCH": {
     "FIELD": {
@@ -1443,10 +1495,6 @@
     "AVAILABLE_VERSIONS": "Versions disponibles",
     "DEPRECATED_VERSION": "Cette version est obsolète. Envisagez de passer à une version plus récente.",
     "SAVE": "Enregistrer",
-    "SAVED": "Modifications enregistrées",
-    "VALIDATION_ERRORS": "{{count}} erreur(s) de validation",
-    "RESET": "Réinitialiser",
-    "SUBMIT": "Soumettre",
     "ARRAY_FIELD_PLACEHOLDER": "Champ tableau : {{label}}",
     "NESTED_FORM_PLACEHOLDER": "Formulaire imbriqué : {{label}}",
     "CODE_FIELD_PLACEHOLDER": "Éditeur de code : {{label}}",
@@ -1727,7 +1775,10 @@
       "TRAINS_ON_INPUT": "Entraîné sur vos données",
       "TRAINS_ON_INPUT_HELP": "Ce niveau de fournisseur peut utiliser les invites et les réponses envoyées à ce modèle pour entraîner ses propres modèles, et son tarif est réduit en conséquence. Vérifiez vos obligations en matière de traitement des données avant de l'activer.",
       "CREDITS_PER_MINUTE": "{{value}} crédits/min",
-      "MAX_DURATION": "Durée max. {{value}}"
+      "MAX_DURATION": "Durée max. {{value}}",
+      "PRICE_PER_HOUR": "{{value}}/h",
+      "PRICE_RANGE": "De {{from}} à {{to}} par heure",
+      "PRICE_SERVING": "{{value}}/h sur {{type}}"
     },
     "TEST": {
       "ACTION": "Tester le modèle",
@@ -1742,12 +1793,14 @@
         "IMAGE_EDIT": "Édition d'image (asset + invite)",
         "RERANK": "Reclassement (requête + documents)",
         "IMAGE_GENERATE": "Génération d'image",
-        "AUDIO_GENERATE": "Génération audio (invite texte)"
+        "AUDIO_GENERATE": "Génération audio (invite texte)",
+        "UPSCALE": "Agrandissement (image ou vidéo)"
       },
       "PROMPT_LABEL": "Invite",
       "PROMPT_PLACEHOLDER": "Laisser vide pour utiliser une courte invite par défaut",
       "ASSET_LABEL": "Asset de référence ({{mediaType}})",
       "ASSET_PLACEHOLDER": "Rechercher des assets...",
+      "ASSET_NO_MATCH": "Aucun asset correspondant pour le moment. Continuez à taper ou patientez.",
       "ASSET_HINT": "L'asset sélectionné est résolu en URL présignée et transmis automatiquement au modèle.",
       "RESOLVE_ERROR": "Impossible de résoudre une URL accessible pour cet asset. Choisissez un autre asset.",
       "NOT_TESTABLE": "Ce modèle ne peut pas être testé directement",
@@ -1759,7 +1812,37 @@
       "TOKENS": "{{input}} jetons en entrée / {{output}} en sortie",
       "EMBEDDING_DIM": "Vecteur d'intégration de dimension {{dim}} renvoyé.",
       "IMAGE_GENERATED": "Le modèle a généré une image.",
-      "AUDIO_GENERATED": "Le modèle a généré {{bytes}} octets d'audio."
+      "AUDIO_GENERATED": "Le modèle a généré {{bytes}} octets d'audio.",
+      "UPSCALE": {
+        "TITLE": "Agrandir",
+        "MODEL_LABEL": "Modèle",
+        "NO_MODELS": "Aucun modèle installé ne propose l'agrandissement.",
+        "SOURCE": "Entrée : {{name}}",
+        "MEDIA_LABEL": "Type d'entrée",
+        "MEDIA_VIDEO": "Vidéo",
+        "MEDIA_IMAGE": "Image",
+        "ASSET_HINT": "L'élément choisi est transmis au modèle par référence ; rien n'est téléversé.",
+        "MODE_LABEL": "Agrandir par",
+        "MODE_SCALE": "Facteur d'échelle",
+        "MODE_RESOLUTION": "Résolution cible",
+        "SCALE_LABEL": "Échelle (1 à 4)",
+        "RESOLUTION_LABEL": "Petit côté cible (64 à 2160)",
+        "COLOR_FIX_LABEL": "Correction des couleurs",
+        "COLOR_FIX_WAVELET": "Ondelettes",
+        "COLOR_FIX_ADAIN": "AdaIN",
+        "COLOR_FIX_NONE": "Aucune",
+        "SEED_LABEL": "Graine (facultatif)",
+        "RUN": "Agrandir",
+        "SUBMITTING": "Envoi du travail...",
+        "QUEUED": "En file d'attente. Un worker doit prendre le travail.",
+        "PROCESSING": "En cours. Le point de terminaison GPU peut mettre plusieurs minutes à démarrer, puis le média est traité.",
+        "DONE": "Agrandissement terminé",
+        "FAILED": "Échec de l'agrandissement",
+        "RESULT_ALT": "Image agrandie",
+        "FRAMES": "{{count}} images",
+        "COST_UNKNOWN": "Coût non tarifé",
+        "COMPUTE": "{{seconds}} s de calcul"
+      }
     },
     "POLICY": {
       "DESCRIPTION": "Contrôler quels modèles sont disponibles pour votre organisation",
@@ -1922,6 +2005,8 @@
       "FILTER_REVIEWED": "Vérifiés",
       "TASK_TEXT_TO_IMAGE": "Texte vers image",
       "TASK_IMAGE_TO_IMAGE": "Image vers image",
+      "TASK_TEXT_TO_VIDEO": "Texte vers vidéo",
+      "TASK_IMAGE_TO_VIDEO": "Image vers vidéo",
       "TASK_AUTOMATIC_SPEECH_RECOGNITION": "Reconnaissance vocale",
       "TASK_FEATURE_EXTRACTION": "Plongements",
       "INSTALL": "Installer",
@@ -1938,6 +2023,9 @@
       "COMMIT": "Commit",
       "TRUST": "Confiance",
       "LICENSE": "Licence",
+      "NON_COMMERCIAL": "Non commercial",
+      "COMMERCIAL_RESTRICTED": "Usage commercial restreint",
+      "LICENSE_TEXT": "Texte de la licence : {{license}}",
       "INSTANCE": "Type d'instance",
       "COST_BASIS": "Base de coût",
       "COST_BASIS_INSTANCE_HOUR": "Par heure d'instance pendant que le point de terminaison tourne ; il descend à zéro au repos.",
@@ -1967,6 +2055,7 @@
       "USE_INSTANCE": "Utiliser {{instance}}",
       "PROFILE": "Profil de service",
       "PROFILE_DIFFUSERS_ASYNC": "Images (diffusers, GPU)",
+      "PROFILE_DIFFUSERS_VIDEO_ASYNC": "Vidéo (diffusers, GPU)",
       "PROFILE_TEI_ASYNC": "Plongements de texte (TEI, CPU)",
       "PROFILE_ONNX_ASR_LAMBDA": "Reconnaissance vocale (Whisper ONNX, Lambda)",
       "TASK_SENTENCE_SIMILARITY": "Similarité de phrases",

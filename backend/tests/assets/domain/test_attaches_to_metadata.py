@@ -84,6 +84,13 @@ class TestCreateRelationshipRequestValidation:
 @pytest.fixture
 def repo():
     with mock_aws():
+        # Inside the mock, like every repository fixture here: the conftest loads the API
+        # handler at import, whose route modules build their repositories — and with them
+        # the module's cached DynamoDB resource — OUTSIDE any mock. Which test a worker
+        # runs first then decides whether this one talks to moto or to real AWS.
+        import infra.repositories as _repo_mod
+
+        _repo_mod._dynamodb = None
         ddb = boto3.resource("dynamodb", region_name="us-east-1")
         table = ddb.create_table(
             TableName="assets-attach",

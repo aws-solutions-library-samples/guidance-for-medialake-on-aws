@@ -262,7 +262,20 @@ export function saveObjectTags(params: {
     // `version_of` is not a tag: the save declares it as the write's intent
     // (`saveIntentDeclaration`), which the registration of the copy reads (asset
     // versions; object tags no longer link versions).
-    return tags;
+    return Object.fromEntries(Object.entries(tags).map(([k, v]) => [k, s3TagValue(v)]));
+}
+
+/** The most characters S3 takes in one tag value. */
+const S3_TAG_VALUE_MAX = 256;
+
+/**
+ * A value S3 accepts as an object tag: letters, numbers, spaces and `+ - = . _ : / @`,
+ * at most 256 characters. Anything else becomes `_`. A self-hosted model id carries a
+ * `#variant` (`huggingface/Comfy-Org/SeedVR2#3b`), and S3 refused the whole copy with
+ * InvalidTag, so no self-hosted output could be saved (found on dev17).
+ */
+export function s3TagValue(value: string): string {
+    return value.replace(/[^\p{L}\p{N}\s+\-=._:/@]/gu, '_').slice(0, S3_TAG_VALUE_MAX);
 }
 
 /** Delimiter for several sources in one object tag. See `saveObjectTags`. */

@@ -52,7 +52,8 @@ row in the Indexes config table under `CONTENTINDEX#{family}`.
 | Trigger | Messages | Effect on the row |
 |---|---|---|
 | `TenantCreated`, `TenantReactivated` | One, for that tenant. | Creates the row when it is absent. |
-| `TenantDeletionRequested` | One, for that tenant. | Tombstones the row and erases the indexes. |
+| `TenantDeletionRequested` | One, for that tenant. | Tombstones the row. The `vectors` family, which has no owning domain, also erases its indexes now. |
+| `TenantDataErased` of the owning domain (`assets` from `media-lake.assets`, `entities` from `media-lake.entities`) | One, for that tenant. | Erases the family's indexes, deletes the row and acknowledges. |
 | `BlockVersionPublished` (`assets` and `entities` only) | One for a tenant block; one per row for a system block. | None. Reconciles an existing row. |
 | Sweep, every 15 minutes | One per row of the family. | None. Reconciles an existing row. |
 
@@ -96,7 +97,7 @@ The run ends in one of these row states.
 | `pending-schemas` | The catalog read failed. The index exists with its baseline and accepts writes. |
 | `active` | The run completed. |
 | `refused-capacity` | The capacity guard refused to create the index. |
-| `tombstoned` | Tenant deletion was requested. The state is permanent. |
+| `tombstoned` | Tenant deletion was requested. The row exists only while the erasure runs; the erasure deletes it before it acknowledges. |
 
 **Outcomes of a message.**
 
@@ -112,8 +113,19 @@ The run ends in one of these row states.
 - The queue reports partial batch failures, so one tenant's failed run does not redeliver another
   tenant's message.
 
-**Erasure.** On `TenantDeletionRequested` the reconciler tombstones the row, deletes the family's
-indexes and publishes `TenantDataErased` with `domain` set to `indexes`, one per family. The
+**Erasure.** On `TenantDeletionRequested` the reconciler tombstones the row and stops there for a
+family that has an owning domain. The family's indexes are deleted only when the owner's own
+`TenantDataErased` arrives (`ERASURE_OWNERS` in `tenant_index.py`, mirrored by
+`ContentIndex.ERASURE_OWNERS` and the `ReconcileErasureAck` rule). The reason is a race: the
+indexers recognise an erasing tenant by a signal the owner's erasure worker writes (the assets
+`TENANTERASURE#` marker, the entities lifecycle row set to `deleted`), and the worker writes it some
+time after the request. An index deleted at the request could be written to in that gap, which
+parked the write and ended in an ERROR. The owner acknowledges after the signal exists, so no index
+is missing before a signal does, and a write after the deletion finds it (the entities row stays; the
+assets marker is gone by then and the asset rows with it, which the indexer also treats as erased). The
+reconciler then deletes the family's
+indexes, deletes the row itself (the tombstone has stopped every run in flight, and a run queued
+behind it drops on a missing row, so nothing outlives the tenant in the table) and publishes `TenantDataErased` with `domain` set to `indexes`, one per family. The
 Audit service waits for the `indexes` acknowledgement before it verifies a tenant deletion. A
 failed publish raises `CONTENT_INDEX_ACK_NOT_PUBLISHED` and the run is retried. The run is
 idempotent.
@@ -190,12 +202,12 @@ The diagram shows the states of a content index row and what moves a row between
 | Reconciler run time | 15 minutes at most; the queue visibility timeout is 16 minutes |
 | Reconcile loop cap | 5 repeats per run |
 | Concurrency of each reconciler's queue consumer | 5 |
-| `index.mapping.total_fields.limit` | 3000 |
+| `index.mapping.total_fields.limit` | 12000 |
 | Primary shards per index | 1 |
 | Replicas | `0-1`, auto-expanded |
 | Backfill rate | 500 requests per second |
 | Maximum `ContentIndexReconciled` detail | 1,048,576 bytes |
-| Capacity margin | 10 percent of the shard limit, at 25 shards per GiB of data-node heap |
+| Capacity margin | 10 percent of the shard limit, at 100 shards per GiB of data-node heap |
 
 ## Related
 

@@ -216,6 +216,16 @@ class ResolutionInput:
     foreign_holders: Mapping[str, str] = field(default_factory=dict)
     #: The job asking. A lease held by this job is not a conflict — it is a retry.
     job_id: str | None = None
+    #: The platform deploy is asking (the hydration installer). It is the one caller a
+    #: platform-scope resource may be upgraded by — "upgraded on deploy only" — so for it
+    #: such a resource follows the ordinary rules: moved forward within every other
+    #: consumer's range, never downgraded. For every other caller it stays read-only.
+    #:
+    #: Before this existed nothing could upgrade one: the deploy's hydrate route plans
+    #: through this same resolver, which refused every platform-scope resource outside
+    #: the new range as ``PLATFORM_MANAGED`` — "upgraded by a platform deploy" — while
+    #: being that deploy. A platform view shipped at 1.0.0 stayed at 1.0.0 forever.
+    platform_deploy: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -473,7 +483,7 @@ def _resolve_one(req: RequestedResource, key: str, inp: ResolutionInput) -> Reso
     others = tuple(c for c in inst.consumers if c.installation != inp.installation)
     in_range = satisfies(req.declared_range, inst.version)
 
-    if inst.scope is ResourceScope.PLATFORM:
+    if inst.scope is ResourceScope.PLATFORM and not inp.platform_deploy:
         if in_range:
             return _landing(req, key, Action.ADOPT, inst.version, inst.version, others, me)
         return blocked(
@@ -481,6 +491,9 @@ def _resolve_one(req: RequestedResource, key: str, inp: ResolutionInput) -> Reso
             f"{req.resource_ref!r} {inst.version} is platform-managed and outside "
             f"{req.declared_range!r}; it is upgraded by a platform deploy, not by an install",
         )
+    # The deploy itself: a platform-scope resource is upgraded like any shared resource —
+    # within every other consumer's range (a tenant package adopting it read-only still
+    # holds it back), never downgraded.
 
     acceptable = tuple(
         v for v in candidates if v > installed and all(_admits(c, v) for c in others)

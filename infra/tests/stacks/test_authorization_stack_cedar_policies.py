@@ -100,24 +100,24 @@ def _count_effect(statement: str, effect: str) -> int:
 
 
 class TestSynthesizedCedarPolicySet:
-    def test_exactly_eight_cedar_policies_synthesize(self, template):
-        """The permit-only set materializes as eight AVP policies.
+    def test_exactly_nine_cedar_policies_synthesize(self, template):
+        """The set materializes as nine AVP policies (the eight below + the collection forbid).
 
         Original 5 + OwnerTeamFullAccessPolicy +
         SharedResourceAccessPolicy (7.3) + UploadTargetAccessPolicy
         (declared-route authorization).
         """
-        template.resource_count_is(_POLICY_TYPE, 8)
+        template.resource_count_is(_POLICY_TYPE, 9)
 
-    def test_exactly_one_forbid_all_others_permit(self, template):
-        """Permit-only invariant on the synthesized template: one forbid, seven permits."""
+    def test_exactly_two_forbids_all_others_permit(self, template):
+        """On the synthesized template: tenant isolation and collection no-access forbid."""
         statements = _policy_statements(template)
-        assert len(statements) == 8
+        assert len(statements) == 9
 
         forbids = sum(_count_effect(s, "forbid") for s in statements)
         permits = sum(_count_effect(s, "permit") for s in statements)
-        assert forbids == 1, (
-            f"permit-only invariant broken in synth: expected exactly ONE forbid, found {forbids}"
+        assert forbids == 2, (
+            f"permit-only invariant broken in synth: expected exactly TWO forbids, found {forbids}"
         )
         assert permits == 7, f"expected seven permit policies, found {permits}"
 
@@ -132,14 +132,23 @@ class TestSynthesizedCedarPolicySet:
         assert _count_effect(team_owner[0], "permit") == 1
         assert _count_effect(shared[0], "permit") == 1
 
-    def test_single_forbid_is_tenant_isolation(self, template):
-        """The one forbid is the cross-tenant ``tenant_id`` mismatch deny."""
+    def test_one_forbid_is_tenant_isolation(self, template):
+        """One forbid is the cross-tenant ``tenant_id`` mismatch deny."""
         statements = _policy_statements(template)
         forbids = [s for s in statements if _count_effect(s, "forbid") >= 1]
-        assert len(forbids) == 1
-        forbid = forbids[0]
-        assert "tenant_id" in forbid
-        assert "!=" in forbid
+        isolation = [f for f in forbids if "principal.tenant_id != resource.tenant_id" in f]
+        assert len(isolation) == 1
+
+    def test_the_other_forbid_denies_a_collection_with_no_level(self, template):
+        """It names only the Collection type, denies ``none`` and an absent level, and exempts
+        a route that names no instance (``route_scoped``): list and create must keep working."""
+        statements = _policy_statements(template)
+        (forbid,) = [s for s in statements if "resource is MediaLake::Collection" in s]
+        assert _count_effect(forbid, "forbid") == 1 and _count_effect(forbid, "permit") == 0
+        # Written with a positive ``has`` guard: Cedar's validator does not refine an
+        # optional attribute through ``!(has) || ...``, and AVP rejects that form.
+        assert '!(resource has access_level && resource.access_level != "none")' in forbid
+        assert "!(resource has route_scoped && resource.route_scoped)" in forbid
 
     def test_tenant_member_general_access_policy_present(self, template):
         """The in-tenant permit synthesizes with its same-tenant clause."""
@@ -241,3 +250,17 @@ class TestAvpDisabledSynthesizesNoPolicies:
         )
         template = assertions.Template.from_stack(stack)
         template.resource_count_is(_POLICY_TYPE, 0)
+
+
+class TestCollectionAccessLevelAttribute:
+    """A collection carries the caller's computed level; Cedar never sees grants."""
+
+    def test_the_collection_entity_declares_an_optional_string_access_level(self, template):
+        import json
+
+        (store,) = template.find_resources("AWS::VerifiedPermissions::PolicyStore").values()
+        schema = json.loads(store["Properties"]["Schema"]["CedarJson"])["MediaLake"]
+        attributes = schema["entityTypes"]["Collection"]["shape"]["attributes"]
+        assert attributes["access_level"] == {"type": "String", "required": False}
+        # ``tenant_id`` stays required: the tenant-isolation forbid keys on it.
+        assert attributes["tenant_id"]["required"] is True

@@ -6,6 +6,7 @@
  *
  */
 
+import type { PricedInstance } from '../../infra/serving-instance.js';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { generateImage } from 'ai';
 import { toAiSdkImageModel } from '../../infra/provider-adapters.js';
@@ -58,6 +59,8 @@ import { providerThrottle } from '../../infra/aws-errors.js';
 const logger = new Logger({ serviceName: 'image-generator' });
 
 export interface ImageGenerationResult {
+    /** Set when a pool of instance types served a self-hosted job: the type to price at. */
+    pricedInstance?: PricedInstance;
     result: Record<string, unknown>;
     mediaOutputs: Record<string, unknown>[];
     /**

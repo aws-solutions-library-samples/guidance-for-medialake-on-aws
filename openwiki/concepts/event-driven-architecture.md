@@ -119,6 +119,46 @@ service-to-service business calls, but they disprove a blanket “no direct Lamb
 Workers also use SQS queues, DynamoDB streams, scheduled triggers and Step Functions execution
 state/events. A directory named `workers/` does not imply EventBridge.
 
+## A chain through three domains: Collections
+
+The Collections redesign is the platform's longest event chain, and it follows one rule: the table
+stream is the only place a Collections event is born. A Collections write changes one row. The relay
+function reads the table stream, classifies each record's old and new image into events, and
+publishes them with source `media-lake.collections`, the row version and stable ids, so a redelivered
+record publishes the same events. Nothing in a request handler publishes them.
+
+| Event | Consumers |
+|---|---|
+| `CollectionAccessChanged` (the access facts of one collection: version, path version, status, owner, parent, path, inherit, grants) | Auth projection consumer; WebSocket access-revocation function |
+| `CollectionMoved` | Collections path rewrite worker |
+| `CollectionItemAdded`, `CollectionItemRemoved` | Assets and Entities `collection_ids` workers; WebSocket realtime; Pipelines trigger worker; Audit |
+| `CollectionRuleStateChanged` | WebSocket realtime; Pipelines trigger worker |
+| `CollectionCreated`, `CollectionUpdated`, `CollectionDeleted`, `CollectionRecovered`, `CollectionPurged`, `CollectionGranted`, `CollectionGrantRevoked`, `CollectionOwnerChanged` | Audit (which records every `media-lake.*` event); `CollectionCreated` and `CollectionUpdated` also Pipelines |
+| `DocumentIndexed`, `DocumentDeleted` (from Assets and Entities, with `docSeq`) | Search match worker |
+| `SavedMatchHit`, `SavedMatchMiss`, `SavedMatchBackfillCompleted` (from Search) | Collections saved-match consumer |
+| `EntityDeleted`, `EntityMerged`, `MemberRemoved`, `UserDeleted`, `TeamDeleted` | Collections lifecycle consumers |
+| `TenantDeletionRequested` | Collections erasure sweeper; Auth projection erasure worker; Search saved-match erasure worker |
+
+The chain feeds four projections. Collections keeps two OpenSearch indexes of its own table,
+`collections-v2` (candidate ids for listing, never access) and `collection-items` (paging, sorting and
+counts), written by one indexer with external versions. Auth keeps the `authz-projection` table,
+written only by its consumer of `CollectionAccessChanged` with a conditional put that keeps the
+newer row and a terminal tombstone for a purged collection. Assets and Entities keep a local copy of
+the collections that hold each record (`collection_ids`). Search keeps one percolator index per tenant,
+`saved-matches_{tenant}`, built from its saved-match table.
+
+Four properties hold across the chain. Every consumer is idempotent and orders by a version carried
+in the event (`version` and `pathVersion` for access, `itemVersion` for membership, `docSeq` for
+documents, `ruleVersion` for rules), so a late or repeated event changes nothing. Rule matching never
+reads the Collections table: Collections registers a rule with Search and applies the hits and misses
+that come back. A document is announced after it is written, never before, so a consumer that reads the
+document sees at least the announced `docSeq`. Each consumer is registered with its schema in
+`contracts/consumers.json`. Two registered consumers have no component yet: the Notifications consumer of
+`CollectionGranted` and the Search cleanup of `CollectionDeleted` and `CollectionPurged`. The Python and Node conformance suites feed every event a producer builds through the
+schema. The full event reference is in
+[Collections events](../domains/collections/events.md); the contracts are under
+[contracts](../contracts/index.md).
+
 ## How to establish a specific edge
 
 For any claimed integration, require at least one of:

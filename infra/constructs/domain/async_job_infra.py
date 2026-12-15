@@ -39,8 +39,8 @@ class AsyncJobInfraProps:
         resource_prefix: Resource prefix (e.g., "ml2").
         resource_prefix: Resource prefix for naming (e.g., "mlake").
         event_bus_name: Name of the custom app EventBridge bus.
-        pipeline_data_bucket_arn: ARN of the pipeline data S3 bucket.
-        pipeline_data_bucket_name: Name of the pipeline data S3 bucket.
+        runtime_data_bucket_arn: ARN of the pipeline data S3 bucket.
+        runtime_data_bucket_name: Name of the pipeline data S3 bucket.
         factory: LambdaFactory instance for creating Lambda functions.
         removal_policy: Removal policy for resources (RETAIN for prod, DESTROY for dev).
     """
@@ -48,8 +48,8 @@ class AsyncJobInfraProps:
     environment: str
     resource_prefix: str
     event_bus_name: str
-    pipeline_data_bucket_arn: str
-    pipeline_data_bucket_name: str
+    runtime_data_bucket_arn: str
+    runtime_data_bucket_name: str
     factory: LambdaFactory
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
 
@@ -365,9 +365,9 @@ class AsyncJobInfra(Construct):
         """Create AsyncJobCompletionRouter Lambda with SQS trigger."""
         props = self._props
 
-        # Explicitly named execution role. The pipeline-data bucket policy
+        # Explicitly named execution role. The runtime-data bucket policy
         # exempts this role from its untagged-principal tenant-isolation deny
-        # by EXACT ARN (see PipelineDataBucket._attach_tenant_isolation_policy),
+        # by EXACT ARN (see RuntimeDataBucket._attach_tenant_isolation_policy),
         # so the name must be deterministic. A CloudFormation auto-generated
         # role name gets truncated to IAM's 64-char cap, which silently broke
         # the previous glob-based exemption and caused the router's
@@ -386,7 +386,7 @@ class AsyncJobInfra(Construct):
                 iam.ManagedPolicy.from_aws_managed_policy_name(IAM.LAMBDA_BASIC_EXECUTION_POLICY)
             ],
             description="Execution role for the AsyncJobCompletionRouter Lambda "
-            "(explicitly named for the pipeline-data bucket policy exemption)",
+            "(explicitly named for the runtime-data bucket policy exemption)",
         )
 
         # Use the complete router implementation (async_job_router) — the
@@ -404,7 +404,7 @@ class AsyncJobInfra(Construct):
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
             environment_variables={
                 "PENDING_JOBS_TABLE": self._pending_jobs_table.table_name,
-                "PIPELINE_DATA_BUCKET": props.pipeline_data_bucket_name,
+                "RUNTIME_DATA_BUCKET": props.runtime_data_bucket_name,
             },
             description="Processes async job completion events and resumes paused pipelines via SendTaskSuccess/Failure",
         )
@@ -442,18 +442,24 @@ class AsyncJobInfra(Construct):
             )
         )
 
-        # Grant S3 PutObject/GetObject on pipeline data bucket
+        # S3 PutObject/GetObject on the two prefixes the router uses: the waiting node's
+        # execution prefix (terminal_event.json, output.json) and the early-arrival
+        # buffer. Not the whole bucket: agent runs, model output and webhook bodies live
+        # there too.
         self._router_fn.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=[
                     "s3:PutObject",
                     "s3:GetObject",
                 ],
-                resources=[f"{props.pipeline_data_bucket_arn}/*"],
+                resources=[
+                    f"{props.runtime_data_bucket_arn}/executions/*",
+                    f"{props.runtime_data_bucket_arn}/completion-buffer/*",
+                ],
             )
         )
 
-        # The pipeline-data bucket is SSE-KMS encrypted, so the router's
+        # The runtime-data bucket is SSE-KMS encrypted, so the router's
         # PutObject (terminal-event / output / completion-buffer JSON) and
         # GetObject need data-key access on the bucket CMK. The bucket is
         # referenced by name (no key object to grant), so scope to account keys —

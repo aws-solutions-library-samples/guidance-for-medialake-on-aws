@@ -161,7 +161,7 @@ there. The timeline of segment lanes sits below the player.
 - **Files** — every representation, with its versions. **Play** loads a particular file into the player. See [Versions](#versions) below for the version history.
 - **Embedded** — metadata read out of the file itself (read-only). **Browse all embedded metadata** opens a searchable list you can export as JSON or CSV.
 - **Pipelines** — the runs that have processed this asset. Open one to see its detail.
-- **Related** — assets this one was derived from, assets derived from it, and linked assets. **Open relationship graph** draws them.
+- **Related** — assets this one was derived from, assets derived from it, and linked assets, each listed by name. An edit's source clips appear under **Derived from** once its EDL is imported. **Open relationship graph** draws them.
 
 **The right panel** is about what is known:
 

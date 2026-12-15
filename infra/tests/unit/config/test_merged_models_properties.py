@@ -285,6 +285,13 @@ class TestSerializationRoundTrip:
         with pytest.raises(ValidationError, match="name"):
             DeploymentSection(name="medialake", resource_prefix="ml", environment="dev")
 
+    def test_opensearch_domain_name_over_28_chars_is_rejected(self):
+        """``{prefix}-{env}-search`` must fit OpenSearch's 28-character domain limit."""
+        ok = DeploymentSection(resource_prefix="a" * 10, environment="b" * 10)
+        assert len(f"{ok.resource_prefix}-{ok.environment}-search") == 28
+        with pytest.raises(ValidationError, match="OpenSearch domain name"):
+            DeploymentSection(resource_prefix="a" * 10, environment="b" * 11)
+
 
 # =============================================================================
 # Numeric Bounds Validation

@@ -63,6 +63,33 @@ describe('composeSections', () => {
     expect(sections.linked[0].otherAssetId).toBe('b');
   });
 
+  it("names a row by the other asset's title, never by a producer's clip name", () => {
+    // Seen live: an imported cut listed its EDL sources as bare ids. The edge's `clipName`
+    // names the SOURCE, so on the source's page it would label the cut with the clip's name.
+    const edl = { clipName: 'A001C003.MOV' };
+    const onCut = composeSections(
+      'cut',
+      [{ ...rel(DERIVATION_TYPE, 'cut', 'clip', edl), counterpartName: 'A001C003_261015.mov' }],
+      []
+    );
+    expect(onCut.derivedFrom[0].name).toBe('A001C003_261015.mov');
+
+    const onClip = composeSections(
+      'clip',
+      [],
+      [{ ...rel(DERIVATION_TYPE, 'cut', 'clip', edl), counterpartName: 'reel1_cut.mp4' }]
+    );
+    expect(onClip.derivedFromThis[0]).toMatchObject({ otherAssetId: 'cut', name: 'reel1_cut.mp4' });
+
+    // An author's own title still wins over the derived name.
+    const titled = composeSections(
+      'a',
+      [{ ...rel('USES', 'a', 'b', { title: 'Mood board' }), counterpartName: 'b.png' }],
+      []
+    );
+    expect(titled.linked[0].name).toBe('Mood board');
+  });
+
   it('humanizes underscore and hyphen relationship slugs consistently', () => {
     expect(humanizeRelationshipType('GROUPED_WITH')).toBe('Grouped With');
     expect(humanizeRelationshipType('editorial-link')).toBe('Editorial Link');

@@ -62,6 +62,49 @@ def test_mtl_extension_is_not_a_document():
     assert r["format"] == "mtl"
 
 
+@pytest.mark.parametrize("key", ["m/scene.dae", "m/part.3mf", "m/mesh.off", "m/SCENE.DAE"])
+def test_dae_3mf_off_extension_classifies_as_model(key):
+    """.dae/.3mf/.off are 3D models, not documents or archives (extension-only)."""
+    r = classify_object(key)
+    assert r["mediaType"] == "model"
+
+
+@pytest.mark.parametrize(
+    "key,sniffed,fmt",
+    [
+        ("m/scene.dae", "text/xml", "dae"),  # COLLADA is XML -> was "document"
+        ("m/scene.dae", "application/xml", "dae"),
+        ("m/part.3mf", "application/zip", "3mf"),  # 3MF is a zip -> was "archive"
+        ("m/mesh.off", "text/plain", "off"),
+    ],
+)
+def test_dae_3mf_off_win_over_sniffed_mime(monkeypatch, key, sniffed, fmt):
+    """libmagic reports text/xml, application/zip or text/plain for these; the
+    known extension must win so model pipelines see mediaType 'model'."""
+    import sys
+    import types
+
+    data = b"x" * 64
+
+    class _Body:
+        def read(self):
+            return data
+
+    class _S3:
+        def get_object(self, **kwargs):
+            return {"Body": _Body()}
+
+    monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=lambda name: _S3()))
+    monkeypatch.setitem(
+        sys.modules,
+        "magic",
+        types.SimpleNamespace(from_buffer=lambda buf, mime=False: sniffed if mime else "x"),
+    )
+    r = classify_object(key, size=len(data), bucket="b")
+    assert r["mediaType"] == "model"
+    assert r["format"] == fmt
+
+
 def test_blend_extension_classifies_as_project():
     r = classify_object("cars/bugatti.blend")
     assert r["mediaType"] == "project"
@@ -171,6 +214,40 @@ def test_new_video_extensions_classify_as_video():
     for ext in ("3gp", "3g2", "m4v", "f4v", "asf", "mpg", "mpeg", "m2v", "mts", "vob", "y4m"):
         r = classify_object(f"footage/clip.{ext}")
         assert r["mediaType"] == "video", ext
+
+
+def test_dv_nut_and_realmedia_classify_as_video():
+    """Raw DV, NUT and RealMedia are video ffmpeg reads (the Default Video Pipeline
+    sends what MediaConvert refuses through its ProRes mezzanine)."""
+    for ext in ("dv", "dif", "nut", "rm", "rmvb"):
+        r = classify_object(f"footage/clip.{ext}")
+        assert r["mediaType"] == "video", ext
+
+
+def test_realmedia_sniffed_by_magic_stays_video(monkeypatch):
+    """libmagic calls a .rm application/vnd.rn-realmedia; the extension map makes it
+    video (an untyped application/* would land as other and start no pipeline)."""
+    import sys
+    import types
+
+    class _Body:
+        def read(self):
+            return b".RMF" + b"\x00" * 64
+
+    class _S3:
+        def get_object(self, **kwargs):
+            return {"Body": _Body()}
+
+    monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=lambda name: _S3()))
+    monkeypatch.setitem(
+        sys.modules,
+        "magic",
+        types.SimpleNamespace(
+            from_buffer=lambda buf, mime=False: "application/vnd.rn-realmedia" if mime else "RealMedia file"
+        ),
+    )
+    r = classify_object("footage/clip.rm", size=68, bucket="b")
+    assert r["mediaType"] == "video"
 
 
 def test_new_image_extensions_classify_as_image():
@@ -775,3 +852,38 @@ def test_r3d_container_wins_over_a_failed_ffprobe(monkeypatch):
     assert r["mediaType"] == "video"
     assert r["format"] == "r3d"
     assert r["grouping"] == "package_root"
+
+
+# AppleDouble "._" files: Finder metadata macOS writes beside each copied file. Seen
+# on a dev deployment: negative/._appledouble_stub.mov typed "video" by its extension
+# (libmagic says application/octet-stream) and failed the video pipeline.
+_APPLE_DOUBLE_HEAD = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        " + b"\x00" * 64
+
+
+def test_an_appledouble_file_is_not_media_whatever_its_extension():
+    for key in ("negative/._appledouble_stub.mov", "shoot/._A001.mp4", "stills/._IMG_1.jpg"):
+        r = classify_object(key, size=4124, bucket="b", prefetched=_APPLE_DOUBLE_HEAD)
+        assert r["mediaType"] == "other", key
+        assert r["format"] == "appledouble"
+        assert r["mimeType"] == "multipart/appledouble"
+
+
+def test_an_applesingle_file_is_not_media():
+    head = b"\x00\x05\x16\x00\x00\x02\x00\x00" + b"\x00" * 64
+    r = classify_object("x/clip.mov", size=200, bucket="b", prefetched=head)
+    assert r["mediaType"] == "other"
+    assert r["format"] == "applefile"
+
+
+def test_a_dot_underscore_name_alone_decides_when_no_bytes_could_be_read():
+    assert classify_object("shoot/._A001.mov")["mediaType"] == "other"
+
+
+def test_real_media_with_a_dot_underscore_name_is_still_media():
+    mp4_head = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 64
+    r = classify_object("shoot/._A001.mp4", size=len(mp4_head), bucket="b", prefetched=mp4_head)
+    assert r["mediaType"] == "video"
+
+
+def test_a_plain_mov_name_without_bytes_is_still_video():
+    assert classify_object("shoot/A001.mov")["mediaType"] == "video"

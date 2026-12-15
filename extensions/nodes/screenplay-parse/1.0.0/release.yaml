@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-10-13
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First release. Reads a Fountain or Final Draft (FDX) screenplay and writes its
+  narrative graph — scenes, speaking characters, story places and the links between
+  them, plus part-of-production to a named feature or episode — through the Entity
+  Service's OMC-JSON import, and stages each scene's dialogue for script-align.

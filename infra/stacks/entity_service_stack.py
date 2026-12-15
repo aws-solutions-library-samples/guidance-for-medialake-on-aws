@@ -510,10 +510,10 @@ class EntityServiceStack(Stack):
                 actions=["execute-api:Invoke"],
                 resources=[
                     f"arn:aws:execute-api:{self.region}:{self.account}:"
-                    "*/*/GET/v1/pipelines/node-runs/*",
-                    # The agent run a gateway write names (origin: agent stamps).
-                    f"arn:aws:execute-api:{self.region}:{self.account}:"
-                    "*/*/GET/v1/agents/invocations/*/verification",
+                    "*/v1/GET/pipelines/node-runs/*",
+                    # No ``GET /agents/invocations/*/verification`` grant: the agents
+                    # service has no such route (the authorizer maps only
+                    # ``agents/invocations/*`` reads), so a grant would bound nothing.
                 ],
             )
         )
@@ -579,8 +579,8 @@ class EntityServiceStack(Stack):
         display_bucket_name = ssm.StringParameter.value_for_string_parameter(
             self, SSMPaths.display_bucket_name(resource_prefix, environment)
         )
-        pipeline_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
-            self, SSMPaths.pipeline_data_bucket_name(resource_prefix, environment)
+        runtime_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.runtime_data_bucket_name(resource_prefix, environment)
         )
         # Stored voiceprints. The entities domain owns
         # voice evidence rows, so it deletes the vectors behind them: on detach, the
@@ -1111,11 +1111,53 @@ class EntityServiceStack(Stack):
                 removal_policy=props.removal_policy,
             ),
         ).queue
+        # The indexer runs as its own role (created here, FGAC-mapped to the entities category
+        # in DataPlaneStack by its deterministic ARN). Its one delete, the search sequence of
+        # an entity that is gone, must not reach the shared category role, which the relay,
+        # the projector and the drift check also run as and which removes no entity row.
+        indexer_role = iam.Role(
+            self,
+            "IndexEntitiesRole",
+            role_name=NeptuneGraph.entities_indexer_role_name(resource_prefix, environment),
+            assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
+            description="Entities indexer: entity documents into OpenSearch, the search sequence",
+            managed_policies=[
+                iam.ManagedPolicy.from_aws_managed_policy_name(
+                    "service-role/AWSLambdaBasicExecutionRole"
+                ),
+                iam.ManagedPolicy.from_aws_managed_policy_name(
+                    "service-role/AWSLambdaVPCAccessExecutionRole"
+                ),
+            ],
+        )
+        # Document writes, alias reads and by-query deletes on the entities indexes only; FGAC
+        # (the entities category) narrows them further.
+        _entity_index_patterns = [
+            "entities-*",
+            *ContentIndexConst.family_patterns(ContentIndexConst.FAMILY_ENTITIES),
+        ]
+        indexer_role.add_to_principal_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "es:ESHttpGet",
+                    "es:ESHttpHead",
+                    "es:ESHttpPost",
+                    "es:ESHttpPut",
+                    "es:ESHttpDelete",
+                ],
+                resources=[
+                    *(f"{opensearch_domain_arn}/{p}" for p in _entity_index_patterns),
+                    *(f"{opensearch_domain_arn}/{p}/*" for p in _entity_index_patterns),
+                    f"{opensearch_domain_arn}/_msearch",
+                    f"{opensearch_domain_arn}/_bulk",
+                ],
+            )
+        )
         index_entities_fn = factory.worker_function(
             "IndexEntitiesFn",
             entry="backend/src/entities/workers/index_entities",
             handler="handler.handler",
-            execution_role=entities_os_role,
+            execution_role=indexer_role,
             domain_layer=entities_domain_layer,
             layers_extra=[opensearch_layer],
             vpc=True,
@@ -1131,8 +1173,14 @@ class EntityServiceStack(Stack):
             exclude=common_exclude,
         )
         # The indexer reads the authoritative entity item from DynamoDB before
-        # building the OpenSearch document.
-        self._grant_entity_tables(entities_os_role, write=False)
+        # building the OpenSearch document, and writes exactly one row: every (re)index
+        # allocates the entity's next search sequence with an atomic UpdateItem on its
+        # SEQ row (EntityRepository.next_doc_seq), and an event for an entity that is gone
+        # deletes that row again (discard_doc_seq), so it needs those two actions.
+        self._grant_entity_tables(indexer_role, write=False)
+        self._entities_data_table.table.grant(
+            indexer_role, "dynamodb:UpdateItem", "dynamodb:DeleteItem"
+        )
         index_entities_fn.function.add_event_source(
             lambda_events.SqsEventSource(
                 index_entities_queue,
@@ -1141,6 +1189,10 @@ class EntityServiceStack(Stack):
             )
         )
         index_entities_parked.grant_send_messages(index_entities_fn.function)
+        # Announces every document write and delete (DocumentIndexed / DocumentDeleted).
+        events.EventBus.from_event_bus_name(
+            self, "IndexEntitiesAppBus", props.event_bus_name
+        ).grant_put_events_to(index_entities_fn.function)
         index_entities_fn.function.add_event_source(
             lambda_events.SqsEventSource(
                 index_entities_parked,
@@ -1176,6 +1228,67 @@ class EntityServiceStack(Stack):
             ),
             targets=[
                 AppBusTarget.queue(index_entities_queue, **self._app_bus_target_options("index"))
+            ],
+        )
+
+        # ── Collection Ids Worker (Collections item events → SQS → Lambda → DynamoDB) ─
+        # Keeps the entity's local copy of the collections that hold it and asks the indexer
+        # above to rebuild the document, which then carries `collection_ids`. The indexer's own
+        # queue is the rebuild channel, so no event is published and nothing else reacts.
+        collection_ids_queue = ManagedQueue(
+            self,
+            "EntityCollectionIds",
+            ManagedQueueProps(
+                name="entities-collection-ids",
+                environment=environment,
+                resource_prefix=resource_prefix,
+                domain="entities",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                visibility_timeout=Duration.seconds(360),
+                removal_policy=props.removal_policy,
+            ),
+        ).queue
+        collection_ids_fn = factory.worker_function(
+            "EntityCollectionIdsFn",
+            execution_role=factory.role_class("entity-view-revalidation"),
+            entry="backend/src/entities/workers/collection_ids",
+            handler="handler.handler",
+            description=(
+                "Entity Collection Ids Worker — keeps the entity's collection membership copy "
+                "and requests a document rebuild"
+            ),
+            domain_layer=entities_domain_layer,
+            environment_variables={
+                **self._entity_table_env,
+                "INDEX_QUEUE_URL": index_entities_queue.queue_url,
+            },
+            exclude=common_exclude,
+        )
+        self._grant_entity_tables(collection_ids_fn.function, write=True, delete=False)
+        index_entities_queue.grant_send_messages(collection_ids_fn.function)
+        collection_ids_fn.function.add_event_source(
+            lambda_events.SqsEventSource(
+                collection_ids_queue,
+                batch_size=10,
+                report_batch_item_failures=True,
+            )
+        )
+        app_bus_rule(
+            self,
+            "EntityCollectionItemEventsRule",
+            event_bus=events.EventBus.from_event_bus_name(
+                self, "EntityCollectionItemEventsBus", props.event_bus_name
+            ),
+            event_pattern=events.EventPattern(
+                source=["media-lake.collections"],
+                detail_type=["CollectionItemAdded", "CollectionItemRemoved"],
+                detail={"kind": ["entity"]},
+            ),
+            targets=[
+                AppBusTarget.queue(
+                    collection_ids_queue, **self._app_bus_target_options("collection-ids")
+                )
             ],
         )
 
@@ -1224,7 +1337,7 @@ class EntityServiceStack(Stack):
             },
             exclude=common_exclude,
         )
-        # The table read is already granted to this role by the indexer above.
+        self._grant_entity_tables(entities_os_role, write=False)
         entities_os_role.add_to_principal_policy(
             iam.PolicyStatement(
                 actions=["bedrock:InvokeModel"],
@@ -1369,7 +1482,7 @@ class EntityServiceStack(Stack):
             "ASSETS_API_URL": api_gateway_endpoint,
             "REVIEWS_API_URL": api_gateway_endpoint,
             "DERIVED_BUCKET": derived_bucket_name,
-            "PIPELINE_DATA_BUCKET": pipeline_data_bucket_name,
+            "RUNTIME_DATA_BUCKET": runtime_data_bucket_name,
             # Presentation art (presentation-art). The erasure worker HARD-deletes
             # by prefix here, unlike every other path, which only tags art for the
             # lifecycle rule — an erasure that left a recoverable portrait behind
@@ -1893,14 +2006,14 @@ class EntityServiceStack(Stack):
         )
 
         # Face crops live in the Derived bucket under the entity prefix; run
-        # artifacts (frames, crops, candidate evidence) live in the pipeline-data
+        # artifacts (frames, crops, candidate evidence) live in the runtime-data
         # bucket under the run prefix. Both are prefix deletes, and the worker
         # refuses a prefix that does not name a tenant AND an entity/run.
         # The sweeper deletes a face's crop in the Derived bucket when face retention
         # (pass 7, person-faces) detaches it.
         for bucket_name, functions in (
             (derived_bucket_name, (erasure_fn, sweeper_fn)),
-            (pipeline_data_bucket_name, (erasure_fn, sweeper_fn)),
+            (runtime_data_bucket_name, (erasure_fn, sweeper_fn)),
         ):
             for fn in functions:
                 fn.function.add_to_role_policy(
@@ -2087,7 +2200,7 @@ class EntityServiceStack(Stack):
         # The projector reads endpoint truth (ENTITY# rows + ENTITYTYPE#
         # bindings + REL# rows — read grant already held via IndexEntities) and
         # WRITES the per-tenant ASSETPRED# predicate-set row.
-        # No DeleteItem: this role is shared by the indexer, the read-plane projector,
+        # No DeleteItem: this role is shared by the read-plane projector,
         # the Activity relay and the drift check, and none of them removes rows.
         self._grant_entity_tables(entities_os_role, write=True, delete=False)
         # Sanctioned cold-path capabilities read through the shared API
@@ -2273,6 +2386,103 @@ class EntityServiceStack(Stack):
             ),
             targets=[
                 AppBusTarget.queue(project_types_queue, **self._app_bus_target_options("types"))
+            ],
+        )
+
+        # ── Derive Depictions Worker ───────────────────────────────────────
+        # Entity events → SQS → Lambda → derived `production-location —depicts→
+        # narrative-location` edges. A production scene that `uses-location` a production
+        # location and `represents` a narrative scene `set-in` a story place is, by itself,
+        # the statement that the real place stood in for the story place; the worker writes
+        # that statement as the `depicts` edge the narrative-location page maps, scoped and
+        # dated from the scenes, and retires it when the production data stops saying so. A
+        # production set the scene `uses-object` is a place the same way. In-domain (it
+        # writes the entities table the API owns), so the API's role is reused: entities
+        # table read/write and PutEvents on the bus, nothing more.
+        derive_depictions_mq = ManagedQueue(
+            self,
+            "DeriveDepictions",
+            ManagedQueueProps(
+                name="entities-derive-depictions",
+                environment=environment,
+                resource_prefix=resource_prefix,
+                domain="entities",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                visibility_timeout=Duration.seconds(360),
+                removal_policy=props.removal_policy,
+            ),
+        )
+        derive_depictions_queue = derive_depictions_mq.queue
+        derive_depictions_fn = factory.worker_function(
+            "DeriveDepictionsFn",
+            entry="backend/src/entities/workers/derive_depictions",
+            handler="handler.handler",
+            execution_role=api_role,
+            domain_layer=entities_domain_layer,
+            vpc=True,
+            description=(
+                "Derive Depictions Worker — keeps the derived production location/set→"
+                "narrative-location depicts edges equal to the production scenes that imply them"
+            ),
+            environment_variables={
+                # EVENT_BUS_NAME is injected by LambdaFactory.
+                **self._entity_table_env,
+            },
+            exclude=common_exclude,
+        )
+        derive_depictions_fn.function.add_event_source(
+            lambda_events.SqsEventSource(
+                derive_depictions_queue,
+                batch_size=10,
+                report_batch_item_failures=True,
+            )
+        )
+        # Two rules because EventBridge ANDs across fields: the link events are narrowed
+        # to the five contracts the derivation reads (every other link, including the
+        # `depicts` edges this worker writes, never reaches the queue; `uses-object`
+        # links to props and costumes do, and the worker drops them); the entity
+        # events carry no type to narrow on, so the worker filters those itself.
+        derive_depictions_bus = events.EventBus.from_event_bus_name(
+            self, "DeriveDepictionsBus", props.event_bus_name
+        )
+        app_bus_rule(
+            self,
+            "DeriveDepictionsLinkEventsRule",
+            event_bus=derive_depictions_bus,
+            description="Production-scene links → derived depictions",
+            event_pattern=events.EventPattern(
+                source=["media-lake.entities"],
+                detail_type=["RelationshipCreated", "RelationshipDeleted"],
+                detail={
+                    "relationship_type": [
+                        "uses-location",
+                        "uses-object",
+                        "represents",
+                        "set-in",
+                        "scheduled-on",
+                    ]
+                },
+            ),
+            targets=[
+                AppBusTarget.queue(
+                    derive_depictions_queue, **self._app_bus_target_options("derive-depictions")
+                )
+            ],
+        )
+        app_bus_rule(
+            self,
+            "DeriveDepictionsEntityEventsRule",
+            event_bus=derive_depictions_bus,
+            description="Scene header, interior/exterior and shoot-date edits → derived depictions",
+            event_pattern=events.EventPattern(
+                source=["media-lake.entities"],
+                detail_type=["EntityUpdated", "EntityMetadataUpdated", "EntityDeleted"],
+            ),
+            targets=[
+                AppBusTarget.queue(
+                    derive_depictions_queue, **self._app_bus_target_options("derive-depictions")
+                )
             ],
         )
 

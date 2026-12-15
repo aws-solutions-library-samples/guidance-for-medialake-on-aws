@@ -1,9 +1,9 @@
 """Key rotation on a connector endpoint with ingress caches out of step.
 
 Two ingress instances share one secret but refresh their caches at different moments.
-The worker's phase 1 writes the new key and the old key's grace in ONE ``PutSecretValue``;
-phase 2 (at least 90 s later) switches the store to the new key. Neither instance may
-refuse the old key before ``previousValidUntil`` nor the new key after phase 2.
+The worker's first step writes the new key and the old key's grace in ONE ``PutSecretValue``;
+the second step (at least 90 s later) switches the store to the new key. Neither instance may
+refuse the old key before ``previousValidUntil`` nor the new key after the second step.
 """
 
 from __future__ import annotations
@@ -94,20 +94,20 @@ def test_rotation_never_refuses_the_key_the_store_is_sending():
     clock[0] = T0 + 37
     assert second.deliver(OLD) == 202
 
-    phase1 = T0 + 50
-    phase2 = phase1 + 90
-    grace_end = phase1 + GRACE
+    write_at = T0 + 50
+    switch_at = write_at + 90
+    grace_end = write_at + GRACE
     rotated = False
     for t in range(T0 + 38, grace_end + 200):
         clock[0] = t
-        if t == phase1:
+        if t == write_at:
             sm.put_secret_value({"value": NEW, "previousValidUntil": grace_end})
             rotated = True
-        store_key = NEW if t >= phase2 else OLD
+        store_key = NEW if t >= switch_at else OLD
         for instance in (first, second):
             status = instance.deliver(store_key)
             assert status == 202, (t, store_key == NEW, instance is first)
-        if rotated and t < grace_end and t >= phase2:
+        if rotated and t < grace_end and t >= switch_at:
             # The old key is still good everywhere until the grace ends.
             assert first.deliver(OLD) == 202 and second.deliver(OLD) == 202, t
     # After the grace the old key is refused, with nothing having had to run.

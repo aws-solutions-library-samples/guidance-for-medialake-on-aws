@@ -62,7 +62,7 @@ def published(monkeypatch):
     import templates.workers.deprovision_tenant.handler as module
 
     events: list = []
-    monkeypatch.setattr(module, "publish_event", events.append)
+    monkeypatch.setattr(module, "publish_event", lambda e: events.append(e) or "evt-1")
     return events
 
 

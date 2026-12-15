@@ -67,6 +67,11 @@ EXTERNAL_DETAIL_TYPES: frozenset[str] = frozenset(
         # the prompts usage_ingest worker consumes it (source of truth: the
         # extension node, not a first-party backend emitter).
         "PromptExecuted",
+        # Emitted by the Search backfill job (Collections redesign T1.7); the Collections
+        # saved-match consumer subscribes. SavedMatchHit and SavedMatchMiss are emitted by the
+        # match worker (T1.6), whose detail-types are in the EventTypes registry. Remove this
+        # entry when the backfill lands.
+        "SavedMatchBackfillCompleted",
     }
 )
 

@@ -63,7 +63,7 @@ import {
   type SegmentVersionRecord,
 } from '../../../api/segments';
 import { useEffectiveEditability } from '@/shared/api/capabilities';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { forbiddenMessage, isForbidden } from '../asset-metadata/metadata-edit-model';
 import { LaneCompareView } from './LaneCompareView';
 import { shortModelId } from '../asset-metadata/metadata-model';

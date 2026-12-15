@@ -108,6 +108,8 @@ whether the notification center lists it, and whether the service stores it.
 | `system_announcement` | Yes | Yes | Yes |
 | `entity_view_superseded` | No | Yes | Yes |
 | `download_restore_started` | No | Yes | Yes |
+| `collection_granted` | No | Yes | Yes |
+| `integration_authorization_lost` | Yes | Yes | Yes |
 
 The channel set of a notification combines the table, the priority and the preferences:
 
@@ -129,9 +131,9 @@ priority raises `info` and `success` to `critical`.
 | Severity | Types |
 |---|---|
 | `critical` | `job_failed`, `approval_rejected` |
-| `warning` | `approval_requested`, `entity_view_superseded` |
+| `warning` | `approval_requested`, `entity_view_superseded`, `integration_authorization_lost` |
 | `success` | `job_completed`, `approval_granted` |
-| `info` | `comment_mention`, `comment_added`, `asset_shared`, `system_announcement`, `job_started`, `download_restore_started`, `job_progress` |
+| `info` | `comment_mention`, `comment_added`, `asset_shared`, `system_announcement`, `job_started`, `download_restore_started`, `collection_granted`, `job_progress` |
 
 ### Idempotency
 

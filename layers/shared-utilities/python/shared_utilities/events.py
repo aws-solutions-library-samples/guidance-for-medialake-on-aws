@@ -489,6 +489,11 @@ def _outgoing_from_event(event: Any, *, event_bus_name: str | None) -> _Outgoing
     # Remove routing fields — they go into the Entry, not Detail
     detail.pop("source", None)
     detail.pop("detail_type", None)
+    # A field the contract allows to be absent but not null: ``event_omit_when_none`` on the
+    # dataclass names it, and it leaves the detail while it holds ``None``.
+    for name in getattr(type(event), "event_omit_when_none", ()):
+        if detail.get(name, "") is None:
+            del detail[name]
 
     event_id = _stamp_envelope(detail, overwrite=True)
     return _outgoing(

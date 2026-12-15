@@ -15,5 +15,13 @@ platform admin installs from the catalog or imports.
   It writes PNGs and `result.json` (`image.diffusers-result.v1`) under the request's
   `output.resultPrefix` and answers with a small `image.model-ack.v1`.
 
+- **Also serves video** for the `diffusers-video-async` profile (Wan 2.2 TI2V-5B and A14B,
+  LTX-2). The pipeline class in `model_index.json` decides which request an endpoint takes:
+  `video.diffusers-request.v1` carries a prompt, an optional `s3://` source image and
+  width, height, `numFrames` (or `durationSeconds`), `fps`, steps, guidance and seed, all
+  capped (at most 129 frames, 1280x720 pixels, 60 steps and a frames x pixels x steps budget).
+  The clip is encoded as H.264 (and AAC for LTX-2's audio) with PyAV and written as
+  `video.mp4` beside `result.json` (`video.diffusers-result.v1`).
+
 Pinned: the PyTorch 2.6.0 CUDA 12.4 DLC by digest, and `diffusers` 0.42.1 with its
 dependencies hash-locked in `requirements.lock`.

@@ -55,7 +55,7 @@ def worker(monkeypatch):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         published: list = []
-        monkeypatch.setattr(module, "publish_event", published.append)
+        monkeypatch.setattr(module, "publish_event", lambda e: published.append(e) or "evt-1")
         yield module, table, published
 
 

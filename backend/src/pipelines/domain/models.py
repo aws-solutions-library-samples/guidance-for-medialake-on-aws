@@ -822,6 +822,12 @@ class Execution(InternalModel):
     tenant_id: str
     pipeline_id: str
     pipeline_name: str
+    # What the run's pipeline is across re-installs (``domain.pipeline_lineage``):
+    # the template for an installed pipeline, the pipeline id otherwise. Runs are
+    # grouped and filtered by it, because a default pipeline that is installed again
+    # gets a new ``pipeline_id``. Empty on a row written before the run was first
+    # seen; readers fall back to ``pipeline_id``.
+    pipeline_lineage_id: str = ""
     pipeline_version: int | None = None
     status: ExecutionStatus = ExecutionStatus.RUNNING
     state_machine_arn: str = ""
@@ -873,6 +879,11 @@ class Execution(InternalModel):
     # run (shared_utilities.fan_out_events). Written once by the trigger worker, like
     # run_group_id; powers ``?fanOutGroupId=``.
     fan_out_group_id: str | None = None
+    # Name of the file the run worked on: the base name of the object a connector
+    # event announced (``detail.storage_location.key``). Written once by the trigger
+    # worker, like run_group_id. It is what lets a list of one pipeline's runs be told
+    # apart, and searched, by file; a run nothing file-shaped started has none.
+    subject_name: str | None = None
     # SPAWNED lineage: a child execution started
     # by an invoke-pipeline node carries its parent linkage — written exactly
     # once by the trigger worker (if_not_exists); ingestion merges around it.

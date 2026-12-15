@@ -40,10 +40,12 @@ and are reached through the same `/teams/{proxy+}` resource as every other route
    accepts the route when the service's capability ceiling holds the route's permission. The
    `agents-api` ceiling holds `teams:list` and `teams.members:list`, which covers
    `POST /teams/keep-existing` and `GET /teams/<team_id>/member-ids`. It holds no `teams:read`,
-   so the authorizer denies `GET /teams/<team_id>/admin-check` and no caller reaches it.
+   so the authorizer denies `GET /teams/<team_id>/admin-check` to it. The `collections-service`
+   ceiling holds `teams:read`, so that service reaches `admin-check`.
 3. The handler then requires an IAM-authenticated service context. The principal must be
    `agents-api`, or `agents-interceptor` for `POST /teams/keep-existing` only and only while
-   `AGENTS_INTERCEPTOR_ROLE_NAME` is non-empty. The authorizer's tenant must be non-empty and
+   `AGENTS_INTERCEPTOR_ROLE_NAME` is non-empty, or `collections-service` for
+   `GET /teams/<team_id>/admin-check` only. Any other route from `collections-service` is a 403. The authorizer's tenant must be non-empty and
    equal the declared `tenantId`. The route then reads the tenant from the installed service
    context, never from the request.
 4. No ceiling is seeded for `agents-interceptor`, so the authorizer rejects its calls before the
@@ -61,7 +63,7 @@ and it refuses a service call that carries no proof (`CALLER_PROOF_REQUIRED`) (s
 |---|---|
 | `POST /teams/keep-existing` | Body `tenantId` and `teamIds` (at most 200). Returns `{teams: [{teamId, teamName}]}` for the identifiers that have a team row in the tenant. A deleted team keeps its row and is kept. |
 | `GET /teams/<team_id>/member-ids` | Returns member user identifiers, paged by `cursor`. `pageSize` defaults to 50 and is capped at 50. The identifiers are returned without case conversion. |
-| `GET /teams/<team_id>/admin-check` | Query `userId`. Returns `{teamId, userId, isAdmin}`, where `isAdmin` is true when the administrator row exists. |
+| `GET /teams/<team_id>/admin-check` | Query `userId`. Returns `{teamId, userId, isAdmin}`, where `isAdmin` is true when the administrator row exists. Collections calls it to decide whether a user is `admin` or `member` of each team in their token, for a team owner's level on a collection. |
 
 The request and response shapes are in [API](api.md). The table keys that the agents service
 reads directly are defined in `contracts/teams/team-keys.schema.json`.
@@ -70,7 +72,7 @@ reads directly are defined in `contracts/teams/team-keys.schema.json`.
 
 | Code | Status | Condition |
 |---|---|---|
-| `FORBIDDEN` | 403 | The caller is not an IAM-authenticated `agents-api` principal (or `agents-interceptor` on `POST /teams/keep-existing`), the interceptor calls another route, or the authorizer's tenant differs from the declared `tenantId`. |
+| `FORBIDDEN` | 403 | The caller is not an IAM-authenticated `agents-api` principal (or `agents-interceptor` on `POST /teams/keep-existing`, or `collections-service` on `admin-check`), the interceptor or Collections service calls another route, or the authorizer's tenant differs from the declared `tenantId`. |
 | `VALIDATION_ERROR` | 400 | The `tenantId` parameter is missing. |
 
 ## Related

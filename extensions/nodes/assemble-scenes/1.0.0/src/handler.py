@@ -9,7 +9,7 @@ the answers back together. It reads the map MANIFEST rather than the Map's outpu
 to the shot before the next one. No clustering — the judgement was already made, per shot,
 by the model that could see the pictures. What this node adds are a few narrow overrides,
 each switchable and each recorded per scene in `absorbed_boundaries`: a change of subject
-in an unchanged place, and (node 1.2.0) a place change at a window seam and a boundary
+in an unchanged place, and a place change at a window seam and a boundary
 whose two sides look like one set-up in `shot-detect`'s own shot embeddings. They remove
 boundaries and never add one.
 
@@ -133,7 +133,7 @@ DEFAULT_CELEBRITY_EXTERNAL_ID_TEMPLATE = "rekognition:celebrity:{celebrity_id}"
 #: megabytes.
 DEFAULT_MAX_INLINE_BYTES = 0
 
-#: How much of the fan-out may be missing before assembly refuses (1.1.0).
+#: How much of the fan-out may be missing before assembly refuses.
 #:
 #: 10 to match `failure_policy.tolerate_percent` in the shipped body, because the two
 #: numbers describe the same decision from either end: the Map decides how many windows a
@@ -144,19 +144,34 @@ DEFAULT_MAX_UNREAD_WINDOW_PERCENT = 10.0
 
 #: Attributes aggregated by majority vote. Closed-vocabulary strings from the prompt.
 #:
-#: They do NOT all vote the same way (1.1.1). ``setting`` is optional in the prompt's
+#: They do NOT all vote the same way. ``setting`` is optional in the prompt's
 #: output contract and the prompt says when to omit it, so an omission is an answer and is
 #: counted as one — see :func:`_voted_setting`. ``time_of_day`` and ``sentiment`` are
 #: required, so a missing one is a defect rather than a judgement.
 VOTED_FIELDS = ("setting", "time_of_day", "sentiment")
 
+#: The prompt's ``time_of_day`` vocabulary written as the lane's ``timeOfDay``.
+#:
+#: From `scene-segment-schema` 1.1.0 the lane DECLARES ``timeOfDay``, bound to the platform
+#: catalog's closed screenplay vocabulary (``DAY``, ``NIGHT``, ``DAWN``, ``DUSK``,
+#: ``MORNING``, ``EVENING``, ``CONTINUOUS``, ``LATER``), so the facet a script alignment
+#: writes and the one this node writes are the same facet. The prompt answers in lower
+#: case, and an enum is compared exactly: ``day`` would fail the WHOLE batch with the
+#: field's name and nothing else, wherever the namespace is pinned at 1.1.0 or later.
+#:
+#: ``golden_hour`` and ``indeterminate`` have no equivalent and are omitted, as a vote
+#: with no answer is. Golden hour is either end of the day, and choosing one would be a
+#: guess. The scene RECORD keeps the model's own answer, so the entity and the scene page
+#: still show it.
+LANE_TIME_OF_DAY = {"day": "DAY", "night": "NIGHT", "dawn": "DAWN", "dusk": "DUSK"}
+
 #: Guard: more scenes than this means the boundaries are noise, not structure.
 MAX_SCENES = 5_000
 
 #: Boundary reasons that describe a change of SUBJECT rather than of PLACE, and so do
-#: not open a scene on their own when the place is unchanged (1.3.0).
+#: not open a scene on their own when the place is unchanged.
 #:
-#: ``subject_change`` was the original member (1.3.0). The other reasons the prompt can
+#: ``subject_change`` was the original member. The other reasons the prompt can
 #: return are statements about the frame itself — ``location_change`` is the definition of
 #: a scene boundary, and ``after_black`` is a cut the editor made — whereas "the subject
 #: changed" is true of most shot changes inside any scene. Measured: on one 719 s
@@ -176,7 +191,7 @@ MAX_SCENES = 5_000
 #: reads lanes produced by 1.1.0-1.2.0, so the member stays; it simply stops matching.
 WEAK_BOUNDARY_REASONS = frozenset({"subject_change"})
 
-#: Reasons that describe a GRAPHIC rather than a place (1.1.2). A run of these, with no
+#: Reasons that describe a GRAPHIC rather than a place. A run of these, with no
 #: setting on either side, is ONE graphics unit however many cards it contains.
 #:
 #: Separate from :data:`WEAK_BOUNDARY_REASONS` because the two are absorbed on opposite
@@ -200,7 +215,7 @@ WEAK_BOUNDARY_REASONS = frozenset({"subject_change"})
 #: trade, not a clean win.
 PLACELESS_GRAPHIC_REASONS = frozenset({"graphics_boundary"})
 
-#: What a placeless graphic may be absorbed INTO (1.1.2).
+#: What a placeless graphic may be absorbed INTO.
 #:
 #: Narrower than "any placeless predecessor", and deliberately so: a genuinely dark scene
 #: is settingless because it is DARK, not because it is a graphic, and without this a credit
@@ -210,7 +225,7 @@ GRAPHIC_ABSORBING_REASONS = frozenset({"graphics_boundary", "after_black"})
 
 #: Reasons that STATE a shot continues the scene before it. A ``starts_new_scene: true``
 #: paired with one of these is a contradiction, and :func:`repair_pairings` resolves it in
-#: favour of the reason (1.6.0).
+#: favour of the reason.
 #:
 #: `shot-window-enrichment-prompt` 1.1.0 partitions its enum and tells the model to "pick
 #: the reason first, then let it decide the flag", so the reason is the more specific
@@ -267,7 +282,7 @@ FALSE_SIDE_REASONS = frozenset(
     }
 )
 
-#: Reasons that CLAIM A PLACE, and so cannot be answered without naming one (1.0.1).
+#: Reasons that CLAIM A PLACE, and so cannot be answered without naming one.
 #:
 #: `shot-window-enrichment-prompt` 2.0.0 closed the `setting` vocabulary to 35 terms and
 #: made the field OPTIONAL, so "this frame is not a place" is finally expressible — a black
@@ -309,7 +324,7 @@ PLACE_CLAIMING_REASONS = frozenset({"location_change"})
 #: `bedroom` and `interior_room` -> `bedroom`. A cut from one room of a house to another
 #: IS a location change. The granularity has to be the place, not the kind of place.
 
-#: Reasons the window-edge rule may override (node 1.2.0).
+#: Reasons the window-edge rule may override.
 #:
 #: The rule above was withdrawn because label equality cannot tell a contradiction from
 #: two places that share a label. 1.2.0 brings back ONE narrow case of it, where something
@@ -329,7 +344,7 @@ PLACE_CLAIMING_REASONS = frozenset({"location_change"})
 #: protected everywhere except on that one shot per window.
 WINDOW_EDGE_REASONS = frozenset({"location_change"})
 
-#: Reasons the similarity rule never overrides (node 1.2.0).
+#: Reasons the similarity rule never overrides.
 #:
 #: These are statements about the EDIT rather than about the place. A cut back to a
 #: set-up seen a minute earlier can look exactly like it because the place IS the same,
@@ -340,7 +355,7 @@ WINDOW_EDGE_REASONS = frozenset({"location_change"})
 #: out changes nothing.
 SIMILARITY_PROTECTED_REASONS = frozenset({"after_black", "graphics_boundary", "time_change"})
 
-#: Default cosine threshold for the similarity rule (node 1.2.0). 0 turns it off.
+#: Default cosine threshold for the similarity rule. 0 turns it off.
 #:
 #: MEASURED on the same four runs, scored against `examples/scenes.json` (77 reference
 #: scenes, means over the runs, boundary match within 0.5 s; "lost" counts reference
@@ -571,7 +586,7 @@ def read_window_documents(
     means the Map never ran — and publishing one scene over the whole programme for that
     would be worse than failing.
 
-    **A chunk whose output is missing is RECORDED, not fatal (1.1.0).** 1.0.0 raised, and
+    **A chunk whose output is missing is RECORDED, not fatal.** 1.0.0 raised, and
     the reasoning was sound as far as it went: skipping a window drops a run of shots, and
     a dropped run does not leave a visible hole — the shots either side become one scene,
     so the lane looks plausible with a boundary removed. What that reasoning missed is that
@@ -654,7 +669,7 @@ def read_window_documents(
                 "'shot_documents' list; analyze-shot-window always emits one"
             )
         windows_read += 1
-        # Where the window began (node 1.2.0), for the window-edge rule. From the
+        # Where the window began, for the window-edge rule. From the
         # analyzer's own echo of the shots it was asked to answer, not from the documents
         # it returned: a window whose first shot went unreported still began there.
         start = _first_shot_id(payload.get("required_shot_ids"))
@@ -714,7 +729,7 @@ def read_window_documents(
         # Bounded: the reasons are for a human reading the run, and an output document is
         # not a log. The counts above stay exact however many were lost.
         "unread_windows": unread[:16],
-        # The first shot of every window, read or not (node 1.2.0). Empty when the
+        # The first shot of every window, read or not. Empty when the
         # analyzer does not echo `required_shot_ids`, which turns the window-edge rule off
         # rather than letting it guess where the windows began.
         "window_start_shot_ids": sorted(window_starts),
@@ -742,7 +757,7 @@ def read_appearances(rows: Any) -> tuple[list[tuple[str, list[tuple[float, float
     the normal case rather than a defect. Skipping it means the scene lists the people who
     were actually resolved.
 
-    ``payload.presenceIntervals`` WINS OVER ``timeRange`` (1.4.0). `timeRange` on an
+    ``payload.presenceIntervals`` WINS OVER ``timeRange``. `timeRange` on an
     appearance row is the cluster's BOUNDING span and always has been, and on real
     material it overstates presence badly: measured on a 719 s programme one cluster
     declared 349 s for 22 s of footage (6.3%), two others 42.8% and 21.9%. Correlating
@@ -804,7 +819,7 @@ def read_named_clusters(
     lookup_key: str,
     external_id_template: str,
 ) -> tuple[list[tuple[str, list[tuple[float, float]]]], dict[str, int]]:
-    """``(person_id, intervals)`` for each named cluster whose Person entity exists (1.4.0).
+    """``(person_id, intervals)`` for each named cluster whose Person entity exists.
 
     The route that does not need an identity-overlay artifact. `face-name` 1.2.0 emits the
     clusters a celebrity vote decided INLINE, each with its provider id and its real
@@ -828,7 +843,7 @@ def read_named_clusters(
     entity that does not exist, which the graph projection would materialise as a
     dangling node.
 
-    **A face on a screen is not a participant (1.1.3).** When the row carries
+    **A face on a screen is not a participant.** When the row carries
     ``intervals_excluding_screens`` (`face-name` 1.4.0), that is what is correlated: the
     cluster's presence without the tracks whose face is shown on a laptop, a television,
     a monitor or a phone. Measured on the reference drama it removes exactly two scene
@@ -897,7 +912,7 @@ def read_named_clusters(
 
 
 def read_centroids(rows: Any) -> dict[int, list[float]]:
-    """`shot-detect`'s per-shot centroids as UNIT vectors keyed by shot id (node 1.2.0).
+    """`shot-detect`'s per-shot centroids as UNIT vectors keyed by shot id.
 
     Each row is ``{"vector": [...], "metadata": {"shotIndex": n, ...}}``. Normalised here
     so the similarity rule is a dot product, and so a producer that stops normalising
@@ -1064,7 +1079,7 @@ def _summarise(docs: list[dict[str, Any]]) -> str | None:
 def merge_weak_boundaries(
     groups: list[list[int]], docs: dict[int, dict[str, Any]]
 ) -> tuple[list[list[int]], dict[int, list[int]]]:
-    """Absorb boundaries the model declared where the PLACE did not change (1.3.0).
+    """Absorb boundaries the model declared where the PLACE did not change.
 
     Returns ``(merged_groups, absorbed)`` where ``absorbed`` maps a merged group's
     index to the shot ids whose declared boundary was overridden.
@@ -1072,7 +1087,7 @@ def merge_weak_boundaries(
     WHY THIS EXISTS. The grouping above cuts on every ``starts_new_scene`` and never
     merges, so a boundary the model reports at SHOT level becomes a scene. Measured on
     real material: the tail of a programme produced five consecutive one-shot "scenes"
-    of three seconds each — distributor, studio, camera, lab and audio-format end cards — every one of
+    of three seconds each — Netflix, Sony, Red, Fotokem, Dolby end cards — every one of
     them ``boundary_reason: subject_change`` with ``setting: title_card`` unchanged
     throughout. The model was not wrong that each card is a different subject; it was
     answering at the wrong grain, and a logo swap is a shot distinction.
@@ -1180,7 +1195,7 @@ def merge_at_window_edges(
     ordered_ids: list[int],
     window_starts: set[int],
 ) -> tuple[list[list[int]], list[int]]:
-    """Absorb a place change that is really a window seam (node 1.2.0).
+    """Absorb a place change that is really a window seam.
 
     Returns ``(merged_groups, absorbed_shot_ids)``. A boundary is absorbed only when ALL
     of these hold for its opening shot:
@@ -1264,7 +1279,7 @@ def merge_similar_boundaries(
     threshold: float,
     lookback: int = DEFAULT_SIMILARITY_LOOKBACK_SHOTS,
 ) -> tuple[list[list[int]], list[int]]:
-    """Absorb a boundary whose two sides LOOK like one set-up (node 1.2.0).
+    """Absorb a boundary whose two sides LOOK like one set-up.
 
     Returns ``(merged_groups, absorbed_shot_ids)``. A boundary is absorbed when the best
     cosine between the first :data:`SIMILARITY_OPENER_SHOTS` shots of the opening group
@@ -1362,7 +1377,7 @@ def _contradicts_itself(doc: dict[str, Any]) -> bool:
     Two shapes, and neither needs interpretation:
 
     * the reason is on the FALSE side — "a new scene starts here because we have been
-      here before" cannot hold both ways (1.6.0, see :data:`FALSE_SIDE_REASONS`);
+      here before" cannot hold both ways;
     * the reason CLAIMS A PLACE and no place is reported — `location_change` with no
       `setting` says the place changed and declines to say to what (1.0.1, see
       :data:`PLACE_CLAIMING_REASONS`).
@@ -1447,7 +1462,7 @@ def group_shots(
     for shot_id in ordered_ids:
         doc = docs.get(shot_id)
         starts = bool(doc and doc.get("starts_new_scene"))
-        # A flag that contradicts its own reason loses to the reason (1.6.0). Applied
+        # A flag that contradicts its own reason loses to the reason. Applied
         # HERE rather than by mutating `docs`, so the document a scene's attributes are
         # aggregated from stays exactly what the model returned; only the grouping
         # decision moves. See FALSE_SIDE_REASONS.
@@ -1510,7 +1525,7 @@ def build_scenes(
         scenes.append(
             {
                 "scene_index": index,
-                # What the scene is CALLED (1.1.0). On the record rather than composed by
+                # What the scene is CALLED. On the record rather than composed by
                 # a consumer's template, because the only field a name wants is optional
                 # and a template cannot be partly filled — see :func:`_scene_label`.
                 "scene_label": _scene_label(index, _voted_setting(member_docs)),
@@ -1534,7 +1549,7 @@ def build_scenes(
                     for doc in member_docs
                     if doc.get("description")
                 ],
-                # The per-shot descriptions as ONE string, on the record (1.2.0).
+                # The per-shot descriptions as ONE string, on the record.
                 #
                 # The join itself is not new — `lane_rows` has always computed it for
                 # `payload.summary`. What is new is that it lives on the record, which is
@@ -1555,7 +1570,7 @@ def build_scenes(
                 # deciding whether to trust its attributes needs to know.
                 "shots_gap": [s for s in members if s not in docs],
                 # Shots where the model DID declare a scene boundary and this node
-                # overrode it (1.3.0). Recorded for the same reason `shots_gap` is: the
+                # overrode it. Recorded for the same reason `shots_gap` is: the
                 # override is a heuristic about grain, not a fact about the content, and
                 # a reader comparing this lane against the model's own answer deserves
                 # to see where the two differ rather than having to infer it. Node 1.2.0
@@ -1580,7 +1595,7 @@ def correlate_people(
     ``min_overlap_seconds``, ordered by overlap descending then id — a stable order, so
     the lane row is byte-identical on a re-run.
 
-    Each person now carries a LIST of intervals rather than one span (1.4.0), and the
+    Each person now carries a LIST of intervals rather than one span, and the
     threshold is applied to the TOTAL a person accumulates in the scene rather than to
     each interval separately. That ordering is the point: real presence is fragmented —
     96 tracks merged to 69 intervals on the reference programme — so a person genuinely
@@ -1610,7 +1625,7 @@ def correlate_people(
             person_id: round(seconds, 3) for person_id, seconds in ranked
         }
         # The same ranking as a list of OBJECTS, which is the shape an edge writer can
-        # iterate (1.1.0). `materialize-entity-graph` resolves an edge's `each` to a list
+        # iterate. `materialize-entity-graph` resolves an edge's `each` to a list
         # and then walks `entityIdPath` INTO each element: over `person_ids` the elements
         # are bare strings, so the path resolves to nothing and the edge silently writes
         # no links. The scene -> person edge declared on the episodic pipeline was
@@ -1643,11 +1658,15 @@ def lane_rows(scenes: list[dict[str, Any]], *, source_fps: float) -> list[dict[s
     writing it would fail the whole batch wherever the namespace is pinned. Verified by
     compiling the field. The free-text equivalent travels as `summary`.
 
-    Fields the schema does not declare (`sceneIndex`, `setting`, `timeOfDay`, `sentiment`,
+    Fields the schema does not declare (`sceneIndex`, `setting`, `sentiment`,
     `personIds`, …) are written anyway: the compiled segment schema is open, so they
     persist. What they do NOT get is indexing — unbound fields are not searchable,
     filterable or facetable. Making them so needs catalog field ids and a new schema
     version, which is a platform change rather than a node one.
+
+    ``timeOfDay`` was one of those until `scene-segment-schema` 1.1.0 declared it as a
+    closed enum, so it is written in that enum's vocabulary — see
+    :data:`LANE_TIME_OF_DAY`.
     """
     rows: list[dict[str, Any]] = []
     for scene in scenes:
@@ -1665,13 +1684,16 @@ def lane_rows(scenes: list[dict[str, Any]], *, source_fps: float) -> list[dict[s
         for key, value in (
             ("label", scene.get("setting")),
             ("setting", scene.get("setting")),
-            ("timeOfDay", scene.get("time_of_day")),
+            (
+                "timeOfDay",
+                LANE_TIME_OF_DAY.get(str(scene.get("time_of_day") or "").strip().lower()),
+            ),
             ("sentiment", scene.get("sentiment")),
             ("boundaryReason", scene.get("boundary_reason")),
         ):
             if value:
                 payload[key] = value
-        # READ from the record rather than recomputed here (1.2.0). The join moved to
+        # READ from the record rather than recomputed here. The join moved to
         # `assemble_scenes` so the entity could reach it at all; recomputing it here as
         # well would be two implementations of one sentence, free to drift the first time
         # either changes.
@@ -1683,7 +1705,7 @@ def lane_rows(scenes: list[dict[str, Any]], *, source_fps: float) -> list[dict[s
             ("notable", scene.get("notable")),
             ("textsOnScreen", scene.get("texts_on_screen")),
             ("shotsGap", scene.get("shots_gap")),
-            # Carried onto the lane for the same reason `shotsGap` is (1.3.0): the row
+            # Carried onto the lane for the same reason `shotsGap` is: the row
             # is what a reviewer reads, and where this node overrode the model's own
             # boundary is part of judging the row.
             ("absorbedBoundaries", scene.get("absorbed_boundaries")),
@@ -1806,13 +1828,13 @@ def handler(ctx: NodeContext, node_input: NodeInput) -> NodeOutput:
 
     merge_weak = _flag(config.get("mergeWeakBoundaries", True))
 
-    # The window-edge rule (node 1.2.0) needs to know where each window began, which the
+    # The window-edge rule needs to know where each window began, which the
     # analyzer echoes. With no starts recorded it does not run, and says so.
     window_starts = set(fan_out["window_start_shot_ids"])
     edge_enabled = _flag(config.get("mergeAtWindowEdge", True))
     edge_ran = edge_enabled and bool(window_starts)
 
-    # The similarity rule (node 1.2.0) needs the shot centroids. Not wired means off,
+    # The similarity rule needs the shot centroids. Not wired means off,
     # exactly as before; wired but unresolved is a wiring fault and `_reference` says so.
     similarity_threshold = _number(
         config.get("similarityMergeThreshold", DEFAULT_SIMILARITY_MERGE_THRESHOLD),
@@ -1861,8 +1883,8 @@ def handler(ctx: NodeContext, node_input: NodeInput) -> NodeOutput:
     # asset, so the id is needed before the correlation and not only after it.
     asset_id = str(config.get("assetId") or data.get("asset_id") or "").strip()
 
-    # Two routes, and the INLINE one is checked first (1.4.0). There is deliberately no
-    # route here that reads `appearances.people` out of durable asset state:
+    # Two routes, and the INLINE one is checked first. There is deliberately no
+    # route here that reads `appearances.people` out of durable asset state: AR-5
     # reserves the scope owner's segment plane to the dedicated metadata nodes, and no
     # node in this repository reads a lane.
     #
@@ -1976,7 +1998,7 @@ def handler(ctx: NodeContext, node_input: NodeInput) -> NodeOutput:
             "window_start_count": len(window_starts),
             "window_edge_absorbed_count": len(absorbed_by_rule["window_edge"]),
             "similarity_absorbed_count": len(absorbed_by_rule["similarity"]),
-            # Flags the model paired with a reason that denies them (1.6.0).
+            # Flags the model paired with a reason that denies them.
             "pairing_repair_count": len(repaired),
             "shots_gap": gaps,
             "windows_read": fan_out["windows_read"],
@@ -2024,7 +2046,7 @@ def handler(ctx: NodeContext, node_input: NodeInput) -> NodeOutput:
             "windows_read": fan_out["windows_read"],
             "windows_planned": fan_out["windows_planned"],
             "reported_missing_shot_ids": fan_out["reported_missing_shot_ids"],
-            # A window the fan-out lost, accounted rather than refused (1.1.0). These
+            # A window the fan-out lost, accounted rather than refused. These
             # shots carry no document, so they are not flagged as scene openings and
             # appear in their scene's `shots_gap` — the same mechanism as a shot the
             # model declined to report. Three separate numbers on purpose: a shot the
@@ -2039,7 +2061,7 @@ def handler(ctx: NodeContext, node_input: NodeInput) -> NodeOutput:
             # 1.4.0; `artifact` is the appearance lane.
             "appearances_source": appearances_source,
             # How many artifact rows had NO `presenceIntervals` and were correlated on
-            # their bounding span instead (1.4.0). Reported rather than only logged
+            # their bounding span instead. Reported rather than only logged
             # because it is the difference between a measured answer and an inferred one,
             # and the inferred one overstates: on the reference programme the span route
             # produced 21 scene-person links where real presence produced 13. Zero on the

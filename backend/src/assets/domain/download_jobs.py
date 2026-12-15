@@ -339,7 +339,6 @@ _CORE_FIELDS = (
     "title",
     "asset_type",
     "status",
-    "collections",
     "created_at",
     "created_by",
     "updated_at",

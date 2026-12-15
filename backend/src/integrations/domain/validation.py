@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .models import AuthMethod
+from .oauth_providers import OAuthProvider, provider_for
 
 # --- Custom Exceptions ---
 
@@ -36,6 +37,9 @@ SENSITIVE_FIELDS: set[str] = {
     "accessToken",
     "refreshToken",
     "externalId",
+    # The Box app's webhook signing keys (``oauth_providers.BOX.extra_fields``).
+    "webhookSigningKeyPrimary",
+    "webhookSigningKeySecondary",
     # The single opaque field of a ``secure_value`` integration (a sensitive value
     # that is not an external-system credential — a salt, signing key, private
     # webhook URL). Without it here the stored secret would be echoed verbatim by
@@ -92,6 +96,11 @@ BLOCKED_RANGES = [
     ipaddress.ip_network("::ffff:0:0/96"),
     ipaddress.ip_network("64:ff9b::/96"),
 ]
+
+#: Credential fields the sign-in flow and the refresh worker write. A person never
+#: types them (the schema refuses them), and a rotation of the client credentials
+#: carries them over (``services.IntegrationService.rotate_credentials``).
+OAUTH_TOKEN_FIELDS: tuple[str, ...] = ("accessToken", "refreshToken", "tokenExpiresAt")
 
 #: URL fields on an integration's credentials that are dereferenced by this
 #: service and therefore must pass SSRF validation before they are stored.
@@ -267,18 +276,21 @@ def validate_type_auth_method(integration_type: Any, auth_method: AuthMethod) ->
         )
 
 
-def validate_credentials_schema(auth_method: AuthMethod, credentials: dict) -> None:
+def validate_credentials_schema(
+    auth_method: AuthMethod, credentials: dict, extra_fields: tuple[str, ...] = ()
+) -> None:
     """Validate that credentials match the expected schema for the given auth method.
 
     Args:
         auth_method: The authentication method to validate against.
         credentials: Dictionary of credential key-value pairs.
+        extra_fields: Optional fields a listed provider adds to the method's schema.
 
     Raises:
         InvalidCredentialsSchemaError: If required fields are missing or unknown fields present.
     """
     schema = AUTH_METHOD_SCHEMAS[auth_method]
-    allowed_fields = set(schema["required"]) | set(schema["optional"])
+    allowed_fields = set(schema["required"]) | set(schema["optional"]) | set(extra_fields)
 
     # Check required fields are present and non-empty
     for field in schema["required"]:
@@ -308,6 +320,55 @@ def validate_provider_credentials(
     """
     if (provider or "").casefold() == "huggingface":
         _validate_huggingface_credentials(auth_method, credentials)
+
+
+def apply_provider_defaults(
+    provider: str | None, auth_method: AuthMethod, credentials: dict
+) -> dict:
+    """The credential with a listed OAuth provider's fixed fields filled in.
+
+    For a listed provider the person types the client id and secret (and the
+    provider's optional extras) and nothing else; the authorize and token addresses
+    and the scopes are the provider's. A typed one is refused rather than ignored,
+    so a stored credential never differs from what the person believes they saved.
+    Empty optional extras are dropped: an empty webhook key means "not set".
+
+    An unlisted provider's credential is returned unchanged.
+
+    Raises:
+        InvalidCredentialsSchemaError: wrong auth method, or a field the person
+            may not set.
+    """
+    listed: OAuthProvider | None = provider_for(provider)
+    if listed is None:
+        return credentials
+    if auth_method is not AuthMethod.OAUTH2_AUTHORIZATION_CODE:
+        raise InvalidCredentialsSchemaError(
+            f"provider '{listed.name}' requires auth_method 'oauth2_authorization_code'"
+        )
+    typed = {k: v for k, v in credentials.items() if k not in listed.extra_fields or v}
+    unknown = set(typed) - {"clientId", "clientSecret", *listed.extra_fields}
+    if unknown:
+        raise InvalidCredentialsSchemaError(
+            f"provider '{listed.name}' takes only clientId, clientSecret"
+            f"{''.join(', ' + f for f in listed.extra_fields)}; remove {sorted(unknown)}"
+        )
+    return {**typed, **listed.defaults()}
+
+
+def checked_credentials(provider: str | None, auth_method: AuthMethod, credentials: dict) -> dict:
+    """Every credential rule, in one call; returns the credential to store.
+
+    Create, update and rotate all go through here, so the three cannot differ.
+    URL fields are checked as typed: a listed provider's defaults are fixed and
+    re-checked by whatever calls them.
+    """
+    prepared = apply_provider_defaults(provider, auth_method, credentials)
+    listed = provider_for(provider)
+    validate_credentials_schema(auth_method, prepared, listed.extra_fields if listed else ())
+    validate_provider_credentials(provider, auth_method, credentials)
+    validate_credential_urls(credentials)
+    return prepared
 
 
 # --- Credential Masking ---

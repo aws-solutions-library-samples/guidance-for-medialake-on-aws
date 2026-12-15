@@ -33,9 +33,10 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from connector_targets import (
     get_connector_for_upload,
     list_upload_connectors,
+    managed_intake_destination,
     validate_destination_prefix,
 )
-from contexts import Registrant, UploadContext, get_context_spec
+from contexts import UploadContext, get_context_spec
 from destination import resolve_destination
 from grants import (
     delete_upload_access,
@@ -48,7 +49,7 @@ from grants import (
     set_upload_access,
 )
 from locations import add_favorite, list_favorites, list_recent, record_recent, remove_favorite
-from registration import build_origin_tags, register_uploaded_asset
+from registration import build_origin_tags
 from utils.dynamodb import (
     UploadStateConflict,
     create_upload_session,
@@ -64,7 +65,6 @@ from utils.s3 import (
     generate_presigned_part_url,
     generate_presigned_put_url,
     head_object,
-    put_object_tags,
     sanitize_filename,
 )
 from utils.validation import ValidationError, validate_asset_upload, validate_upload
@@ -75,7 +75,10 @@ from config import (
     MULTIPART_THRESHOLD,
     PRESIGNED_URL_EXPIRY,
     PRESIGNED_URL_EXPIRY_SINGLE,
+    S3_BUCKET,
+    SHARED_MEDIA_KEY_PREFIX,
     UPLOAD_ALIASES_TABLE,
+    USER_MEDIA_KEY_PREFIX,
 )
 from shared_utilities import (
     api_middleware,
@@ -166,9 +169,14 @@ def create_presigned_url():
     s3_key = destination.s3_key
     upload_id = str(uuid.uuid4())
     should_multipart = body.is_multipart or body.file_size > MULTIPART_THRESHOLD
+    tags = (
+        _origin_tags(upload_id, user_id, spec.context.value, body.file_name)
+        if spec.mints_asset
+        else None
+    )
 
     if should_multipart:
-        s3_upload_id = create_multipart_upload(s3_key, body.file_type)
+        s3_upload_id = create_multipart_upload(s3_key, body.file_type, tags=tags)
         create_upload_session(
             table_name=ASSET_UPLOADS_TABLE,
             upload_id=upload_id,
@@ -195,7 +203,7 @@ def create_presigned_url():
             }
         )
 
-    presigned = generate_presigned_put_url(s3_key, body.file_type, body.file_size)
+    presigned = generate_presigned_put_url(s3_key, body.file_type, body.file_size, tags=tags)
     create_upload_session(
         table_name=ASSET_UPLOADS_TABLE,
         upload_id=upload_id,
@@ -403,73 +411,6 @@ def complete_upload():
         "eTag": final_etag,
     }
 
-    # Registration-core handoff: only the asset context registers here (source=upload).
-    # Connector-targeted uploads are registered by the connector worker via S3-event
-    # ingest; scratch uploads never register. This keeps exactly one registrant per
-    # object. An unknown context on the session row (legacy/future data) must never
-    # fail an already-completed upload — it degrades to no handoff.
-    try:
-        spec = get_context_spec(session.get("context"))
-    except ValueError:
-        logger.warning(
-            "Unknown session context at completion — skipping registration handoff",
-            extra={"upload_id": body.upload_id, "context": session.get("context")},
-        )
-        spec = None
-    if spec is not None and spec.mints_asset:
-        origin_tags = build_origin_tags(
-            upload_id=body.upload_id,
-            user_id=user_id,
-            context=spec.context.value,
-        )
-        # Stamp provenance tags for EVERY asset-minting context:
-        # for the CORE path the core captures them as source_tags; for the
-        # CONNECTOR path the worker reads them to attribute CREATED_BY and to
-        # carry upload_session_id into AssetCreated — without this stamp,
-        # connector-targeted uploads lose attribution AND correlation.
-        put_object_tags(
-            s3_key,
-            origin_tags,
-            bucket=session.get("s3Bucket"),
-            region=session.get("s3Region"),
-        )
-    if spec is not None and spec.registrant is Registrant.CORE and spec.mints_asset:
-        asset_id, decision = register_uploaded_asset(
-            session,
-            tenant_id=ctx.tenant_id,
-            object_tags=origin_tags,
-            verified_size=actual_size or declared_size,
-            verified_etag=final_etag,
-        )
-        if asset_id:
-            response["resourceId"] = asset_id
-            response["resourceUrl"] = f"/assets/{asset_id}"
-            response["registrationDecision"] = decision
-            # Persist the outcome so GET /uploads/{id} (the tray's polling
-            # surface) reflects it after reloads — not only this response.
-            update_upload_status(
-                ASSET_UPLOADS_TABLE,
-                body.upload_id,
-                "completed",
-                tenant_id=ctx.tenant_id,
-                expected_status="completed",
-                assetId=asset_id,
-                registrationStatus="registered",
-            )
-        else:
-            # The object is completed and tagged; registration will be reconciled
-            # asynchronously. Persist pending so reloads and the
-            # correlation worker see the same state the response reported.
-            response["registrationStatus"] = "pending"
-            update_upload_status(
-                ASSET_UPLOADS_TABLE,
-                body.upload_id,
-                "completed",
-                tenant_id=ctx.tenant_id,
-                expected_status="completed",
-                registrationStatus="pending",
-            )
-
     return json_response(response)
 
 
@@ -553,6 +494,25 @@ def _release_claim(upload_id: str, tenant_id: str, *, from_status: str) -> None:
         )
 
 
+def _origin_tags(
+    upload_id: str, user_id: str, context: str, file_name: str | None = None
+) -> dict[str, str]:
+    """The provenance tags an asset-minting upload carries from its first byte.
+
+    Signed into the presigned PUT (and set on CreateMultipartUpload), so the object
+    has them the moment it exists. They used to be written at completion, after the
+    bytes landed, and a connector that ingested first read an untagged object and
+    lost the uploader and the session. Uploads never registers an asset: the
+    connector watching the bucket does, and reads these to attribute ``CREATED_BY``
+    and carry ``upload_session_id`` into ``AssetCreated``. ``file_name`` is the name
+    the uploader chose; it rides as ``medialake-original-name`` so the asset is
+    titled with it rather than with the sanitized key.
+    """
+    return build_origin_tags(
+        upload_id=upload_id, user_id=user_id, context=context, original_name=file_name
+    )
+
+
 def _mint_targeted_upload(
     body: PresignedUrlRequest,
     *,
@@ -606,8 +566,12 @@ def _mint_targeted_upload(
     except Exception:  # noqa: BLE001
         logger.warning("Failed to record recent upload location", exc_info=True)
 
+    tags = _origin_tags(upload_id, user_id, context_name, body.file_name)
+
     if should_multipart:
-        s3_upload_id = create_multipart_upload(s3_key, body.file_type, bucket=bucket, region=region)
+        s3_upload_id = create_multipart_upload(
+            s3_key, body.file_type, bucket=bucket, region=region, tags=tags
+        )
         create_upload_session(**session_kwargs, is_multipart=True, s3_upload_id=s3_upload_id)
         return {
             "uploadId": upload_id,
@@ -619,7 +583,7 @@ def _mint_targeted_upload(
         }
 
     presigned = generate_presigned_put_url(
-        s3_key, body.file_type, body.file_size, bucket=bucket, region=region
+        s3_key, body.file_type, body.file_size, bucket=bucket, region=region, tags=tags
     )
     create_upload_session(**session_kwargs, is_multipart=False)
     return {
@@ -647,7 +611,19 @@ def create_connector_presigned_url(connector_id: str):
 
     validate_asset_upload(body.file_name, body.file_type, body.file_size)
     target = get_connector_for_upload(connector_id, ctx.tenant_id)
-    destination = validate_destination_prefix(body.destination_prefix, target["prefix"])
+    if target["bucket"] == S3_BUCKET:
+        # The managed intake connector watches the uploads bucket, which holds
+        # nothing at its top level: land in the caller's own root (or a folder
+        # they chose under the tenant's shared root).
+        destination = managed_intake_destination(
+            body.destination_prefix,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
+            shared_root=SHARED_MEDIA_KEY_PREFIX,
+            user_root=USER_MEDIA_KEY_PREFIX,
+        )
+    else:
+        destination = validate_destination_prefix(body.destination_prefix, target["prefix"])
     # Land exactly at {folder}/{safeName}: connector buckets are customer-owned;
     # no synthetic uuid folders are injected into their layout.
     s3_key = f"{destination}{sanitize_filename(body.file_name)}"

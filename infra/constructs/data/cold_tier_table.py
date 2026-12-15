@@ -24,10 +24,13 @@ therefore load-bearing, not defensive.
 
 WHY A WORKGROUP PER DOMAIN
 --------------------------
-The workgroup pins the query-result location. A shared one would put one domain's
-query results in a bucket every other domain's archiver can read. It also makes
-the Athena spend of each domain's tiering separately visible, which is the point
-of the exercise.
+The workgroup pins the query-result location, and each one points at its own prefix
+of the shared ``reports`` bucket (``athena-cold/{domain}/{purpose}/``). A shared
+workgroup would put one domain's query results under a prefix every other domain's
+archiver can read. The isolation is the prefix grant, not a bucket: every grant here
+is limited to the domain's own prefix, never the whole bucket. A workgroup per domain
+also makes the Athena spend of each domain's tiering separately visible, which is the
+point of the exercise.
 
 PREREQUISITE THIS CONSTRUCT DOES NOT CREATE
 -------------------------------------------
@@ -46,12 +49,12 @@ import aws_cdk as cdk
 from aws_cdk import CustomResource, RemovalPolicy
 from aws_cdk import aws_athena as athena
 from aws_cdk import aws_iam as iam
-from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3tables as s3tables
 
-from constants import ColdTier
+from constants import ColdTier, Reports
 
 from .._cdk import Construct
+from .reports_bucket import grant_reports_prefix
 
 #: Athena/Trino type -> Iceberg type. Total for the types the cold schemas use,
 #: and deliberately NOT a permissive fallback: an unmapped type raises at synth
@@ -166,7 +169,7 @@ class ColdTierTableProps:
             because a NULL in a MERGE predicate matches nothing and would make
             every stream redelivery append instead of update.
         table_bucket_arn: The shared cold-tier table bucket.
-        removal_policy: Applied to the namespace, table and results bucket. For
+        removal_policy: Applied to the namespace and table. For
             cost facts the table is the ONLY full copy of the record — see
             ``ColdTierBucket``.
     """
@@ -280,8 +283,6 @@ class ColdTierTable(Construct):
             )
         self._props = props
         stack = cdk.Stack.of(self)
-        prefix = f"{props.resource_prefix}-{props.environment}"
-
         self.namespace_name = ColdTier.namespace(
             props.resource_prefix, props.environment, props.domain, props.purpose
         )
@@ -301,7 +302,12 @@ class ColdTierTable(Construct):
         )
         self.namespace.apply_removal_policy(props.removal_policy)
 
-        self.results_bucket = self._create_results_bucket(stack, prefix)
+        # Athena results go to this domain's prefix of the shared reports bucket,
+        # resolved by name: DataPlaneStack owns the bucket and this stack deploys after it.
+        self._results_bucket_name = Reports.bucket_name(
+            props.resource_prefix, props.environment, stack.account, stack.region
+        )
+        self.results_prefix = Reports.athena_cold_domain_prefix(props.domain, props.purpose)
         self.workgroup = self._create_workgroup(props)
 
         # The Iceberg table is a CUSTOM RESOURCE, not AWS::S3Tables::Table.
@@ -375,75 +381,6 @@ class ColdTierTable(Construct):
     # Resources
     # ------------------------------------------------------------------
 
-    def _create_results_bucket(self, stack: cdk.Stack, prefix: str) -> s3.Bucket:
-        """Query results only — MERGE returns row counts, not data.
-
-        Short expiry because nothing here is authoritative.
-
-        The region is part of the name because S3 bucket names are GLOBAL. Without
-        it, ``{prefix}-{domain}-cold-results-{account}`` resolves to the same name
-        in every region, so deploying the same domain in a second region of one
-        account fails with ``BucketAlreadyOwnedByYou``. CostAnalytics already names
-        its results bucket this way.
-        """
-        # Purpose is in the name for the same reason it is in the namespace and the
-        # workgroup, and for the same hard one: a bucket name is a GLOBAL physical
-        # identifier. A domain that tiers two kinds of record — agents publish both cost
-        # facts and invocations — would otherwise synthesise two buckets with one name IN
-        # THE SAME STACK, and the deploy fails with "already exists in stack <itself>",
-        # which reads like a leftover from a previous attempt rather than a collision with
-        # a sibling. Measured: exactly how <prefix>-<env>-AgentsServiceStack failed once the
-        # invocations cold tier was added beside the cost one.
-        #
-        # "results" is dropped from the name to make room. Adding the purpose to
-        # ``{prefix}-{domain}-cold-results-{account}-{region}`` pushed the longest real
-        # name to 64 characters — one over S3's limit — which fails as a jsii
-        # RuntimeError at synth naming the value but not the cause.
-        bucket_name = (
-            f"{prefix}-{self._props.domain}-{self._props.purpose}-cold"
-            f"-{stack.account}-{stack.region}"
-        )
-        # Measure the DEPLOYED width, not the token literal. In an env-agnostic synth
-        # (CI, and the intent-router one-pass-deploy test that subprocess-synths app.py
-        # with no resolved environment) ``stack.account``/``stack.region`` are unresolved
-        # tokens whose string forms (~25 chars for the account) are far longer than the
-        # values they stand in for — an account id is always 12 digits, and no AWS region
-        # name exceeds 14 characters. Counting the token literal tripped this guard on a
-        # name that deploys to only 53 characters. Substitute worst-case resolved widths so
-        # the check reflects the longest name any environment could actually produce.
-        account_repr = "0" * 12 if cdk.Token.is_unresolved(stack.account) else stack.account
-        region_repr = "x" * 14 if cdk.Token.is_unresolved(stack.region) else stack.region
-        measured_name = (
-            f"{prefix}-{self._props.domain}-{self._props.purpose}-cold-{account_repr}-{region_repr}"
-        )
-        if len(measured_name) > 63:
-            # Checked rather than left to jsii, so the message says which knob is too long
-            # and by how much. A deployer hitting this needs to shorten the resource
-            # prefix, and nothing in the raw error suggests that.
-            raise ValueError(
-                f"cold-tier results bucket name is {len(measured_name)} characters, over "
-                f"S3's 63-character limit: {measured_name!r}. Shorten resource_prefix "
-                f"(currently {prefix!r}) or the domain/purpose pair "
-                f"({self._props.domain!r}/{self._props.purpose!r})."
-            )
-        return s3.Bucket(
-            self,
-            "ResultsBucket",
-            bucket_name=bucket_name,
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            removal_policy=self._props.removal_policy,
-            auto_delete_objects=self._props.removal_policy == RemovalPolicy.DESTROY,
-            lifecycle_rules=[
-                s3.LifecycleRule(
-                    id="expire-query-results",
-                    expiration=cdk.Duration.days(7),
-                    enabled=True,
-                )
-            ],
-        )
-
     def _create_workgroup(self, props: ColdTierTableProps) -> athena.CfnWorkGroup:
         return athena.CfnWorkGroup(
             self,
@@ -465,7 +402,7 @@ class ColdTierTable(Construct):
                 enforce_work_group_configuration=True,
                 publish_cloud_watch_metrics_enabled=True,
                 result_configuration=athena.CfnWorkGroup.ResultConfigurationProperty(
-                    output_location=f"s3://{self.results_bucket.bucket_name}/results/",
+                    output_location=f"s3://{self._results_bucket_name}/{self.results_prefix}",
                     encryption_configuration=(
                         athena.CfnWorkGroup.EncryptionConfigurationProperty(
                             encryption_option="SSE_S3"
@@ -484,11 +421,20 @@ class ColdTierTable(Construct):
         """The namespace as an alphanumeric Sid suffix, e.g. ``Ml2DevAgentsCost``."""
         return "".join(part[:1].upper() + part[1:] for part in self.namespace_name.split("_"))
 
+    def _grant_results_prefix(self, grantee: iam.IGrantable, suffix: str) -> None:
+        """Athena's result location for this domain: its prefix only, never the bucket."""
+        grant_reports_prefix(
+            grantee,
+            bucket_name=self._results_bucket_name,
+            prefix=self.results_prefix,
+            sid=f"ColdTierResults{suffix}",
+        )
+
     def grant_writer(self, grantee: iam.IGrantable) -> None:
         """Let ``grantee`` MERGE into this domain's table and nothing else.
 
         Every resource here is scoped to this domain: its workgroup, its results
-        bucket, its namespace. The ``s3tables:namespace`` condition is what makes
+        prefix, its namespace. The ``s3tables:namespace`` condition is what makes
         the table statement domain-scoped at all — see the module docstring.
 
         No Lake Formation grant is needed. The federated catalog is created with
@@ -617,7 +563,92 @@ class ColdTierTable(Construct):
             )
         )
 
-        self.results_bucket.grant_read_write(grantee)
+        self._grant_results_prefix(grantee, suffix)
+
+    def grant_reader(self, grantee: iam.IGrantable) -> None:
+        """Let ``grantee`` SELECT from this domain's table and nothing else.
+
+        The read-only counterpart of :meth:`grant_writer`: the same domain-scoped
+        workgroup, catalog and namespace condition, minus every write
+        (``glue:UpdateTable``, ``s3tables:PutTableData``,
+        ``s3tables:UpdateTableMetadataLocation``). The results prefix stays
+        read/write because Athena writes the query result there, and the caller
+        reads it back.
+        """
+        stack = cdk.Stack.of(self)
+        principal = grantee.grant_principal
+        suffix = self.sid_suffix
+
+        principal.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"RunColdTierSelect{suffix}",
+                actions=[
+                    "athena:StartQueryExecution",
+                    "athena:GetQueryExecution",
+                    "athena:GetQueryResults",
+                    "athena:GetWorkGroup",
+                    "athena:GetDataCatalog",
+                ],
+                resources=[
+                    f"arn:aws:athena:{stack.region}:{stack.account}:workgroup/"
+                    f"{self.workgroup_name}",
+                    f"arn:aws:athena:{stack.region}:{stack.account}:datacatalog/{ColdTier.CATALOG}",
+                ],
+            )
+        )
+        # Federated-catalog ARN shape: see grant_writer for why it embeds the
+        # catalog path.
+        principal.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"ReadColdTierCatalogOnly{suffix}",
+                actions=[
+                    "glue:GetCatalog",
+                    "glue:GetDatabase",
+                    "glue:GetDatabases",
+                    "glue:GetTable",
+                    "glue:GetTables",
+                    "glue:GetPartition",
+                    "glue:GetPartitions",
+                ],
+                resources=[
+                    f"arn:aws:glue:{stack.region}:{stack.account}:catalog",
+                    f"arn:aws:glue:{stack.region}:{stack.account}:catalog/{ColdTier.CATALOG}",
+                    f"arn:aws:glue:{stack.region}:{stack.account}:catalog/{self.catalog_id}",
+                    f"arn:aws:glue:{stack.region}:{stack.account}:database/{self.catalog_id}/"
+                    f"{self.namespace_name}",
+                    f"arn:aws:glue:{stack.region}:{stack.account}:table/{self.catalog_id}/"
+                    f"{self.namespace_name}/*",
+                ],
+            )
+        )
+        bucket_arn = (
+            f"arn:aws:s3tables:{stack.region}:{stack.account}:bucket/{self._table_bucket_name}"
+        )
+        principal.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"ReadColdTierBucketMetadataOnly{suffix}",
+                actions=[
+                    "s3tables:GetTableBucket",
+                    "s3tables:ListNamespaces",
+                    "s3tables:GetNamespace",
+                    "s3tables:ListTables",
+                ],
+                resources=[bucket_arn],
+            )
+        )
+        principal.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"SelectFromOwnNamespaceOnly{suffix}",
+                actions=[
+                    "s3tables:GetTable",
+                    "s3tables:GetTableData",
+                    "s3tables:GetTableMetadataLocation",
+                ],
+                resources=[f"{bucket_arn}/table/*"],
+                conditions={"StringEquals": {"s3tables:namespace": self.namespace_name}},
+            )
+        )
+        self._grant_results_prefix(grantee, suffix)
 
     # ------------------------------------------------------------------
     # Environment

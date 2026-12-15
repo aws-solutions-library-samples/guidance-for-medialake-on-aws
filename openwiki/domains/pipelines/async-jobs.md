@@ -65,7 +65,7 @@ paused. An `aborted` or `timed_out` child execution is a failure that propagates
 aborted-child failure.
 
 **Completion buffer.** A completion event can arrive before the node registers its job. The router writes
-such an event to a completion buffer under the pipeline data bucket, and the node reads and deletes it
+such an event to a completion buffer under the runtime-data bucket, and the node reads and deletes it
 when it registers. The pipeline boundary allows `s3:DeleteObject` on `completion-buffer/*` for this
 deletion.
 

@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. A camera original was captured for a production scene, with the slate's setup, take, camera and circled flag on the edge.

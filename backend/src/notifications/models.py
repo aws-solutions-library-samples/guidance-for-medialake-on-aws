@@ -45,6 +45,14 @@ class NotificationType(StrEnum):
     #: Its own member rather than JOB_STARTED, which is never persisted: a restore is
     #: long enough that the bell must still say so after a reload.
     DOWNLOAD_RESTORE_STARTED = "download_restore_started"
+    #: The recipient (directly, or as a member of a team) was granted access to a
+    #: collection. Its own member rather than ASSET_SHARED so the preference
+    #: card can mute grants without muting asset shares.
+    COLLECTION_GRANTED = "collection_granted"
+    #: An OAuth integration can no longer renew its sign-in; its connectors will stop
+    #: working until an administrator reconnects it. Emitted to each tenant administrator
+    #: by the integration-authorization bridge.
+    INTEGRATION_AUTHORIZATION_LOST = "integration_authorization_lost"
 
 
 class NotificationPriority(StrEnum):
@@ -119,6 +127,8 @@ _TYPE_SEVERITY: dict[str, NotificationSeverity] = {
     "system_announcement": NotificationSeverity.INFO,
     "job_started": NotificationSeverity.INFO,
     "download_restore_started": NotificationSeverity.INFO,
+    "collection_granted": NotificationSeverity.INFO,
+    "integration_authorization_lost": NotificationSeverity.WARNING,
     "job_progress": NotificationSeverity.INFO,
 }
 

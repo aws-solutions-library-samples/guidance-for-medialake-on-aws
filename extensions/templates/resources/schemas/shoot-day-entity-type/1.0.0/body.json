@@ -1,0 +1,65 @@
+{
+  "namespace": "entity.shoot-day",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Shoot Day",
+  "description": "One day of shooting for one unit (OMC Shoot Day context).",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-b9c95bda-36b0-4207-ad56-0045969def11",
+      "name": "shootDate"
+    },
+    {
+      "fieldId": "fld-4f848e6b-6d89-4101-814f-f9b5183bba18",
+      "name": "productionUnit"
+    },
+    {
+      "fieldId": "fld-863b2b09-715f-4cf9-9d96-28886ac18b35",
+      "name": "callTime"
+    },
+    {
+      "fieldId": "fld-b99dfedd-bf98-4c75-a6fe-3bf79bf6a703",
+      "name": "wrapTime"
+    },
+    {
+      "fieldId": "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+      "name": "description"
+    },
+    {
+      "fieldId": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds"
+    }
+  ],
+  "presentation": {
+    "icon": "calendar-days",
+    "color": "emerald",
+    "pluralDisplayName": "Shoot days",
+    "titleField": "name",
+    "subtitleField": "shootDate",
+    "listColumns": [
+      "name",
+      "shootDate",
+      "productionUnit",
+      "callTime"
+    ],
+    "facetOrder": [
+      "productionUnit",
+      "shootDate"
+    ],
+    "ontologyRefs": [
+      "omc:ShootDayContext"
+    ]
+  },
+  "keyPolicy": [
+    "slug"
+  ]
+}

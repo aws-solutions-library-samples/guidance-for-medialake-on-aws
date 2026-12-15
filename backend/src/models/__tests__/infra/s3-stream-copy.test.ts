@@ -38,7 +38,7 @@ const PATH_SECRET = 'p4th-s3cr3t-task-0123';
 const QUERY_SECRET = 'q5ig-s3cr3t-d34dbeef';
 const LINK = `https://cdn.audioshake.ai/outputs/${PATH_SECRET}/vocals.wav?X-Amz-Signature=${QUERY_SECRET}&X-Amz-Expires=3600`;
 const ALLOWED = ['.audioshake.ai'] as const;
-const target = { bucket: 'out-bucket', key: 'tenants/t-1/jobs/j-1/stems/vocals.wav' };
+const target = { bucket: 'out-bucket', key: 'models/t-1/jobs/j-1/stems/vocals.wav' };
 
 // ── Fakes ─────────────────────────────────────────────────────────────
 

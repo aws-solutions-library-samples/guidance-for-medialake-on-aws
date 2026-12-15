@@ -10,7 +10,7 @@ metadata:
   version: 1.0.0
   name: Dual-runtime echo (test fixture)
   description: Test-only echo stub declaring both a SageMaker serving image and a Lambda runtime
-    image, for the Phase 8 multi-driver acceptance run. Not for production use.
+    image, for the multi-driver acceptance run. Not for production use.
   capability: audio
   license: Apache-2.0
   source:

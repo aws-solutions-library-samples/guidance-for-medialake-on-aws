@@ -302,7 +302,7 @@ describe('toAudioShakeModels — phase gating', () => {
     });
 
     it('ships every documented mode invocable: separation, the three analyses, and the lyric models', () => {
-        // Phases 2, 3a and 3b: the shipped set, not an injected one. Every model the
+        // The shipped set, not an injected one. Every model the
         // table sends to a wired mode clears the gate on the next sync; only a model
         // with no mode (smart_mute) keeps a reason.
         expect([...AUDIOSHAKE_WIRED_MODES]).toEqual([

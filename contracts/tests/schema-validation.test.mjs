@@ -86,7 +86,7 @@ const EVENT_CONTRACTS = {
     'tams-derived-source-created.schema.json',
     'tams-derived-source-created.valid.json',
   ],
-  // Agent Fabric phase-1 events. Each
+  // Agent Fabric events. Each
   // schema carries the DetailBase fields plus the message's own fields; the
   // golden fixture is contracts/events/fixtures/<name>.valid.json, and the
   // <name>.invalid.json sibling is exercised by the Python suite
@@ -133,7 +133,7 @@ const EVENT_CONTRACTS = {
   ],
   'webhook-received': ['webhook-received.schema.json', 'webhook-received.valid.json'],
   'trigger-rejected': ['trigger-rejected.schema.json', 'trigger-rejected.valid.json'],
-  // Resource identity family (provenance plan phase 0/1): owner-emitted from the
+  // Resource identity family: owner-emitted from the
   // nameRevision / tombstone rows via DynamoDB streams.
   'resource-renamed': ['resource-renamed.schema.json', 'resource-renamed.valid.json'],
   'entity-created': ['entity-created.schema.json', 'entity-created.valid.json'],
@@ -145,6 +145,30 @@ const EVENT_CONTRACTS = {
   'entity-purged': ['entity-purged.schema.json', 'entity-purged.valid.json'],
   'entity-merged': ['entity-merged.schema.json', 'entity-merged.valid.json'],
   'resource-deleted': ['resource-deleted.schema.json', 'resource-deleted.valid.json'],
+  // Collections redesign (T0.2).
+  'collection-created': ['collection-created.schema.json', 'collection-created.valid.json'],
+  'collection-updated': ['collection-updated.schema.json', 'collection-updated.valid.json'],
+  'collection-moved': ['collection-moved.schema.json', 'collection-moved.valid.json'],
+  'collection-deleted': ['collection-deleted.schema.json', 'collection-deleted.valid.json'],
+  'collection-recovered': ['collection-recovered.schema.json', 'collection-recovered.valid.json'],
+  'collection-purged': ['collection-purged.schema.json', 'collection-purged.valid.json'],
+  'collection-access-changed': ['collection-access-changed.schema.json', 'collection-access-changed.valid.json'],
+  'collection-granted': ['collection-granted.schema.json', 'collection-granted.valid.json'],
+  'collection-grant-revoked': ['collection-grant-revoked.schema.json', 'collection-grant-revoked.valid.json'],
+  'collection-owner-changed': ['collection-owner-changed.schema.json', 'collection-owner-changed.valid.json'],
+  'collection-item-added': ['collection-item-added.schema.json', 'collection-item-added.valid.json'],
+  'collection-item-removed': ['collection-item-removed.schema.json', 'collection-item-removed.valid.json'],
+  'collection-rule-state-changed': ['collection-rule-state-changed.schema.json', 'collection-rule-state-changed.valid.json'],
+  'saved-match-hit': ['saved-match-hit.schema.json', 'saved-match-hit.valid.json'],
+  'saved-match-miss': ['saved-match-miss.schema.json', 'saved-match-miss.valid.json'],
+  'saved-match-failed': ['saved-match-failed.schema.json', 'saved-match-failed.valid.json'],
+  'saved-match-backfill-completed': ['saved-match-backfill-completed.schema.json', 'saved-match-backfill-completed.valid.json'],
+  'document-indexed': ['document-indexed.schema.json', 'document-indexed.valid.json'],
+  'document-deleted': ['document-deleted.schema.json', 'document-deleted.valid.json'],
+  'entity-deleted': ['entity-deleted.schema.json', 'entity-deleted.valid.json'],
+  'member-removed': ['member-removed.schema.json', 'member-removed.valid.json'],
+  'user-deleted': ['user-deleted.schema.json', 'user-deleted.valid.json'],
+  'team-deleted': ['team-deleted.schema.json', 'team-deleted.valid.json'],
 };
 
 // Event name -> [schema file, fixture file] that MUST fail validation: each TAMS event's
@@ -163,6 +187,11 @@ const EVENT_INVALID_CONTRACTS = {
   'tams-source-watched': ['tams-source-watched.schema.json', 'tams-source-watched.invalid.json'],
   'tams-source-idle': ['tams-source-idle.schema.json', 'tams-source-idle.invalid.json'],
   'tams-renditions-refresh-due': ['tams-renditions-refresh-due.schema.json', 'tams-renditions-refresh-due.invalid.json'],
+  'collection-created': ['collection-created.schema.json', 'collection-created.invalid.json'],
+  'collection-access-changed': ['collection-access-changed.schema.json', 'collection-access-changed.invalid.json'],
+  'collection-item-added': ['collection-item-added.schema.json', 'collection-item-added.invalid.json'],
+  'saved-match-hit': ['saved-match-hit.schema.json', 'saved-match-hit.invalid.json'],
+  'document-indexed': ['document-indexed.schema.json', 'document-indexed.invalid.json'],
 };
 
 const EXPECTED_ERROR_CLASSES = [
@@ -201,12 +230,13 @@ const EXPECTED_CONSUMERS = [
   // Search cross-service event consumers (mirrors tests/test_schema_validation.py).
   'config-project-binding-revision',
   'search-derive-bindings',
+  'search-reregister-saved-matches',
   // The platform reference (segments plan): three implementations of $defs/ref and its
   // canonical key, each asserting events/fixtures/ref-key.golden.json.
   'ref-key-python',
   'ref-key-node-core',
   'ref-key-frontend',
-  // The canonical speech-transcript.v1 document (self-hosted speech models, phase 1):
+  // The canonical speech-transcript.v1 document (self-hosted speech models):
   // the MOSS serving container writes one window, the two nodes rewrite it asset-wide.
   'stitch-diarized-windows',
   'link-speakers-by-voiceprint',
@@ -221,6 +251,51 @@ const EXPECTED_CONSUMERS = [
   // Connector lifecycle events (producer conformance) and the assets storage-root projection.
   'connectors-lifecycle-producer',
   'assets-storage-root-projection',
+  // Collections redesign event consumers and producers (T0.2).
+  'collections-erasure-sweeper',
+  'collections-event-relay',
+  'config-tenant-erasure',
+  'permissions-tenant-erasure',
+  'collections-saved-match-consumer',
+  'collections-path-rewrite',
+  'collections-lifecycle-consumers',
+  'auth-collection-access-projection',
+  'auth-projection-erasure',
+  'search-saved-match-erasure',
+  'websocket-collection-realtime',
+  'notifications-collection-grants',
+  'audit-collection-events',
+  'assets-collection-ids',
+  'entities-collection-ids',
+  'pipelines-collection-triggers',
+  'search-saved-match-worker',
+  'search-saved-match-backfill-worker',
+  'assets-document-events-producer',
+  'entities-document-events-producer',
+  'tenants-users-teams-lifecycle-producers',
+  // Kept in step with contracts/consumers.json and EXPECTED_CONSUMERS in
+  // tests/test_schema_validation.py.
+  'assets-source-copy-tags',
+  'assets-storage-tiering-producer',
+  'box-notification-contract',
+  'connector-notification-contract',
+  'connectors-integration-authorization-consumer',
+  'entities-project-schema-types',
+  'indexes-content-index-reconcile',
+  'integrations-tams-probe',
+  'integrations-token-refresh-producer',
+  'node-conditions-frontend',
+  'node-conditions-python',
+  'notifications-integration-authorization-bridge',
+  'reviews-identity-proposal-events',
+  'schema-path-removal',
+  'tams-connector-translator',
+  'tenants-activate-tenant',
+  'webhooks-connector-ingress',
+  // The tenant erasure consumers (assets, connectors, notifications).
+  'assets-tenant-erasure',
+  'connectors-tenant-erasure',
+  'notifications-tenant-erasure',
 ];
 
 const loadJson = (path) => JSON.parse(readFileSync(path, 'utf8'));

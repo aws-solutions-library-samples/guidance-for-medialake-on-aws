@@ -77,7 +77,7 @@ def _load_module(name: str, path: Path) -> types.ModuleType:
 # Common fixtures
 # ---------------------------------------------------------------------------
 
-DATA_BUCKET = "pipeline-data-test"
+DATA_BUCKET = "runtime-data-test"
 TENANT_ID = "t-1"
 PIPELINE_ID = "p-1"
 EXECUTION_ID = "e-1"

@@ -640,3 +640,18 @@ class TestReleaseJsonStaging:
         (tmp_path / "retired.yaml").unlink()
         assert _stage_retired_json(tmp_path) is False
         assert not (tmp_path / "retired.json").exists()
+
+
+class TestContentDeploymentsKeepAnOldDestination:
+    def test_no_content_deployment_removes_a_destination_it_moved_away_from(self, template):
+        """``RetainOnDelete: false`` makes the handler ``s3 rm`` the old destination on a move.
+
+        The handler's role reaches only ``nodes-content/`` in the artifacts bucket. The
+        content used to live in the stack's own bucket, so that removal was denied and
+        failed the update of a deployed stack, and then its rollback.
+        """
+        deployments = template.find_resources("Custom::CDKBucketDeployment")
+        assert len(deployments) == 2
+        for logical_id, resource in deployments.items():
+            assert resource["Properties"]["RetainOnDelete"] is True, logical_id
+            assert resource["Properties"]["Prune"] is True, logical_id

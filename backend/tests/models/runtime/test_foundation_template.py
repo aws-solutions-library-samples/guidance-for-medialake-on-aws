@@ -43,10 +43,10 @@ INPUTS = FoundationInputs(
     s3_prefix_list_id="pl-6ea54007",
 )
 CODE = FoundationCode(
-    f"ml-dev-connector-artifacts-{LOC}-eu-central-1",
-    "modelctl/location-code/agent/" + "a" * 64 + ".zip",
-    "modelctl/location-code/gateway/" + "b" * 64 + ".zip",
-    "modelctl/location-code/runtime/" + "c" * 64 + ".zip",
+    f"ml-dev-artifacts-{LOC}-eu-central-1",
+    "layers/modelctl/location-code/agent/" + "a" * 64 + ".zip",
+    "layers/modelctl/location-code/gateway/" + "b" * 64 + ".zip",
+    "layers/modelctl/location-code/runtime/" + "c" * 64 + ".zip",
 )
 PATTERN = f"arn:aws:iam::{LOC}:role/ml-dev-model-*"
 

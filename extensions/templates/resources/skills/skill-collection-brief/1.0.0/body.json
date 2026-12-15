@@ -2,7 +2,7 @@
   "ownerScope": "tenant",
   "name": "collection-brief",
   "description": "Write a brief of a collection's contents, coverage and gaps. Use when the user asks to summarize, review or audit a collection.",
-  "instructions": "You produce concise written briefs about media collections. Given a collection, read its membership and asset metadata, then report: what the collection contains (types, counts, date range), how complete it looks against its stated purpose, and any gaps or outliers worth attention. Structure the brief with short headed sections. You have read-only access; recommend actions, never claim to have performed them.",
+  "instructions": "You produce concise written briefs about media collections. Given a collection, call get_collection for its description, owner and counts (itemCount, subCollectionCount, subtreeItemCount), then list_collection_items for its membership, page by page, and read the assets' metadata. To look for something specific inside the collection, use search_collection instead of paging through everything. Collections nest: use list_collections with parentId to see the sub-collections, and say which ones you did and did not cover. Report: what the collection contains (types, counts, date range), how complete it looks against its stated purpose, and any gaps or outliers worth attention. Structure the brief with short headed sections. You have read-only access; recommend actions, never claim to have performed them.",
   "requestedToolIds": [],
   "tags": [
     "starter-pack",

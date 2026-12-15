@@ -225,8 +225,17 @@ export function buildContentSearchBody(
     ...(Object.keys(values).length ||
     Object.keys(ranges).length ||
     Object.keys(presence).length ||
-    entities
-      ? { filters: { values, ranges, presence, ...(entities ? { entities } : {}) } }
+    entities ||
+    filters.collectionId
+      ? {
+          filters: {
+            values,
+            ranges,
+            presence,
+            ...(entities ? { entities } : {}),
+            ...(filters.collectionId ? { collectionId: filters.collectionId } : {}),
+          },
+        }
       : {}),
   };
 }

@@ -236,8 +236,6 @@ class LambdaLayers:
         return f"layers/{layer_name}/latest.zip"
 
     # Default configurations
-    DEFAULT_ARTIFACT_RETENTION_DAYS = 90
-    DEFAULT_INTELLIGENT_TIERING_DAYS = 30
     DEFAULT_BUILD_CACHE_TTL_DAYS = 90
     DEFAULT_BUILD_TIMEOUT_MINUTES = 15  # Lambda compute max
 
@@ -285,16 +283,6 @@ class LambdaLayers:
 
     class SSMPaths:
         """SSM parameter paths for Lambda Layers."""
-
-        @staticmethod
-        def bucket_name(resource_prefix: str, environment: str) -> str:
-            """Get SSM path for layer artifact bucket name."""
-            return f"/{resource_prefix}/{environment}/layers/bucket-name"
-
-        @staticmethod
-        def bucket_arn(resource_prefix: str, environment: str) -> str:
-            """Get SSM path for layer artifact bucket ARN."""
-            return f"/{resource_prefix}/{environment}/layers/bucket-arn"
 
         @staticmethod
         def table_name(resource_prefix: str, environment: str) -> str:

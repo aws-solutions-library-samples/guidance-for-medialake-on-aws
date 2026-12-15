@@ -47,7 +47,6 @@ from ...drivers.base import (
 )
 from ...errors import DriverError, ErrorCode, PlacementError, RuntimeModelError, StateError
 from ...infra.runtime_table import (
-    CLEANUP_RETRY_EVERY,
     CLEANUP_RETRY_FIRST,
     RemovalOutcome,
     RuntimeTable,
@@ -139,6 +138,11 @@ ARTIFACT_GRACE = timedelta(minutes=15)
 REPLICA_RECHECK = timedelta(minutes=5)
 #: ``aborting`` is bounded by the longest member step it still runs (a cleanup
 #: retry, 1 h) + 30 min; past it the Rollout is ``rollback_failed``.
+#: A Deployment's ``cleanup_pending`` retry. An endpoint still ``Creating`` cannot be deleted
+#: and a Failed or hand-deleted one is resolved within minutes, so waiting the 1 h / 6 h that
+#: artifact replicas use left a resolved install pending for hours. Reconcile runs every 15 min.
+DEPLOYMENT_CLEANUP_RETRY_FIRST = timedelta(minutes=5)
+DEPLOYMENT_CLEANUP_RETRY_LATER = timedelta(minutes=15)
 ABORT_BOUND = CLEANUP_RETRY_FIRST + timedelta(minutes=30)
 #: The consumer descriptor cache TTL added to the in-flight bound of a drain.
 ROUTE_TTL = timedelta(seconds=60)
@@ -602,9 +606,20 @@ class Dispatcher:
                 status = self._resume_upgrade(model, d, actor=actor)
             elif d.status == DS.READY:
                 status = self._probe(model, d, actor=actor)
-            elif d.status == DS.DRAINING and (d.deadline_at is None or d.deadline_at <= self.now()):
-                # The in-flight bound has passed: remove it now rather than at the next
-                # reconcile (the deploy worker's follow-up sends this; see ``handler``).
+            elif d.status == DS.DRAINING and (
+                d.deadline_at is None
+                or d.deadline_at <= self.now()
+                # A request that failed in the container leaves nothing in flight, but the
+                # drain began while it still counted: re-ask the driver on every event.
+                or self._in_flight_idle(model, d)
+            ):
+                # The in-flight bound has passed, or the driver reports no request in flight:
+                # remove it now rather than at the next reconcile (the deploy worker's
+                # follow-up sends this; see ``handler``).
+                status = self._continue_removal(model, d, actor=actor)
+            elif d.status == DS.CLEANUP_PENDING:
+                # The endpoint finished creating, failed or was deleted: retry the removal now
+                # instead of when the retry deadline passes.
                 status = self._continue_removal(model, d, actor=actor)
             else:
                 status = d.status
@@ -935,6 +950,10 @@ class Dispatcher:
         if observed.phase == "ready":
             return self._on_in_service(model, d, driver, spec, observed, actor=actor)
         if is_capacity_failure(observed):
+            if getattr(observed, "capacity_stall", False):
+                # SageMaker has not failed the endpoint (it keeps trying for about an
+                # hour): delete it now, so it cannot come up while the Deployment waits.
+                self._delete_stalled(d, driver, spec)
             return self._wait_for_capacity(d, observed.reason, actor=actor)
         if observed.phase == "failed":
             return self._fail(
@@ -956,7 +975,20 @@ class Dispatcher:
                 f"still {observed.phase} past the provisioning deadline",
                 actor=actor,
             ).status
+        if observed.reason and observed.reason != d.status_reason and d.status == DS.PROVISIONING:
+            # An early status the driver reports ("waiting for a machine since ..."): show it.
+            return self._move(d, to=DS.PROVISIONING, reason=observed.reason, actor=actor).status
         return d.status
+
+    def _delete_stalled(self, d: Deployment, driver: RuntimeDriver, spec: DeploymentSpec) -> None:
+        """Best effort: the retry deletes whatever is left before it creates again."""
+        try:
+            driver.delete(self._record(d, spec))
+        except Exception as exc:  # noqa: BLE001 — the retry repeats the delete
+            logger.warning(
+                "stalled endpoint delete raised",
+                extra={"deployment_id": d.deployment_id, "error": repr(exc)},
+            )
 
     def _on_in_service(
         self,
@@ -1286,6 +1318,8 @@ class Dispatcher:
         if d.status == DS.DRAINING:
             if d.deadline_at is None or d.deadline_at <= self.now():
                 return self._continue_removal(model, d, actor=actor)
+            if self._in_flight_idle(model, d):
+                return self._continue_removal(model, d, actor=actor)
             return d.status
         serving = d.status in (DS.READY, DS.UPDATING)
         # The status change precedes drain: the table's ``draining`` stops new routes.
@@ -1296,7 +1330,7 @@ class Dispatcher:
             bound = getattr(drained, "in_flight_bound_seconds", None)
             if bound is None:
                 bound = int(d.driver_config.get("invocation_timeout_seconds") or 0)
-            if bound > 0:
+            if bound > 0 and not self._in_flight_idle(model, d):
                 return self._move(
                     d,
                     to=DS.DRAINING,
@@ -1305,6 +1339,21 @@ class Dispatcher:
                     actor=actor,
                 ).status
         return self._continue_removal(model, d, actor=actor)
+
+    def _in_flight_idle(self, model: Model, d: Deployment) -> bool:
+        """Whether the driver reports no request in flight, so the drain need not wait its bound.
+
+        Only a driver that can tell (``in_flight_idle``) shortens the wait; the routing TTL has
+        already passed when this is asked. Any error keeps the full in-flight bound.
+        """
+        _, driver = self._driver_for(d)
+        probe = getattr(driver, "in_flight_idle", None)
+        if probe is None:
+            return False
+        try:
+            return bool(probe(self._record(d, self._spec(model, d, self._version_of(d)))))
+        except Exception:  # noqa: BLE001 — unknown is not idle
+            return False
 
     def _continue_removal(self, model: Model, d: Deployment, *, actor: str) -> DeploymentStatus:
         """The driver's ``delete`` with existence probes, then the removal's final transaction."""
@@ -1319,9 +1368,9 @@ class Dispatcher:
             outcome=outcome,
             now=self.now(),
             removed_by=actor,
-            retry_after=CLEANUP_RETRY_EVERY
+            retry_after=DEPLOYMENT_CLEANUP_RETRY_LATER
             if d.status == DS.CLEANUP_PENDING
-            else CLEANUP_RETRY_FIRST,
+            else DEPLOYMENT_CLEANUP_RETRY_FIRST,
         ).deployment
         self._audit_deployment(d, removed, actor=actor)
         if removed.status == DS.CLEANUP_PENDING:
@@ -2415,8 +2464,10 @@ class Dispatcher:
             keys = set(
                 driver.plan(spec, Observed(phase="absent"), self._location_of(d)).physical_names
             )
-        except Exception:  # noqa: BLE001 — unknown: attempt the delete rather than skip it
-            return True
+        except Exception:  # noqa: BLE001 — unknown: delete only what carries recorded names
+            # A build that failed before the names were written has none, and there is nothing
+            # to delete (an attempted delete would fail on the missing keys, forever).
+            return bool(d.physical_names)
         return keys <= set(d.physical_names)
 
     def _move(

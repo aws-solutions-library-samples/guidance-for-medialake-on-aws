@@ -44,6 +44,7 @@ import { getPolicy } from './routes/get-policy.js';
 import { updatePolicy } from './routes/update-policy.js';
 import { generateImage } from './routes/generate-image.js';
 import { segment } from './routes/segment.js';
+import { upscale } from './routes/upscale.js';
 import { generateAudio } from './routes/generate-audio.js';
 import { generateVideo } from './routes/generate-video.js';
 import { batch } from './routes/batch.js';
@@ -131,6 +132,7 @@ const routes: Route[] = [
     // ── Async jobs ────────────────────────────────────────────────
     route('POST', '/generate/image', generateImage),
     route('POST', '/segment', segment),
+    route('POST', '/upscale', upscale),
     route('POST', '/generate/audio', generateAudio),
     route('POST', '/generate/video', generateVideo),
     route('POST', '/batch', batch),

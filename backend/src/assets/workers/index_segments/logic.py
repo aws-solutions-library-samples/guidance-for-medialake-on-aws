@@ -55,6 +55,7 @@ from infra.segment_evidence import (
     segment_evidence,
 )
 
+from shared_utilities.collection_membership import ITEMS_ATTRIBUTE, collection_ids_of
 from shared_utilities.provenance import search_projection
 
 try:  # Lambda runtime: the handler's directory is the import root (flat modules)
@@ -172,7 +173,7 @@ _DENORMALISED_CORE_ATTRIBUTES: tuple[str, ...] = (
     "status",
     "title",
     "projects",
-    "collections",
+    "collection_items",
 )
 
 
@@ -259,6 +260,7 @@ def _build_document(
         **evidence_fields(evidence or []),
         metadata={namespace: lane_payload} if lane_payload else {},
         access=access,
+        collection_ids=list(asset_facets.get("collection_ids") or []),
         # Row facts plus a projection of the VERSION's provenance stamp (one stamp per
         # lane version; rows reference it). Flat keywords so a reader can filter on
         # the prompt/model/pipeline — by id or by the name it had at write time.
@@ -324,11 +326,14 @@ def _asset_facets_and_access(tenant_id: str, asset_id: str) -> tuple[dict, dict]
         "status": core.get("status"),
         "title": core.get("title"),
         "doc_seq": _current_doc_seq(tenant_id, asset_id),
+        # The collections holding the asset or any of its segments, so a moment is
+        # found in a collection its asset (or the moment itself) belongs to.
+        "collection_ids": collection_ids_of(core.get(ITEMS_ATTRIBUTE)),
     }
     # The access envelope mirrors the asset's, because a segment is never more
     # visible than the asset that carries it.
     #
-    # Keyed as the MAPPING declares (`project_ids` / `collection_ids` /
+    # Keyed as the MAPPING declares (`project_ids` /
     # `classification`), not as the row happens to name things. This previously wrote
     # `{tenant_id, asset_id, status, sensitivity}` — four keys the projection does not
     # declare — and because the projection root is `dynamic: false` every one of them
@@ -336,10 +341,7 @@ def _asset_facets_and_access(tenant_id: str, asset_id: str) -> tuple[dict, dict]
     # unqueryable on every dimension, and looked populated to anyone reading a hit.
     # `tenant_id`/`asset_id`/`status` are top-level mapped fields on the document
     # already, so duplicating them inside `access` was redundant as well as unmapped.
-    access = build_access_envelope(
-        projects=core.get("projects"),
-        collections=core.get("collections"),
-    )
+    access = build_access_envelope(projects=core.get("projects"))
     return facets, access
 
 
@@ -710,6 +712,7 @@ def propagate_asset_fields(tenant_id: str, asset_id: str) -> int:
         "asset_type": facets.get("asset_type"),
         "status": facets.get("status"),
         "asset_title": facets.get("title"),
+        "collection_ids": facets.get("collection_ids") or [],
         "access": access,
     }
     updated = search_gateway.update_asset_fields(tenant_id, asset_id, fields)

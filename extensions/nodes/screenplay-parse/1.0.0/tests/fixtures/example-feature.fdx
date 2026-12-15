@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Number="1" Type="Scene Heading">
+      <SceneProperties Length="1/8" Page="1" Title=""/>
+      <Text>EXT. LANTERN HOUSE - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Rain. A taxi pulls up. Ada steps out with </Text>
+      <Text Style="Bold">one</Text>
+      <Text> suitcase.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ADA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Biscuit? Is that you?</Text>
+    </Paragraph>
+    <Paragraph Number="2" Type="Scene Heading">
+      <SceneProperties Length="3/8" Page="2" Title=""/>
+      <Text>INT. LANTERN HOUSE - KITCHEN - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MILO</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(not looking up)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>They want an answer by Friday.</Text>
+    </Paragraph>
+    <DualDialogue>
+      <Paragraph Type="Character">
+        <Text>MILO</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Friday.</Text>
+      </Paragraph>
+      <Paragraph Type="Character">
+        <Text>ADA (CONT'D)</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Saturday.</Text>
+      </Paragraph>
+    </DualDialogue>
+  </Content>
+  <TitlePage>
+    <Content>
+      <Paragraph Alignment="Center" Type="Text">
+        <Text>EXAMPLE FEATURE</Text>
+      </Paragraph>
+    </Content>
+  </TitlePage>
+</FinalDraft>

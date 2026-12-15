@@ -6,6 +6,9 @@
 
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DescribeEndpointCommand, SageMakerClient } from "@aws-sdk/client-sagemaker";
+import { mockClient } from "aws-sdk-client-mock";
+import { resetServingInstanceCache } from "../../infra/serving-instance.js";
 
 import type {
   JobRouting,
@@ -17,7 +20,7 @@ import type {
 } from "../../infra/runtime-descriptors.js";
 import type { HydratedJobPayload } from "../../infra/sqs-client.js";
 import { normalizeCompileResult } from "../../domain/prompt-ir.js";
-import { fixtureView } from "../infra/runtime-fixture.js";
+import { singleTypeFixtureView } from "../infra/runtime-fixture.js";
 
 const submitAsyncRequest = vi.hoisted(() => vi.fn());
 const pollAsyncInference = vi.hoisted(() => vi.fn());
@@ -49,8 +52,38 @@ const MODEL = "huggingface/Qwen/Qwen2.5-7B-Instruct#default";
 const DEPLOYMENT = "01JC8ZK00000000000000000QW";
 const OUT = "s3://b/runtime/hf-qwen/async-output/assigned-1.out";
 
+
+// A pooled Deployment lists two instance types; SageMaker serves from the second.
+let pooledDeployment = false;
+const sagemakerMock = mockClient(SageMakerClient);
+function poolBilling<T extends Record<string, string | undefined>>(billing: T): T {
+  return pooledDeployment
+    ? { ...billing, instanceType: "ml.p5.4xlarge", instanceTypes: "ml.p5.4xlarge,ml.p4de.24xlarge" }
+    : billing;
+}
+function servedByPool() {
+  pooledDeployment = true;
+  resetServingInstanceCache();
+  sagemakerMock.reset();
+  sagemakerMock.on(DescribeEndpointCommand).resolves({
+    ProductionVariants: [
+      {
+        InstancePools: [
+          { InstanceType: "ml.p5.4xlarge", CurrentInstanceCount: 0 },
+          { InstanceType: "ml.p4de.24xlarge", CurrentInstanceCount: 1 },
+        ],
+      },
+    ],
+  });
+}
+afterEach(() => {
+  pooledDeployment = false;
+  sagemakerMock.reset();
+  resetServingInstanceCache();
+});
+
 function view(profile = "vllm-async"): RuntimeModelView {
-  const base = fixtureView();
+  const base = singleTypeFixtureView();
   const d = base.deployments[0]!;
   const descriptor = base.model.descriptor!;
   return {
@@ -79,6 +112,7 @@ function view(profile = "vllm-async"): RuntimeModelView {
           ...d.targetDescriptor!,
           deploymentId: DEPLOYMENT,
           endpointName: "ml-dev-hf-qwen",
+          billing: poolBilling(d.targetDescriptor!.billing),
           io: {
             bucket: "b",
             inputPrefix: "runtime/hf-qwen/async-input",
@@ -245,6 +279,38 @@ describe("a vllm-async text-generation job", () => {
         finishReason: "stop",
         latencyMs: 1200,
       },
+    });
+  });
+
+  it("reports and prices the pool that served a pooled Deployment", async () => {
+    servedByPool();
+    current = view();
+    const first = await processRuntimeTextStep(payload(chat), step());
+    const handles = (first as { providerInvocations: never[] })
+      .providerInvocations;
+    objects.set(
+      OUT,
+      JSON.stringify({
+        choices: [{ message: { content: "Paris." }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 14, completion_tokens: 3 },
+        medialake: { computeSeconds: 0.38, bundleDigest: "a".repeat(64) },
+      }),
+    );
+    pollAsyncInference.mockResolvedValueOnce({
+      status: "succeeded",
+      resultUri: "unused",
+    });
+    const done = await processRuntimeTextStep(payload(chat), step(handles, 1));
+    const answer = (
+      done as {
+        answer: Parameters<typeof textGenerationResponse>[1] & {
+          pricedInstance?: unknown;
+        };
+      }
+    ).answer;
+    expect(answer.instanceType).toBe("ml.p4de.24xlarge");
+    expect(answer.pricedInstance).toMatchObject({
+      instanceType: "ml.p4de.24xlarge",
     });
   });
 

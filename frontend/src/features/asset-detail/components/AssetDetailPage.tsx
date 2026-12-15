@@ -29,6 +29,7 @@ import { StatusStrip } from './StatusStrip';
 import { KeyboardShortcutsOverlay } from './KeyboardShortcutsOverlay';
 import { ThumbnailCropDialog } from './ThumbnailCropDialog';
 import { LinkAsVersionDialog } from './LinkAsVersionDialog';
+import { UpscaleAssetDialog } from '@/features/ai/models/components/UpscaleAssetDialog';
 import { AssetRetentionLine } from './AssetRetentionLine';
 import {
   AssetDetailHeaderSkeleton,
@@ -305,6 +306,7 @@ function AssetDetailPageContent({
   // Thumbnail art-direction dialog (image assets only).
   const [isCropDialogOpen, setIsCropDialogOpen] = useState(false);
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
+  const [isUpscaleOpen, setIsUpscaleOpen] = useState(false);
 
   // Reframe mode: crop plans for social ratios over the video (video assets only). The
   // editor portals into two slots the VideoStage always mounts, so toggling it never
@@ -570,6 +572,11 @@ function AssetDetailPageContent({
                   asset.type === 'image' && asset.url ? () => setIsCropDialogOpen(true) : undefined
                 }
                 onLinkAsVersion={onNavigateToAsset ? () => setIsLinkDialogOpen(true) : undefined}
+                onUpscale={
+                  (asset.type === 'image' || asset.type === 'video') && !isLiveSourceAsset(asset)
+                    ? () => setIsUpscaleOpen(true)
+                    : undefined
+                }
                 onOpenEditor={
                   // The editor cuts a fixed-length file; a live source is still growing.
                   asset.type === 'video' && onOpenEditor && !isLiveSourceAsset(asset)
@@ -685,6 +692,14 @@ function AssetDetailPageContent({
 
       {/* Merge this asset into another as its next version. The
           asset is gone afterwards, so the page moves to the target. */}
+      {(asset.type === 'image' || asset.type === 'video') && (
+        <UpscaleAssetDialog
+          isOpen={isUpscaleOpen}
+          onClose={() => setIsUpscaleOpen(false)}
+          asset={{ id: asset.assetId, name: asset.name, type: asset.type }}
+        />
+      )}
+
       {onNavigateToAsset && (
         <LinkAsVersionDialog
           isOpen={isLinkDialogOpen}

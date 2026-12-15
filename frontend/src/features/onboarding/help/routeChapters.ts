@@ -6,6 +6,8 @@
  * (no extension); `routeChapters.test.ts` fails if one does not exist.
  */
 
+import { COLLECTIONS_SECTION_PATTERN } from '@/features/collections/paths';
+
 export interface RouteChapters {
   pattern: RegExp;
   chapters: string[];
@@ -15,7 +17,7 @@ export const ROUTE_CHAPTERS: RouteChapters[] = [
   { pattern: /^\/$/, chapters: ['11-getting-started'] },
   { pattern: /^\/assets(\/|$)/, chapters: ['12-assets'] },
   { pattern: /^\/search(\/|$)/, chapters: ['13-search'] },
-  { pattern: /^\/collections(\/|$)/, chapters: ['14-collections'] },
+  { pattern: COLLECTIONS_SECTION_PATTERN, chapters: ['14-collections'] },
   { pattern: /^\/(metadata|entities)(\/|$)/, chapters: ['15-entities-and-schema'] },
   { pattern: /^\/settings\/(review-types|review-queues)(\/|$)/, chapters: ['16-review'] },
   { pattern: /^\/settings\/ai-assistants(\/|$)/, chapters: ['18-assistant-and-agents'] },

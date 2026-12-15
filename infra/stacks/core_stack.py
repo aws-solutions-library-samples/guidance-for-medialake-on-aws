@@ -5,6 +5,8 @@ Deploys:
 - VPC with public, private and isolated model subnets across 3 AZs
 - Gateway VPC endpoints (S3, DynamoDB) on the public and private route tables only
 - Interface VPC endpoints (Secrets Manager, EventBridge)
+- Additional interface VPC endpoints for the other AWS services the private subnets
+  call, only when ``network.endpoints`` asks for them
 - Security groups for Lambda, OpenSearch and runtime models
 - VPC Flow Logs to CloudWatch
 - SSM parameters for cross-stack references
@@ -31,13 +33,14 @@ from aws_cdk import aws_sns_subscriptions as sns_subscriptions
 from aws_cdk import aws_ssm as ssm
 from aws_cdk import custom_resources as cr
 
-from constants import VPC, CloudWatch, EventsV2, PlatformObservability, SSMPaths
+from constants import VPC, CloudWatch, EventsV2, PlatformObservability, SSMPaths, VpcEndpoints
 from constructs._cdk import Construct
 from constructs.compute.custom_resource_provider import (
     CustomResourceProvider,
     CustomResourceProviderProps,
 )
 from constructs.core import EncryptedTopic, ServiceLinkedRoles
+from constructs.data.artifacts_bucket import ArtifactsBucketConstruct, ArtifactsBucketProps
 from constructs.data.centralized_logs_bucket import (
     CentralizedLogsBucket,
     CentralizedLogsBucketProps,
@@ -55,6 +58,9 @@ _INTERFACE_ENDPOINTS = {
     ),
     "eventbridge": ("EventBridgeEndpoint", ec2.InterfaceVpcEndpointAwsService.EVENTBRIDGE),
 }
+#: Additional endpoints per deploy-time placement lookup. A custom resource response is
+#: limited to 4 KB, and each endpoint returns up to three subnet ids.
+_ENDPOINT_LOOKUP_BATCH = 11
 #: Tag on the model subnets CoreStack creates in a customer VPC (read by the lookup on a
 #: re-run, so it keeps their CIDRs). Same value as checks.MODEL_SUBNET_TAG.
 MODEL_SUBNET_TAG = "medialake:model-subnet"
@@ -85,12 +91,18 @@ class CoreStackProps:
     environment: str
     resource_prefix: str
     removal_policy: cdk.RemovalPolicy = cdk.RemovalPolicy.RETAIN
+    #: Build output is rebuilt on every deploy, so unlike the logs bucket it is deleted
+    #: with the stack.
+    artifacts_removal_policy: cdk.RemovalPolicy = cdk.RemovalPolicy.DESTROY
     vpc_flow_log_retention: logs.RetentionDays | None = None
     #: Optional e-mail subscribed to the platform alarm topic (Q10 A). The
     #: recipient confirms the subscription once.
     alarm_email: str | None = None
     #: Deploy into this customer VPC instead of creating one.
     existing_network: ExistingNetworkProps | None = None
+    #: Additional interface endpoints to create, in a created or an existing VPC
+    #: (``constants.VpcEndpoints.EXTRA`` keys). None by default.
+    extra_endpoints: list[str] = field(default_factory=list)
 
 
 class CoreStack(Stack):
@@ -154,6 +166,11 @@ class CoreStack(Stack):
 
         existing = props.existing_network
         network_lookup: CustomResource | None = None
+        self._network_handler: lambda_.Function | None = None
+        self._network_provider: CustomResourceProvider | None = None
+        self._endpoint_sg: ec2.SecurityGroup | None = None
+        #: Additional endpoints asked for that this Region does not offer.
+        self.skipped_endpoints: list[str] = []
         egress_probe: CustomResource | None = None
         if existing is None:
             vpc, model_subnets = self._create_vpc()
@@ -218,6 +235,9 @@ class CoreStack(Stack):
                 props, existing, vpc, lambda_sg, network_lookup
             )
 
+        if props.extra_endpoints:
+            self._create_extra_endpoints(props, vpc, lambda_sg, network_lookup)
+
         # VPC Flow Logs. Always on for a Media Lake-created VPC; opt-in on a customer VPC,
         # which usually has the customer's own.
         if existing is None or existing.flow_logs:
@@ -280,6 +300,23 @@ class CoreStack(Stack):
             ),
         )
 
+        # Build output for layers, connectors, node Lambdas and node content. Created here
+        # because layers are built (LayerBuildStack) before DataPlaneStack exists.
+        self._artifacts_bucket = ArtifactsBucketConstruct(
+            self,
+            "ArtifactsBucket",
+            props=ArtifactsBucketProps(
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                removal_policy=props.artifacts_removal_policy,
+            ),
+        )
+        # The access-logging aspect points this bucket at the logs bucket by name, which
+        # CloudFormation cannot see as a dependency inside this stack.
+        self._artifacts_bucket.bucket.node.default_child.node.add_dependency(
+            self._logs_bucket.bucket.node.default_child
+        )
+
         if network_lookup is not None:
             # A rejected network (lookup) or a failed egress probe must leave nothing
             # behind, so the customer can fix the network and simply deploy again.
@@ -300,6 +337,7 @@ class CoreStack(Stack):
         self.kms_key = kms_key
         self.alarm_topic = alarm_topic
         self.logs_bucket = self._logs_bucket.bucket
+        self.artifacts_bucket = self._artifacts_bucket.bucket
 
         # SSM Parameters
         ssm.StringParameter(
@@ -487,13 +525,13 @@ class CoreStack(Stack):
     ) -> tuple[ec2.IVpc, list[ec2.ISubnet], CustomResource]:
         """The customer VPC, after the deploy-time lookup has checked it."""
         n = len(existing.private_subnet_ids)
-        endpoints = self._wanted_endpoints(existing)
-        handler_fn = self._network_function(
-            "NetworkLookupFn",
-            handler="handler.handler",
-            timeout=Duration.minutes(5),
-            description="Checks the existing VPC Media Lake deploys into (design existing-vpc)",
+        # The lookup checks the additional endpoints too: private DNS on the VPC, and
+        # no endpoint of the customer's that already answers the same name.
+        endpoints = (
+            self._wanted_endpoints(existing)
+            + VpcEndpoints.split_by_offer(props.extra_endpoints, self.region)[0]
         )
+        handler_fn = self._network_lookup_function(existing_vpc=True)
         handler_fn.add_to_role_policy(
             iam.PolicyStatement(
                 sid="DescribeNetwork",
@@ -515,16 +553,10 @@ class CoreStack(Stack):
                 resources=["*"],
             )
         )
-        self._network_handler = handler_fn
-        self._network_provider = CustomResourceProvider(
-            self,
-            "NetworkLookupProvider",
-            props=CustomResourceProviderProps(handler=handler_fn),
-        )
         lookup = CustomResource(
             self,
             "NetworkLookup",
-            service_token=self._network_provider.service_token,
+            service_token=self._network_lookup_token(),
             resource_type="Custom::MediaLakeNetworkLookup",
             properties={
                 "Action": "lookup",
@@ -655,23 +687,7 @@ class CoreStack(Stack):
             )
         if not interface:
             return
-        # HTTPS from everything Media Lake runs in the private subnets (Lambdas, ECS
-        # tasks, Batch jobs), and nothing else in the customer VPC.
-        endpoint_sg = ec2.SecurityGroup(
-            self,
-            "EndpointSg",
-            vpc=vpc,
-            allow_all_outbound=False,
-            description="Media Lake interface endpoints - HTTPS from the Media Lake subnets",
-        )
-        endpoint_sg.node.add_dependency(lookup)
-        endpoint_sg.add_ingress_rule(lambda_sg, ec2.Port.tcp(443), "Media Lake Lambdas")
-        for subnet in vpc.private_subnets:
-            endpoint_sg.add_ingress_rule(
-                ec2.Peer.ipv4(subnet.ipv4_cidr_block),
-                ec2.Port.tcp(443),
-                "Media Lake private subnet",
-            )
+        endpoint_sg = self._endpoint_security_group(vpc, lambda_sg, lookup)
         for construct_id, service in interface:
             vpc.add_interface_endpoint(
                 construct_id,
@@ -681,6 +697,129 @@ class CoreStack(Stack):
                 security_groups=[endpoint_sg],
                 open=False,
             )
+
+    def _endpoint_security_group(
+        self, vpc: ec2.IVpc, lambda_sg: ec2.ISecurityGroup, lookup: CustomResource | None
+    ) -> ec2.SecurityGroup:
+        """One group for the interface endpoints Media Lake creates, made on first use."""
+        if self._endpoint_sg is None:
+            # HTTPS from everything Media Lake runs in the private subnets (Lambdas, ECS
+            # tasks, Batch jobs), and nothing else in the VPC.
+            endpoint_sg = ec2.SecurityGroup(
+                self,
+                "EndpointSg",
+                vpc=vpc,
+                allow_all_outbound=False,
+                description="Media Lake interface endpoints - HTTPS from the Media Lake subnets",
+            )
+            if lookup is not None:
+                endpoint_sg.node.add_dependency(lookup)
+            endpoint_sg.add_ingress_rule(lambda_sg, ec2.Port.tcp(443), "Media Lake Lambdas")
+            for subnet in vpc.private_subnets:
+                endpoint_sg.add_ingress_rule(
+                    ec2.Peer.ipv4(subnet.ipv4_cidr_block),
+                    ec2.Port.tcp(443),
+                    "Media Lake private subnet",
+                )
+            self._endpoint_sg = endpoint_sg
+        return self._endpoint_sg
+
+    def _create_extra_endpoints(
+        self,
+        props: CoreStackProps,
+        vpc: ec2.IVpc,
+        lambda_sg: ec2.ISecurityGroup,
+        lookup: CustomResource | None,
+    ) -> None:
+        """The additional interface endpoints ``network.endpoints`` turns on.
+
+        Off by default. Each is placed in the private subnets with private DNS, behind
+        the one endpoint security group, in a created or an existing VPC.
+
+        Two things decide where an endpoint can exist. Whether the Region offers its
+        service is known at synth (``VpcEndpoints.offered``): one it does not offer is
+        left out and listed in ``skipped_endpoints``. Which of the Region's
+        availability zones offer it is not: zone names are per-account aliases, and in
+        an existing VPC the zones are deploy-time values. So a deploy-time lookup
+        returns, per endpoint, the private subnets it can be placed in.
+        """
+        offered, self.skipped_endpoints = VpcEndpoints.split_by_offer(
+            props.extra_endpoints, self.region
+        )
+        if not offered:
+            return
+        handler_fn = self._network_lookup_function(existing_vpc=lookup is not None)
+        handler_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="DescribeEndpointServices",
+                actions=["ec2:DescribeVpcEndpointServices", "ec2:DescribeSubnets"],
+                # Describe* actions support no resource-level scoping.
+                resources=["*"],
+            )
+        )
+        endpoint_sg = self._endpoint_security_group(vpc, lambda_sg, lookup)
+        subnet_ids = [subnet.subnet_id for subnet in vpc.private_subnets]
+        # Batched by position in the table, so turning one endpoint off does not move
+        # the others to a different lookup.
+        order = list(VpcEndpoints.EXTRA)
+        batches: dict[int, list[str]] = {}
+        for key in offered:
+            batches.setdefault(order.index(key) // _ENDPOINT_LOOKUP_BATCH, []).append(key)
+        for number, keys in batches.items():
+            placement = CustomResource(
+                self,
+                f"EndpointSubnets{number}",
+                service_token=self._network_lookup_token(),
+                resource_type="Custom::MediaLakeEndpointSubnets",
+                properties={
+                    "Action": "endpoint-subnets",
+                    "Name": f"endpoint-subnets-{number}",
+                    "SubnetIds": subnet_ids,
+                    "Services": {key: VpcEndpoints.service_name(key, self.region) for key in keys},
+                },
+            )
+            # The handler's describe grant must exist before the lookup runs.
+            placement.node.add_dependency(handler_fn)
+            if lookup is not None:
+                placement.node.add_dependency(lookup)
+            for key in keys:
+                name = VpcEndpoints.attribute(key)
+                ec2.CfnVPCEndpoint(
+                    self,
+                    f"{name}Endpoint",
+                    vpc_id=vpc.vpc_id,
+                    service_name=VpcEndpoints.service_name(key, self.region),
+                    vpc_endpoint_type="Interface",
+                    private_dns_enabled=True,
+                    subnet_ids=cdk.Fn.split(",", placement.get_att_string(name)),
+                    security_group_ids=[endpoint_sg.security_group_id],
+                )
+
+    def _network_lookup_function(self, *, existing_vpc: bool) -> lambda_.Function:
+        """The network lookup handler and its provider, made on first use."""
+        if self._network_handler is None:
+            self._network_handler = self._network_function(
+                "NetworkLookupFn",
+                handler="handler.handler",
+                timeout=Duration.minutes(5),
+                description=(
+                    "Checks the existing VPC Media Lake deploys into (design existing-vpc)"
+                    if existing_vpc
+                    else "Finds the subnets Media Lake's additional VPC endpoints can use"
+                ),
+            )
+            self._network_provider = CustomResourceProvider(
+                self,
+                "NetworkLookupProvider",
+                props=CustomResourceProviderProps(handler=self._network_handler),
+            )
+        return self._network_handler
+
+    def _network_lookup_token(self) -> str:
+        """The service token of the lookup provider (after ``_network_lookup_function``)."""
+        if self._network_provider is None:
+            raise RuntimeError("the network lookup function has not been created")
+        return self._network_provider.service_token
 
     def _create_egress_probe(
         self,
@@ -708,7 +847,7 @@ class CoreStack(Stack):
             )
             probe.node.add_dependency(lookup)
             probes.append(probe)
-        handler_fn = self._network_handler
+        handler_fn = self._network_lookup_function(existing_vpc=True)
         handler_fn.add_to_role_policy(
             iam.PolicyStatement(
                 sid="InvokeEgressProbes",
@@ -722,7 +861,7 @@ class CoreStack(Stack):
         probe_resource = CustomResource(
             self,
             "EgressProbe",
-            service_token=self._network_provider.service_token,
+            service_token=self._network_lookup_token(),
             resource_type="Custom::MediaLakeEgressProbe",
             properties={
                 "Action": "probe",

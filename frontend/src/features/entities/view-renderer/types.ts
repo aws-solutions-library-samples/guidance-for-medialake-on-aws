@@ -143,14 +143,37 @@ export interface ViewRelationshipProfile {
   pageSize?: number;
   /** Rows shown in the collapsed preview (semantic rule: ≤ pageSize). */
   previewSize?: number;
+  /**
+   * One further hop: the rows become the edges of
+   * `via.relationshipType`, followed in `via.direction` from each counterpart of the first
+   * hop. A narrative scene's "Shot at" is `represents` (incoming) via `uses-location`
+   * (outgoing). `counterpartTypes` and `edgeFields` then describe the SECOND hop — the
+   * rows the section actually shows.
+   */
+  via?: ViewRelationshipVia;
 }
+
+/** The second hop of a relationship profile. Direction is explicit: nothing derives it. */
+export interface ViewRelationshipVia {
+  relationshipType: string;
+  direction: 'incoming' | 'outgoing';
+}
+
+/**
+ * The `map` box presets: a rail minimap, a content card,
+ * a page-width hero. Closed on purpose — no raw dimension is authorable, and the
+ * literal classes each one maps to live in `support/mapSize.ts`.
+ */
+export type ViewMapSize = 'compact' | 'standard' | 'hero';
 
 /**
  * Design-system presets ONLY. The closed shape IS the enforcement —
  * no property here can carry a raw style value.
  *
  * Every member here is read: `density` by `densityOf`, `aspect` by
- * `assetAspectClass`, `span` by `layout.ts`. A `variant` free-text member was
+ * `assetAspectClass`, `span` by `layout.ts`, `size` by `mapSizeOf` (`map` only — the
+ * server reports it as inert configuration, ENTITYVIEW-012, on any other component).
+ * A `variant` free-text member was
  * removed for failing exactly that test — its schema description claimed
  * semantic-stage registry validation, and there was no registry, no rule and no
  * reader. A free-form string inside the object whose closed shape IS the
@@ -162,6 +185,7 @@ export interface ViewSectionStyle {
   density?: 'compact' | 'comfortable';
   aspect?: '16:9' | '16:10' | '4:5' | '2:3';
   span?: 1 | 2;
+  size?: ViewMapSize;
 }
 
 /** help-block content (help-block sections only). */
@@ -194,6 +218,13 @@ export interface ViewSectionDefinition {
   bindings?: Record<string, unknown>;
   relationshipProfile?: ViewRelationshipProfile;
   style?: ViewSectionStyle;
+  /**
+   * Whether this section joins the page's LINKED group — sections bound to the same
+   * `(relationshipType, direction)` share hover, period brushing and map panning
+   * (`linking/`). The contract's `default: true` is an annotation no validator applies,
+   * so it is defaulted IN CODE by `isLinkingEnabled`: only an authored `false` opts out.
+   */
+  linking?: boolean;
   inlineEditing?: boolean;
   helpText?: ViewHelpText;
   savedFilters?: ViewSavedFilter[];

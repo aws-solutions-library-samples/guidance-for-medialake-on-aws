@@ -17,6 +17,7 @@ import pytest
 
 from shared_utilities import entity_keys as ek
 from tests._support.activity import test_ctx
+from tests._support.document_events import as_published
 from tests._support.entity_tables import partition
 from tests.entities.workers.conftest import T, make_entity
 
@@ -76,6 +77,14 @@ class TestTheSaga:
             "EntityDeleted",
             "EntityPurged",
         ]
+
+    def test_the_purges_entity_deleted_matches_its_contract(self, saga):
+        handler, published, _pending, _repo = saga
+        handler.purge_identity(T, "e1")
+        [deleted] = [e for e in published if e.detail_type == "EntityDeleted"]
+        envelope = as_published(deleted, tenant_id=T)
+        assert envelope["detail"]["entity_id"] == "e1"
+        assert envelope["detail"]["performed_by"] == "purge"
 
     def test_entity_purging_is_published_first_with_the_reason_and_no_names(self, saga):
         handler, published, _pending, _repo = saga

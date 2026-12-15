@@ -1,0 +1,143 @@
+{
+  "node_id": "edl-parse",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "data_transformation",
+  "title": "Read Edit Decision List",
+  "description": "Reads a CMX3600 EDL, finds each event's source asset by clip name, file name or reel, and makes the cut's DERIVED_FROM edges from that list exactly the sources it names.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "consumes": {
+    "subject": "optional",
+    "accepts": ["source/original"],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": ["any"],
+        "label": "Upstream",
+        "description": "The upstream step. The EDL is located by EDL Asset ID and the cut by Cut Asset ID (or the run's subject), so this wire only orders the step.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "sources",
+        "kinds": ["data"],
+        "label": "Cut Sources",
+        "description": "What the list said and what was written: output.summary counts events, resolved and unresolved events and sources; output.set is the change to the cut's DERIVED_FROM edges; output.unresolved lists events no single asset matched, each with its reason.",
+        "required": false,
+        "output_schema": [
+          {"path": "asset_id", "type": "string", "description": "The cut the sources were attached to."},
+          {"path": "edl_asset_id", "type": "string", "description": "The EDL that was read."},
+          {"path": "title", "type": "string", "description": "The list's TITLE line, when it has one."},
+          {"path": "frame_rate", "type": "string", "description": "The frame rate the timecode was read at.", "example": "24"},
+          {"path": "drop_frame", "type": "boolean", "description": "Whether the list declared drop-frame timecode."},
+          {"path": "write_mode", "type": "string", "description": "write or dry_run."},
+          {"path": "summary", "type": "object", "description": "The run's headline numbers."},
+          {"path": "summary.events", "type": "number", "description": "Event lines in the list."},
+          {"path": "summary.black", "type": "number", "description": "Events of black, which have no source."},
+          {"path": "summary.skipped", "type": "number", "description": "Zero-length events (a dissolve's outgoing half) and events before the cut's first frame."},
+          {"path": "summary.resolved", "type": "number", "description": "Events whose source was found."},
+          {"path": "summary.unresolved", "type": "number", "description": "Events no single asset matched."},
+          {"path": "summary.sources", "type": "number", "description": "Distinct source assets — one DERIVED_FROM edge each."},
+          {"path": "summary.unread_lines", "type": "number", "description": "Lines this reader did not understand."},
+          {"path": "set", "type": "object", "description": "The change to the cut's edges from this EDL (null on a dry run)."},
+          {"path": "set.created", "type": "number", "description": "Sources newly linked."},
+          {"path": "set.updated", "type": "number", "description": "Sources whose events changed."},
+          {"path": "set.unchanged", "type": "number", "description": "Sources already linked as they are."},
+          {"path": "set.removed", "type": "number", "description": "Sources the list no longer uses, unlinked."},
+          {"path": "unresolved", "type": "array", "description": "Up to 200 unresolved events, each with its line, reel, clip name and reason."}
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": ["error"],
+        "label": "Failure",
+        "description": "No EDL or cut, a list this reader cannot read, more sources than one set holds, or the Asset Service refused the write.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Cut Asset ID",
+      "description": "The cut the EDL describes. Defaults to the run's single subject.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "edl_asset_id",
+      "type": "text",
+      "label": "EDL Asset ID",
+      "description": "The CMX3600 EDL asset to read — normally a run form value.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "frame_rate",
+      "type": "select",
+      "label": "Frame Rate",
+      "description": "The rate the list's timecode counts at. Drop frame is read from the list's FCM line (it exists only at 29.97 and 59.94).",
+      "default": "24",
+      "face": true,
+      "options": [
+        {"value": "23.976", "label": "23.976"},
+        {"value": "24", "label": "24"},
+        {"value": "25", "label": "25"},
+        {"value": "29.97", "label": "29.97"},
+        {"value": "30", "label": "30"},
+        {"value": "48", "label": "48"},
+        {"value": "50", "label": "50"},
+        {"value": "59.94", "label": "59.94"},
+        {"value": "60", "label": "60"}
+      ]
+    },
+    {
+      "name": "record_start",
+      "type": "text",
+      "label": "Cut Start Timecode",
+      "description": "The record timecode of the cut's first frame (01:00:00:00 is common). Leave blank to use the list's earliest record-in.",
+      "default": "",
+      "placeholder": "01:00:00:00",
+      "face": false
+    },
+    {
+      "name": "write_mode",
+      "type": "select",
+      "label": "Write",
+      "description": "write replaces the cut's DERIVED_FROM edges from this EDL; dry_run reports what it would write and changes nothing.",
+      "default": "write",
+      "face": true,
+      "options": [
+        {"value": "write", "label": "Write the cut's sources"},
+        {"value": "dry_run", "label": "Dry run (report only)"}
+      ]
+    },
+    {
+      "name": "max_source_bytes",
+      "type": "number",
+      "label": "Max EDL Size (bytes)",
+      "description": "Refuse a list larger than this.",
+      "default": 5000000,
+      "integer": true,
+      "min": 1,
+      "face": false
+    }
+  ],
+  "tags": ["edl", "cmx3600", "editorial", "conform", "lineage", "derived-from", "omc", "otio"]
+}

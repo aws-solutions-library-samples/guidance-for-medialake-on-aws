@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-grant-revoked.schema.json",
+  "title": "CollectionGrantRevoked",
+  "description": "Emitted when a grant is removed: by hand, or because the grantee was removed from the tenant or deleted. An expired grant is not removed: access ignores it, so expiry emits nothing. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionGrantRevoked"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "grantee"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "collection_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The core row's version."
+        },
+        "grantee": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "tenant"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "revoked_by": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "description": "manual (a person removed it), member_removed (the grantee was removed from the tenant), user_deleted or team_deleted."
+        }
+      }
+    }
+  }
+}

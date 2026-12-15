@@ -67,8 +67,11 @@ ingest state (`enabled`, `paused` or `deleted`) and its read state.
   service fails the request. The `reconcile_storage_roots` worker also applies every tenant's
   roots from the connectors service once a day.
 - **Managed roots.** Three roots belong to platform buckets that have no connector:
-  `managed:derived`, `managed:media-assets` and `managed:pipeline-data`. They are built from the
+  `managed:derived`, `managed:uploads` and `managed:pipeline-data` (the runtime-data bucket). They are built from the
   deployment's bucket names, not stored, and each tenant may only use its own part of them.
+  `managed:uploads` is for catalogue-only records such as onboarding sample data; a file that
+  lands in the uploads bucket is registered once by the connector that watches it, under that
+  connector's own root.
 
 ### Naming a location
 
@@ -102,6 +105,44 @@ prefix. A *new* location also needs the root to accept intake:
 
 Registering an existing location again (for example, to attach a checksum computed later) is not
 intake, and is accepted in any root state.
+
+### Source facts
+
+A connector can copy a file out of another system (a file-sharing service, a drive) into a bucket
+that an S3 connector watches. The S3 connector registers the asset, so the copying connector does
+not own it. The two are tied together by the **source copy tags**
+(`contracts/source-copy-tags`, `shared_utilities.source_copy_tags`).
+
+- **Registration.** When a connector worker registers an object whose `objectTags` carry the four
+  required copy tags (`medialake-copy-source-system`, `-connector-id`, `-file-id`, `-version-id`),
+  the asset records `source_facts.system`, `connector_id`, `file_id` and `version_id`. Tags sent
+  by anyone but a connector worker are ignored. The tags count only when the connector they name
+  copies into the registering connector and the key is under that copier's path, read from
+  `GET /connectors/{id}/copy-targets` (see [copy targets](../connectors/provisioning.md#copy-targets));
+  otherwise the asset is registered without source facts. When that read fails, a new asset's
+  registration answers 503 so the worker retries. A later `new_version` of the same file moves
+  `version_id`; it never changes the connector or file.
+- **`PUT /assets/<asset_id>/source-facts`.** The connector recorded as the asset's source reports
+  the file's name, display path, owner, created and modified times, description, and whether the
+  source removed or restored it. The caller needs the `assets.source-facts:write` capability
+  (held by the connector-worker identity) and its connector must equal the recorded one;
+  otherwise the route answers 403 and writes nothing. Fields that are not sent stay as stored.
+- **Effects, applied by the Assets service.** `followName: true` makes the source name the
+  asset's title through the rename command. `removedAtSource: true` marks the asset removed, and
+  with `onRemoved: trash` (default `keep`) trashes it with the cause `source_removed`.
+  `removedAtSource: false` clears the mark and restores the asset only if it is trashed with that
+  cause.
+- **Idempotent and ordered.** A repeat changes nothing. A report whose `sequence` (or, when
+  neither side has one, the source's modified time) is older than the stored one is refused with
+  `409 SOURCE_FACTS_STALE`; an equal one is accepted. A `fileId` that differs from the recorded
+  one is refused with `409 SOURCE_FACTS_IDENTITY_MISMATCH`. The lifecycle effects run before the
+  facts are written, so a report that fails half way is sent again and completes.
+- **Reads and search.** The asset read returns `sourceFacts`. The search document carries `source`
+  (for display, without the connector id), the keyword `source_system` and the boolean
+  `removed_at_source`.
+- **Events.** None are new. The effects publish `AssetMovedToTrash`, `AssetRestoredFromTrash` and
+  `AssetUpdated`; a change to the facts publishes `AssetUpdated` with `updatedFields:
+  ["source_facts"]`, which reindexes the asset.
 
 ### Registration decisions
 

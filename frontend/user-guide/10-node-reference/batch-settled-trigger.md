@@ -19,7 +19,7 @@ Filter by `source_pipelines` to react to one pipeline's batches (the usual case:
 social-reframe pipeline's batches become one download). An empty filter reacts to every
 pipeline's batches, including this pipeline's own if it is run from the Bin.
 
-Phase 2 of batch settlement adds `upload_batch` (a set of uploads completing); the
+A later stage of batch settlement adds `upload_batch` (a set of uploads completing); the
 `batch_kinds` option is already declared so a pipeline can opt in without a new trigger.
 
 ## Outputs

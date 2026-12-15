@@ -12,6 +12,7 @@ import json
 import pytest
 
 from config.models.network_models import ENDPOINT_SERVICES
+from constants import VpcEndpoints
 from custom_resources.network_lookup import checks
 from custom_resources.network_lookup.checks import (
     FAIL,
@@ -668,6 +669,92 @@ class TestEndpoints:
         vpc = Vpc()
         vpc.endpoint("secretsmanager", "Interface", private_dns=False)
         assert evaluate(inputs(), vpc.facts).ok
+
+    # ---- additional endpoints (off by default) ----
+
+    def test_additional_tables_match_the_constants(self):
+        assert checks.EXTRA_ENDPOINT_SERVICE_NAMES == VpcEndpoints.EXTRA
+        for key in VpcEndpoints.EXTRA:
+            assert checks.endpoint_attribute(key) == VpcEndpoints.attribute(key)
+
+    def test_an_additional_endpoint_not_asked_for_is_not_a_finding(self):
+        vpc = Vpc()
+        vpc.endpoint("sqs", "Interface", private_dns=True)
+        report = evaluate(inputs(), vpc.facts)
+        assert report.ok
+        assert levels(report, "endpoint") == []
+
+    def test_an_additional_endpoint_clashes_with_one_that_has_private_dns(self):
+        vpc = Vpc()
+        vpc.endpoint("sqs", "Interface", private_dns=True)
+        vpc.endpoint("kms", "Interface", private_dns=False)
+        report = evaluate(inputs(endpoints=[*ENDPOINT_SERVICES, "sqs", "kms"]), vpc.facts)
+        assert [f.subject for f in report.failed] == ["sqs"]
+        assert "network.endpoints.sqs: false" in report.failed[0].fix
+
+    def test_an_additional_endpoint_needs_dns_hostnames(self):
+        vpc = Vpc()
+        vpc.facts.dns_hostnames = False
+        report = evaluate(inputs(endpoints=["s3", "sqs"]), vpc.facts)
+        assert levels(report, "dns") == [FAIL]
+
+
+class TestEndpointSubnets:
+    """Which private subnets an additional endpoint can be placed in."""
+
+    SUBNETS = [
+        {"SubnetId": "subnet-a", "AvailabilityZone": "us-east-1a"},
+        {"SubnetId": "subnet-b", "AvailabilityZone": "us-east-1b"},
+        {"SubnetId": "subnet-c", "AvailabilityZone": "us-east-1c"},
+    ]
+
+    @staticmethod
+    def _detail(suffix: str, zones: list[str], kind: str = "Interface") -> dict:
+        return {
+            "ServiceName": f"com.amazonaws.us-east-1.{suffix}",
+            "ServiceType": [{"ServiceType": kind}],
+            "AvailabilityZones": zones,
+        }
+
+    def test_only_the_zones_the_service_is_offered_in(self):
+        services = {
+            "sqs": "com.amazonaws.us-east-1.sqs",
+            "s3_vectors": "com.amazonaws.us-east-1.s3vectors",
+        }
+        offered = [
+            self._detail("sqs", ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d"]),
+            self._detail("s3vectors", ["us-east-1a", "us-east-1c"]),
+        ]
+        placed, problems = checks.endpoint_subnets(services, self.SUBNETS, offered)
+        assert problems == []
+        assert placed == {
+            "sqs": ["subnet-a", "subnet-b", "subnet-c"],
+            "s3_vectors": ["subnet-a", "subnet-c"],
+        }
+
+    def test_a_service_the_region_does_not_offer_is_a_problem(self):
+        placed, problems = checks.endpoint_subnets(
+            {"rekognition": "com.amazonaws.us-east-1.rekognition"}, self.SUBNETS, []
+        )
+        assert placed == {}
+        assert "network.endpoints.rekognition: false" in problems[0]
+
+    def test_a_service_in_none_of_the_subnet_zones_is_a_problem(self):
+        placed, problems = checks.endpoint_subnets(
+            {"sqs": "com.amazonaws.us-east-1.sqs"},
+            self.SUBNETS,
+            [self._detail("sqs", ["us-east-1f"])],
+        )
+        assert placed == {}
+        assert "us-east-1a, us-east-1b, us-east-1c" in problems[0]
+
+    def test_a_gateway_service_of_the_same_name_does_not_count(self):
+        placed, problems = checks.endpoint_subnets(
+            {"sqs": "com.amazonaws.us-east-1.sqs"},
+            self.SUBNETS,
+            [self._detail("sqs", ["us-east-1a"], kind="Gateway")],
+        )
+        assert placed == {} and len(problems) == 1
 
     def test_our_own_endpoints_from_an_earlier_run_do_not_clash(self):
         vpc = Vpc()

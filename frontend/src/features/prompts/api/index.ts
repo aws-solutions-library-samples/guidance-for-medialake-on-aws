@@ -392,6 +392,14 @@ export function useCompilePrompt(promptId: string) {
  *
  * A query rather than a mutation: it is a pure read keyed on its inputs, so the
  * same prompt+slot set across several nodes is fetched once.
+ *
+ * The slot names are part of the key, so filling the first slot (or clearing
+ * one) starts a NEW query with no data of its own. Without a placeholder the
+ * declaration drops to `undefined` for the length of that request, the form
+ * unmounts every slot row and mounts fresh inputs when the answer arrives: the
+ * input being typed into is replaced after its first character and the rest of
+ * the typing is lost. The previous answer is kept only while the prompt and
+ * alias are unchanged — a different prompt must not show the old one's slots.
  */
 export function useValidateBindings(
   promptRef: string | undefined,
@@ -399,11 +407,19 @@ export function useValidateBindings(
   alias?: string | null
 ) {
   const key = [...slotNames].sort();
+  const ref = promptRef ?? '';
+  const aliasKey = alias ?? '';
   return useQuery({
-    queryKey: ['prompts', 'bindings', promptRef ?? '', alias ?? '', key],
+    queryKey: ['prompts', 'bindings', ref, aliasKey, key],
+    placeholderData: (previous, previousQuery) =>
+      previous !== undefined &&
+      previousQuery?.queryKey[2] === ref &&
+      previousQuery?.queryKey[3] === aliasKey
+        ? previous
+        : undefined,
     queryFn: async () => {
       const response = await api.post<ApiResponse<BindingValidation>>(
-        `prompts/${encodeURIComponent(promptRef ?? '')}/bindings/validate`,
+        `prompts/${encodeURIComponent(ref)}/bindings/validate`,
         { alias: alias || undefined, slotNames: key }
       );
       return response.data;

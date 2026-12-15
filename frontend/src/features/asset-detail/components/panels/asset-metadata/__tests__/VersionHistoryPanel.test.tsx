@@ -69,7 +69,7 @@ vi.mock('../../../../api/writer-label', () => ({
 }));
 
 // The directory knows alice; anyone else falls back to their id.
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({
     resolveUser: (id: string | null | undefined) =>
       id === 'u-alice' ? 'Alice Example' : (id ?? '—'),

@@ -50,7 +50,7 @@ from ...state.enums import ArtifactSetStatus, HubTokenStatus, ImageBuildStatus, 
 from ...state.identity import parse_source_key
 from ...state.placement import parse_image_key
 from ..build_events import BuildRequest, ImagePlan
-from ..build_verify import bundle_receipt_holds
+from ..build_verify import bundle_owner, bundle_receipt_holds
 
 __all__ = [
     "ALLOWED_DLC_ACCOUNTS",
@@ -116,6 +116,7 @@ class Resolver:
         model_id = package.package.metadata.model_id
         now = self.clock()
 
+        aset = self._adopt_earlier_set(aset, package, now)
         keys = sorted(set(request.image_keys) | set(aset.images))
         plans: list[ImagePlan] = []
         dlc: dict[str, ImageBuild] = {}
@@ -128,7 +129,11 @@ class Resolver:
         # ArtifactSet becomes ready on its images alone.
         bundle_required = bool(package.package.spec.weights)
         stage = bundle_required and not bundle_receipt_holds(
-            self.objects, aset.bundle, package, installation_id=iid, version=version
+            self.objects,
+            aset.bundle,
+            package,
+            installation_id=bundle_owner(aset.bundle, version, iid),
+            version=version,
         )
         to_build = [p.image_key for p in plans if p.build]
         if to_build or stage or dlc:
@@ -184,6 +189,40 @@ class Resolver:
             "stagingComputeType": staging_compute_type(package),
             "bundleRequired": bundle_required,
         }
+
+    def _adopt_earlier_set(
+        self, aset: ArtifactSet, package: ValidatedModelPackage, now: datetime
+    ) -> ArtifactSet:
+        """Take the bundle and image receipts of an earlier installation of the same commit.
+
+        Only when this set has no bundle yet and the earlier one's receipts still hold in S3,
+        object by object (version ID and SHA-256), against this package's pins: the same check
+        a fresh staging result passes. Anything else leaves the set to be built as usual.
+        """
+        donor_iid = aset.reuse_from
+        if not donor_iid or aset.bundle.bundle_digest or not package.package.spec.weights:
+            return aset
+        iid, version, profile = aset.installation_id, aset.version, aset.profile
+        donor = self.table.get_artifact_set(donor_iid, version, profile)
+        if donor is None or not donor.bundle.bundle_digest:
+            return aset
+        owner = bundle_owner(donor.bundle, version, donor_iid)
+        if not bundle_receipt_holds(
+            self.objects, donor.bundle, package, installation_id=owner, version=version
+        ):
+            logger.info("earlier bundle no longer holds", extra={"donor": donor_iid})
+            return aset
+        try:
+            self.table.record_bundle_receipt(iid, version, profile, donor.bundle, now=now)
+            for key, image in donor.images.items():
+                if key in aset.images and image.status == ImageBuildStatus.READY:
+                    self.table.record_image_receipt(iid, version, profile, key, image, now=now)
+        except StateError:
+            logger.exception("adopting the earlier ArtifactSet failed", extra={"donor": donor_iid})
+        logger.info(
+            "adopted an earlier ArtifactSet", extra={"donor": donor_iid, "version": version}
+        )
+        return self.table.get_artifact_set(iid, version, profile) or aset
 
     def _plan_image(
         self, package: ValidatedModelPackage, aset: ArtifactSet, key: str, now: datetime

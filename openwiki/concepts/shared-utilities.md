@@ -91,12 +91,24 @@ every service-to-service call carries; `identity_proof` mints the proof), `satel
 `metadata_gate`/`metadata_grants`/`metadata_grants_resolution`, `pipeline_grants`,
 `resource_ownership`/`resource_registry`/`resource_sharing` (tenant-rooted ownership +
 additive sharing), `identity_features` (feature flags).
+`collection_access` (pure, stdlib-only decision of a caller's level on a collection from the rows on its path:
+inheritance, expiry, tenant-wide cap, deleted ancestors, owner level by team role). The custom authorizer
+bundle carries a byte-identical copy; both run `contracts/auth/collection-access.cases.json`.
+`authz_projection_reader` (one consistent `GetItem` for a collection's row in the `authz-projection` table and one `BatchGetItem` over its path in chunks of 100, rows in the order `collection_access` takes; a missing row is not found, except that with `collections_table` set each missing row on the path (the collection or an ancestor, at most 5 per decision) is read once, with a strongly consistent `GetItem`, from the Collections table, mapped to the same row shape and flagged `from_fallback` so callers never cache the decision (no fallback for a tenant with a `TENANT_ERASED` marker, or for a row that is missing or deleted there too); a storage error raises `ProjectionUnavailable`; the authorizer bundle carries a byte-identical copy and a guardrail test fails on drift).
+`collection_membership` (pure: an asset's or entity's local copy of the collections that hold it, a map from `{collectionId}|{refKey}` to the item's version and presence, from which `collection_ids` is derived; used by the Assets and Entities consumers and indexers).
+`document_events` (`DocumentIndexed` and `DocumentDeleted` with `docSeq`, published after every asset and entity search-document write and delete; publishing never raises).
+`tenant_settings` (`TenantSettingsReader`: the tenant setting `collections.tenant_wide_grants_enabled` from the tenant's config row, one `GetItem`, 60-second per-tenant cache, default on, off when the read fails). The authorizer bundle carries a byte-identical copy; the WebSocket service imports the layer. The Collections service reads the same setting through the Tenants API instead.
 
 ## Cost & lifecycle
 `cost` ("the only place money arithmetic happens"), `rates`, `budget_guard` (pre-flight spend
 brake), `archival` + `cold_store` (hot→cold Iceberg MERGE "in the one order that cannot lose
 data"), `update_availability` (the shared newer-version contract). The schema-pointer
 projection was deleted with the `SCHEMA_PTR` rows it wrote, which nothing read any more.
+
+Every `cold_store` statement (MERGE, `delete_before`, `delete_where`) that fails with `ICEBERG_COMMIT_ERROR`
+(two writers committing to one table) is retried up to 5 attempts with jittered exponential backoff
+(base 2 s, cap 20 s), a WARNING per retry; the error raises only when the attempts are used up.
+Other failures raise at once.
 
 `cold_store.sql_string_literal` refuses control characters and, by default, backslashes. The
 MERGE value renderer (`_sql_value`) passes `allow_backslash=True`: stored JSON text has a
@@ -110,6 +122,16 @@ batch until each part fits, one commit per part; a single row that cannot fit ra
 `ValueError` unsent. A full 1,000-event audit batch renders past the limit, and before the split
 every redelivery of it failed until it dead-lettered. The audit archiver's `_check_renderable`
 isolates an event too large for any MERGE to the DLQ alone.
+
+## Remote copy engine (`remote_copy`)
+`remote_copy` copies a file from any `ByteSource` (`describe`, `read_range`; no source-specific code) into S3 across
+short Lambda runs. `copy_to_s3` plans one `PutObject` below one part, else multipart with 128 MiB parts (raised to fit
+10,000 parts, capped at 5 GiB; 1 TiB is 8,192 parts), runs N slices at once (default 8, about N x part size of RAM) and
+stops new slices 5 minutes before the caller's remaining time. `DynamoCopyLedger` keeps one row per copy under the
+caller's partition key and `COPY#` sort prefix; claims and part completion are conditional writes so runs can work one
+file side by side, and the row gets a TTL when the copy ends. Part and total sizes are always checked; a source SHA-1 is
+matched for files under 5 GiB (or with `deep_verify`), by an in-order hash when one run did every part, else by one
+read-back of the object. A changed source version aborts the upload.
 
 ## Platform plumbing
 `config_utils`, `resource_naming` (674L), `custom_tags` + `queue_tags` (runtime-resource

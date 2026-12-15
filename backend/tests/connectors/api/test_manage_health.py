@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from connectors.domain import declaration
 from tests._support.connector_templates import template
 
 _BACKEND_SRC = Path(__file__).resolve().parents[3] / "src"
@@ -60,7 +61,7 @@ class _FakeApp:
 def api(monkeypatch):
     for path in (str(_CONNECTORS_API), str(_CONNECTORS_ROOT)):
         monkeypatch.syspath_prepend(path)
-    from connectors.domain import breaker_state, declaration, naming, sources
+    from connectors.domain import breaker_state, declaration, naming, sources, webhook_lifecycle
 
     for name, module in {
         "domain": sys.modules["connectors.domain"],
@@ -68,6 +69,7 @@ def api(monkeypatch):
         "domain.declaration": declaration,
         "domain.naming": naming,
         "domain.sources": sources,
+        "domain.webhook_lifecycle": webhook_lifecycle,
     }.items():
         monkeypatch.setitem(sys.modules, name, module)
 
@@ -181,6 +183,108 @@ class TestSourcesHealth:
         assert data["band"] == "healthy"
         api.repository.list_sources.assert_not_called()
         assert api.sqs.get_queue_attributes.call_count == 2
+
+
+BOX_LIKE = {
+    "connector_id": "boxbox01-0000-0000-0000-000000000000",
+    "tenant_id": "t1",
+    "connector_type": "box",
+    "status": "active",
+    "deployed_version": "box#1.0.0",
+    "lambda_function_name": "ml-dev-connector-boxbox01-poll",
+    "health_check": {"last_check": "2026-11-03T03:10:22Z", "status": "healthy"},
+    "hooks_dlq_url": "https://sqs.us-east-1.amazonaws.com/1/ml-dev-connector-boxbox01-hooks-dlq.fifo",
+    "worker_function_queue_urls": ",".join(
+        f"https://sqs.us-east-1.amazonaws.com/1/ml-dev-connector-boxbox01-fn-copy{s}"
+        for s in ("", "-dlq")
+    ),
+}
+HOOKS_DLQ = "ml-dev-connector-boxbox01-hooks-dlq.fifo"
+COPY_DLQ = "ml-dev-connector-boxbox01-fn-copy-dlq"
+
+
+@pytest.fixture
+def queues(api, monkeypatch):
+    """A connector that declares ``sources`` and a ``copy`` function, with queue depths."""
+    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    api.repository.get_connector.return_value = dict(BOX_LIKE)
+    api.repository.list_sources.return_value = [({"source_ref": "a"}, _state(5))]
+    api.module.declaration_for = lambda item: declaration.declaration_of(template("box", "1.0.0"))
+    depths = {HOOKS_DLQ: 0, COPY_DLQ: 0}
+
+    def read(QueueUrl, AttributeNames):
+        name = QueueUrl.rsplit("/", 1)[-1]
+        if depths[name] is None:
+            raise RuntimeError("denied")
+        return {"Attributes": {"ApproximateNumberOfMessages": str(depths[name])}}
+
+    api.sqs.get_queue_attributes.side_effect = read
+    api.depths = depths
+    return api
+
+
+class TestDeclaredDlqDepth:
+    def test_every_declared_dead_letter_queue_is_listed_with_its_depth(self, queues) -> None:
+        queues.depths.update({HOOKS_DLQ: 0, COPY_DLQ: 4})
+
+        data = _data(queues.module.get_connector_health(BOX_LIKE["connector_id"]))
+
+        assert data["queues"] == [
+            {"queueName": HOOKS_DLQ, "kind": "hooks_dlq", "depth": 0},
+            {"queueName": COPY_DLQ, "kind": "function_dlq", "depth": 4},
+        ]
+
+    def test_a_message_in_a_function_dlq_needs_attention(self, queues) -> None:
+        queues.depths[COPY_DLQ] = 4
+
+        data = _data(queues.module.get_connector_health(BOX_LIKE["connector_id"]))
+
+        assert data["band"] == "degraded"
+        assert data["issues"] == [
+            {
+                "type": "queue_dlq_backlog",
+                "message": f"4 message(s) in the worker function dead-letter queue {COPY_DLQ}",
+                "band": "degraded",
+            }
+        ]
+
+    def test_a_message_in_the_hooks_dlq_needs_attention(self, queues) -> None:
+        queues.depths[HOOKS_DLQ] = 1
+
+        data = _data(queues.module.get_connector_health(BOX_LIKE["connector_id"]))
+
+        assert data["band"] == "degraded"
+        assert [i["type"] for i in data["issues"]] == ["queue_dlq_backlog"]
+        assert HOOKS_DLQ in data["issues"][0]["message"]
+
+    def test_empty_queues_leave_the_connector_healthy(self, queues) -> None:
+        data = _data(queues.module.get_connector_health(BOX_LIKE["connector_id"]))
+
+        assert data["band"] == "healthy"
+        assert data["issues"] == []
+
+    def test_a_paused_connector_is_not_scored_but_still_lists_its_queues(self, queues) -> None:
+        queues.repository.get_connector.return_value = {**BOX_LIKE, "status": "inactive"}
+        queues.depths[COPY_DLQ] = 4
+
+        data = _data(queues.module.get_connector_health(BOX_LIKE["connector_id"]))
+
+        assert data["issues"] == []
+        assert data["queues"][1]["depth"] == 4
+
+    def test_an_unreadable_queue_reads_null_and_is_not_an_issue(self, queues) -> None:
+        queues.depths[COPY_DLQ] = None
+
+        data = _data(queues.module.get_connector_health(BOX_LIKE["connector_id"]))
+
+        assert data["queues"][1] == {"queueName": COPY_DLQ, "kind": "function_dlq", "depth": None}
+        assert data["issues"] == []
+
+    def test_a_connector_with_none_has_an_empty_list(self, api) -> None:
+        data = _data(api.module.get_connector_health(TAMS["connector_id"]))
+
+        assert data["queues"] == []
 
 
 class TestLast24hFailed:

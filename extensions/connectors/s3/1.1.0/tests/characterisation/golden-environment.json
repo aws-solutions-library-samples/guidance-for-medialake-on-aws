@@ -1,0 +1,7 @@
+{
+ "aws-lambda-powertools": "3.31.0",
+ "boto3": "1.44.0",
+ "botocore": "1.44.0",
+ "pydantic": "2.13.4",
+ "python": "3.15"
+}

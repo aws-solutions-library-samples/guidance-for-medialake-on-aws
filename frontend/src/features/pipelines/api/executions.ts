@@ -5,7 +5,8 @@
  * Includes retry action mutation.
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   api,
   createQueryKeys,
@@ -14,6 +15,7 @@ import {
 } from '@/shared/api';
 import type { ApiResponse } from '@/shared/api';
 import type { DocumentRole, Execution, MediaKind, TimelineEntry } from '../types';
+import { takenHandleFromOutput } from '../components/runStepModel';
 
 // Filter Types
 
@@ -43,6 +45,13 @@ export interface ExecutionFilters {
    * nothing was silently relying on the narrower shape.
    */
   pipeline_id?: string;
+  /**
+   * Pipelines as a reader knows them, comma-separated: LINEAGE ids, which is what
+   * the pipeline filter lists and sends. A default pipeline that was installed again
+   * has a new `pipeline_id` and the same lineage, so its runs stay one group.
+   * `pipeline_id` above is one exact incarnation: what a pipeline's own canvas lists.
+   */
+  pipeline?: string;
   /**
    * Facets — what started the run + which environment/alias it ran under.
    *
@@ -128,7 +137,7 @@ export const useExecutionsInfinite = hooks.useInfiniteList;
  * query-param names, because the value read off an axis is used to build the very
  * filter that axis controls.
  */
-export type ExecutionFacetAxis = 'status' | 'pipeline_id' | 'trigger_source' | 'environment';
+export type ExecutionFacetAxis = 'status' | 'pipeline' | 'trigger_source' | 'environment';
 
 /** One selectable option, with how many runs carry it. */
 export interface ExecutionFacetValue {
@@ -136,7 +145,7 @@ export interface ExecutionFacetValue {
   count: number;
   /**
    * Display text, present only where the value is not its own label — a pipeline's
-   * value is its id and its label is its name. Absent (never `null`) otherwise, so
+   * value is its lineage id and its label is its name. Absent (never `null`) otherwise, so
    * "no separate label" is one test: show the value.
    */
   label?: string;
@@ -162,6 +171,7 @@ export type ExecutionFacetFilters = Pick<
   | 'q'
   | 'status'
   | 'pipeline_id'
+  | 'pipeline'
   | 'trigger_source'
   | 'environment'
   | 'startTimeAfter'
@@ -200,7 +210,7 @@ export const executionFacetKeys = {
  */
 const FACETS_STALE_TIME_MS = 60 * 1000;
 
-/** Facet axes keyed by axis, so a caller reads `facets.pipeline_id` directly. */
+/** Facet axes keyed by axis, so a caller reads `facets.pipeline` directly. */
 export type ExecutionFacetsByAxis = Partial<Record<ExecutionFacetAxis, ExecutionFacet>>;
 
 /** Module-level so React Query can memoize on it rather than re-running each render. */
@@ -530,7 +540,7 @@ export interface UseStepArtifactsOptions {
  * `staleTime` stays under the server's 5-minute signed-URL TTL so a rendered
  * <img>/<video> never holds a URL that has already expired.
  */
-export function useStepArtifacts(
+function stepArtifactsQuery(
   pipelineId: string | undefined,
   executionId: string | undefined,
   stepId: string | undefined,
@@ -542,7 +552,7 @@ export function useStepArtifacts(
   if (discover) search.set('discover', 'true');
   const queryString = search.toString();
 
-  return useQuery({
+  return {
     queryKey: [
       ...executionKeys.detail(executionId ?? ''),
       'stepArtifacts',
@@ -561,7 +571,53 @@ export function useStepArtifacts(
     enabled: enabled && !!pipelineId && !!executionId && !!stepId,
     staleTime: 4 * 60 * 1000, // < 5 min signed-URL TTL
     retry: false,
+  };
+}
+
+export function useStepArtifacts(
+  pipelineId: string | undefined,
+  executionId: string | undefined,
+  stepId: string | undefined,
+  options: UseStepArtifactsOptions = {}
+) {
+  return useQuery(stepArtifactsQuery(pipelineId, executionId, stepId, options));
+}
+
+/**
+ * Which output each conditional step left by, keyed by step name.
+ *
+ * The step row has a `branchTaken` field the ingest never fills, so the only
+ * record of the route a run took is the branch node's own output document
+ * (`source_handle`). One documents read per branch step — the same query, and
+ * the same cache entry, the step inspector uses — and only for the names given,
+ * so a run with no conditional step costs nothing.
+ */
+export function useBranchesTaken(
+  pipelineId: string | undefined,
+  executionId: string | undefined,
+  stepNames: string[]
+): Map<string, string> {
+  const results = useQueries({
+    queries: stepNames.map((stepName) => stepArtifactsQuery(pipelineId, executionId, stepName)),
   });
+  // Keyed on the resolved handles, not on `results` (a new array every render),
+  // so consumers that memoise on this map are not invalidated per render.
+  const signature = results
+    .map((result, index) => {
+      const output = result.data?.documents.find((doc) => doc.role === 'output');
+      return `${stepNames[index]}\u001f${takenHandleFromOutput(output?.inline) ?? ''}`;
+    })
+    .join('\u001e');
+  return useMemo(() => {
+    const taken = new Map<string, string>();
+    for (const pair of signature.split('\u001e')) {
+      const cut = pair.indexOf('\u001f');
+      if (cut <= 0) continue;
+      const handle = pair.slice(cut + 1);
+      if (handle) taken.set(pair.slice(0, cut), handle);
+    }
+    return taken;
+  }, [signature]);
 }
 
 // Cost attribution — GET pipelines/executions/{id}/cost

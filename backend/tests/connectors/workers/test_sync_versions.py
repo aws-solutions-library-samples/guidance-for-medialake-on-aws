@@ -42,7 +42,7 @@ def _versions_page():
     }
 
 
-@patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra")
+@patch.object(engine, "REPORTS_BUCKET", "infra")
 @patch.object(engine, "s3_client")
 def test_the_manifest_names_each_current_version(mock_s3):
     paginator = MagicMock()
@@ -69,7 +69,7 @@ def test_the_manifest_names_each_current_version(mock_s3):
 @patch.object(engine, "ACCOUNT_ID", "111")
 @patch.object(engine, "BATCH_ROLE_ARN", "arn:role")
 @patch.object(engine, "PROCESSOR_LAMBDA_ARN", "arn:fn")
-@patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra")
+@patch.object(engine, "REPORTS_BUCKET", "infra")
 @patch.object(engine, "s3control")
 def test_the_batch_job_reads_the_version_column_and_the_history_option(mock_control):
     mock_control.create_job.return_value = {"JobId": "j"}
@@ -216,7 +216,10 @@ def test_without_history_import_only_the_current_version_is_sent(_lookup_mock, m
 
     with patch.object(h, "s3_client") as s3:
         h._process_object({"key": "media/a.png", "versionId": "v-4"}, "c", "j", "src", "q")
-        s3.get_paginator.assert_not_called()
+        # The only listing is the size lookup for the job's bytes_processed.
+        s3.get_paginator.return_value.paginate.assert_called_once_with(
+            Bucket="src", Prefix="media/a.png"
+        )
     assert "history" not in mock_relay.call_args.args[0]
 
 
@@ -386,7 +389,11 @@ def test_history_import_counts_imported_and_beyond_retention(_lookup_mock, _rela
             version_stats=stats,
         )
     # v-1, v-2, v-3 are older; keeping 3 (current included) imports v-2 and v-3.
-    assert stats == {"versions_imported": 2, "versions_beyond_retention": 1}
+    assert stats == {
+        "versions_imported": 2,
+        "versions_beyond_retention": 1,
+        "bytes_processed": 4,
+    }
 
 
 @patch("connectors.workers.sync.processor.handler._send_to_relay")
@@ -406,7 +413,11 @@ def test_keeping_only_the_current_version_counts_every_older_one_beyond(_lookup_
             max_versions=1,
             version_stats=stats,
         )
-    assert stats == {"versions_imported": 0, "versions_beyond_retention": 3}
+    assert stats == {
+        "versions_imported": 0,
+        "versions_beyond_retention": 3,
+        "bytes_processed": 4,
+    }
     assert "history" not in relay.call_args.args[0]
 
 
@@ -552,11 +563,15 @@ def test_a_chunk_line_hands_its_version_id_to_the_processor():
             },
         },
         "tasks": [
-            {"taskId": "t0", "s3Bucket": "infra", "s3Key": "sync-manifests/c/j/chunks/000000.txt"}
+            {
+                "taskId": "t0",
+                "s3Bucket": "infra",
+                "s3Key": "connector-sync/sync-manifests/c/j/chunks/000000.txt",
+            }
         ],
     }
     with (
-        patch.object(processor, "INFRASTRUCTURE_BUCKET", "infra"),
+        patch.object(processor, "REPORTS_BUCKET", "infra"),
         patch.object(processor, "s3_client") as s3,
         patch.object(processor, "_process_object", side_effect=_capture),
         patch.object(processor, "_update_job_stats"),
@@ -582,7 +597,7 @@ class TestGeneratedModeCarriesVersions:
         with (
             patch.object(engine, "ACCOUNT_ID", "111"),
             patch.object(engine, "BATCH_ROLE_ARN", "arn:role"),
-            patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra"),
+            patch.object(engine, "REPORTS_BUCKET", "infra"),
             patch.object(engine, "s3control") as control,
         ):
             control.create_job.return_value = {"JobId": "j"}

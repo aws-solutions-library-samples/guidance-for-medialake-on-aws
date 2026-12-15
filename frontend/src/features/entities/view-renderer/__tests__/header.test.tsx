@@ -63,11 +63,13 @@ vi.mock('@/i18n/i18n', () => ({ default: { t: (key: string) => key } }));
  * map's "configured basemap" precondition is met for a coordinate-bearing entity.
  */
 vi.mock('../support/MapTile', () => ({
-  MapTile: (props: { lat: number; lon: number }) => (
+  // The header passes ONE anchor marker and the VIEW centre; the stub records the view
+  // (which, for a place with no extent, is the point itself).
+  MapTile: (props: { center: { lat: number; lon: number } }) => (
     <div
       data-testid="maplibre-map-stub"
-      data-lat={String(props.lat)}
-      data-lon={String(props.lon)}
+      data-lat={String(props.center.lat)}
+      data-lon={String(props.center.lon)}
     />
   ),
 }));
@@ -1809,6 +1811,43 @@ describe('the stacked header', () => {
     expect(Number(stub.getAttribute('data-lon'))).toBeCloseTo(-118.3263, 3);
     // No leftover minimap preview.
     expect(screen.queryByTestId('entity-view-minimap')).not.toBeInTheDocument();
+  });
+
+  it('gives the header map two fifths of the header, wider than tall', async () => {
+    route({
+      definition: stacked([{ id: 'body-1', component: 'timeline' }, GEO_MAP_SECTION]),
+      entity: PLOTTABLE_LOCATION,
+      resolvableTypes: LOCATION_GEO_TYPES,
+    });
+    renderRoute();
+    await awaitHeader();
+
+    const map = screen.getByTestId('entity-view-header-map');
+    expect(map).toHaveAttribute('data-map-size', 'wide');
+    expect(map.className).toContain('@min-[1024px]:w-2/5');
+    expect(map.className).toContain('aspect-[5/4]');
+    expect(map.className).not.toContain('aspect-square');
+  });
+
+  it('keeps the header map a compact square beside feature-size media', async () => {
+    // A `feature` key art already claims the left half; a wide map beside it would
+    // leave the title no room, so the map keeps its compact square there.
+    route({
+      definition: body({
+        arrangement: 'stacked',
+        header: { mediaSize: 'feature', aspect: '16:9' },
+        sections: [{ id: 'body-1', component: 'timeline' }, GEO_MAP_SECTION],
+      }),
+      entity: PLOTTABLE_LOCATION,
+      resolvableTypes: LOCATION_GEO_TYPES,
+    });
+    renderRoute();
+    await awaitHeader();
+
+    const map = screen.getByTestId('entity-view-header-map');
+    expect(map).toHaveAttribute('data-map-size', 'compact');
+    expect(map.className).toContain('aspect-square');
+    expect(map.className).not.toContain('@min-[1024px]:w-2/5');
   });
 
   it('renders the header map from a namespaced geoPoint field (the modern shape)', async () => {

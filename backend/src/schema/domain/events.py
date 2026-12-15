@@ -118,6 +118,12 @@ class BlockVersionPublished:
     relationship: dict[str, Any] = field(default_factory=dict)
     #: Identity-resolution field ladder, for the keyed scopes (entity/collection).
     key_policy: list[str] = field(default_factory=list)
+    #: The major's field summary (``domain.field_summary``), for ``scope=entity`` and
+    #: ``scope=relationship`` only: names, declared types, closed vocabularies and who may
+    #: write each field. The type-catalog row stores it, so the view validator, the link path
+    #: and the link dialog never read the block back. ``None`` for every other scope, and for
+    #: a summary past its byte budget: both read as "unknown", never as "no fields".
+    fields: list[dict[str, Any]] | None = None
     #: The compiled artifact's hash, for the monotonic pointer upsert consumers do on publish.
     content_hash: str = ""
     #: Emission timestamp (ISO), the ordering fact for the type-catalog upsert.

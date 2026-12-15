@@ -8,6 +8,8 @@
     "contracts/health/**",
     "contracts/context-payload/**",
     "contracts/source-asset-location/**",
+    "contracts/source-copy-tags/**",
+    "layers/shared-utilities/python/shared_utilities/source_copy_tags.py",
     "contracts/webhooks/**",
     "contracts/schema/**",
     "contracts/indexes/**",
@@ -31,6 +33,7 @@
     "extensions/nodes/link-speakers-by-voiceprint/*/src/**",
     "extensions/connectors/tams/*/src/notify.py",
     "extensions/connectors/tams/*/src/handler.py",
+    "extensions/connectors/*/*/tests/contract/**",
     "contracts/node-conditions/**"
   ],
   "consumers": [
@@ -528,6 +531,64 @@
       }
     },
     {
+      "id": "integrations-token-refresh-producer",
+      "name": "Integrations token refresh worker",
+      "path": "backend/src/integrations/workers/token_refresh",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "integration-authorization-lost"
+        ],
+        "errors": false
+      },
+      "role": "producer",
+      "notes": "Publishes IntegrationAuthorizationLost when a provider refuses an integration's refresh token for good (invalid_grant). Conformance: the event built as the worker publishes it is validated against its schema. The consumer that shows 'reconnect' is connectors-integration-authorization-consumer. reason is invalid_grant, or token_storage_failed when the provider issued new tokens that could not be stored.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/integrations/test_oauth_token_refresh.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "notifications-integration-authorization-bridge",
+      "name": "Notifications bridge (IntegrationReconnectRequired)",
+      "path": "backend/src/notifications/integration_authorization_bridge_handler.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "integration-reconnect-required"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes IntegrationReconnectRequired and delivers one integration_authorization_lost notification to each active tenant administrator, naming the integration and the connectors that use it, with a link to reconnect. Administrators are read from the Permissions service over a signed call; a lookup that fails fails the record so it is retried. Conformance: the contract's valid fixture is read by the bridge and the notification it builds is checked.",
+      "conformance": {
+        "cwd": "backend/src/notifications",
+        "command": "uv run --extra dev python -m pytest tests/test_integration_authorization_bridge.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "connectors-integration-authorization-consumer",
+      "name": "Connectors integration authorization consumer",
+      "path": "backend/src/connectors/workers/integration_authorization",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "integration-authorization-lost",
+          "integration-reconnect-required"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Sets connector.authorization = {state: lost, integration_id, at} on every connector of the tenant whose settings name the integration, on IntegrationAuthorizationLost, and clears it on the next CredentialRotated whose reason is oauth_sign_in (that event has no schema yet; the worker reads tenant_id, integration_id, reason and occurred_at). Publishes ConnectorHealthChanged for each change. Also publishes IntegrationReconnectRequired once per loss, with the connectors that use the integration; the notifications bridge notifications-integration-authorization-bridge consumes it. Conformance: the contract's valid fixture is read by the consumer, and the event as the worker publishes it is validated against its schema.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/connectors/workers/test_integration_authorization.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
       "id": "integrations-tams-probe",
       "name": "Integrations service TAMS connection probe",
       "path": "backend/src/integrations/infra/probes",
@@ -564,13 +625,33 @@
       }
     },
     {
+      "id": "box-notification-contract",
+      "name": "Box connector hooks-queue message contract",
+      "path": "contracts/webhooks",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "boxNotification": true
+      },
+      "role": "producer+consumer",
+      "notes": "The box.notification message on a Box connector's hooks FIFO queue, sent by the webhooks ingress after it verified Box's HMAC signature on a connector endpoint with the box profile (tenant and connector from the endpoint record). The suite validates the schema's draft and open content, one valid example per Box trigger, an invalid example per rule, and that no field carries a key, signature, header, URL, name or body. Its producer (webhooks-connector-ingress) registers its own conformance suite; the Box worker consumes it from the connector package.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_box_notification.py -q"
+      }
+    },
+    {
       "id": "webhooks-connector-ingress",
       "name": "Webhooks ingress, connector endpoints (producer of tams.notification)",
       "path": "backend/src/webhooks",
       "runtime": "python",
       "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker",
       "consumes": {
-        "events": ["WebhookReceived"],
+        "events": [
+          "WebhookReceived"
+        ],
         "errors": false,
         "connectorNotification": true
       },
@@ -918,6 +999,63 @@
       }
     },
     {
+      "id": "assets-tenant-erasure",
+      "name": "Assets tenant erasure worker",
+      "path": "backend/src/assets/workers/tenant_erasure",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Reads tenant_id and erasure_contract_version of TenantDeletionRequested and erases the tenant's rows in the assets, duplicate-review and download-jobs tables and the files under tenant/{t}/ (derived bucket) and tenants/{t}/downloads/ (downloads bucket), never a connector bucket. Produces tenant-data-erased (domain assets), published through shared_utilities.events and only after the erasure finished. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/deprovision/test_tenant_erasure_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "connectors-tenant-erasure",
+      "name": "Connectors tenant erasure worker",
+      "path": "backend/src/connectors/api/tenant_erasure_worker.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Reads tenant_id and erasure_contract_version of TenantDeletionRequested, tears down every connector's runtime resources the way DELETE /connectors/{id} does, then erases the tenant's rows in the connectors and human-review tables and the sync-job rows of each of its connectors. Produces tenant-data-erased (domain connectors), published through shared_utilities.events and only after the erasure finished. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/deprovision/test_tenant_erasure_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "notifications-tenant-erasure",
+      "name": "Notifications tenant erasure worker",
+      "path": "backend/src/notifications/tenant_erasure_handler.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Reads tenant_id and erasure_contract_version of TenantDeletionRequested and erases the tenant's rows in the notifications table (NOTIF, CLAIM, PREF, SUB). Produces tenant-data-erased (domain notifications), published through shared_utilities.events and only after the erasure finished. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/deprovision/test_tenant_erasure_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
       "id": "indexes-content-index-reconcile",
       "name": "Indexes content-index reconciler",
       "path": "backend/src/indexes/workers/content_index_reconcile",
@@ -952,6 +1090,531 @@
       },
       "role": "consumer",
       "notes": "Reads tenant_id, family and state of ContentIndexReconciled; a run whose state is active records the family's step (assets-index, entities-index, vectors-index) on the tenant row, and the third step moves a provisioning tenant to active and produces tenant-activated once. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "assets-source-copy-tags",
+      "name": "Source copy tags (writer module and Assets registration reader)",
+      "path": "layers/shared-utilities/python/shared_utilities/source_copy_tags.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "One module names the S3 object tags a copying connector writes (producer side: build_source_copy_tags) and the Assets service reads at registration (consumer side: parse_source_copy_tags). The suite pins the module's keys, patterns and fixtures to contracts/source-copy-tags. The Assets side (registration recording the identity, the source-facts route) is covered by backend/tests/assets/domain/test_source_facts.py.",
+      "conformance": {
+        "cwd": "layers/shared-utilities",
+        "command": "uv run --extra dev python -m pytest tests/test_source_copy_tags.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "permissions-tenant-erasure",
+      "name": "Permissions tenant erasure worker",
+      "path": "backend/src/permissions/workers/tenant_erasure",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Reads tenant_id and erasure_contract_version of TenantDeletionRequested and erases the tenant's rows in the permissions table (permission sets, role and team assignments, resolved permissions) by key prefix. Produces tenant-data-erased (domain permissions), published through shared_utilities.events and only after the erasure finished. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/deprovision/test_tenant_erasure_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "config-tenant-erasure",
+      "name": "Config tenant erasure worker",
+      "path": "backend/src/config/workers/tenant_erasure",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Reads tenant_id and erasure_contract_version of TenantDeletionRequested and erases the tenant's rows in the config table (settings, policies, collection types, search profiles, binding projections) by key prefix. Produces tenant-data-erased (domain config), published through shared_utilities.events and only after the erasure finished. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/deprovision/test_tenant_erasure_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "search-reregister-saved-matches",
+      "name": "Search reregister_saved_matches worker",
+      "path": "backend/src/search/workers/reregister_saved_matches",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "content-index-reconciled"
+        ],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "saved-match-failed"
+        ]
+      },
+      "role": "producer+consumer",
+      "notes": "Reads tenant_id, family and state of ContentIndexReconciled; an active assets or entities run rebuilds every saved match of the tenant in its percolator index from Search's own table. A stored rule that no longer validates is marked failed and announced once with SavedMatchFailed; later runs skip it. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "collections-event-relay",
+      "name": "Collections event relay",
+      "path": "backend/src/collections/workers/relay",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "collection-created",
+          "collection-updated",
+          "collection-moved",
+          "collection-deleted",
+          "collection-recovered",
+          "collection-purged",
+          "collection-access-changed",
+          "collection-granted",
+          "collection-grant-revoked",
+          "collection-owner-changed",
+          "collection-item-added",
+          "collection-item-removed",
+          "collection-rule-state-changed"
+        ]
+      },
+      "role": "producer",
+      "notes": "Publishes every Collections event from the table stream with the row version (design: Events). T3.1 and T3.16. The relay's own suite (backend/tests/collections/test_relay.py) validates every event it builds against these schemas; the contracts suite validates the golden fixtures.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "search-saved-match-backfill-worker",
+      "name": "Search saved-match backfill worker",
+      "path": "backend/src/search/workers/backfill_saved_match",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "saved-match-hit",
+          "saved-match-backfill-completed"
+        ]
+      },
+      "role": "producer",
+      "notes": "Driven by its own queue and the job row in Search's saved-match table, not by an event. Scans the tenant's content index with the compiled rule and emits one SavedMatchHit per document with the backfillId, then SavedMatchBackfillCompleted{hitCount}; a superseded job emits no completion. T1.7. Conformance is the worker's own tests plus the contracts suite, which validates the golden fixtures against the schemas.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "collections-saved-match-consumer",
+      "name": "Collections saved-match consumer",
+      "path": "backend/src/collections/workers/saved_match",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "saved-match-hit",
+          "saved-match-miss",
+          "saved-match-backfill-completed",
+          "saved-match-failed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Applies hits and misses last-writer-wins on docSeq per (collection, item, rule); on completion sets the rule ready and sweeps older ruleVersion inclusions. T3.9. Component lands with the named Collections redesign ticket; until then conformance is the contracts suite, which validates the golden fixtures against the schemas.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "collections-path-rewrite",
+      "name": "Collections path rewrite worker",
+      "path": "backend/src/collections/workers/path_rewrite",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-moved"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Rewrites descendants' path conditionally on pathVersion. T3.5. Component lands with the named Collections redesign ticket; until then conformance is the contracts suite, which validates the golden fixtures against the schemas.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "collections-lifecycle-consumers",
+      "name": "Collections lifecycle consumers",
+      "path": "backend/src/collections/workers/lifecycle",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "asset-permanently-deleted",
+          "object-deleted",
+          "entity-deleted",
+          "entity-merged",
+          "member-removed",
+          "user-deleted",
+          "team-deleted"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Item cleanup (asset, object and entity deletion, entity merge), owner rehoming (MemberRemoved, UserDeleted, TeamDeleted), grant and favorite cleanup. Writes rows only: CollectionItemRemoved and CollectionOwnerChanged leave through the relay. T3.10. Its suite is backend/tests/collections/test_lifecycle_*.py.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "collections-erasure-sweeper",
+      "name": "Collections erasure sweeper",
+      "path": "backend/src/collections/workers/erasure_sweeper",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "tenant-data-erased"
+        ]
+      },
+      "role": "consumer",
+      "notes": "Erases the tenant's collections, items, rules, grant rows, types, favorites and index documents in checkpointed phases and acknowledges with TenantDataErased{domain: collections}. T3.10. Its suite is backend/tests/collections/test_erasure.py. Does not touch the Auth projection table (T3.17).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "auth-collection-access-projection",
+      "name": "Auth collection access projection",
+      "path": "backend/src/auth/workers/collection_access",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-access-changed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Maps CollectionAccessChanged to one version-stamped resource row in the authz-projection table (mapper registry keyed by detail-type; open-content, unknown fields ignored) and writes it with a conditional put that keeps only the newer row (version, then pathVersion). A purged event writes a tombstone that nothing replaces. A stale or duplicate event is a no-op; a malformed one is reported as a batch item failure and lands in the dead-letter queue. T2.1. Its suite reads the golden fixtures in contracts/events/fixtures, so a schema edit re-runs it.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/auth/test_collection_access_projection.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "auth-projection-erasure",
+      "name": "Auth authz-projection tenant erasure",
+      "path": "backend/src/auth/workers/tenant_erasure",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "tenant-data-erased"
+        ]
+      },
+      "role": "consumer",
+      "notes": "Deletes every authz-projection row of the tenant, paged through the table's tenant index (hash tenant_id), then acknowledges with TenantDataErased{domain: authz-projection, erasure_contract_version: 1}. The index is the checkpoint: deleted rows leave it, so a run that stops early resumes on redelivery. An unusable event is reported as a batch item failure and is never acknowledged.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/auth/test_projection_tenant_erasure.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "search-saved-match-erasure",
+      "name": "Search saved-match tenant erasure",
+      "path": "backend/src/search/workers/tenant_erasure",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "tenant-data-erased"
+        ]
+      },
+      "role": "consumer",
+      "notes": "Deletes the tenant's rows from the search-saved-matches table (saved matches, backfill job rows, count and limit rows) the search-saved-match-state table and the search-config table, each read by its tenant partition key and paged until empty, then deletes the saved-matches_{tenant} percolator index (an absent index is success) and acknowledges with TenantDataErased{domain: search-saved-matches, erasure_contract_version: 1, counts}. The data is the checkpoint: deleted rows leave the query, so a run that stops early resumes on redelivery. An unusable event is reported as a batch item failure and is never acknowledged.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/search/workers/test_tenant_erasure.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "websocket-collection-realtime",
+      "name": "WebSocket collection realtime transport",
+      "path": "backend/src/websocket_transport",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-access-changed",
+          "collection-rule-state-changed",
+          "collection-item-added",
+          "collection-item-removed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Drops subscriptions when access falls below viewer (ws/access_revocation.py, T2.6: re-evaluates the channel of the changed collection from the event and the projection and removes the subscription of each connection that can no longer read); per-collection messages with shaped payloads (T3.14). The access half is delivered and tested by the websocket_transport suite; the rest lands with its named Collections redesign ticket, until then conformance is the contracts suite, which validates the golden fixtures against the schemas.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "notifications-collection-grants",
+      "name": "Notifications collection grant bridge",
+      "path": "backend/src/notifications/collection_grants_bridge_handler.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-granted"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Notifies the single grantee named on the event: a user directly, a team's members (resolved through the directory client, sorted, capped at 200), never the actor (granted_by). CollectionGrantRevoked is deliberately not consumed. Idempotent on the platform event_id per recipient; delivery applies notification preferences. Conformance runs the bridge unit tests, which include the golden collection-granted fixture.",
+      "conformance": {
+        "cwd": "backend/src/notifications",
+        "command": "uv run --extra dev python -m pytest tests/test_collection_grants_bridge.py -q -p no:cacheprovider"
+      }
+    },
+    {
+      "id": "audit-collection-events",
+      "name": "Audit collection events",
+      "path": "backend/src/audit/workers",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-created",
+          "collection-updated",
+          "collection-deleted",
+          "collection-recovered",
+          "collection-purged",
+          "collection-granted",
+          "collection-grant-revoked",
+          "collection-owner-changed",
+          "collection-item-added",
+          "collection-item-removed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Records the Collections lifecycle. T4.3. Component lands with the named Collections redesign ticket; until then conformance is the contracts suite, which validates the golden fixtures against the schemas.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "assets-collection-ids",
+      "name": "Assets collection_ids local copy",
+      "path": "backend/src/assets/workers/collection_ids",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-item-added",
+          "collection-item-removed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Keeps collection_ids on the asset record (META#CORE collection_items), last-writer-wins on itemVersion, and asks the asset indexer to rebuild the search document. A segment item counts for its owning asset. T1.9. Conformance parses the golden fixtures and runs the worker on moto.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/workers/test_collection_ids.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-collection-ids",
+      "name": "Entities collection_ids local copy",
+      "path": "backend/src/entities/workers/collection_ids",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-item-added",
+          "collection-item-removed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Same for entity records (the COLLECTIONS row of the entity partition). T1.9. Conformance parses the golden fixtures and runs the worker on moto.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_collection_ids.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "pipelines-collection-triggers",
+      "name": "Pipelines collection event triggers",
+      "path": "backend/src/pipelines/workers/trigger",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "collection-created",
+          "collection-updated",
+          "collection-item-added",
+          "collection-item-removed",
+          "collection-rule-state-changed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Starts pipelines from collection events. Reads detail.collection_id and the asset id from CollectionItemAdded. T3.13. Component lands with the named Collections redesign ticket; until then conformance is the contracts suite, which validates the golden fixtures against the schemas.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "search-saved-match-worker",
+      "name": "Search saved-match worker",
+      "path": "backend/src/search/workers/saved_match",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "document-indexed",
+          "document-deleted"
+        ],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "saved-match-hit",
+          "saved-match-miss",
+          "saved-match-backfill-completed"
+        ]
+      },
+      "role": "producer+consumer",
+      "notes": "T1.6: reads each DocumentIndexed or DocumentDeleted, percolates the document against the tenant's saved matches of its kind, and emits SavedMatchHit and SavedMatchMiss only for changes against its per-document match state, with docSeq and savedMatchVersion. Tolerates unknown fields (open-content). The backfill job is its own worker, search-saved-match-backfill-worker (T1.7), which reuses this worker's event builder. Conformance feeds each emitted event through the schemas.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/search/workers/test_saved_match_evaluator.py tests/search/workers/test_saved_match_handler.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "assets-document-events-producer",
+      "name": "Assets document events",
+      "path": "backend/src/assets/workers",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "document-indexed",
+          "document-deleted"
+        ]
+      },
+      "role": "producer",
+      "notes": "Every writer of an asset search document emits DocumentIndexed or DocumentDeleted with docSeq: the asset indexer here, and the mapping backfill through the indexes reconciler (audit-document-writers.md). Segment documents carry no document events. T1.2. Conformance feeds each emitted event through the schemas.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/workers/test_document_events.py -q -p no:cacheprovider --no-cov && uv run --extra dev python -m pytest tests/indexes/workers/test_content_index_reconcile.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-document-events-producer",
+      "name": "Entities document events and lifecycle",
+      "path": "backend/src/entities/workers/index_entities",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "document-indexed",
+          "document-deleted",
+          "entity-deleted",
+          "entity-merged"
+        ]
+      },
+      "role": "producer",
+      "notes": "Entity writers emit DocumentIndexed or DocumentDeleted with doc_seq (T1.2). EntityDeleted is produced by the Trash route and the purge saga (domain/events.py), EntityMerged by the identity merge routes; conformance validates each producer's event against its schema (T1.3).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_document_events.py tests/entities/api/routes/test_delete_entity.py tests/entities/workers/test_purge_verification.py tests/entities/api/routes/test_identity_routes.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "tenants-users-teams-lifecycle-producers",
+      "name": "Tenants, Users and Teams lifecycle producers",
+      "path": "backend/src",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "member-removed",
+          "user-deleted",
+          "team-deleted",
+          "tenant-deletion-requested"
+        ]
+      },
+      "role": "producer",
+      "notes": "Existing producers in tenants, users and teams domain/events.py. transfer_to on MemberRemoved and the team archive producer are Teams and Tenants tasks of the redesign. Component lands with the named Collections redesign ticket; until then conformance is the contracts suite, which validates the golden fixtures against the schemas.",
       "conformance": {
         "cwd": "contracts",
         "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"

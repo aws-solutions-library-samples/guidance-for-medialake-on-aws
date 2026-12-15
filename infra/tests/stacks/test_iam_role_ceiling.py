@@ -154,7 +154,49 @@ from tests._app_synth import inherited_env
 #: This line adds 14 on top of main's ceiling: the pipeline-state erasure worker, the
 #: Entity Service API's own role, the identity proposals and review apply workers (each
 #: holds grants no other entities role may hold) and the live-source roles. 335.
-TOTAL_CEILING = 335
+#: Measured at e27f1de6a2: main synthesizes 332 roles, 3 under that ceiling; the lines
+#: below count from 332.
+#: +6: CollectionsServiceStack, one role per function instead of one shared search role
+#: (design: Infrastructure). Six OpenSearch category roles (api, indexer, path rewrite,
+#: saved match, purge, erasure; DataPlaneStack) replace the one ``collections`` role (+5),
+#: and in the stack the relay and the lifecycle consumer get their own default roles and
+#: Scheduler gets a delivery role while the cleanup and purge sweep roles are gone (+1). 338.
+#: +2: Search's saved-match workers (the registrar on the table stream and the
+#: re-registrar on content-index reconcile runs), one OpenSearch category role each. 340.
+#: +2: Auth's access projection, in AuthApiServiceStack. The consumer function's own role
+#: (the only role that may write the ``authz-projection`` table, so it cannot share another
+#: function's) and the stack's one EventsV2 delivery role for its queue. 342.
+#: +1: Search's saved-match worker (document events to hits and misses), one OpenSearch
+#: category role. 343.
+#: +1: the WebSocket access-revocation function, in WebsocketTransportStack. It consumes
+#: its own queue and deletes subscription rows, which the shared route role must not hold,
+#: and it reads the projection without being able to write it. Its queue's delivery role is
+#: the stack's one EventsV2 role, already counted. 344.
+#: +1: Search's saved-match backfill worker, one read-only OpenSearch category role on the
+#: content read aliases (it holds no grant the registrar, re-registrar or match worker may
+#: hold). 345.
+#: +1: Auth's tenant-erasure worker for the ``authz-projection`` table, on its own role: it is
+#: the only one that may delete from the table and query its tenant index, which the
+#: projection consumer (write only) and the readers (get only) must not gain. 346.
+#: +1: Search's saved-match tenant-erasure worker, one OpenSearch category role. It is the only
+#: identity that may delete ``saved-matches_*`` indexes (``indices:admin/delete``, which the
+#: registrars hold no part of) and the only one that may delete match-state rows. Its queue's
+#: delivery role is the stack's one EventsV2 role, already counted. 347.
+#: +2: merge of main, tenant erasure for assets and notifications (the connectors worker
+#: shares the API role and adds none). Measured by synthesis after the merge: 349.
+#: +2: the Permissions and Config tenant-erasure workers, each on its own role: each may
+#: sweep and delete only its own table, which the domain's API and workers must not gain
+#: through a shared role. 351.
+#: +2: the connectors sync-job eraser and the Entities indexer, each on its own role. The
+#: eraser is the only identity that may delete sync-job rows (the connectors API role, which
+#: the tenant erasure worker shares, only queues work and updates job rows). The indexer is
+#: the only Entities worker that may delete an entity row (the search sequence of an entity
+#: that is gone), which the shared entities category role must not hold. 353.
+#: +2: merge of main's Box connector work: the integration token refresh scheduler
+#: (IntegrationServiceStack) and the connectors' integration authorization worker
+#: (ConnectorServiceStack), each on its own role (main alone: 336, up from the 334 counted
+#: above). Expected 355; confirm by synthesis.
+TOTAL_CEILING = 355
 
 #: Logical-ID patterns of roles that must exist at most once per stack now.
 AT_MOST_ONE_PER_STACK: dict[str, str] = {
@@ -194,7 +236,10 @@ STACK_CEILINGS: dict[str, int] = {
     # subscriber delivery role (main); +1 the storage-tier sweep (main, see TOTAL_CEILING).
     # +1 the trash-purge worker, on its own role: it holds derived-bucket DeleteObject
     # and ListBucket, which the shared asset event workers must not gain.
-    "AssetServiceStack": 14,
+    # +1 the tenant-erasure worker, on its own role: it scans the assets tables and holds
+    # derived- and downloads-bucket DeleteObject by tenant prefix, which no shared asset
+    # worker role may gain (and the derived bucket exempts it by role name).
+    "AssetServiceStack": 15,
     "NotificationsStack": 5,  # was 8
     # was 20; +1 = the trigger delivery role that EventsV2 subscribers and Scheduler
     # schedules assume to SendMessage to pipe-* queues. Assumed by service principals,

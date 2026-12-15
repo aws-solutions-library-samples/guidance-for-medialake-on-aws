@@ -21,16 +21,19 @@ class ServiceQuotaOffering:
     failure is unknown, never a refusal. The list is read once per container.
     """
 
-    def __init__(self, client: Any = None) -> None:
+    def __init__(self, client: Any = None, sagemaker: Any = None) -> None:
         self._client = client
         self._names: frozenset[str] | None = None
+        self._quotas: dict[str, dict[str, Any]] = {}
         self._failed = False
+        self._sagemaker = sagemaker
 
     def _quota_names(self) -> frozenset[str] | None:
         if self._names is None and not self._failed:
             try:
                 client = self._client or boto3.client("service-quotas")
                 names: set[str] = set()
+                quotas: dict[str, dict[str, Any]] = {}
                 token = None
                 while True:
                     page = client.list_service_quotas(
@@ -39,10 +42,12 @@ class ServiceQuotaOffering:
                         **({"NextToken": token} if token else {}),
                     )
                     names |= {q.get("QuotaName", "") for q in page.get("Quotas", [])}
+                    quotas.update({q.get("QuotaName", ""): q for q in page.get("Quotas", [])})
                     token = page.get("NextToken")
                     if not token:
                         break
                 self._names = frozenset(names)
+                self._quotas = quotas
             except Exception:  # noqa: BLE001 - unknown, never guessed
                 self._failed = True
         return self._names
@@ -53,6 +58,15 @@ class ServiceQuotaOffering:
             t: (None if names is None else f"{t} for endpoint usage" in names)
             for t in instance_types
         }
+
+    def headroom(self, instance_types: list[str]) -> dict[str, int | None]:
+        """Per type: endpoint quota minus instances live endpoints hold (None: unknown)."""
+        from ..drivers.sagemaker_async.quota_cost import endpoint_headroom  # noqa: PLC0415
+
+        if self._quota_names() is None:
+            return dict.fromkeys(instance_types)
+        sagemaker = self._sagemaker or boto3.client("sagemaker")
+        return endpoint_headroom(None, sagemaker, instance_types, quotas=self._quotas)
 
 
 def first_tier_price(price_list: list[Any], *, unit: str | None = None) -> float | None:

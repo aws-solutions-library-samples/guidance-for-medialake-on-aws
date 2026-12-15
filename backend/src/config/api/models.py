@@ -3,8 +3,6 @@
 Defines request and response models for tenant management and system settings.
 """
 
-from datetime import datetime
-
 from pydantic import StrictBool, BaseModel, Field
 
 from shared_utilities.models import BaseRequest, BaseResponse
@@ -37,7 +35,6 @@ class TenantFeatureFlags(BaseModel):
 class BucketConfig(BaseModel):
     """S3 bucket configuration."""
 
-    mediaAssets: str = ""
     thumbnails: str = ""
     processing: str = ""
 
@@ -54,7 +51,6 @@ class SystemSettingsResponse(BaseResponse):
         """Convert a SystemSettings domain model to a response."""
         buckets = (
             BucketConfig(
-                mediaAssets=settings.buckets.media_assets,
                 thumbnails=settings.buckets.thumbnails,
                 processing=settings.buckets.processing,
             )
@@ -155,46 +151,6 @@ class UpdateSystemOnboardingRequest(BaseRequest):
     completedSteps: list[str] | None = None
     version: int | None = Field(default=None, ge=1)
     enabled: bool | None = None
-
-
-# =============================================================================
-# Collection Type Models
-# =============================================================================
-
-
-class CollectionTypeResponse(BaseResponse):
-    """Response model for a collection type."""
-
-    id: str
-    tenantId: str = ""
-    name: str
-    description: str = ""
-    color: str = "#6B7280"
-    icon: str = "Folder"
-    isActive: bool = True
-    isSystem: bool = False
-    allowedItemTypes: list[str] = Field(
-        default_factory=lambda: ["image", "video", "audio", "document", "other"]
-    )
-    createdAt: datetime | None = None
-    updatedAt: datetime | None = None
-
-    @classmethod
-    def from_domain(cls, ct) -> "CollectionTypeResponse":
-        """Convert a CollectionType domain model to a response."""
-        return cls(
-            id=ct.id,
-            tenantId=ct.tenant_id,
-            name=ct.name,
-            description=ct.description,
-            color=ct.color,
-            icon=ct.icon,
-            isActive=ct.is_active,
-            isSystem=ct.is_system,
-            allowedItemTypes=ct.allowed_item_types,
-            createdAt=ct.created_at,
-            updatedAt=ct.updated_at,
-        )
 
 
 # =============================================================================

@@ -53,7 +53,7 @@ def _create_template(
     )
 
     # Create a pipeline data bucket for ARN reference
-    pipeline_data_bucket = s3.Bucket(stack, "PipelineDataBucket")
+    runtime_data_bucket = s3.Bucket(stack, "RuntimeDataBucket")
 
     AsyncJobInfra(
         stack,
@@ -62,8 +62,8 @@ def _create_template(
             environment=environment,
             resource_prefix=resource_prefix,
             event_bus_name=event_bus_name,
-            pipeline_data_bucket_arn=pipeline_data_bucket.bucket_arn,
-            pipeline_data_bucket_name=pipeline_data_bucket.bucket_name,
+            runtime_data_bucket_arn=runtime_data_bucket.bucket_arn,
+            runtime_data_bucket_name=runtime_data_bucket.bucket_name,
             factory=factory,
             removal_policy=removal_policy,
         ),
@@ -460,7 +460,7 @@ class TestRouterLambda:
     def test_router_role_is_explicitly_named(self, template):
         """The router's execution role carries a deterministic, explicit name.
 
-        The pipeline-data bucket policy exempts this role from its
+        The runtime-data bucket policy exempts this role from its
         untagged-principal tenant-isolation deny by EXACT ARN, so the name
         must never be CloudFormation auto-generated (auto-generated role
         names get truncated to IAM's 64-char cap, which silently broke the
@@ -507,7 +507,7 @@ class TestRouterLambda:
         """The literal role name is what the shared naming constant produces.
 
         Pins the contract between ``AsyncJobInfra`` and
-        ``PipelineDataBucket``: both derive the name from
+        ``RuntimeDataBucket``: both derive the name from
         ``PipelinesService.ResourceNaming.async_router_role_name``.
         """
         assert (

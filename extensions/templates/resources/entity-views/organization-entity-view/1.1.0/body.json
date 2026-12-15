@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "organization",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "orgType",
+      "country"
+    ],
+    "badgeBindings": [
+      "orgType"
+    ],
+    "keyArt": true,
+    "aspect": "16:10",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "featured-in",
+      "component": "relationship-table",
+      "label": "Featured in",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-organization",
+        "renderer": "table",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "role",
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "key-stories",
+      "component": "relationship-list",
+      "label": "Key stories",
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "list",
+        "counterpartTypes": [
+          "story"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "mentioned-in",
+      "component": "relationship-list",
+      "label": "Mentioned in",
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "people",
+      "component": "relationship-list",
+      "label": "People",
+      "placement": {
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "affiliated-with",
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "role"
+        ],
+        "pageSize": 25,
+        "previewSize": 4
+      }
+    },
+    {
+      "id": "assets-gallery",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "zone": "b"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

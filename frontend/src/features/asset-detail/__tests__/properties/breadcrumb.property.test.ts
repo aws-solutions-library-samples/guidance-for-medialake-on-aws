@@ -10,6 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
 import { generateBreadcrumbSegments } from '../../components/header/Breadcrumb';
+import { COLLECTIONS_LIST_PATH } from '@/features/collections/paths';
 import type { NavigationContext } from '../../types';
 
 // Arbitrary for generating navigation context
@@ -170,7 +171,7 @@ describe('Breadcrumb Property Tests', () => {
 
           const segments = generateBreadcrumbSegments(context, assetName);
 
-          expect(segments[0].href).toBe('/collections');
+          expect(segments[0].href).toBe(COLLECTIONS_LIST_PATH);
           expect(segments[1].href).toBe(`/collections/${sourceId}`);
         }),
         { numRuns: 100 }

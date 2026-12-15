@@ -42,7 +42,7 @@ vi.mock('../api/runGroups', () => ({
 }));
 vi.mock('@/features/collections/api', () => ({
   useCollections: () => ({ data: [], isLoading: false }),
-  useBulkAddItemsToCollection: () => ({ mutateAsync: vi.fn() }),
+  useAddItems: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock('../components/PipelinePicker', () => ({
   PipelinePicker: () => <div>pipeline-picker</div>,

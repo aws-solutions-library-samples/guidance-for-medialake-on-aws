@@ -1,0 +1,19 @@
+{
+  "detail-type": "CollectionItemRemoved",
+  "source": "media-lake.collections",
+  "detail": {
+    "event_id": "evt-01J90012",
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "timestamp": "2026-12-08T10:00:00Z",
+    "collection_id": "col-01J9A0B1C2",
+    "ref": {
+      "kind": "entity",
+      "entityId": "ent_robert"
+    },
+    "ref_key": "ENTITY#ent_robert",
+    "kind": "entity",
+    "itemVersion": 5,
+    "removedVia": "lifecycle",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

@@ -31,11 +31,14 @@ from domain.identity import (  # noqa: E402
     LIFECYCLE_STATES,
     MACHINE_NAMED,
     MERGED,
+    NARRATIVE_ENTITY_TYPES,
     UNVERIFIED,
     VERIFICATION_STATES,
     VISIBLE_LIFECYCLE_STATES,
     IdentityTransitionError,
+    NotAnIdentityError,
     initial_lifecycle_state,
+    require_identity_bearing,
     validate_identity_kind,
     validate_lifecycle_transition,
     validate_verification_transition,
@@ -43,13 +46,18 @@ from domain.identity import (  # noqa: E402
 
 
 class TestVocabularies:
-    def test_identity_kinds_are_the_four_phase_one_values(self):
-        assert {
-            "unknown_recurring_identity",
-            "human_person",
-            "fictional_character",
-            "animated_character",
-        } == IDENTITY_KINDS
+    def test_identity_kinds_are_the_two_real_world_values(self):
+        """Two since the narrative types arrived: a character is a TYPE now,
+        so the kind says only how far a real identity has been identified."""
+        assert {"unknown_recurring_identity", "human_person"} == IDENTITY_KINDS
+
+    @pytest.mark.parametrize("retired", ["fictional_character", "animated_character"])
+    def test_the_retired_character_kinds_are_refused(self, retired):
+        """Refused rather than quietly accepted: a writer still sending one is minting
+        a person row for something that should be a ``character`` entity."""
+        with pytest.raises(IdentityTransitionError) as exc:
+            validate_identity_kind(retired)
+        assert exc.value.code == "ENT_INVALID_IDENTITY_KIND"
 
     def test_unknown_kind_is_rejected(self):
         with pytest.raises(IdentityTransitionError) as exc:
@@ -65,6 +73,43 @@ class TestVocabularies:
         """
         assert {ACTIVE, ARCHIVED} == VISIBLE_LIFECYCLE_STATES
         assert VISIBLE_LIFECYCLE_STATES < LIFECYCLE_STATES
+
+
+class TestNarrativeEntitiesAreNotIdentities:
+    """A character or a story place lives in a script, not in front of a camera.
+
+    Faces, voices and identity transitions are evidence about a REAL identity, so the
+    routes that write them refuse the narrative types by type The person who plays a character carries the evidence; ``depicts`` links them.
+    """
+
+    def test_the_narrative_types(self):
+        assert {"character", "narrative-location"} == NARRATIVE_ENTITY_TYPES
+
+    @pytest.mark.parametrize("entity_type_id", ["character", "narrative-location"])
+    def test_a_narrative_entity_is_refused_with_a_typed_error(self, entity_type_id):
+        with pytest.raises(NotAnIdentityError) as exc:
+            require_identity_bearing({"entity_id": "e-1", "entity_type_id": entity_type_id})
+        assert exc.value.error_code == "ENT_NOT_AN_IDENTITY"
+        assert exc.value.status_code == 422
+        # The message names the entity, its type and the remedy.
+        assert "e-1" in exc.value.message
+        assert entity_type_id in exc.value.message
+        assert "depicts" in exc.value.message
+
+    def test_a_create_is_refused_by_type_without_naming_an_id(self):
+        """A create is refused before the entity exists, so the minted id names nothing
+        the caller could look up; the message names the type instead."""
+        with pytest.raises(NotAnIdentityError) as exc:
+            require_identity_bearing({"entity_type_id": "character"})
+        assert exc.value.message.startswith("A character is a narrative entity")
+        assert "Entity ''" not in exc.value.message
+
+    @pytest.mark.parametrize("entity_type_id", ["person", "location", "organization", None])
+    def test_everything_else_passes(self, entity_type_id):
+        """Only the narrative types are refused. Which other types may carry identity
+        evidence is not this guard's question, and widening it would change what
+        existing deployments accept."""
+        require_identity_bearing({"entity_id": "e-1", "entity_type_id": entity_type_id})
 
 
 class TestLifecycleTransitions:

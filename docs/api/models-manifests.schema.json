@@ -349,7 +349,8 @@
             "video",
             "text",
             "vision",
-            "segment"
+            "segment",
+            "upscale"
           ],
           "title": "Capability",
           "type": "string"
@@ -361,7 +362,11 @@
             "MIT",
             "BSD-3-Clause",
             "CC-BY-4.0",
-            "LicenseRef-SAM"
+            "LicenseRef-SAM",
+            "LicenseRef-FLUX-Non-Commercial",
+            "LicenseRef-FLUX-1-dev-Non-Commercial",
+            "LicenseRef-LTX-2-Community",
+            "LicenseRef-MiniMax-H3-Community"
           ],
           "title": "License",
           "type": "string"
@@ -521,6 +526,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/SegmentationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "upscale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UpscaleSpec"
             },
             {
               "type": "null"
@@ -773,6 +789,49 @@
         "max_output_tokens"
       ],
       "title": "TextGenerationSpec",
+      "type": "object"
+    },
+    "UpscaleSpec": {
+      "additionalProperties": false,
+      "description": "The super-resolution contract of a SeedVR2 model (``seedvr-serving`` serves it).\n\n``video-upscale`` takes an MP4 and returns an MP4 at a larger size and the same frame\nrate, with the input's audio when it has any; ``image-upscale`` takes an image and returns a PNG. ``max_frames`` is the longest\nclip and ``max_scale`` the largest enlargement factor the container accepts.",
+      "properties": {
+        "family": {
+          "const": "seedvr2",
+          "title": "Family",
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "enum": [
+              "video-upscale",
+              "image-upscale"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Tasks",
+          "type": "array"
+        },
+        "max_frames": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Max Frames",
+          "type": "integer"
+        },
+        "max_scale": {
+          "exclusiveMinimum": 0,
+          "maximum": 16,
+          "title": "Max Scale",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "family",
+        "tasks",
+        "max_frames",
+        "max_scale"
+      ],
+      "title": "UpscaleSpec",
       "type": "object"
     },
     "VisionSpec": {

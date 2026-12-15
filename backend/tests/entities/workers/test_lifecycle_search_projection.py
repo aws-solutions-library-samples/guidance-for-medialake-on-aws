@@ -148,6 +148,8 @@ class TestTheGateway:
 
         client = MagicMock()
         monkeypatch.setattr(gw, "_get_client", lambda: client)
-        gw.index_entity({"tenant_id": T, "entity_id": "e1", "status": "deleted", "name": "n"})
+        gw.index_entity(
+            {"tenant_id": T, "entity_id": "e1", "status": "deleted", "name": "n"}, doc_seq=1
+        )
         assert client.index.call_args.kwargs["id"] == f"{T}:e1"
         assert client.index.call_args.kwargs["body"]["status"] == "deleted"

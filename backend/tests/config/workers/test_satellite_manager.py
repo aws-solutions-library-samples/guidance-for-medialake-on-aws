@@ -223,9 +223,7 @@ class TestProvisioningSatelliteFoundation:
         # Verify S3 buckets created
         s3 = boto3.client("s3", region_name=REGION)
         buckets = [b["Name"] for b in s3.list_buckets()["Buckets"]]
-        artifact_bucket = (
-            f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}"
-        )
+        artifact_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}"
         pipeline_io_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-pipeline-io-{ACCOUNT_ID}-{REGION}"
         assert artifact_bucket in buckets
         assert pipeline_io_bucket in buckets
@@ -327,9 +325,7 @@ class TestProperty4ProvisioningIdempotency:
 
         # Verify no duplicate S3 buckets
         s3 = boto3.client("s3", region_name=REGION)
-        artifact_bucket = (
-            f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}"
-        )
+        artifact_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}"
         bucket_names = [b["Name"] for b in s3.list_buckets()["Buckets"]]
         assert bucket_names.count(artifact_bucket) == 1
 
@@ -591,7 +587,7 @@ def _provision_foundation_resources():
     """Create the foundation resources that decommission expects to find."""
     # S3 buckets
     s3 = boto3.client("s3", region_name=REGION)
-    for purpose in ("connector-artifacts", "pipeline-io"):
+    for purpose in ("artifacts", "pipeline-io"):
         bucket_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-{purpose}-{ACCOUNT_ID}-{REGION}"
         try:
             s3.create_bucket(
@@ -652,9 +648,7 @@ class TestDecommissionDeletesResources:
         # Verify S3 buckets deleted
         s3 = boto3.client("s3", region_name=REGION)
         bucket_names = [b["Name"] for b in s3.list_buckets()["Buckets"]]
-        artifact_bucket = (
-            f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}"
-        )
+        artifact_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}"
         pipeline_io_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-pipeline-io-{ACCOUNT_ID}-{REGION}"
         assert artifact_bucket not in bucket_names
         assert pipeline_io_bucket not in bucket_names

@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/concepts/frontend-architecture.md": {
-      "pageVersion": "sha256:cea00317747b4190b44ddec100df7227cb85a31441ccc67a5b505f4fa8b0dcfc",
+      "pageVersion": "sha256:8b1ef2f15103eb6a21186cfdb687f7ee5a4421d10cc59bdbd82262b0a029e9fd",
       "completedBy": "kiro",
-      "completedRunId": "f70bb2b3-8de9-42b8-b462-791c2e39cfc8",
-      "gitHead": "e33979362a1edfcd409c4613ecd108641bd3d34a",
-      "sourceFingerprint": "sha256:42104af42755afa2d2199075e8afda09137a4463164997c3d874b1f4eb6cfd03"
+      "completedRunId": "41daae15-b5f4-4dad-8e06-ca0e56eac03f",
+      "gitHead": "9eb55b79efe0a8bd7d4e561d165ccdee326e2211",
+      "sourceFingerprint": "sha256:bbfeb1f1a8ecfe19180971e827a0b226d9d10dd8091d0676994222b2ffe865d3"
     },
     "/openwiki/concepts/infrastructure-architecture.md": {
-      "pageVersion": "sha256:a3405507de59fc035a3aa857e8059ede4638c5fc4b2124bbc3916c3195ba306a",
+      "pageVersion": "sha256:3de95c4cbb856a940091bff76c7c15f4aa553d37667683a3ce3cc2fbe29ef483",
       "gitHead": "2b2d0e37d2ebfd9357d515aa52f40c4ef59cf96f",
       "sourceFingerprint": "sha256:74f3455360e788647d4918fc6c96ae5a7614ee23f3a2d0fa644442144efef012"
     },

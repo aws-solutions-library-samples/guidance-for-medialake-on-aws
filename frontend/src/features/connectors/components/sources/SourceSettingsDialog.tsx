@@ -12,6 +12,7 @@ import { useI18n } from '@/i18n';
 import { Button, Dialog, toast } from '@/shared/components/ui/primitives';
 import { ApiError } from '@/shared/api';
 import { useWatchSource } from '../../api/sources';
+import type { SourcesKeys } from '../../model/typePages';
 import type { ConnectorSource } from '../../types';
 import { SourceSettingsForm, type SourceSettingsState } from './SourceSettingsForm';
 import type { SourceDeclaration } from './sourceDeclaration';
@@ -22,6 +23,8 @@ export interface SourceSettingsDialogProps {
   source: ConnectorSource;
   isOpen: boolean;
   onClose: () => void;
+  /** The connector type's own wording (`model/typePages`); the generic one when absent. */
+  wording?: Pick<SourcesKeys, 'settingsDesc'>;
 }
 
 export function SourceSettingsDialog({
@@ -30,6 +33,7 @@ export function SourceSettingsDialog({
   source,
   isOpen,
   onClose,
+  wording,
 }: SourceSettingsDialogProps) {
   const { t } = useI18n(['settings', 'common']);
   const watchSource = useWatchSource();
@@ -73,7 +77,9 @@ export function SourceSettingsDialog({
       <h2 className="mb-1 text-lg font-semibold text-text">
         {t('CONNECTORS.SOURCES.SETTINGS_TITLE', { label })}
       </h2>
-      <p className="mb-4 text-sm text-text-secondary">{t('CONNECTORS.SOURCES.SETTINGS_DESC')}</p>
+      <p className="mb-4 text-sm text-text-secondary">
+        {t(wording?.settingsDesc ?? 'CONNECTORS.SOURCES.SETTINGS_DESC')}
+      </p>
       <SourceSettingsForm
         declaration={declaration}
         initial={source.config}

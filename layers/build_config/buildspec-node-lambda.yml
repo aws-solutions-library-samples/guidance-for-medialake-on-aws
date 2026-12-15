@@ -2,7 +2,7 @@ version: 0.2
 
 # Cache the pnpm content-addressable store across builds so repeated
 # `pnpm install` runs skip re-downloading packages. Paired with
-# cache=codebuild.Cache.bucket(...) on the CodeBuild project in
+# cache=codebuild.Cache.local(...) on the CodeBuild project in
 # infra/stacks/node_build_stack.py. The store lives outside the S3 source
 # tree (which is replaced each build) at a stable, cacheable path.
 cache:

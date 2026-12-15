@@ -32,10 +32,13 @@
  * re-renders with the panels once the type resolves — the same second wave the evidence
  * panel already had.
  *
- * The gate is exactly `person` rather than a person-LIKE set, which is a real limitation:
- * a tenant whose cast members are a custom type holds faces this surface will not show.
- * Widening it needs a way to ask whether a type is an identity type, which the entity-type
- * catalog does not currently express — so it stays narrow and stated rather than guessed.
+ * The gate is `person`, or any entity that IS an identity (`identityKind` is set on it).
+ * The type catalog cannot say whether a type is an identity type, but the entity can say
+ * whether it is one, and that is the question these panels answer. It was `person` alone
+ * while the generic screen still mounted them for every type; with that screen retired,
+ * a tenant whose cast members are a custom type would otherwise have lost the record of
+ * the faces held for them. An entity of another type that is not an identity (an
+ * organization, a topic) mounts nothing, where the generic screen drew four empty panels.
  */
 
 import { AppearancesSection } from '../components/AppearancesSection';
@@ -76,7 +79,7 @@ export function IdentityGovernancePanels({
   summary,
 }: IdentityGovernancePanelsProps) {
   const entityType = entity?.entityTypeId || summary?.entityType;
-  if (entityType !== 'person') return null;
+  if (entityType !== 'person' && entity?.identityKind === undefined) return null;
 
   return (
     <>

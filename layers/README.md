@@ -80,7 +80,7 @@ npx cdk deploy <prefix>-dev-LayerBuildStack
 This creates:
 
 - CodeBuild projects for each layer × Python version × architecture
-- S3 bucket for large layer artifacts
+- (the `layers/` prefix of the shared `artifacts` bucket, created by CoreStack, holds large layer artifacts)
 - Placeholder SSM parameters
 
 ### 2. Trigger Layer Builds

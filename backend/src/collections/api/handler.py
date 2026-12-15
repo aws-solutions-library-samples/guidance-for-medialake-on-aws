@@ -1,16 +1,11 @@
 """Collections API Lambda handler.
 
 Owns ``/collections`` and ``/collection-types`` on the shared REST API behind the
-single custom authorizer (JWT / IAM / API key). ``route_permissions.py`` maps
-``collections:*`` / ``collections.members:*`` / ``collections.items:*``.
+single custom authorizer (JWT / IAM / API key).
 
-Resource split (authoritative):
-
-* ``/collections/{id}/items``   — **item** membership: assets and asset segments (``collections.items:*``)
-* ``/collections/{id}/members`` — **people** access: a user or team plus a
-  permission level, stored in the core row's ``shared_with_users`` /
-  ``shared_with_teams`` maps that the custom authorizer resolves. There is no
-  separate ``/shares`` resource.
+Registers the health route, the CRUD and hierarchy routes (``routes/crud.py``), the item routes
+and the grants routes (``routes/grants.py``), the rule routes (``routes/rules.py``) and the type routes
+(``routes/collection_types.py``). The rest is added by later tickets.
 """
 
 from typing import Any
@@ -33,27 +28,38 @@ from shared_utilities.health_route import (  # noqa: E402
     register_health_route,
 )
 
-# Deep dependency self-test. Registered before the route modules so the static
-# health path is declared ahead of any dynamic sibling route.
+# Deep dependency self-test. Declared first so the static health path
+# stays ahead of any dynamic sibling route added later.
 register_health_route(
     app,
     domain="collections",
     checks=(dynamo_table_check("collections-table", table_env="COLLECTIONS_TABLE_NAME"),),
 )
 
-# Import route modules to register their routes. Order matters: modules
-# declaring literal paths that could be shadowed by a dynamic sibling
-# (``/collections/favorites`` vs ``/collections/<id>``) handle that internally by
-# declaring the literal first.
-from routes import (  # noqa: E402, F401
-    cover_art,  # literal /collections/art-credits — before <collection_id>
-    manage_collections,
-    manage_hierarchy,
+from routes import (  # noqa: E402, F401  (crud registers on import)
+    actions,
+    admin,
+    by_item,
+    collection_types,
+    cover,
+    crud,
+    favorites,
+    grants,
     manage_items,
-    manage_members,
-    manage_rules_and_types,
-    shareable_principals,  # literal /collections/shareable-principals — before <id>
+    rules,
 )
+
+# Literal paths (``by-item``, ``favorites``, ``orphaned``, ...) are registered before any
+# ``/collections/<id>`` route.
+app.include_router(by_item.router)
+app.include_router(admin.router)
+app.include_router(favorites.router)
+app.include_router(cover.router)
+app.include_router(manage_items.router)
+app.include_router(grants.router)
+app.include_router(rules.router)
+app.include_router(actions.router)
+app.include_router(collection_types.router)
 
 
 @api_middleware(logger, tracer, metrics)

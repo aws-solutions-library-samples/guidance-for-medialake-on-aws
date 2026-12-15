@@ -14,7 +14,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, createQueryKeys, meKeys } from '@/shared/api';
 import type { ApiResponse, ApiItemsResponse } from '@/shared/api';
 import type {
-  CollectionType,
   SystemSettings,
   UpdateSystemSettingsInput,
   TenantMembership,
@@ -23,19 +22,6 @@ import type {
 
 // Query keys
 export const configKeys = createQueryKeys('config');
-
-// Collection Type Hooks
-
-export function useCollectionTypes() {
-  return useQuery({
-    queryKey: configKeys.custom('collection-types'),
-    queryFn: async () => {
-      const response = await api.get<ApiItemsResponse<CollectionType>>('config/collection-types');
-      return response.data.items;
-    },
-    staleTime: 10 * 60 * 1000,
-  });
-}
 
 // System Settings Hooks
 

@@ -2,6 +2,7 @@
  * Card family matrices — 6 families × orientation × size.
  */
 
+import { makeCardData } from '@/features/collections/__tests__/fixtures';
 import type { Meta, StoryObj } from '@storybook/react';
 import { HeartIcon, FolderPlusIcon, ExternalLinkIcon } from 'lucide-react';
 import { CardConfigProvider } from '../context/CardConfigContext';
@@ -63,21 +64,13 @@ const actions: CardAction[] = [
   },
 ];
 
-const collection: CollectionCardData = {
-  id: 'c-1',
-  name: 'Travel Photos',
-  description: 'Photos from around the world',
-  coverImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=400',
-  assetCount: 45,
-  totalAssetCount: 45,
-  subCollectionCount: 3,
-  isShared: true,
-  shareScope: 'team',
-  isFavorite: true,
-  owner: { id: 'u-1', name: 'Alice' },
-  createdAt: '2025-01-01',
-  updatedAt: 'Jun 15, 2025',
-};
+const collection: CollectionCardData = makeCardData(
+  { id: 'c-1', name: 'Travel Photos', description: 'Photos from around the world' },
+  {
+    ownerName: 'Alice',
+    coverImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=400',
+  }
+);
 
 const entity: EntityCardData = {
   id: 'e-1',
@@ -176,7 +169,7 @@ export const CollectionCardMatrix: Story = {
       <div className="w-64">
         <p className="mb-1 text-xs text-text-secondary">{'empty'}</p>
         <CardConfigProvider screenContext="collections" sizeMode="fixed">
-          <CollectionCard data={{ ...collection, assetCount: 0, coverImage: undefined }} />
+          <CollectionCard data={{ ...collection, itemCount: 0, coverImage: undefined }} />
         </CardConfigProvider>
       </div>
     </div>

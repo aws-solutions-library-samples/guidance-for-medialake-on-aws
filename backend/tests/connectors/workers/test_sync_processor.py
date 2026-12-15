@@ -206,7 +206,7 @@ import io  # noqa: E402
 import pytest  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 
-CHUNK_KEY = "sync-manifests/conn-1/job-1/chunks/000000.txt"
+CHUNK_KEY = "connector-sync/sync-manifests/conn-1/job-1/chunks/000000.txt"
 
 
 def _chunk_event(s3_key=CHUNK_KEY, bucket="infra-bkt"):
@@ -242,7 +242,7 @@ class TestChunkTasks:
     def _env(self, monkeypatch):
         import connectors.workers.sync.processor.handler as h
 
-        monkeypatch.setattr(h, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+        monkeypatch.setattr(h, "REPORTS_BUCKET", "infra-bkt")
         self.h = h
 
     def test_every_key_in_the_chunk_is_processed_and_stats_written_once(self):
@@ -274,8 +274,8 @@ class TestChunkTasks:
     @pytest.mark.parametrize(
         ("s3_key", "bucket"),
         [
-            ("sync-manifests/other-conn/job-1/chunks/000000.txt", "infra-bkt"),
-            ("sync-manifests/conn-1/other-job/chunks/000000.txt", "infra-bkt"),
+            ("connector-sync/sync-manifests/other-conn/job-1/chunks/000000.txt", "infra-bkt"),
+            ("connector-sync/sync-manifests/conn-1/other-job/chunks/000000.txt", "infra-bkt"),
             (CHUNK_KEY, "someone-elses-bucket"),
         ],
     )
@@ -744,7 +744,7 @@ class TestChunkFailuresRecorded:
             return "new"
 
         with (
-            patch.object(h, "INFRASTRUCTURE_BUCKET", "infra-bkt"),
+            patch.object(h, "REPORTS_BUCKET", "infra-bkt"),
             patch.object(h, "s3_client") as s3,
             patch.object(h, "_process_object", side_effect=_proc),
             patch.object(h, "_update_job_stats"),

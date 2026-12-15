@@ -216,7 +216,8 @@ def register_output_representations(
             technical = {
                 "format": plan_entry.get("format", "JPEG"),
                 "intervalSeconds": plan_entry.get("interval_seconds", 1),
-                "width": plan_entry.get("width", 0),
+                # A bounded raster (extreme source shape) is the size actually encoded.
+                "width": (plan_entry.get("raster") or [plan_entry.get("width", 0)])[0],
             }
             frame_format = plan_entry.get("format", "JPEG")
             components = [

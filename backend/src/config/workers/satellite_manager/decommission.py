@@ -371,7 +371,7 @@ def delete_buckets(
     credentials: dict[str, str] | None,
 ) -> None:
     """Empty and delete artifact and pipeline-io S3 buckets."""
-    for purpose in ("connector-artifacts", "pipeline-io"):
+    for purpose in ("artifacts", "pipeline-io"):
         bucket_name = _satellite_name(purpose, account_id, region)
         empty_and_delete_bucket(bucket_name, region, credentials)
 

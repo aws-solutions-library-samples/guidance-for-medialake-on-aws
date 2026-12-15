@@ -261,12 +261,30 @@ class TestServicePrincipalPath:
         assert is_authorized("edit", _FakePipeline()) is False
 
     def test_unmapped_actions_stay_denied_for_services(self):
-        """No service flow tests, triggers or promotes — fail closed."""
+        """No service flow tests or promotes — fail closed."""
         from infra.authorization import is_authorized
 
         self._service_ctx(["pipelines:create", "pipelines:execute", "pipelines:update"])
-        for action in ("test", "trigger", "promote", "abort_redrive"):
+        for action in ("test", "promote", "abort_redrive"):
             assert is_authorized(action, _FakePipeline()) is False, action
+
+    def test_trigger_follows_the_actors_execute_permission(self):
+        """Collections runs a type action as the caller: the effective set is the service
+        ceiling ∩ the caller's, so a caller without ``pipelines:execute`` is refused."""
+        from infra.authorization import is_authorized
+
+        self._service_ctx(["pipelines:read"])
+        assert is_authorized("trigger", _FakePipeline()) is False
+        self._service_ctx(["pipelines:execute"])
+        assert is_authorized("trigger", _FakePipeline()) is True
+
+    def test_trigger_on_a_team_scoped_pipeline_stays_refused(self):
+        from infra.authorization import is_authorized
+
+        self._service_ctx(["pipelines:execute"])
+        pipeline = _FakePipeline()
+        pipeline.team_id = "team-1"
+        assert is_authorized("trigger", pipeline) is False
 
     def test_tenant_isolation_still_absolute(self):
         from infra.authorization import is_authorized

@@ -8,11 +8,18 @@ export const DEFAULT_WIDTH = 480;
 export const MIN_WIDTH = 360;
 export const MAX_WIDTH = 960;
 
+/**
+ * The tab the header control opens: the one last chosen, else Provenance.
+ *
+ * Provenance is the default because the panel is now the only place it is stated (the
+ * page no longer carries a "created by" or a prompt line), so a first press has to
+ * land on it. A reader who works in Activity keeps landing there once they pick it.
+ */
 export function rememberedTab(): ActivityPanelTab {
   try {
-    return window.localStorage.getItem(TAB_STORAGE) === 'origin' ? 'origin' : 'activity';
+    return window.localStorage.getItem(TAB_STORAGE) === 'activity' ? 'activity' : 'origin';
   } catch {
-    return 'activity';
+    return 'origin';
   }
 }
 

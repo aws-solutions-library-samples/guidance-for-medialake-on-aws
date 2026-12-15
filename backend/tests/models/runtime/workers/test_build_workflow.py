@@ -578,6 +578,83 @@ def test_resolver_skips_what_still_holds(world: World, tmp_path: Path) -> None:
     assert world.resolver.resolve(request)["images"][0]["build"] is True
 
 
+def _reinstall(world: World, earlier: Any) -> BuildRequest:
+    """Install the same source again after ``earlier`` was removed; its set may be reused."""
+    world.table.client.update_item(
+        TableName=TABLE,
+        Key={"PK": {"S": f"MODEL#{earlier.installation_id}"}, "SK": {"S": "MODEL"}},
+        UpdateExpression="SET aggregate_status = :r",
+        ExpressionAttributeValues={":r": {"S": "removed"}},
+    )
+    m = b.model()
+    d = b.deployment(m, status=DeploymentStatus.WAITING_FOR_ARTIFACTS)
+    queued = _queued_set(m.installation_id).model_copy(
+        update={"reuse_from": earlier.installation_id}
+    )
+    world.table.install(
+        InstallRequest(
+            idempotency_key=f"idem-{m.installation_id}",
+            payload_digest="0" * 64,
+            model=m,
+            version=b.version(m.installation_id),
+            artifact_sets=[queued],
+            deployments=[d],
+            rollout=None,
+            now=b.NOW,
+        )
+    )
+    return BuildRequest(
+        installationId=m.installation_id,
+        version=b.VERSION,
+        profile=b.PROFILE,
+        imageKeys=[KEY],
+        runId=build_run_id("install", m.installation_id, b.VERSION, b.PROFILE, "idem2"),
+        deploymentIds=[d.deployment_id],
+        operation="install",
+    )
+
+
+def test_a_reinstall_reuses_the_earlier_bundle_and_image_when_they_still_hold(
+    world: World, tmp_path: Path
+) -> None:
+    first, _, request = _install(world)
+    world.resolver.resolve(request)
+    world.finalizer.image(request, _image_build(world, request))
+    world.finalizer.finalize(request, _stage(world, request, tmp_path))
+    donor = _aset(world, request)
+
+    again = _reinstall(world, first)
+    plan = world.resolver.resolve(again)
+    assert plan["stageBundle"] is False and plan["images"][0]["build"] is False
+    got = _aset(world, again)
+    assert got.bundle.bundle_digest == donor.bundle.bundle_digest
+    assert got.bundle.bundle_prefix == donor.bundle.bundle_prefix  # the earlier objects, verified
+    assert got.images[KEY].image_digest == donor.images[KEY].image_digest
+    out = world.finalizer.finalize(
+        again, {"action": "finalize", **again.as_input(), "bundleRequired": True}
+    )
+    assert out["status"] == "ready"
+    assert _aset(world, again).status == ArtifactSetStatus.READY
+
+
+def test_a_reinstall_stages_again_when_the_earlier_objects_are_gone(
+    world: World, tmp_path: Path
+) -> None:
+    first, _, request = _install(world)
+    world.resolver.resolve(request)
+    world.finalizer.image(request, _image_build(world, request))
+    world.finalizer.finalize(request, _stage(world, request, tmp_path))
+    donor = _aset(world, request)
+    f = donor.bundle.files[0]
+    world.s3.delete_object(
+        Bucket=BUCKET, Key=donor.bundle.bundle_prefix + f.path, VersionId=f.s3_version_id
+    )
+    again = _reinstall(world, first)
+    plan = world.resolver.resolve(again)
+    assert plan["stageBundle"] is True
+    assert _aset(world, again).bundle.bundle_digest == ""
+
+
 def test_resolver_restages_when_an_object_receipt_no_longer_holds(
     world: World, tmp_path: Path
 ) -> None:

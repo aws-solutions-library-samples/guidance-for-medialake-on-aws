@@ -1008,7 +1008,7 @@ def test_an_affiliation_edge_is_created_once_per_person_not_once_per_item() -> N
 def test_the_affiliation_target_resolves_even_though_its_spec_runs_later() -> None:
     """The persona spec is declared before the organization spec, so at the moment
     the edge is noted its target does not exist yet. Storing the target by NAME and
-    resolving it in phase 2 is what makes declaration order irrelevant."""
+    resolving it in the second pass is what makes declaration order irrelevant."""
     http = FakeHttp()
     segments = [
         {

@@ -36,8 +36,10 @@ import { syncAudioShakeModels } from './sync-audioshake.js';
 import { loadRuntimeAudioEntries, syncInternalAudioModels } from './sync-internal-audio.js';
 import { loadRuntimeOnnxEntries, syncInternalOnnxModels } from './sync-internal-onnx.js';
 import { loadRuntimeImageEntries, syncInternalImageModels } from './sync-internal-image.js';
+import { loadRuntimeVideoEntries, syncInternalVideoModels } from './sync-internal-video.js';
 import { loadRuntimeVisionEntries, syncInternalVisionModels } from './sync-internal-vision.js';
 import { loadRuntimeSegmentEntries, syncInternalSegmentModels } from './sync-internal-segment.js';
+import { loadRuntimeUpscaleEntries, syncInternalUpscaleModels } from './sync-internal-upscale.js';
 import {
     loadRuntimeTextGenerateEntries,
     syncInternalTextGenerateModels,
@@ -300,6 +302,8 @@ async function fetchProviderModels(
                     ...syncInternalAudioModels(provider.tenantId, await loadRuntimeAudioEntries()),
                     // Self-hosted image models (Hub imports on diffusers-async).
                     ...syncInternalImageModels(provider.tenantId, await loadRuntimeImageEntries()),
+                    // Self-hosted video models (Hub imports on diffusers-video-async).
+                    ...syncInternalVideoModels(provider.tenantId, await loadRuntimeVideoEntries()),
                     // Self-hosted text embeddings (tei-async).
                     ...syncInternalTextEmbedModels(
                         provider.tenantId,
@@ -315,6 +319,11 @@ async function fetchProviderModels(
                     ...syncInternalSegmentModels(
                         provider.tenantId,
                         await loadRuntimeSegmentEntries(),
+                    ),
+                    // Self-hosted upscaling (SeedVR2 on seedvr-async).
+                    ...syncInternalUpscaleModels(
+                        provider.tenantId,
+                        await loadRuntimeUpscaleEntries(),
                     ),
                 ],
             };

@@ -58,12 +58,13 @@ const mapProps = vi.hoisted(() => ({
 }));
 vi.mock('../MapTile', () => ({
   MapTile: (props: {
-    lat: number;
-    lon: number;
+    markers: { lat: number; lon: number; anchor?: boolean }[];
     onPointChange?: (p: { lat: number; lon: number }) => void;
   }) => {
     mapProps.current = props;
-    return <div data-testid="map-stub" data-lat={props.lat} data-lon={props.lon} />;
+    // The editor draws ONE marker, the draggable anchor.
+    const anchor = props.markers.find((marker) => marker.anchor);
+    return <div data-testid="map-stub" data-lat={anchor?.lat} data-lon={anchor?.lon} />;
   },
 }));
 

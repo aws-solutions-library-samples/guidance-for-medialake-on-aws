@@ -109,7 +109,7 @@ describe('request offload', () => {
         });
 
         const key = s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Key;
-        expect(key).toBe(`tenants/${TENANT_ID}/jobs/${JOB_ID}/request.json`);
+        expect(key).toBe(`models/${TENANT_ID}/jobs/${JOB_ID}/request.json`);
     });
 });
 
@@ -123,7 +123,7 @@ describe('request offload', () => {
 describe('loadPayload', () => {
     const ref = {
         bucket: 'test-async-output',
-        key: `tenants/${TENANT_ID}/jobs/${JOB_ID}/request.json`,
+        key: `models/${TENANT_ID}/jobs/${JOB_ID}/request.json`,
         sizeBytes: 519849,
         contentType: 'application/json',
     };
@@ -169,7 +169,7 @@ describe('media artifact keys', () => {
         });
 
         const key = s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Key;
-        expect(key).toBe(`tenants/${TENANT_ID}/sessions/s-9/turns/t-4/media/image-0.png`);
+        expect(key).toBe(`models/${TENANT_ID}/sessions/s-9/turns/t-4/media/image-0.png`);
     });
 
     it('falls back to the job id for the turn so nothing lands directly under a session', async () => {
@@ -178,7 +178,7 @@ describe('media artifact keys', () => {
         });
 
         const key = s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Key;
-        expect(key).toBe(`tenants/${TENANT_ID}/sessions/s-9/turns/${JOB_ID}/media/image-0.png`);
+        expect(key).toBe(`models/${TENANT_ID}/sessions/s-9/turns/${JOB_ID}/media/image-0.png`);
     });
 
     it('keeps the job layout for a caller with no session', async () => {
@@ -186,7 +186,7 @@ describe('media artifact keys', () => {
         await storeMediaArtifact(TENANT_ID, JOB_ID, 'image-0.png', bytes, 'image/png');
 
         const key = s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Key;
-        expect(key).toBe(`tenants/${TENANT_ID}/jobs/${JOB_ID}/media/image-0.png`);
+        expect(key).toBe(`models/${TENANT_ID}/jobs/${JOB_ID}/media/image-0.png`);
     });
 
     it('stays tenant-first in every layout, so one bucket policy still confines it', async () => {
@@ -196,7 +196,7 @@ describe('media artifact keys', () => {
         });
 
         const key = s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Key;
-        expect(key?.startsWith(`tenants/${TENANT_ID}/`)).toBe(true);
+        expect(key?.startsWith(`models/${TENANT_ID}/`)).toBe(true);
     });
 });
 
@@ -222,7 +222,7 @@ describe('result offload', () => {
             .ExpressionAttributeValues;
         expect(values?.[':result']).toBeNull();
         expect(values?.[':resultRef']).toMatchObject({
-            key: `tenants/${TENANT_ID}/jobs/${JOB_ID}/result.json`,
+            key: `models/${TENANT_ID}/jobs/${JOB_ID}/result.json`,
         });
     });
 
@@ -272,7 +272,7 @@ describe('presignPayload', () => {
 
         const { url, expiresAt, sizeBytes } = await presignPayload({
             bucket: 'test-async-output',
-            key: 'tenants/t-1/sessions/s-9/turns/t-4/media/image-0.png',
+            key: 'models/t-1/sessions/s-9/turns/t-4/media/image-0.png',
             sizeBytes: 1024,
             contentType: 'image/png',
         });
@@ -290,13 +290,13 @@ describe('presignPayload', () => {
 
         const { url } = await presignPayload({
             bucket: 'test-async-output',
-            key: 'tenants/t-1/sessions/s-9/turns/t-4/media/image-0.png',
+            key: 'models/t-1/sessions/s-9/turns/t-4/media/image-0.png',
             sizeBytes: 1024,
             contentType: 'image/png',
         });
 
         expect(new URL(url).pathname).toBe(
-            '/tenants/t-1/sessions/s-9/turns/t-4/media/image-0.png',
+            '/models/t-1/sessions/s-9/turns/t-4/media/image-0.png',
         );
     });
 });

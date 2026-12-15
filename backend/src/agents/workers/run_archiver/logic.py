@@ -7,7 +7,7 @@ REMOVE to this worker's queue. Two idempotent steps, after the erased check:
    anything is written;
 1. **tombstone** — write the run's tombstone so the documents route
    keeps answering ``retained:false`` after the row is gone;
-2. **delete** — remove ``runs/{tenant_id}/{run_id}/`` from the run store, LAST.
+2. **delete** — remove ``agent-runs/{tenant_id}/{run_id}/`` from the run store, LAST.
 
 There is no cold-table write here: the run reached the
 invocation cold export while it ran (the invocations projector reads the run
@@ -34,7 +34,7 @@ class RunRepoPort(Protocol):
 
 
 class RunStorePort(Protocol):
-    """Deletes the ``runs/{tenant}/{run}/`` prefix from the run store."""
+    """Deletes the ``agent-runs/{tenant}/{run}/`` prefix from the run store."""
 
     def delete_prefix(self, tenant_id: str, run_id: str) -> int: ...
 

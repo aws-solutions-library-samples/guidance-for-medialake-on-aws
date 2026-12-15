@@ -21,9 +21,6 @@
               "classification": {
                 "type": "keyword"
               },
-              "collection_ids": {
-                "type": "keyword"
-              },
               "policy_version": {
                 "type": "integer"
               },
@@ -52,6 +49,9 @@
           "asset_count": {
             "type": "long"
           },
+          "collection_ids": {
+            "type": "keyword"
+          },
           "confidence": {
             "type": "float"
           },
@@ -66,6 +66,9 @@
           },
           "doc_id": {
             "type": "keyword"
+          },
+          "doc_seq": {
+            "type": "long"
           },
           "document_kind": {
             "type": "keyword"
@@ -321,6 +324,10 @@
           },
           "source_display": {
             "properties": {
+              "geo": {
+                "enabled": false,
+                "type": "object"
+              },
               "status": {
                 "type": "keyword"
               },
@@ -360,6 +367,10 @@
           },
           "target_display": {
             "properties": {
+              "geo": {
+                "enabled": false,
+                "type": "object"
+              },
               "status": {
                 "type": "keyword"
               },

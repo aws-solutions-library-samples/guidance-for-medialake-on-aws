@@ -2,18 +2,29 @@
 
 The worker role's ``events:PutEvents`` statement is conditioned on ``events:source`` and
 ``events:detail-type`` (live-source): a worker can publish only its
-own type's events, as ``media-lake.connectors``, never another domain's. The detail types
-are per connector type; a type that is not listed gets no statement, so declaring the
-capability alone grants nothing.
+own type's events, as ``media-lake.connectors``, never another domain's.
+
+A version names its detail types in its template (``published_events``); the platform
+accepts only names in :data:`CONNECTOR_DETAIL_TYPES`, the connector-owned ceiling, so a
+template cannot grant another domain's events. A version that declares none (TAMS 1.0.0)
+keeps the per-type table :data:`PUBLISHED_DETAIL_TYPES`. A type with neither gets no
+statement, so declaring the capability alone grants nothing.
 
 Pure: no AWS imports.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from shared_utilities.event_constants import EventSources, EventTypes
 
-__all__ = ["CONNECTOR_EVENT_SOURCE", "PUBLISHED_DETAIL_TYPES", "published_detail_types"]
+__all__ = [
+    "CONNECTOR_DETAIL_TYPES",
+    "CONNECTOR_EVENT_SOURCE",
+    "PUBLISHED_DETAIL_TYPES",
+    "published_detail_types",
+]
 
 #: The ``Source`` of every event a connector worker publishes.
 CONNECTOR_EVENT_SOURCE = EventSources.CONNECTORS
@@ -37,6 +48,18 @@ PUBLISHED_DETAIL_TYPES: dict[str, tuple[str, ...]] = {
 }
 
 
-def published_detail_types(connector_type: str) -> tuple[str, ...]:
-    """The detail types a ``connector_type`` worker may publish (``()`` for none)."""
+#: Every detail type a connector template may name in ``published_events``.
+CONNECTOR_DETAIL_TYPES: frozenset[str] = frozenset(
+    detail for details in PUBLISHED_DETAIL_TYPES.values() for detail in details
+)
+
+
+def published_detail_types(connector_type: str, declared: Sequence[str] = ()) -> tuple[str, ...]:
+    """The detail types a ``connector_type`` worker may publish (``()`` for none).
+
+    ``declared`` is the version's own ``published_events``; when it is empty the type's
+    table entry applies (a version from before the template carried the list).
+    """
+    if declared:
+        return tuple(declared)
     return PUBLISHED_DETAIL_TYPES.get(str(connector_type or "").strip().lower(), ())

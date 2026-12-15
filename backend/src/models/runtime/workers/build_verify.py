@@ -36,6 +36,7 @@ from ..state.entities import ArtifactBundle, FileReceipt
 __all__ = [
     "BuildVerificationError",
     "ObjectReader",
+    "bundle_owner",
     "bundle_receipt_holds",
     "check_against_pins",
     "pinned_files",
@@ -164,6 +165,18 @@ def verify_bundle_manifest(
         raise BuildVerificationError(
             ErrorCode.BUNDLE_DIGEST_MISMATCH, f"{key} is missing or is not the canonical manifest"
         )
+
+
+def bundle_owner(bundle: ArtifactBundle, version: str, default: str) -> str:
+    """The installation whose prefix holds ``bundle`` (a reused bundle is another's), else ``default``."""
+    parts = bundle.bundle_prefix.split("/")
+    if len(parts) >= 2 and parts[0] == "models" and parts[1]:
+        try:
+            if bundle.bundle_prefix == bundle_root(parts[1], version, bundle.bundle_digest):
+                return parts[1]
+        except BundlePathError:
+            pass
+    return default
 
 
 def bundle_receipt_holds(

@@ -43,10 +43,16 @@ _BASELINE = json.loads(
 
 #: Legacy type name -> block namespace. The relationship names move to kebab-case;
 #: the entity names keep their spelling under the `entity.` qualifier.
-_ENTITY_NAMESPACES = {"person": "entity.person", "location": "entity.location"}
+_ENTITY_NAMESPACES = {
+    "person": "entity.person",
+    "location": "entity.location",
+    "narrative-location": "entity.narrative-location",
+    "character": "entity.character",
+    "production-location": "entity.production-location",
+}
 _RELATIONSHIP_NAMESPACES = {
     "partOf": "relationship.part-of",
-    "portrays": "relationship.portrays",
+    "depicts": "relationship.depicts",
     "sameAs": "relationship.same-as",
     "basedIn": "relationship.based-in",
 }
@@ -56,7 +62,7 @@ def _field_names(block: CatalogBlock) -> set[str]:
     return {field_by_id(fid).name for fid in block.field_ids}
 
 
-class TestTheSixOntologyBlocksExist:
+class TestTheOntologyBlocksExist:
     @pytest.mark.parametrize(
         "namespace",
         [*_ENTITY_NAMESPACES.values(), *_RELATIONSHIP_NAMESPACES.values()],
@@ -69,10 +75,10 @@ class TestTheSixOntologyBlocksExist:
         assert block.scope == namespace.split(".", 1)[0]
         assert block.block_id in ONTOLOGY_BLOCK_IDS
 
-    def test_the_ontology_id_list_is_exactly_the_six(self):
+    def test_the_ontology_id_list_is_exactly_the_nine(self):
         ontology = [b for b in SYSTEM_BLOCKS if b.scope in ("entity", "relationship")]
         assert tuple(b.block_id for b in ontology) == ONTOLOGY_BLOCK_IDS
-        assert len(ONTOLOGY_BLOCK_IDS) == 6
+        assert len(ONTOLOGY_BLOCK_IDS) == 9
         assert not set(ONTOLOGY_BLOCK_IDS) & set(EMBEDDED_BLOCK_IDS)
         assert not set(ONTOLOGY_BLOCK_IDS) & set(SEGMENT_BLOCK_IDS)
 

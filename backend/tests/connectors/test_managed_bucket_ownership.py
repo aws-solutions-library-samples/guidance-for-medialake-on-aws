@@ -77,5 +77,6 @@ class TestTheSeederWritesTheDeclaredModel:
             "bucketName": "ml-dev-uploads-123456789012-us-east-1",
             "bucketRegion": "us-east-1",
             "uploadPermission": "read_write",
+            "prefixFilter": {"include": [], "exclude": ["scratch/"]},
         }
         assert not {"bucket_name", "bucket_ownership", "upload_permission"} & set(stored)

@@ -17,6 +17,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -136,9 +137,13 @@ class TestErrorClassification:
                 )
         assert exc.value.http_status == 409
         assert exc.value.code == "NO_WORKER_VERSION"
-        # The record is marked before the raise; the route relied on that.
-        repo.update_connector.assert_called_once()
-        assert repo.update_connector.call_args[0][2] == {"status": "error"}
+        # The record is marked before the raise; the route relied on that. The run is
+        # failed with the same code, so a client reading the record sees why.
+        assert repo.update_connector.call_args_list[0][0][2] == {"status": "error"}
+        failed = repo.update_connector.call_args_list[-1][0][2]
+        assert failed["status"] == "error"
+        assert failed["provisioning"]["state"] == "failed"
+        assert failed["provisioning"]["error"]["code"] == "NO_WORKER_VERSION"
 
     def test_a_missing_version_is_not_reported_as_an_infra_failure(self, flow):
         # The broad ``except Exception`` that maps everything to PROVISIONING_FAILED
@@ -163,7 +168,10 @@ class TestErrorClassification:
                 )
         assert exc.value.http_status == 500
         assert exc.value.code == "PROVISIONING_FAILED"
-        assert repo.update_connector.call_args[0][2] == {"status": "error"}
+        failed = repo.update_connector.call_args[0][2]
+        assert failed["status"] == "error"
+        assert failed["provisioning"]["state"] == "failed"
+        assert failed["provisioning"]["error"]["code"] == "PROVISIONING_FAILED"
 
     def test_both_errors_share_one_catchable_base(self, flow):
         # The route catches ``ProvisioningError`` once and reads the status off it.
@@ -243,9 +251,11 @@ class TestSettingsComeFromTheRecord:
                 )
         prov.provision_connector.assert_not_called()
         assert exc.value.retryable is False
-        written = repo.update_connector.call_args[0][2]
+        written = repo.update_connector.call_args_list[0][0][2]
         assert written["status"] == "error"
         assert "bucketName" in written["status_message"]
+        failed = repo.update_connector.call_args_list[-1][0][2]["provisioning"]
+        assert (failed["state"], failed["error"]["code"]) == ("failed", "INVALID_CONFIG")
 
     def test_an_undeclared_version_builds_nothing(self, flow):
         with (
@@ -1045,3 +1055,47 @@ class TestRoleRegistration:
     def test_a_satellite_role_records_no_boundary(self, flow, monkeypatch):
         monkeypatch.setenv("AWS_ACCOUNT_ID", "999999999999")
         assert self._registered_role(flow, self.ROLE_ARN)["permissions_boundary_arn"] == ""
+
+
+class TestPurgeRowsAction:
+    """``action=purge-rows``: the rest of a forced delete's row sweep."""
+
+    EVENT = {"action": "purge-rows", "tenantId": "t-1", "connectorId": "c-1", "userId": "u-1"}
+
+    def _context(self, remaining_ms: int = 300_000):
+        return SimpleNamespace(get_remaining_time_in_millis=lambda: remaining_ms)
+
+    def test_a_live_connectors_rows_are_never_removed(self, worker):
+        with patch.object(worker, "repository") as repo:
+            repo.is_deleted.return_value = False
+            result = worker.handler(dict(self.EVENT), self._context())
+        assert result["reason"] == "NOT_DELETED"
+        repo.delete_partition_rows.assert_not_called()
+
+    def test_a_deleted_connectors_rows_are_removed_but_its_record(self, worker):
+        from connectors.domain import force_delete
+
+        with (
+            patch.object(worker, "repository") as repo,
+            patch("webhook_flow.dispatch_provisioning") as dispatch,
+        ):
+            repo.is_deleted.return_value = True
+            repo.delete_partition_rows.return_value = (40, True)
+            result = worker.handler(dict(self.EVENT), self._context())
+        assert result == {"connectorId": "c-1", "status": "purged", "removed": 40}
+        assert repo.delete_partition_rows.call_args.kwargs["keep"]("INFO") is True
+        assert repo.delete_partition_rows.call_args.kwargs["keep"]("FILE#1") is False
+        assert force_delete.keeps_row("SYNC#x")
+        dispatch.assert_not_called()
+
+    def test_it_sends_itself_again_when_its_time_runs_out(self, worker):
+        with (
+            patch.object(worker, "repository") as repo,
+            patch("webhook_flow.dispatch_provisioning") as dispatch,
+        ):
+            repo.is_deleted.return_value = True
+            repo.delete_partition_rows.return_value = (500, False)
+            result = worker.handler(dict(self.EVENT), self._context(30_000))
+        assert result["status"] == "continued"
+        dispatch.assert_called_once_with(self.EVENT)
+        assert repo.delete_partition_rows.call_args.kwargs["out_of_time"]() is True

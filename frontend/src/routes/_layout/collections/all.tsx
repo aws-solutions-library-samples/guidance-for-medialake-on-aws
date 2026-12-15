@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
+import { Plus, Settings2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { QueryErrorResetBoundary } from '@tanstack/react-query';
 import type { CollectionCardData } from '@/shared/components/cards';
@@ -8,12 +8,19 @@ import { CollectionShowcase } from '@/shared/components/collections/CollectionSh
 import { FeatureErrorBoundary } from '@/shared/components/errors';
 import { AppScrollProvider } from '@/shared/components/layout/AppScrollContext';
 import { TreePanel } from '@/features/navigation-tree';
-import { useInfiniteCollections, useCollectionCovers } from '@/features/collections';
+import {
+  toCollectionCardData,
+  useCollectionCoverImages,
+  useFavoriteCollectionIds,
+  useInfiniteCollections,
+  useOwnerNames,
+  useCollectionsTenantLive,
+} from '@/features/collections';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { useCollectionOwners } from '@/features/collections/hooks/useCollectionOwners';
-import type { CollectionFilters, CollectionSortField } from '@/features/collections/types';
+import type { CollectionFilters, CollectionSort } from '@/features/collections/types';
 import { CollectionFormDialog, CollectionToolbar } from '@/features/collections/components';
 import { useSortDirection, useSortField } from '@/stores/cardPreferencesStore';
+import { COLLECTION_DETAIL_ROUTE, COLLECTION_TYPES_PATH } from '@/features/collections/paths';
 import { useI18n } from '@/i18n';
 import { Button } from '@/shared/components/ui/primitives';
 import { PermissionGate } from '@/authorization';
@@ -22,19 +29,19 @@ export const Route = createFileRoute('/_layout/collections/all')({
   component: AllCollectionsPage,
 });
 
-type ExtraFilters = Pick<CollectionFilters, 'collectionTypeId' | 'creationSource' | 'rootOnly'>;
+type ExtraFilters = Pick<CollectionFilters, 'typeId' | 'rootOnly'>;
 
 /**
- * The shared sort store speaks asset fields; the collections route accepts four. An
- * unlisted field falls back to the default rather than travelling to the API, because the
- * API now REJECTS a sort field it does not support — so forwarding `size` (set while the
- * user was on /assets, since the preference is global) would turn a page load into a 400.
+ * The shared sort store speaks asset fields; the collections route accepts name and the two
+ * dates, with a `-` prefix for descending. An unlisted field falls back to the default
+ * rather than travelling to the API, because the API REJECTS a sort field it does not
+ * support: forwarding `size` (set while the user was on /assets, since the preference is
+ * global) would turn a page load into a 400.
  */
-const SORT_FIELD_TO_API: Partial<Record<string, CollectionSortField>> = {
+const SORT_FIELD_TO_API: Partial<Record<string, 'name' | 'createdAt' | 'updatedAt'>> = {
   name: 'name',
   dateCreated: 'createdAt',
   dateModified: 'updatedAt',
-  assetCount: 'assetCount',
 };
 
 /**
@@ -58,6 +65,8 @@ function AllCollectionsPage() {
   const { t } = useI18n(['collections', 'common']);
   const navigate = useNavigate();
   const [isCreateOpen, setCreateOpen] = useState(false);
+  // The tenant hint refetches the list views when a collection changes elsewhere.
+  useCollectionsTenantLive();
 
   // The page's only scrolling region, handed to the virtualized grid below. Held in state
   // via a callback ref because the grid needs the ELEMENT, not a ref object.
@@ -70,7 +79,8 @@ function AllCollectionsPage() {
   // browse surface.
   const sortField = useSortField();
   const sortDirection = useSortDirection();
-  const sortBy = SORT_FIELD_TO_API[sortField] ?? 'updatedAt';
+  const sort =
+    `${sortDirection === 'desc' ? '-' : ''}${SORT_FIELD_TO_API[sortField] ?? 'updatedAt'}` as CollectionSort;
 
   // Highlight whichever collection the detail route is showing.
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -90,28 +100,27 @@ function AllCollectionsPage() {
     useInfiniteCollections({
       search: debouncedSearch || undefined,
       ...filters,
-      sortBy,
-      sortOrder: sortDirection,
+      sort,
     });
 
   const loaded = useMemo(() => data?.pages.flatMap((page) => page.data.items) ?? [], [data]);
 
-  // Covers are stored as asset REFERENCES, so they have to be resolved to URLs.
-  const { collections: withCovers } = useCollectionCovers(loaded);
-  // The list route returns ownerId, not a name — resolve it or omit the field.
-  const withOwners = useCollectionOwners(withCovers);
-
+  // The list route carries no names or favorite flags: resolve owners from the directory
+  // and favorites from the favorites list, and leave both absent until known.
+  const ownerName = useOwnerNames();
+  const favoriteIds = useFavoriteCollectionIds();
+  // Uploaded covers need a credentialed fetch; asset and auto covers resolve through hydration.
+  const coverImages = useCollectionCoverImages(loaded);
   const collections: CollectionCardData[] = useMemo(
     () =>
-      withOwners.map((c) => ({
-        ...c,
-        id: c.collectionId,
-        // An unresolved owner stays nameless so the card omits the field rather than
-        // printing a uuid.
-        owner: c.owner ?? { id: '', name: '' },
-        coverImage: (c as { coverImage?: string }).coverImage,
-      })),
-    [withOwners]
+      loaded.map((c) =>
+        toCollectionCardData(c, {
+          ownerName: ownerName(c.owner),
+          isFavorite: favoriteIds.has(c.id),
+          coverImage: coverImages[c.id],
+        })
+      ),
+    [loaded, ownerName, favoriteIds, coverImages]
   );
 
   const isFiltered = debouncedSearch.length > 0 || Object.values(filters).some(Boolean);
@@ -150,6 +159,17 @@ function AllCollectionsPage() {
                 </h1>
                 <p className="mt-1 text-sm text-text-secondary">{t('SUBTITLE')}</p>
               </div>
+              <PermissionGate action="list" subject="CollectionType">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => void navigate({ to: COLLECTION_TYPES_PATH })}
+                  data-testid="manage-collection-types"
+                >
+                  <Settings2 className="mr-1 h-4 w-4" aria-hidden="true" />
+                  {t('WIRING.TYPES_ADMIN_LINK')}
+                </Button>
+              </PermissionGate>
               <PermissionGate action="create" subject="Collection">
                 <Button
                   variant="primary"
@@ -191,7 +211,7 @@ function AllCollectionsPage() {
               <TreePanel
                 selectedId={selectedId}
                 onSelect={(id) =>
-                  navigate({ to: '/collections/$collectionId', params: { collectionId: id } })
+                  navigate({ to: COLLECTION_DETAIL_ROUTE, params: { collectionId: id } })
                 }
                 onCreate={() => setCreateOpen(true)}
               />

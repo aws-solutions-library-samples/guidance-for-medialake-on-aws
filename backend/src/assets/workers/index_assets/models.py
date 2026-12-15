@@ -24,7 +24,9 @@ class AssetIndexDocument:
     #: ``descriptive.base`` description, denormalized (None when empty).
     description: str | None = None
     tags: list[str] = field(default_factory=list)
-    collections: list[str] = field(default_factory=list)
+    #: Collections holding this asset or one of its segments, from the asset's local copy of
+    #: the Collections item events (``shared_utilities.collection_membership``).
+    collection_ids: list[str] = field(default_factory=list)
     projects: list[str] = field(default_factory=list)
     group_key: str | None = None
     effective_storage_class: str | None = None
@@ -130,3 +132,12 @@ class AssetIndexDocument:
     #: ``live`` while that timeline is open, else ``None`` (not indexed): the mapped
     #: field behind the Live facet. Complete is every asset's default, so it has no value.
     live_state: str | None = None
+    #: Where the asset was copied from, for display (``domain.source_facts.search_projection``):
+    #: system, file id, version, name, path, owner, dates, description and the removed
+    #: mark. ``None`` for an asset not copied from another system. Stored in ``_source``,
+    #: not mapped; the two fields below are the mapped, filterable parts.
+    source: dict | None = None
+    #: The source system (``box``), mapped as a keyword: the facet behind "from <system>".
+    source_system: str | None = None
+    #: ``True`` once the source removed the file; ``None`` (not indexed) otherwise.
+    removed_at_source: bool | None = None

@@ -27,6 +27,12 @@
       "minimum": 60,
       "maximum": 7200
     },
+    "capacity_launch_deadline_seconds": {
+      "description": "How long a Creating endpoint may have no instance (no CurrentInstanceCount, no endpoint log stream) before the Deployment is waiting_for_capacity and the endpoint is deleted for a retry, instead of waiting for SageMaker's own InsufficientInstanceCapacity after about an hour. Never applies once an instance has started. 0 turns it off. Default 2400.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600
+    },
     "max_capacity": {
       "description": "Async autoscaling ceiling. Minimum capacity is always 0 (scale to zero).",
       "type": "integer",

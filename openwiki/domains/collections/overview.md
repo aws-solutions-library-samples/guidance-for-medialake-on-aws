@@ -2,11 +2,12 @@
 type: Domain Overview
 id: domain-collections
 title: Collections
-description: The Collections service groups assets and asset segments into named, nestable, shareable sets, either by hand or by rules.
+description: The Collections service groups assets, asset segments and entities into named, nestable, shareable sets that people fill by hand or that rules fill automatically.
 status: draft
 owners:
 - media-platform
 resource_refs:
+- stack:CollectionsServiceStack
 - domain-layer:domain-collections
 sources:
 - id: backend-src-collections
@@ -18,104 +19,119 @@ sources:
 - id: collections-constants
   title: infra/constants/_services/collections.py
   resource: ../../../infra/constants/_services/collections.py
+- id: data-plane-stack
+  title: infra/stacks/data_plane_stack.py
+  resource: ../../../infra/stacks/data_plane_stack.py
 - id: route-permissions
   title: backend/src/auth/custom_authorizer/route_permissions.py
   resource: ../../../backend/src/auth/custom_authorizer/route_permissions.py
-- id: resource-attributes
-  title: backend/src/auth/custom_authorizer/resource_attributes.py
-  resource: ../../../backend/src/auth/custom_authorizer/resource_attributes.py
 - id: collections-models
   title: backend/src/collections/domain/models.py
   resource: ../../../backend/src/collections/domain/models.py
 - id: collections-errors
   title: backend/src/collections/domain/errors.py
   resource: ../../../backend/src/collections/domain/errors.py
-- id: data-plane-stack
-  title: infra/stacks/data_plane_stack.py
-  resource: ../../../infra/stacks/data_plane_stack.py
+- id: shared-collection-access
+  title: layers/shared-utilities/python/shared_utilities/collection_access.py
+  resource: ../../../layers/shared-utilities/python/shared_utilities/collection_access.py
+- id: consumers
+  title: contracts/consumers.json
+  resource: ../../../contracts/consumers.json
 ---
 
 # Collections
 
 ## Purpose
 
-The Collections service lets people and assistants organize media. A collection is a named set of
-items, where an item is a whole asset or one segment of an asset. A collection can sit inside
-another collection, belong to a user or a team, be shared with other users and teams at a
-permission level, and fill itself from rules that match asset metadata. The service stores the
-grouping only. It never changes an asset.
+The Collections service lets people, pipelines and assistants organize media. A collection is a
+named set of items, where an item is a whole asset, one segment of an asset, or an entity. A
+collection can sit inside another collection, belong to a user or a team, be shared with users,
+teams or the whole tenant at a level, and fill itself from rules that Search evaluates. The service
+stores the grouping only and never changes an asset or an entity.
 
 ## Responsibilities
 
 The service owns:
 
-- collection records, their ownership, nesting and soft deletion;
-- item membership, the play order of items, and the record of items that rules must not re-add;
-- dynamic membership rules and the evaluation that applies them;
-- sharing with users and teams, and the record-level capability checks;
-- favorites, collection types and curated cover art;
-- the search projection of collections, and the removal of membership when an asset is purged.
+- collection records, their ownership, nesting, soft deletion, recovery and purge;
+- item membership, the order of items, and the record of items that people hid from a rule;
+- rule rows and their state, and the application of Search's reports to items;
+- grants, inherited access, ownership transfer, and the access rule that decides every request;
+- collection types, their item rules, their metadata block binding and their actions;
+- covers, favorites, and the two search indexes of collections and items;
+- every Collections event, published from the table stream.
 
 It does not own:
 
 | Concern | Owner |
 |---|---|
 | The assets and segments that items refer to | [Assets](../assets/overview.md) |
-| Searching assets, and the asset search index that rules query | [Search](../search/overview.md) |
-| Route-level authorization of every request | [Auth](../auth/overview.md) |
+| The entities that items refer to | [Entities](../entities/overview.md) |
+| Rule documents, saved matches, matching and backfills | [Search](../search/overview.md) |
+| Block definitions and compiled schemas for collection metadata | [Schema](../schema/overview.md) |
+| Running a pipeline | [Pipelines](../pipelines/overview.md) |
+| Route-level authorization and the access projection | [Auth](../auth/overview.md) |
 | Users, teams and team roles | [Users](../users/overview.md) and [Teams](../teams/overview.md) |
 | Delivery of live updates to browsers | [WebSocket transport](../websocket_transport/overview.md) |
-| Tenant limits | [Tenants](../tenants/overview.md) |
+| Tenant settings and tenant deletion | [Tenants](../tenants/overview.md) |
 
 ## Key concepts
 
-| Term | Meaning |
+The [glossary](../../GLOSSARY.md) defines each term once. The table shows where this domain
+describes it.
+
+| Term | Described in |
 |---|---|
-| Collection | A named set of items with one owner. Identified by a UUID. |
-| Item | A member of a collection: an asset (`kind: asset`) or an asset segment (`kind: asset_segment`, with an extent). A reference of kind `entity` is refused with a validation error. |
-| Item key (`ref_key`) | The canonical key of an item's reference, for example `ASSET#{assetId}`. It is the item's identity within a collection. |
-| Position | An integer that orders the items of a collection. |
-| Owner | Exactly one of a user (`owner_id`) or a team (`owner_team_id`). |
-| Member | A user or a team that a collection is shared with, at a permission level. |
-| Permission | One of `viewer`, `contributor`, `editor`, `admin`, in ascending order. |
-| Membership type | `manual`, `dynamic` or `hybrid`. Dynamic and hybrid collections apply rules. |
-| Rule | A set of conditions on asset fields that selects assets for a collection. |
-| Exclusion | A record that an item was removed by hand and that rules must not add it again. |
-| Collection type | A tenant-level template that binds a name, an icon, a color and an optional metadata schema. |
-| Favorite | A collection a user has marked for quick access. |
-| Soft deletion | Marking a collection `deleted` with a purge date 30 days later. |
-| Cover art | A curated image of a collection, stored by slot (`poster`, `banner`, `square`). It is not an asset. |
+| Collection, Owner | [Hierarchy](hierarchy.md), [Sharing](sharing.md) |
+| Item, Ref key | [Items and ordering](membership.md) |
+| Inclusion, Exclusion, Restore | [Items and ordering](membership.md) |
+| Collection rule, Saved match, Backfill | [Rules](rules.md) |
+| Grant, Grantee, Inherited access | [Sharing](sharing.md) |
+| Orphaned collection | [Lifecycle](lifecycle.md) |
+| Collection type | [Types](types.md) |
+| Collection action, Slot | [Actions](actions.md) |
+| Cover | [Cover art](cover-art.md) |
+| Relay | [Events](events.md) |
+
+Two terms are specific to this service. A **ref key** is the canonical string identity of an
+item's reference within a collection: `ASSET#{assetId}`, `ENTITY#{entityId}` or a segment key
+that begins `ASEG#`. An **order key** is the string that places an item in its collection, compared
+byte by byte.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    users[Users and assistants] --> gw[API Gateway and authorizer]
-    gw --> api[Collections API]
+    users[People, pipelines and assistants] --> gw[API Gateway and authorizer]
+    gw --> api[API function]
     api --> table[(collections table)]
+    api --> os[(collections and items indexes)]
     api --> art[(Display bucket)]
-    api --> os[(collections index)]
-    api --> assetidx[(asset search index)]
-    api --> dir[Users and Teams APIs]
-    api --> bus{{Event bus}}
-    table -- stream --> indexer[Collections indexer]
-    indexer --> os
-    bus -- AssetPermanentlyDeleted, ObjectDeleted --> cleanup[Cleanup worker]
-    bus -- AssetMetadataUpdated --> evaluator[Rule evaluator]
-    schedule[15 minute schedule] --> evaluator
-    daily[24 hour schedule] --> purge[Purge sweep]
-    cleanup --> table
-    evaluator --> table
-    evaluator --> assetidx
+    api -- signed calls --> peers[Search, Schema, Assets, Pipelines, Teams, Users]
+    table -- stream --> idx[Indexer]
+    table -- stream --> relay[Relay]
+    idx --> os
+    relay --> bus{{Event bus}}
+    bus --> rewrite[Path rewrite]
+    bus --> match[Saved-match consumer]
+    bus --> life[Lifecycle worker]
+    bus --> erase[Erasure sweeper]
+    sched[Purge schedule] --> purge[Purge worker]
+    rewrite --> table
+    match --> table
+    life --> table
     purge --> table
-    purge --> art
+    erase --> table
+    bus --> auth[Auth projection]
 ```
 
-The diagram shows the API, the table and the two indexes it uses, the four workers, and what
-triggers each worker.
+The diagram shows the API function, the table and indexes it uses, the relay that publishes every
+event, and the workers that react to events and schedules.
 
-One API function serves every route. Four workers run beside it: an indexer, a cleanup worker, a
-rule evaluator and a purge sweep. See [architecture](architecture.md).
+The API function never publishes an event. It writes rows, and one relay reads the table stream
+and publishes, so a bus failure cannot lose an event. One indexer fills both indexes from the same
+stream. Five more workers react to events and schedules. [Architecture](architecture.md) lists each
+worker's trigger and the isolation of each function.
 
 ## Data model
 
@@ -123,216 +139,171 @@ rule evaluator and a purge sweep. See [architecture](architecture.md).
 erDiagram
     COLLECTION ||--o{ ITEM : holds
     COLLECTION ||--o{ RULE : "is filled by"
-    COLLECTION ||--o{ EXCLUSION : "protects against rules with"
-    COLLECTION ||--o{ MEMBER : "is shared through"
-    COLLECTION ||--o| LEASE : "is locked during evaluation by"
-    COLLECTION }o--|| COLLECTION_TYPE : "has a"
     COLLECTION |o--o{ COLLECTION : "is the parent of"
-    USER_FAVORITE }o--|| COLLECTION : marks
+    COLLECTION }o--|| COLLECTION_TYPE : "has a"
+    COLLECTION ||--o{ GRANT : "is shared through"
+    GRANT }o--|| GRANTEE_ROW : "is indexed by"
+    USER ||--o{ FAVORITE : keeps
+    FAVORITE }o--|| COLLECTION : marks
 ```
 
-The diagram shows a collection and the records it owns. A member is not a separate record: the
-sharing maps on the collection hold it.
+The diagram shows a collection and the rows that belong to it. A grant is not a separate row: the
+collection's grant maps hold it, and a user or team grant has a grantee row that serves the
+`by-grantee` index.
 
-All records live in one DynamoDB table named `collections`, encrypted with the platform's
-customer-managed key, with DynamoDB Streams on (new and old images). Every partition key begins
-with `TENANT#{tenantId}`. The records, their keys and their stored fields are in
-[data model](data-model.md). A second copy of each collection core row is projected into the
-`collections-0001` OpenSearch index for listing; see [listing and search](listing.md).
+All rows live in one DynamoDB table named `collections-v2`, encrypted with the platform's
+customer-managed key, with a stream of new and old images. Every partition key begins with
+`TENANT#{tenantId}`. A collection's partition holds its core row, its item rows and its rule rows.
+Four secondary indexes serve the children list, owner rehoming, grant cleanup and the lookup of the
+collections that hold an item. Two OpenSearch indexes, `collections-v2-0001` and
+`collection-items-0001`, are projections that answer lists and counts, never authorization.
+[Data model](data-model.md) gives the keys and fields. Other services read this data through events:
+Auth projects the access facts, and Assets and Entities keep a local list of the collections that
+hold each of their records.
 
-| Record | Partition key | Sort key |
-|---|---|---|
-| Collection core | `TENANT#{tenantId}#COLLECTION#{collectionId}` | `META#CORE` |
-| Item | `TENANT#{tenantId}#COLLECTION#{collectionId}` | `ITEM#{ref_key}` |
-| Rule | `TENANT#{tenantId}#COLLECTION#{collectionId}` | `RULE#{ruleId}` |
-| Exclusion | `TENANT#{tenantId}#COLLECTION#{collectionId}` | `EXCLUSION#{ref_key}` |
-| Evaluation lease | `TENANT#{tenantId}#COLLECTION#{collectionId}` | `LEASE#RULE_EVALUATION` |
-| Favorite | `TENANT#{tenantId}#USER#{userId}` | `FAVORITE#COLLECTION#{collectionId}` |
-| Collection type | `TENANT#{tenantId}#COLLECTION_TYPE#{typeId}` | `META#CORE` |
-
-Other services read the core row: the custom authorizer reads the owner and the sharing maps
-directly from it to decide access, using the key contract above. The audit domain indexes the
-service's events as audit records.
+Retention: a deleted collection keeps its rows for 30 days and is then purged. A tenant's rows are
+erased on tenant deletion.
 
 ## Interfaces
 
-- Routes: see [API](api.md). The service serves `/collections` and `/collection-types`, and a
-  health route, `GET` `/collections/health`, which needs `platform.observability:read`.
-- Events: see [events](events.md). The service publishes the events with source
-  `media-lake.collections` listed there and consumes the events listed there.
-- Live updates: the service pushes `collections.membership_changed`, `collections.order_changed`
-  and `collections.rule_evaluated` messages to the channels `collections:collection:{collectionId}`
-  and `collections:tenant:{tenantId}`, through the realtime transport.
+The routes are in [API](api.md) and the events in [events](events.md). The custom authorizer
+checks the route permission, and the service then checks the caller's level on the collection (see
+[sharing](sharing.md)).
 
-### Permissions
-
-The custom authorizer maps each route to one permission before the service runs. The routes are
-listed with their permissions in `backend/src/auth/custom_authorizer/route_permissions.py`.
-
-| Route group | Permission |
+| Permission | Routes |
 |---|---|
-| List collections, favorites and collection types | `collections:list` |
-| Read a collection, its children, ancestors, favorites, rules, rule preview, art credits | `collections:read` |
-| Create a collection or a collection type | `collections:create` |
-| Update a collection, set its parent or team, write or clear cover art, write or evaluate rules, update a type | `collections:update` |
-| Delete a collection or a type, recover a collection | `collections:delete` |
-| List members | `collections.members:list` |
-| Add or change a member, list shareable principals | `collections.members:add` |
-| Remove a member | `collections.members:remove` |
-| List items | `collections.items:list` |
-| Add, replace or reorder an item, bulk add, re-include | `collections.items:add` |
-| Remove an item, bulk remove | `collections.items:remove` |
+| `collections:list` | `GET /collections`, `GET /collections/favorites`, `GET /collections/by-item` |
+| `collections:create` | `POST /collections` |
+| `collections:read` | `GET /collections/{id}`, `GET /collections/{id}/children`, `GET /collections/{id}/ancestors`, `GET /collections/{id}/cover/credits`, `GET /collections/{id}/cover/{slot}/image`, `PUT` and `DELETE /collections/{id}/favorite`, `POST /collections/{id}/actions/{actionId}/run` |
+| `collections:update` | `PATCH /collections/{id}`, `POST /collections/{id}/move`, `POST /collections/{id}/upgrade-type`, `PUT` and `DELETE /collections/{id}/cover/{slot}`, `PUT /collections/{id}/owner`, `GET /collections/{id}/move-preview` |
+| `collections:delete` | `DELETE /collections/{id}`, `POST /collections/{id}/recover` |
+| `collections:admin` | `GET /collections/orphaned`, `POST /collections/{id}/reassign` |
+| `collections.grants:list` | `GET /collections/{id}/grants` |
+| `collections.grants:add` | `PUT /collections/{id}/grants/{granteeKind}/{granteeId}`, `PUT /collections/{id}/inheritance`, `GET /collections/shareable-principals` |
+| `collections.grants:remove` | `DELETE /collections/{id}/grants/{granteeKind}/{granteeId}` |
+| `collections.items:list` | `GET /collections/{id}/items`, `GET /collections/{id}/items/excluded` |
+| `collections.items:add` | `POST /collections/{id}/items`, `PATCH /collections/{id}/items/{refKey}`, `POST /collections/{id}/items/{refKey}/restore` |
+| `collections.items:remove` | `POST /collections/{id}/items/remove` |
+| `collections.rules:list` | `GET /collections/{id}/rules`, `POST /collections/{id}/rules/preview` |
+| `collections.rules:write` | `POST /collections/{id}/rules`, `PATCH` and `DELETE /collections/{id}/rules/{ruleId}`, `POST /collections/{id}/rules/{ruleId}/backfill` |
+| `collection-types:list`, `:read`, `:create`, `:update`, `:delete` | The `/collection-types` routes by verb. See [types](types.md). |
+| `platform.observability:read` | The health route, `/collections/health` |
 
-The system Viewer permission set includes `collections:list`, `collections:read` and
-`collections.items:list`. The system Editor set adds `collections:create`, `collections:update`,
-`collections.members:add`, `collections.members:remove`, `collections.items:add` and
-`collections.items:remove`. The Gateway client strategy that serves assistants allows
-`collections:list`, `collections:read`, `collections:create` and the three item permissions.
-
-A route permission is the outer gate. The service then checks the caller's capability on the
-specific collection; see [sharing and access](sharing.md).
-
-### Errors
-
-The service returns the shared error envelope. Its own codes are below. Other failures use the
-platform's codes, for example `FORBIDDEN` (403) when a record-level capability check fails and
-`VALIDATION_ERROR` (400) for an invalid body.
-
-| Code | Status | Condition |
-|---|---|---|
-| `VALIDATION_ERROR` | 400 | A field is invalid or a limit is exceeded. |
-| `COLLECTION_NOT_FOUND` | 404 | The collection does not exist, or is soft-deleted and the route does not read deleted collections. |
-| `COLLECTION_TYPE_NOT_FOUND` | 404 | The collection type does not exist. |
-| `RULE_NOT_FOUND` | 404 | The rule does not exist on the collection. |
-| `NAME_CONFLICT` | 409 | A sibling collection, or a collection type, already uses the name or id. |
-| `COLLECTION_ID_CONFLICT` | 409 | A collection with the generated identifier already exists. |
-| `HIERARCHY_CYCLE` | 409 | A move would make a collection its own ancestor. |
-| `VERSION_CONFLICT` | 409 | An update that carries an expected version found another version. |
-| `COLLECTION_TYPE_IN_USE` | 409 | A collection still uses the type being deleted. |
-| `MAX_DEPTH_EXCEEDED` | 400 | A placement would exceed 10 nesting levels. |
-| `BATCH_SIZE_EXCEEDED` | 400 | A bulk call holds more than 100 items. |
-| `HAS_CHILDREN` | 400 | The collection has sub-collections and `cascade` is not set. |
-| `NOT_TEAM_MEMBER` | 403 | The caller is not a member of the team they assign or transfer to. |
-| `RULE_EVALUATION_IN_PROGRESS` | 429 | An evaluation of the collection already holds the lease. |
+Every error uses the platform envelope and the classes in [error classes](../../concepts/error-classes.md).
+A caller who cannot read a collection gets `COLLECTION_NOT_FOUND` (404), and a caller who can read
+it and lacks the level gets `FORBIDDEN` (403). Each topic page lists the codes of its routes. The
+errors that any route can return are `VALIDATION_ERROR`, `COLLECTION_NOT_FOUND`, `FORBIDDEN` and
+`VERSION_CONFLICT`.
 
 ## Configuration
 
-| Setting | Where | Value |
+| Setting | Where | Default and use |
 |---|---|---|
-| `COLLECTIONS_TABLE_NAME` | Every function | The table name, read from SSM. |
-| `OPENSEARCH_ENDPOINT` | API, indexer, rule evaluator | The OpenSearch endpoint, read from SSM. When it is empty the API lists from the table. |
-| `OPENSEARCH_COLLECTION_INDEX` | API, indexer, rule evaluator | `collections-0001`. |
-| `PLATFORM_API_BASE_URL` | API | The API Gateway endpoint that the API calls to read users and teams. |
-| `DISPLAY_BUCKET` | API, purge sweep | The Display bucket. Cover art routes refuse to run without it. |
-| `RULE_MATCH_LIMIT` | Rule evaluation | Maximum matches read per rule. Default 10,000. The stack does not set it. |
-| `PURGE_BATCH_LIMIT` | Purge sweep | Maximum collections purged per tenant per run. Default 100. The stack does not set it. |
-| Rule evaluation interval | Schedule | 15 minutes. |
-| Purge sweep interval | Schedule | 24 hours. |
-| Soft-deletion retention | Code | 30 days. |
-| Evaluation lease lifetime | Code | 300 seconds. |
+| `collections.tenant_wide_grants_enabled` | Tenants, read through `GET /tenants/{id}/settings` with a signed call and a 60-second cache | On. When off, tenant-wide grants are refused and stop counting. A failed read counts as off (cached 5 seconds). |
+| `collections.max_per_tenant` | The same call (`featureFlags.collectionsMaxPerTenant`) | 100,000. A create past it is refused with `QUOTA_EXCEEDED` (409). A failed read keeps the default. |
+| `COLLECTIONS_TABLE_NAME` | Every function | The table name. |
+| `OPENSEARCH_ENDPOINT`, `OPENSEARCH_REGION` | Functions with a search role | The cluster. |
+| `OPENSEARCH_COLLECTION_INDEX`, `OPENSEARCH_COLLECTION_ITEMS_INDEX` | Functions with a search role | `collections-v2-0001` and `collection-items-0001`. |
+| `PLATFORM_API_BASE_URL` | The API and purge functions | The base URL for signed calls to other services, including the Tenants settings read. |
+| `DISPLAY_BUCKET` | The API, purge and erasure functions | The bucket for cover uploads. |
+| `COLLECTIONS_PURGE_SCHEDULE_GROUP`, `COLLECTIONS_PURGE_QUEUE_ARN`, `COLLECTIONS_PURGE_DELIVERY_ROLE_ARN` | The API and purge functions | The purge schedule group, its target queue and the role Scheduler uses. |
+| `COLLECTIONS_SAVED_MATCH_QUEUE_URL` | The API function | The queue that carries rule jobs. |
 
-The stack deploys no per-tenant configuration. The service reads no runtime configuration keys.
+The service has no other runtime configuration keys. The retention window of 30 days, the queue
+alarm threshold and the path rewrite lag alarm are constants in
+`infra/constants/_services/collections.py`.
 
 ## Dependencies
 
-| Dependency | Use |
+| Service or resource | Used for |
 |---|---|
-| DynamoDB `collections` table | All records. |
-| OpenSearch `collections-0001` | Listing, filtering and sorting of collections. |
-| OpenSearch asset index (Search domain) | Rule matching, through the shared `content_indexes` helper. |
-| Users and Teams APIs | The directory read behind `GET` `/collections/shareable-principals`, signed with SigV4 as the service's own identity. |
-| Display bucket | Cover art objects. |
-| Event bus | Domain events, realtime messages, and the events the workers consume. |
-| Assets and Connectors | Producers of `AssetMetadataUpdated`, `AssetPermanentlyDeleted` and `ObjectDeleted`. |
-| Custom authorizer | Route permission and the owner and sharing data it reads from the core row. |
-| WebSocket transport | Delivery of the live updates. |
+| DynamoDB, OpenSearch, S3 (Display bucket), EventBridge, EventBridge Scheduler, SQS | Storage, search, covers, events, purge schedules and work queues. |
+| Search | Registers, backfills, previews and deregisters saved matches. Sends hits, misses and backfill completions. |
+| Schema | The compiled schema of a type's block. |
+| Assets | Whether an asset exists, and an asset's media type, through `POST /assets/resolve`. |
+| Entities | Whether an entity exists, through `POST /entities/batch-get` (capability `entities:read`). |
+| Pipelines | Starts the run of an action, on behalf of the caller. |
+| Teams and Users | A caller's team roles, and the people picker. |
+| Tenants | The tenant settings (`GET /tenants/{id}/settings`, capability `tenants.settings:read`) and `TenantDeletionRequested`. |
 
-Callers: the web application, assistants through the Gateway tools `list_collections`,
-`get_collection`, `list_collection_items`, `create_collection`, `add_to_collection` and
-`remove_from_collection`, and the audit domain as an event consumer.
+Callers of Collections: the web application and assistants through the API, and Pipelines, which
+sets covers with its service identity. Consumers of Collections events are Auth, the WebSocket
+transport, Notifications, Audit, Assets, Entities and Pipelines (see `contracts/consumers.json`).
 
 ## Security and tenancy
 
-- **Tenant isolation.** Every key begins with `TENANT#{tenantId}`, and every repository instance
-  is bound to one tenant taken from the request context. Scans add a `tenant_id` filter inside
-  the shared scan helper, not at the call sites. Search queries add a `tenant_id` term to every
-  query.
-- **Cross-tenant work.** Scheduled workers need to cover every tenant. In its scheduled scans, only
-  `infra/sweep.py` reads across tenants. It returns identifiers only, it has no route, and a
-  test in `backend/tests/collections/test_sweep_isolation.py` fails the build if any module under `api/` imports it. The tenant for every
-  later read comes from the row, never from the event.
-- **Access.** The route permission gates the request. The owner and the sharing maps on the core
-  row then decide what a caller can do with one collection. See [sharing and
-  access](sharing.md).
-- **The access list is not exposed.** A collection response omits the sharing maps and carries a
-  share count instead. The table index omits the maps from its projection. The search document
-  replaces them with `sharedWith` and `readable_by`, which only the service's own query reads.
-- **Directory reads.** The shareable-principals route reads users and teams with the service's
-  own identity and returns an id, a display name and, for users, an email. Nothing else.
-- **Cover art.** The API stores only bitmap formats, checks the bytes rather than the declared
-  type, and accepts a base64 body instead of a URL, so the service never fetches a
-  caller-supplied address.
-- **Data handled.** Names, descriptions, tags, free metadata and user and team identifiers.
-  Asset content is not stored.
-- **IAM.** The API, the indexer and the rule evaluator run as the shared `collections` search
-  role. That role can create indexes, read and write `collections-*`, and read the tenants' asset
-  read aliases only. The API role also reads and writes the table, publishes events, reads and
-  writes `tenant/*` objects in the Display bucket, and invokes `GET` `/v1/users` and `GET` `/v1/teams`.
-  The cleanup worker and the purge sweep read and write the table; the purge sweep also tags
-  Display objects.
+- **Isolation.** Every partition key starts with `TENANT#{tenantId}`. Every repository is bound to
+  the tenant of the request, every index query filters on `tenantId` and routes by the tenant id,
+  and a page token from another tenant is refused.
+- **Access.** One pure function decides every request from table rows read with a strongly
+  consistent read. Index data picks candidates and decides nothing. A collection the caller cannot
+  read is not found. Auth keeps a version-stamped copy of the same facts for the authorizer.
+- **Identities.** Calls to other services are signed as `collections-service` with a fixed
+  capability ceiling. A pipeline action runs with the caller's own `pipelines:execute`.
+- **Data handled.** The service stores names, descriptions, metadata that the tenant's block
+  defines, user and team ids, and cover images. It stores no email address. Uploaded covers carry
+  no EXIF or XMP metadata.
+- **A new collection's first seconds.** Auth's copy of the access facts catches up a moment after
+  a create answers (about a second, sometimes a few), so the authorizer would refuse the creator's
+  first reads with 403. It does not: when the projection has no row for the collection, or for
+  one of its ancestors (a parent and child created together), the authorizer (and the WebSocket
+  subscribe check) read each missing row from this table once, consistently (at most 5), and decide with the same rules (see
+  [the fallback](../auth/authorizer.md#collection-access-fallback)). This is the one read of this
+  table by another domain, and it is never cached. The UI still keeps the create response as the
+  collection's data and, for an id this client created in the last 10 seconds, retries a refused
+  read (403 or 404) with a short backoff, showing "Setting up your new collection" instead of an
+  error; that covers a fallback that could not be served.
+- **Encryption.** The table uses the platform's customer-managed key.
+- **IAM.** Each function has its own role. See [architecture](architecture.md#isolation).
 
 ## Limits
 
 | Limit | Value |
 |---|---|
-| Collection or rule or type name length | 255 characters |
-| Description length | 2,000 characters |
-| Nesting depth | 10 levels, root included |
+| Name, description | 255 and 2,000 characters; no control characters (a description may hold line breaks and tabs) and no text-direction override or isolate characters, else `INVALID_CHARACTERS` |
+| Metadata | 64 KiB |
+| Nesting | 100 levels |
+| Grants per collection | 100 |
 | Rules per collection | 20 |
-| Conditions per rule | 20 |
-| Shares per collection (users and teams together) | 100 |
-| Items per bulk add or remove | 100 |
-| Exclusions per collection | 1,000 |
-| Page size on list routes | 1 to 100 (art credits: 1 to 200) |
-| Rule matches read per rule | 10,000 |
-| Soft-deletion retention | 30 days |
-| Cover art image | 2 MiB, 200 to 4,096 pixels per side |
-| Principals returned by the picker | 500 per kind |
+| Items per bulk call | 250 |
+| Items per list page | 200 |
+| Collections per list page | 100 |
+| Collections per tenant | 100,000 by default (`collections.max_per_tenant`, soft: counted from the index) |
+| Items per collection | No cap. A collection above 100,000 items raises the `collections-large-collection` alarm. |
+| Retention before purge | 30 days |
+| Cover image | 2 MiB, 200 to 4,096 pixels per side |
 
-The service enforces no per-tenant collection quota. `QUOTA_EXCEEDED` exists as an error class
-that no code raises.
+The limits of each topic are on its page.
 
 ## Operations
 
-- Every worker has a dead-letter queue with a depth alarm that notifies the platform alarm topic:
-  `collections-indexer`, `collections-cleanup`, `collections-rules` and `collections-purge`.
-- The indexer retries a failed stream batch 3 times, splits it on error and reports partial
-  failures per record. After that it sends the batch to its dead-letter queue.
-- The cleanup rule target, the two rule evaluator targets and the purge schedule target retry 2
-  times before their dead-letter queues.
-- Metrics: `CollectionsIndexed`, `CollectionsDeindexed`, `IndexDocumentFailed`,
-  `CleanupEventsProcessed`, `CleanupMembershipsRemoved`, `CleanupSkippedReversible`,
-  `CleanupMalformedEvent`, `RuleEvaluations`, `RuleAssetsAdded`, `RuleAssetsRemoved`,
-  `RuleEvaluationFailed`, `RuleEvaluationIncomplete`, `RuleEvaluationSkipped`,
-  `RuleEvaluationMissingTenant` and `CollectionsPurged`.
-- When the collections index fails a list query, the API logs `CollectionsListDegraded` with
-  `degraded: true` and lists from the table. The stack defines no alarm on that log field.
-- The `GET` `/collections/health` route probes the table and returns the result.
+- **Alarms.** Every dead-letter queue and every work queue has an alarm. The path rewrite worker
+  alarms when `PathRewriteLagSeconds` stays above 300 seconds.
+- **Quota and size.** A create refused for the tenant quota records `CollectionQuotaExceeded`.
+  A collection that holds more than 100,000 items records `CollectionItemsOverThreshold` (checked
+  after items are added by hand or by a rule, at most once per collection every 10 minutes), which
+  raises the `collections-large-collection` alarm. Both are in the `MediaLake/Collections`
+  namespace. Items per collection are not capped.
+- **Depth.** A move whose descendants would pass the depth limit raises
+  `collections-path-rewrite-depth-limit` (see [hierarchy](hierarchy.md)).
+- **Metrics.** Each worker publishes counts and lags: the indexer's `IndexLagSeconds`, the relay's
+  `RelayLagSeconds` and `PublishFailures`, the saved-match consumer's `RuleDriftCount`, the purge
+  worker's `CollectionsPurged` and `PurgeIncomplete`, and the lifecycle and erasure counts.
+- **Rebuilding an index.** `scripts/reindex-collections.py` rebuilds both indexes from the table.
+- **Runbooks.** See the [operations runbook](../../runbooks/runbook-operations.md).
 
 ## Related
 
-- [Data model](data-model.md)
-- [Items and ordering](membership.md)
-- [Dynamic rules](rules.md)
-- [Sharing and access](sharing.md)
-- [Hierarchy, deletion and recovery](lifecycle.md)
-- [Listing and search](listing.md)
-- [Cover art](cover-art.md)
-- [Collection types](types.md)
-- [Events](events.md)
 - [Architecture](architecture.md)
 - [API](api.md)
-- [Assets](../assets/overview.md)
-- [Search](../search/overview.md)
-- [Domain layering](../../concepts/domain-layering.md)
-- [API runtime](../../concepts/api-runtime.md)
+- [Events](events.md)
+- [Data model](data-model.md)
+- [Hierarchy](hierarchy.md)
+- [Items and ordering](membership.md)
+- [Rules](rules.md)
+- [Sharing and access](sharing.md)
+- [Lifecycle](lifecycle.md)
+- [Listing and favorites](listing.md)
+- [Types](types.md)
+- [Actions](actions.md)
+- [Cover art](cover-art.md)

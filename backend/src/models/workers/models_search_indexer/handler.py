@@ -89,7 +89,7 @@ def _derive_capabilities(
         caps.append("embed")
     if any(m in _AUDIO_MODALITIES for m in inp) and "text" in out:
         caps.append("transcribe")
-    for cap in ("media-embedding", "decide", "vision", "segment"):
+    for cap in ("media-embedding", "decide", "vision", "segment", "upscale"):
         if cap in declared:
             caps.append(cap)
     if not analyses_audio and (not caps or ("text" in out and "text" in inp)):
@@ -103,6 +103,8 @@ _DECLARED = {
     "decision": "decide",
     "vision": "vision",
     "segmentation": "segment",
+    # A SeedVR2 row declares `upscale`; without it the Upscale pickers found no model.
+    "upscale": "upscale",
 }
 
 

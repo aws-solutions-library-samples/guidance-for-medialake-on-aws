@@ -51,17 +51,24 @@ export interface TreeNodeEntity {
   version: number;
   /** Denormalised for display only. */
   assetCount: number;
+  /** Direct sub-collections, items under the whole subtree and when the counts were taken. */
+  subCollectionCount?: number;
+  subtreeItemCount?: number;
+  countsAsOf?: string | null;
   /**
    * Display-only signals, denormalised from the collection.
    *
-   * They exist so a row can be identified by something other than its name. A tree
-   * of identical folder glyphs carries no information at all — the accent colour is
-   * what makes a long list scannable, and shared/rule-populated are the two states
-   * that change how a collection behaves.
+   * Shared is the state that changes how a collection behaves, so a row shows it.
    */
-  color?: string;
   isShared?: boolean;
-  isSmart?: boolean;
+  /** `deleted` marks a deleted root; its descendants are deleted with it (see projection). */
+  status?: 'active' | 'deleted';
+  /** The collection has no owner and needs an admin to reassign it. */
+  isOrphaned?: boolean;
+  /** Owner, owning-team admin or tenant admin. Governs delete and recover. */
+  canDelete?: boolean;
+  /** Collections beneath this one at any depth, for the delete explanation. */
+  descendantCount?: number;
 }
 
 export interface TreeState {
@@ -72,6 +79,10 @@ export interface TreeState {
   selected: Set<NodeId>;
   /** Nodes whose optimistic position has not yet been confirmed by the server. */
   pending: Set<NodeId>;
+  /** An in-place create row is open under this parent (`null` = the top level). */
+  creating: { parentId: NodeId | null } | null;
+  /** Show deleted collections (muted, with Recover) instead of hiding them. */
+  showDeleted: boolean;
 }
 
 export interface TreeActions {
@@ -96,6 +107,22 @@ export interface TreeActions {
   toggleExpanded: (id: NodeId) => void;
   setSelected: (ids: Iterable<NodeId>) => void;
   setPending: (id: NodeId, pending: boolean) => void;
+  /** Open the in-place create row under `parentId`, expanding it. */
+  startCreate: (parentId: NodeId | null) => void;
+  cancelCreate: () => void;
+  setShowDeleted: (show: boolean) => void;
+  /** Add one new node under its parent without a refetch (a create reply). */
+  insertChild: (node: TreeNodeEntity) => void;
+  /**
+   * Replace one level with a refetch of it. Rows the server no longer returns are dropped;
+   * a row still there keeps its own children, expansion and paging state, so a refresh
+   * never collapses a branch the user opened.
+   */
+  reconcileLevel: (
+    parentId: NodeId | null,
+    nodes: TreeNodeEntity[],
+    opts: { cursor: string | null }
+  ) => void;
   reset: () => void;
 }
 
@@ -106,6 +133,8 @@ const EMPTY: TreeState = {
   expanded: new Set(),
   selected: new Set(),
   pending: new Set(),
+  creating: null,
+  showDeleted: false,
 };
 
 /** Child list for a parent, or the root list when `parentId` is null. */
@@ -265,5 +294,77 @@ export const useTreeStore = create<TreeState & TreeActions>((set, get) => ({
       return { pending: next };
     }),
 
-  reset: () => set({ ...EMPTY, expanded: new Set(), selected: new Set(), pending: new Set() }),
+  startCreate: (parentId) =>
+    set((s) => {
+      const expanded = new Set(s.expanded);
+      if (parentId) expanded.add(parentId);
+      return { creating: { parentId }, expanded };
+    }),
+
+  cancelCreate: () => set({ creating: null }),
+
+  setShowDeleted: (show) => set({ showDeleted: show }),
+
+  insertChild: (node) =>
+    set((s) => {
+      const entities = { ...s.entities, [node.id]: node };
+      let roots = s.roots;
+      if (node.parentId === null) {
+        roots = s.roots.includes(node.id) ? s.roots : [...s.roots, node.id];
+      } else {
+        const parent = entities[node.parentId];
+        if (parent && !parent.childIds.includes(node.id)) {
+          entities[node.parentId] = {
+            ...parent,
+            childIds: [...parent.childIds, node.id],
+            // A parent that was a leaf now has a child to show.
+            childrenLoaded: parent.childrenLoaded || parent.childIds.length === 0,
+          };
+        }
+      }
+      return { entities, roots, creating: null };
+    }),
+
+  reconcileLevel: (parentId, nodes, { cursor }) =>
+    set((s) => {
+      const entities = { ...s.entities };
+      for (const n of nodes) {
+        const previous = entities[n.id];
+        // A refetch carries the server's facts; the local tree position stays.
+        entities[n.id] = previous
+          ? {
+              ...previous,
+              ...n,
+              childIds: previous.childIds,
+              childrenLoaded: previous.childrenLoaded,
+              childCursor: previous.childCursor,
+              hasMoreChildren: previous.hasMoreChildren,
+              childrenLoading: previous.childrenLoading,
+            }
+          : n;
+      }
+      const next = nodes.map((n) => n.id);
+      const keep = new Set(next);
+      const current = parentId === null ? s.roots : (entities[parentId]?.childIds ?? []);
+      for (const id of current) if (!keep.has(id)) delete entities[id];
+      if (parentId === null) return { entities, roots: next, rootsLoaded: true };
+      const parent = entities[parentId];
+      if (!parent) return { entities };
+      entities[parentId] = {
+        ...parent,
+        childIds: next,
+        childrenLoaded: true,
+        hasMoreChildren: cursor !== null,
+        childCursor: cursor,
+      };
+      return { entities };
+    }),
+
+  reset: () =>
+    set({
+      ...EMPTY,
+      expanded: new Set(),
+      selected: new Set(),
+      pending: new Set(),
+    }),
 }));

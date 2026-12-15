@@ -83,11 +83,10 @@ def template(request) -> dict[str, Any]:
     code = None
     if request.param == "with-code":
         code = FoundationCode(
-            bucket=f"{PREFIX}-{ENV}-connector-artifacts-{INPUTS.location_account}-"
-            f"{INPUTS.location_region}",
-            agent_key="modelctl/location-code/agent/" + "a" * 64 + ".zip",
-            gateway_key="modelctl/location-code/gateway/" + "b" * 64 + ".zip",
-            runtime_key="modelctl/location-code/runtime/" + "c" * 64 + ".zip",
+            bucket=f"{PREFIX}-{ENV}-artifacts-{INPUTS.location_account}-{INPUTS.location_region}",
+            agent_key="layers/modelctl/location-code/agent/" + "a" * 64 + ".zip",
+            gateway_key="layers/modelctl/location-code/gateway/" + "b" * 64 + ".zip",
+            runtime_key="layers/modelctl/location-code/runtime/" + "c" * 64 + ".zip",
         )
     inputs = INPUTS.__class__(**{**INPUTS.__dict__, "code": code})
     return build_foundation_template(inputs)
@@ -238,9 +237,9 @@ def test_the_deployer_reads_only_location_code_from_the_satellite_artifact_bucke
 
     policy = deployer_policy(PREFIX, ENV, ACCT)
     (code,) = [s for s in policy["Statement"] if s.get("Sid") == "FunctionCode"]
-    bucket = f"{PREFIX}-{ENV}-connector-artifacts-{ACCT}-eu-central-1"
+    bucket = f"{PREFIX}-{ENV}-artifacts-{ACCT}-eu-central-1"
     assert fnmatchcase(
-        f"arn:aws:s3:::{bucket}/modelctl/location-code/agent/x.zip", code["Resource"]
+        f"arn:aws:s3:::{bucket}/layers/modelctl/location-code/agent/x.zip", code["Resource"]
     )
     for other in ("layers/shared-utilities/latest.zip", "connectors/c.zip", "nodes/n.zip"):
         assert not fnmatchcase(f"arn:aws:s3:::{bucket}/{other}", code["Resource"])

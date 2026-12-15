@@ -22,13 +22,10 @@ import {
 } from '../types';
 
 describe('identity vocabularies', () => {
-  it('declares the four kinds', () => {
-    expect([...IDENTITY_KINDS]).toEqual([
-      'unknown_recurring_identity',
-      'human_person',
-      'fictional_character',
-      'animated_character',
-    ]);
+  it('declares the two real-world kinds', () => {
+    // A character is the `character` entity type now,
+    // linked to whoever plays it by `depicts` — not a kind of person.
+    expect([...IDENTITY_KINDS]).toEqual(['unknown_recurring_identity', 'human_person']);
   });
 
   it('declares the lifecycle states in progression order', () => {

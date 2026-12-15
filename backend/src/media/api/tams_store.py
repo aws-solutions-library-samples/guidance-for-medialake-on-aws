@@ -110,6 +110,9 @@ STORE_RETRY = RetryPolicy(
     max_delay_seconds=0.5,
     min_remaining_ms_for_retry=int((STORE_ATTEMPT_SECONDS + 0.5) * 1000),
 )
+#: Store 4xx answers that say nothing of the caller's request: refused credentials (401, 403)
+#: and "busy, retry" (408, 429) stay a 503 with ``Retry-After``; 404 is answered above.
+_NOT_THE_CALLERS = frozenset({401, 403, 404, 408, 429})
 #: How long a build's 503 is answered again without retrying it (its ``Retry-After``).
 FAILURE_TTL_SECONDS = float(source_reads.RETRY_AFTER_SECONDS)
 
@@ -491,6 +494,13 @@ def get_for_integration(
         if status == 404:
             raise UpstreamError(
                 source_reads.RouteError(404, "REPRESENTATION_UNAVAILABLE", "No such flow")
+            ) from None
+        if isinstance(status, int) and 400 <= status < 500 and status not in _NOT_THE_CALLERS:
+            # The store judged this request malformed (400, 422, ...): the caller's, not an outage.
+            raise UpstreamError(
+                source_reads.RouteError(
+                    400, "PLAYBACK_REQUEST_INVALID", f"The store rejected the request ({status})"
+                )
             ) from None
         if status == 401:
             _clients.put(key[:2], None)

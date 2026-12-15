@@ -28,6 +28,7 @@ import handler as handler_module
 import pytest
 from handler import (
     FALSE_SIDE_REASONS,
+    LANE_TIME_OF_DAY,
     SIMILARITY_PROTECTED_REASONS,
     WEAK_BOUNDARY_REASONS,
     AssembleScenesError,
@@ -52,10 +53,13 @@ from node_middleware import NodeContext, NodeInput
 FPS = 30000 / 1001
 BUCKET = "bucket-1"
 
+#: tests/ -> 1.0.0 -> assemble-scenes -> nodes -> extensions -> repo root.
+_REPO_ROOT = Path(__file__).resolve().parents[5]
+
 #: The assembler this node is ported from, and the real shot lane it was settled against.
 #: Both live in `scenepipeline/`, which is a working copy of the microservices rather than
 #: a dependency — so the parity tests skip rather than fail when it is absent.
-#: tests/ -> 1.1.0 -> assemble-scenes -> nodes -> extensions -> repo root.
+#: tests/ -> 1.0.0 -> assemble-scenes -> nodes -> extensions -> repo root.
 _SME = Path(__file__).resolve().parents[5] / "scenepipeline" / "shot-metadata-enrichment-on-aws"
 _SOURCE = _SME / "lib" / "scene_assembly.py"
 _FIXTURE = _SME / "test" / "fixtures" / "meridian_shots.json"
@@ -115,7 +119,7 @@ def _ctx(config: dict[str, Any], s3: FakeS3) -> Any:
         tenant_id="t-1",
         node_id="assemble-scenes",
         instance_id="inst-1",
-        version="1.1.0",
+        version="1.0.0",
         config=config,
         s3=s3,
         logger=logging.getLogger("test"),
@@ -811,8 +815,8 @@ class TestAggregation:
 
     def test_a_weak_boundary_with_the_same_setting_is_absorbed(self) -> None:
         """1.3.0, and this is the measured case. The tail of a real 719 s programme
-        produced five consecutive one-shot "scenes" of three seconds each — distributor,
-        studio, camera, lab and audio-format end cards — every one of them
+        produced five consecutive one-shot "scenes" of three seconds each — Netflix,
+        Sony, Red, Fotokem and Dolby end cards — every one of them
         `boundary_reason: subject_change` with `setting: title_card` throughout. The
         model was not wrong that each card is a different subject; it answered at the
         wrong grain, and a logo swap is a shot distinction.
@@ -1271,6 +1275,35 @@ class TestLaneRows:
         nothing satisfies. Writing it fails the whole batch wherever the namespace is
         pinned, and the batch failure names the field, not this decision."""
         assert "mood" not in self._rows()[0]["payload"]
+
+    @pytest.mark.parametrize(
+        ("voted", "written"),
+        [("day", "DAY"), ("night", "NIGHT"), ("dawn", "DAWN"), ("dusk", "DUSK")],
+    )
+    def test_time_of_day_is_written_in_the_lane_vocabulary(self, voted, written) -> None:
+        """1.2.1. `scene-segment-schema` 1.1.0 declares `timeOfDay` as the catalog's closed
+        screenplay enum, and an enum is compared exactly: the prompt's `day` fails the whole
+        batch wherever the namespace is pinned at 1.1.0 or later."""
+        assert self._rows({"time_of_day": voted})[0]["payload"]["timeOfDay"] == written
+
+    @pytest.mark.parametrize("voted", ["golden_hour", "indeterminate", "", None])
+    def test_a_time_of_day_the_lane_cannot_hold_is_omitted(self, voted) -> None:
+        """No equivalent in the lane's enum, so omitted the way a vote with no answer is.
+        Golden hour is either end of the day; choosing one would be a guess."""
+        assert "timeOfDay" not in self._rows({"time_of_day": voted})[0]["payload"]
+
+    def test_every_time_of_day_written_is_one_the_catalog_admits(self) -> None:
+        """The vocabulary is the PLATFORM's, so it is read from the platform: the lane's
+        `timeOfDay` is catalog field `timeOfDay`, and a value outside its enum fails the
+        batch. Read from the catalog manifest rather than copied, so a catalog change that drops a
+        value fails here instead of in a deployment."""
+        fields = _REPO_ROOT / "backend" / "src" / "schema" / "domain" / "catalog" / "fields.json"
+        allowed = next(
+            record["allowed_values"]
+            for record in json.loads(fields.read_text(encoding="utf-8"))["fields"]
+            if record["name"] == "timeOfDay"
+        )
+        assert set(LANE_TIME_OF_DAY.values()) <= set(allowed)
 
     def test_times_stay_on_the_shot_lane_timebase(self) -> None:
         """Frames over the source rate, so a scene lines up with its own first shot in
@@ -1934,7 +1967,7 @@ class TestWhichRouteWins:
 
 
 # ---------------------------------------------------------------------------
-# A face on a screen is not a participant (1.1.3)
+# A face on a screen is not a participant
 # ---------------------------------------------------------------------------
 
 
@@ -2023,7 +2056,7 @@ class TestScreenExclusion:
 
 
 # ---------------------------------------------------------------------------
-# The widened false side (1.7.0)
+# The widened false side
 # ---------------------------------------------------------------------------
 #
 # `shot-window-enrichment-prompt` 1.3.0 replaces one generic `continues_previous` with
@@ -2106,7 +2139,7 @@ class TestTheWidenedFalseSide:
 
 
 # ---------------------------------------------------------------------------
-# The transcript reason (1.8.0)
+# The transcript reason
 # ---------------------------------------------------------------------------
 #
 # `shot-window-enrichment-prompt` 1.4.0 hands the model the speech heard over the window

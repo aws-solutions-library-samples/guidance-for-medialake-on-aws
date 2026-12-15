@@ -7,7 +7,7 @@ The share dialog needs a list of people and teams to pick from. The obvious
 implementation is for the browser to call ``GET /users`` and ``GET /teams``
 directly, and that is wrong: those routes require the tenant-wide ``users:list``
 and ``teams:list`` capabilities, which are **administrative**. Sharing a
-collection requires ``collections.members:add``. The two are unrelated, so a
+collection requires ``collections.grants:add``. The two are unrelated, so a
 perfectly authorised collection owner who is not a user administrator gets a 403
 and an empty picker — able to share, unable to see anyone to share with.
 
@@ -35,28 +35,16 @@ collection screen working, not 500 the page.
 
 from __future__ import annotations
 
-import json
-import os
-import urllib.error
-import urllib.request
 from typing import Any
 from urllib.parse import quote
 
 from aws_lambda_powertools import Logger
+from infra.signed_call import SOURCE_SERVICE as _SOURCE_SERVICE  # noqa: F401
+from infra.signed_call import signed_get as _signed_get
 
 from shared_utilities.service_urls import ServicePaths, base_url_configured, service_url
 
 logger = Logger(child=True)
-
-#: Identifies this service to the authorizer's IAM strategy, which normalises it
-#: to ``collections-service`` and looks up that identity's ``allowedActions``.
-#: REQUEST authorizers do not receive the caller's IAM userArn, so without this
-#: header the signed call cannot be attributed and fails closed.
-_SOURCE_SERVICE = "CollectionsService"
-
-#: Directory reads are a picker convenience. A slow identity service must not
-#: hold the share dialog open.
-_TIMEOUT_SECONDS = 5
 
 #: Cap on principals returned per kind. A picker with typeahead does not need the
 #: whole tenant, and an unbounded response would be paid for on every collection
@@ -76,48 +64,9 @@ _TEAMS_PAGE_SIZE = 100
 
 #: Bound on internal round-trips per kind. This endpoint is fetched eagerly on every
 #: collection open, so an unbounded follow-the-cursor loop would turn one navigation
-#: into an unpredictable number of sequential service calls.
-_MAX_PAGES = 4
-
-
-def _signed_get(url: str, tenant_id: str) -> dict[str, Any] | None:
-    """Perform a SigV4-signed internal GET, or return None on any failure."""
-    from botocore.awsrequest import AWSRequest
-    from botocore.session import Session as BotocoreSession
-
-    from shared_utilities.service_signing import sign_platform_request
-
-    headers = {
-        "Content-Type": "application/json",
-        "X-Tenant-ID": tenant_id,
-        "X-Source-Service": _SOURCE_SERVICE,
-    }
-
-    try:
-        aws_request = AWSRequest(method="GET", url=url, headers=headers)
-        raw_credentials = BotocoreSession().get_credentials()
-        if raw_credentials is None:
-            logger.error("No AWS credentials available for SigV4 signing")
-            return None
-        sign_platform_request(
-            aws_request,
-            credentials=raw_credentials.get_frozen_credentials(),
-            region=os.environ.get("AWS_REGION", "us-east-1"),
-        )
-
-        request = urllib.request.Request(  # noqa: S310  # nosec B310
-            url,
-            headers=dict(aws_request.headers),
-            method="GET",
-        )
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310  # nosec B310
-            return json.loads(response.read().decode())
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
-        # Includes HTTPError (a URLError subclass): a 403 here means this service's
-        # registry identity lacks the capability, which is a deployment problem, not
-        # a caller problem — so it must not surface as the caller's failure.
-        logger.warning("Internal directory read failed", extra={"url": url, "error": str(exc)})
-        return None
+#: into an unpredictable number of sequential service calls. Nine pages of 60 cover the
+#: 500-per-kind cap of the users route.
+_MAX_PAGES = 9
 
 
 def _next_cursor(payload: dict[str, Any] | None) -> str | None:
@@ -263,3 +212,50 @@ def list_shareable_teams(tenant_id: str) -> tuple[list[dict[str, str]], bool]:
             }
         )
     return teams, truncated
+
+
+def _contains(
+    service_path: str, tenant_id: str, page_size: int, id_keys: tuple[str, ...], wanted: str
+) -> bool | None:
+    """Whether the tenant's directory lists ``wanted``; ``None`` when that cannot be told.
+
+    Walks the same pages as the picker and stops at the first match. The answer is ``None``
+    when a call failed or when the walk ended with rows left over (a tenant larger than the
+    picker covers): "not found" is only reported for a complete listing.
+    """
+    cursor: str | None = None
+    for _ in range(_MAX_PAGES):
+        query = f"?pageSize={page_size}"
+        if cursor:
+            encoded = quote(cursor, safe="")
+            query += f"&cursor={encoded}&nextToken={encoded}"
+        payload = _signed_get(f"{service_url(service_path)}{query}", tenant_id)
+        if payload is None:
+            return None
+        for item in _items(payload):
+            if isinstance(item, dict) and any(str(item.get(k) or "") == wanted for k in id_keys):
+                return True
+        cursor = _next_cursor(payload)
+        if not cursor:
+            return False
+    return None
+
+
+class SignedPrincipalDirectory:
+    """The :class:`domain.ports.PrincipalDirectory` backed by the Users and Teams services."""
+
+    def users(self, tenant_id: str) -> tuple[list[dict[str, str]], bool]:
+        return list_shareable_users(tenant_id)
+
+    def teams(self, tenant_id: str) -> tuple[list[dict[str, str]], bool]:
+        return list_shareable_teams(tenant_id)
+
+    def has_user(self, tenant_id: str, user_id: str) -> bool | None:
+        if not base_url_configured():
+            return None
+        return _contains(ServicePaths.USERS, tenant_id, _USERS_PAGE_SIZE, ("userId", "id"), user_id)
+
+    def has_team(self, tenant_id: str, team_id: str) -> bool | None:
+        if not base_url_configured():
+            return None
+        return _contains(ServicePaths.TEAMS, tenant_id, _TEAMS_PAGE_SIZE, ("teamId", "id"), team_id)

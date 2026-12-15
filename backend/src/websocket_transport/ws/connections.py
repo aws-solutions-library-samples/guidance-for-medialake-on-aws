@@ -50,9 +50,19 @@ class ConnectionRepository:
             self._table = boto3.resource("dynamodb").Table(name)
 
     def store_connection(
-        self, connection_id: str, user_id: str, tenant_id: str, ttl_hours: int | None = None
+        self,
+        connection_id: str,
+        user_id: str,
+        tenant_id: str,
+        ttl_hours: int | None = None,
+        teams: str = "",
     ) -> None:
-        """Store a new connection + its user reverse-map row."""
+        """Store a new connection + its user reverse-map row.
+
+        ``teams`` is the verified ``custom:teams`` claim (comma-separated team ids) the
+        connection was opened with. It is kept on the metadata row so a later access change
+        can re-evaluate this connection's subscriptions without a token.
+        """
         ttl_hours = ttl_hours or DEFAULT_CONNECTION_TTL_HOURS
         now = _now_iso()
         ttl = int((datetime.now(UTC) + timedelta(hours=ttl_hours)).timestamp())
@@ -64,6 +74,7 @@ class ConnectionRepository:
                 "SK": conn_sk,
                 "user_id": user_id,
                 "tenant_id": tenant_id,
+                **({"teams": teams} if teams else {}),
                 "connected_at": now,
                 "last_heartbeat": now,
                 "ttl": ttl,
@@ -80,6 +91,11 @@ class ConnectionRepository:
                 "ttl": ttl,
             }
         )
+
+    def get_connection(self, connection_id: str) -> dict[str, Any] | None:
+        """The connection's metadata row, or ``None`` when it is gone."""
+        pk, sk = connection_keys(connection_id)
+        return self._table.get_item(Key={"PK": pk, "SK": sk}).get("Item")
 
     def remove_connection(self, connection_id: str) -> None:
         """Remove a connection + its user reverse-map row."""

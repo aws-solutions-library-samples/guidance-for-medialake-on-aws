@@ -295,7 +295,7 @@ class AgentsFabricWorkers(Construct):
         return [self._props.agents_table.table_arn]
 
     def _runs_prefix_statements(self, fn: lambda_.IFunction, *, sid: str) -> None:
-        """List and delete under the run store's ``runs/*`` only."""
+        """List and delete under the run store's ``agent-runs/*`` only."""
         if not self._props.run_store_bucket_arn:
             return
         bucket = self._props.run_store_bucket_arn
@@ -304,14 +304,14 @@ class AgentsFabricWorkers(Construct):
                 sid=f"{sid}List",
                 actions=["s3:ListBucket"],
                 resources=[bucket],
-                conditions={"StringLike": {"s3:prefix": ["runs/*"]}},
+                conditions={"StringLike": {"s3:prefix": ["agent-runs/*"]}},
             )
         )
         fn.add_to_role_policy(
             iam.PolicyStatement(
                 sid=f"{sid}Delete",
                 actions=["s3:DeleteObject"],
-                resources=[f"{bucket}/runs/*"],
+                resources=[f"{bucket}/agent-runs/*"],
             )
         )
 

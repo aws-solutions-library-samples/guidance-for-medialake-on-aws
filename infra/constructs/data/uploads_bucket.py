@@ -1,36 +1,36 @@
-"""Uploads S3 bucket — managed intake for direct uploads and saved media.
+"""Uploads S3 bucket: the one managed intake bucket.
 
-The **Uploads** bucket, which the doc records as *"not built as a separate bucket — intake still
-presigns into the shared ``media-assets`` bucket"*. This is that bucket.
+**Holds** objects on their way into the catalog and the originals they become,
+keyed tenant-first under a root that names who owns the result:
 
-**Holds** objects on their way into the catalog, keyed tenant-first under a root
-that names who owns the result:
-
-* ``shared/{tenantId}/…`` — tenant-owned, e.g. media saved out of a generative
+* ``user/{tenantId}/{userId}/…``: a person's own. Browser uploads from the UI land here.
+* ``shared/{tenantId}/…``: tenant-owned, e.g. media saved out of a generative
   workflow into the shared library. The saver is recorded as attribution.
-* ``user/{tenantId}/{userId}/…`` — a person's own.
+* ``scratch/{tenantId}/{userId}/…``: agent drag-and-drop and quick-analyze files.
+  They never become assets and expire after one day.
 
-**Why a separate bucket rather than more prefixes in ``media-assets``:** a landed
-object arrives pre-registration, which needs versioning on — an in-flight overwrite
-must not destroy the only copy of bytes nobody has catalogued — and that does not
-belong on a bucket holding registered originals. The design asks for exactly that split.
+**It holds registered originals permanently.** A connector watches this bucket
+(except ``scratch/``), so the object it registers IS the asset's original ("source
+original stays in its connector"). There is therefore no expiry on ``shared/`` or
+``user/`` current objects, only on superseded versions and on ``scratch/``. A bucket
+that took 30-day expiry on everything would have emptied every asset registered here.
 
-**It holds registered originals permanently.** Because a connector watches this
-bucket, the object it registers IS the asset's original ("source original stays in
-its connector"). There is therefore no expiry on current objects, only on
-superseded versions — see the lifecycle rules, which used to expire everything at
-30 days and would have emptied every asset registered here.
+**Versioned** because an object arrives pre-registration: an in-flight overwrite
+must not destroy the only copy of bytes nobody has catalogued yet.
+
+**Registered exactly once.** Uploads (the API) presigns and tags but never calls the
+registration core. The connector worker registers the landed object from its S3 event
+and raises ``ObjectIngested``, which is what the shipped pipeline templates trigger on.
+Registering directly as well would double-register, and registering only directly
+would produce an asset no pipeline ever processes.
+
+**CORS** is written by ``UserInterfaceStack`` (``IntakeBucketCors``), not here: the
+rule names the app's own origins, which do not exist until the distribution does, and
+two writers would fight on every deploy. Presigned signatures are the access control.
 
 **Not served by CloudFront.** Delivery reads a *representation*, which lives in a
 connector or the Derived bucket. Attaching an OAC here would create a second read
 path to unregistered bytes.
-
-**Ingest path.** A same-account connector watches this bucket, so a landed object
-raises ``ObjectIngested`` and the default pipelines run unchanged. That is the
-reason it is a connector destination rather than a direct registration target:
-the registration core emits ``AssetCreated``, and the shipped pipeline templates
-trigger on ``ObjectIngested`` from ``media-lake.connectors`` — registering
-directly would produce an asset no pipeline ever processes.
 
 """
 
@@ -82,6 +82,11 @@ class UploadsBucket(Construct):
     #: Root prefix for user-owned intake.
     USER_PREFIX = "user/"
 
+    #: Root prefix for ephemeral files that never become assets. The managed intake
+    #: connector excludes it (``managed_intake.SCRATCH_EXCLUDE``) and Uploads writes it
+    #: from ``SCRATCH_KEY_PREFIX``; the three must agree.
+    SCRATCH_PREFIX = "scratch/"
+
     def __init__(
         self,
         scope: Construct,
@@ -114,11 +119,6 @@ class UploadsBucket(Construct):
             versioned=True,
             removal_policy=props.removal_policy,
             auto_delete_objects=props.removal_policy == RemovalPolicy.DESTROY,
-            # No CORS declared here on purpose. The browser-upload rule must name the
-            # app's origin (no ``*``), which does not exist until the UI stack
-            # creates the distribution; UserInterfaceStack writes it through the
-            # ``IntakeBucketCors`` custom resource. Declaring one here as well
-            # would make the two writers fight on every deploy.
             lifecycle_rules=[
                 s3.LifecycleRule(
                     id="AbortIncompleteMultipartUploads",
@@ -146,6 +146,26 @@ class UploadsBucket(Construct):
                 # could abandon in between. With a connector watching the whole bucket
                 # the only abandonable thing is an INCOMPLETE upload, which the rule
                 # above already aborts after a day.
+                # Scratch is never an asset, so it expires: current objects and the
+                # versions an expiry leaves behind (the bucket is versioned, so an
+                # expiry writes a delete marker and keeps the bytes as a noncurrent
+                # version). The shorter of two rules applies, so this 1-day
+                # noncurrent expiry wins over the 7-day bucket-wide one below.
+                s3.LifecycleRule(
+                    id="ExpireScratchUploads",
+                    enabled=True,
+                    prefix=self.SCRATCH_PREFIX,
+                    expiration=Duration.days(1),
+                    noncurrent_version_expiration=Duration.days(1),
+                ),
+                # Separate rule: S3 refuses an expired-delete-marker cleanup in the
+                # same rule as a Days expiration.
+                s3.LifecycleRule(
+                    id="CleanScratchDeleteMarkers",
+                    enabled=True,
+                    prefix=self.SCRATCH_PREFIX,
+                    expired_object_delete_marker=True,
+                ),
                 s3.LifecycleRule(
                     id="ExpireNoncurrentIntakeVersions",
                     enabled=True,

@@ -52,6 +52,8 @@ from routes import (  # noqa: E402, F401
     graph_search,
     list_profiles,
     providers,
+    rule_fields,
+    saved_matches,
 )
 
 

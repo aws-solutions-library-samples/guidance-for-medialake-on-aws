@@ -136,26 +136,23 @@ class EventTypes:
     # names; re-adding one would mean re-adding a second write path.
 
     # --- Collection events ---
+    # One per contracts/events/collection-*.schema.json, all published by the Collections
+    # relay. The old service's family (CollectionItemsRemoved, CollectionOwnershipTransferred,
+    # CollectionShared, ShareRevoked, CollectionFavorited, CollectionUnfavorited,
+    # DynamicRuleEvaluated, CollectionType*) has no producer and no constant.
     COLLECTION_CREATED: str = "CollectionCreated"
     COLLECTION_UPDATED: str = "CollectionUpdated"
+    COLLECTION_MOVED: str = "CollectionMoved"
     COLLECTION_DELETED: str = "CollectionDeleted"
     COLLECTION_RECOVERED: str = "CollectionRecovered"
-    COLLECTION_MOVED: str = "CollectionMoved"
-    COLLECTION_OWNERSHIP_TRANSFERRED: str = "CollectionOwnershipTransferred"
+    COLLECTION_PURGED: str = "CollectionPurged"
+    COLLECTION_ACCESS_CHANGED: str = "CollectionAccessChanged"
+    COLLECTION_GRANTED: str = "CollectionGranted"
+    COLLECTION_GRANT_REVOKED: str = "CollectionGrantRevoked"
+    COLLECTION_OWNER_CHANGED: str = "CollectionOwnerChanged"
     COLLECTION_ITEM_ADDED: str = "CollectionItemAdded"
-    COLLECTION_ITEMS_REMOVED: str = "CollectionItemsRemoved"
-    # Sharing = the CollectionMember sub-resource (a user OR team, with a
-    # permission level), persisted as the shared_with_users/shared_with_teams
-    # maps the custom authorizer resolves. "Members" are surfaced as "users" in
-    # the UI; there is no separate /shares resource.
-    COLLECTION_SHARED: str = "CollectionShared"
-    COLLECTION_SHARE_REVOKED: str = "ShareRevoked"
-    COLLECTION_FAVORITED: str = "CollectionFavorited"
-    COLLECTION_UNFAVORITED: str = "CollectionUnfavorited"
-    DYNAMIC_RULE_EVALUATED: str = "DynamicRuleEvaluated"
-    COLLECTION_TYPE_CREATED: str = "CollectionTypeCreated"
-    COLLECTION_TYPE_UPDATED: str = "CollectionTypeUpdated"
-    COLLECTION_TYPE_DELETED: str = "CollectionTypeDeleted"
+    COLLECTION_ITEM_REMOVED: str = "CollectionItemRemoved"
+    COLLECTION_RULE_STATE_CHANGED: str = "CollectionRuleStateChanged"
 
     # --- Connector events ---
     CONNECTOR_CREATED: str = "ConnectorCreated"
@@ -221,14 +218,13 @@ class EventTypes:
     PATH_REMOVAL_REQUESTED: str = "PathRemovalRequested"
 
     # --- Metadata-versioning events (scope-owner family) ---
-    # Emitted by the scope owner (Asset / Entity / Collections), never the
+    # Emitted by the scope owner (Asset / Entity), never the
     # pipeline. Carry identifiers, namespace, version pointers, and scope+grain
     # — never metadata values. ``MetadataAliasUpdated`` is the canonical
     # alias-move name (the legacy ``MetaVersionAliasUpdated`` was deleted, no
     # dual-accept).
     ASSET_METADATA_UPDATED: str = "AssetMetadataUpdated"
     ENTITY_METADATA_UPDATED: str = "EntityMetadataUpdated"
-    COLLECTION_METADATA_UPDATED: str = "CollectionMetadataUpdated"
     METADATA_ALIAS_UPDATED: str = "MetadataAliasUpdated"
     # Erasure redaction of a segment lane. Identifiers, the
     # field NAME and the erasure id — never the redacted value, which is the id of
@@ -290,6 +286,19 @@ class EventTypes:
     # (source ``media-lake.indexes``); Search derives its bindings from it and the tenants
     # service counts it toward activation.
     CONTENT_INDEX_RECONCILED: str = "ContentIndexReconciled"
+    # Emitted by Assets and Entities (sources ``EventSources.ASSETS`` and
+    # ``EventSources.ENTITIES``) after every write of, and every delete of, a search
+    # document, from every writer. Search evaluates its saved matches on them
+    # (``shared_utilities.document_events``).
+    DOCUMENT_INDEXED: str = "DocumentIndexed"
+    DOCUMENT_DELETED: str = "DocumentDeleted"
+    # Emitted by Search (source ``EventSources.SEARCH``) when a document newly satisfies, or
+    # no longer satisfies, a saved match. Collections applies them to rule inclusions.
+    SAVED_MATCH_HIT: str = "SavedMatchHit"
+    SAVED_MATCH_MISS: str = "SavedMatchMiss"
+    SAVED_MATCH_BACKFILL_COMPLETED: str = "SavedMatchBackfillCompleted"
+    # A saved match whose stored rule no longer validates (a field it tests was removed).
+    SAVED_MATCH_FAILED: str = "SavedMatchFailed"
 
     # --- Review events (source ``EventSources.REVIEWS``) ---
     # All review lifecycle facts publish to the tenant bus for Activity/Audit,
@@ -318,8 +327,8 @@ class EventTypes:
     # --- Agent Fabric events (; source EventSources.AGENTS). Each domain
     # event gets its own detail-type and schema (contracts/events/agent-*.json,
     # skill-*.json); every unsampled audit record uses the AgentAuditRecorded
-    # envelope. These are the messages phase 1 emits; the rest of follows in
-    # the phase that first emits it. All are published by the outbox relay. ---
+    # envelope. These are the messages emitted so far; the rest follow when
+    # a component first emits them. All are published by the outbox relay. ---
     AGENT_CREATED: str = "AgentCreated"
     AGENT_VERSION_PUBLISHED: str = "AgentVersionPublished"
     AGENT_DELETED: str = "AgentDeleted"

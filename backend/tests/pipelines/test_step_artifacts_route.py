@@ -39,7 +39,7 @@ from pipelines.api.routes.step_artifacts import (
 
 PIPELINES_TABLE = "test-pipelines"
 EXECUTIONS_TABLE = "test-executions"
-DATA_BUCKET = "test-pipeline-data"
+DATA_BUCKET = "test-runtime-data"
 TENANT_ID = "tenant-test"
 USER_ID = "user-test"
 PIPELINE_ID = "pipe-1"
@@ -457,7 +457,7 @@ def artifacts_app(monkeypatch):
         pytest.skip("moto not installed")
     monkeypatch.setenv("PIPELINES_TABLE_NAME", PIPELINES_TABLE)
     monkeypatch.setenv("EXECUTIONS_TABLE_NAME", EXECUTIONS_TABLE)
-    monkeypatch.setenv("PIPELINE_DATA_BUCKET", DATA_BUCKET)
+    monkeypatch.setenv("RUNTIME_DATA_BUCKET", DATA_BUCKET)
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     monkeypatch.setenv("POWERTOOLS_SERVICE_NAME", "pipelines")
     monkeypatch.setenv("POWERTOOLS_METRICS_NAMESPACE", "PostPipeline")
@@ -780,7 +780,7 @@ class TestStepArtifactsRoute:
 # ---------------------------------------------------------------------------
 # An unreadable document must not take down the whole list
 # ---------------------------------------------------------------------------
-# Found in a deployed environment: the pipeline-data bucket is SSE-KMS encrypted
+# Found in a deployed environment: the runtime-data bucket is SSE-KMS encrypted
 # and the API Lambda had s3:GetObject but NOT kms:Decrypt, so inlining raised
 # AccessDenied. That escaped the route as HTTP 500 — one unreadable document hid
 # EVERY document on the step, and the operator saw an internal error instead of

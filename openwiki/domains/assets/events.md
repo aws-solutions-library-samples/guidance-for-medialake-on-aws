@@ -65,7 +65,7 @@ schema, the schema in `contracts/events/` is the contract, and its page under
 | Event | Published when | Contract |
 |---|---|---|
 | `AssetCreated` | An asset is created. | — |
-| `AssetUpdated` | An asset is renamed. | — |
+| `AssetUpdated` | An asset is renamed, or its source facts change (`updatedFields: ["source_facts"]`). | — |
 | `AssetReclassified` | An asset's media type is corrected. | `asset-reclassified` |
 | `AssetStatusChanged` | An asset is archived or unarchived. | — |
 | `AssetMovedToTrash` | An asset is trashed. | — |
@@ -96,6 +96,9 @@ schema, the schema in `contracts/events/` is the contract, and its page under
 | `DownloadRestoreStarted` | A download's archived files are sent for restore. | — |
 | `DownloadReady` | A download can be fetched. | — |
 | `DownloadFailed` | A download could not be completed. | — |
+| `DocumentIndexed` | `index_assets` wrote the asset's search document. Carries `tenant_id`, `kind` (`asset`), `id` and `docSeq`, the sequence the document was written under. A write the index refused as stale is not announced. | `document-indexed` |
+| `DocumentDeleted` | `index_assets` deleted the asset's search document after `AssetPermanentlyDeleted`. `docSeq` is the last allocated sequence plus one. | `document-deleted` |
+| `TenantDataErased` | The tenant erasure worker has deleted a deleted tenant's rows and Media Lake's own files, with `domain` set to `assets`. | `tenant-data-erased` |
 
 ### Storage tiering
 
@@ -114,6 +117,11 @@ notifications downloads bridge turns completions, failures and bulk completions 
 requester's notification, and the pipelines async-job router correlates these events on
 `detail.request_id`. See [storage tiering](storage.md).
 
+`DocumentIndexed` and `DocumentDeleted` are published by the indexer itself, after the write or the
+delete, and group per document. Segment documents carry neither. The audit of every writer of a
+search document is the
+audit of document writers in the Collections redesign records.
+
 `AssetRelationshipAdded` and `AssetRelationshipRemoved` name their endpoints `source_asset_id`
 and `target_asset_id`.
 
@@ -126,11 +134,13 @@ published.
 |---|---|---|---|
 | `ConnectorCreated`, `ConnectorUpdated`, `ConnectorEnabled`, `ConnectorDisabled`, `ConnectorDeleted` | Connectors | `project_storage_roots` | Projects the connector's storage root. See [ingest](ingest.md). |
 | `ConnectorDeleted` | Connectors | `handle_connector_deleted` | Applies the connector's deletion mode to its assets: keep them, unlink them (`AssetOrphaned`), or unlink and archive them. |
+| `TenantDeletionRequested` | Tenants | `tenant_erasure` | Deletes the tenant's rows in the assets, duplicate-review and download-jobs tables (read by key prefix, resumable) and the files under `tenant/{t}/` in the derived bucket and `tenants/{t}/downloads/` in the downloads bucket, then acknowledges. Connector buckets are never touched; search documents go with the indexes domain's per-tenant indexes. Through a queue with a dead-letter queue. |
 | `AssetVersionRestoreFailed` | Connectors | `handle_version_restore_failed` | Records a failed restore by copy. |
 | `StorageTierRequestFailed` | Connectors | `handle_version_restore_failed` | Marks the placement or retrieval request failed and republishes the failure. For a download's retrieval, fails the download job instead. |
 | `StorageTierRetrievalDowngraded` | Connectors | `handle_version_restore_failed` | Records that S3 refused `Expedited` and the retrieval continues as `Standard`. |
 | `SourceMediaInfoExtracted` | Pipeline nodes | `apply_technical_metadata` | Writes technical metadata. |
 | `EmbeddedMetadataExtracted` | Pipeline nodes | `apply_embedded_metadata` | Writes embedded metadata blocks. |
+| `CollectionItemAdded`, `CollectionItemRemoved` | Collections | `collection_ids` | Records the item's version and presence on the asset core, ignoring an older `itemVersion`, then asks `index_assets` to rebuild the document. A segment item counts for its owning asset (`asset_id`). Entity items are not routed here. |
 | `BlockVersionPublished` | Schema | `project_namespace_eligibility` | Records, for a segment-plane block, whether the lane is searchable and which of its fields are text. |
 | `ReviewDecisionSubmitted` | Reviews | `review_decision` | Promotes lanes held for an approved review. |
 | Every `media-lake.assets` event | Assets | `index_assets` | Rebuilds the asset's search document. |
@@ -146,12 +156,21 @@ asset's search document from the asset core. It allocates a sequence number befo
 as the OpenSearch external version, so an older rebuild cannot overwrite a newer one. A purging
 asset is not indexed. For a relationship event it rebuilds both endpoints.
 
+The document carries `collection_ids`, derived from the core's `collection_items`. The
+`collection_ids` worker changes the core and sends the rebuild request as a message of detail type
+`CollectionIdsChanged` straight to the `index_assets` queue; it publishes no bus event. The segment
+indexer sees the core change on the table stream and writes the same `collection_ids` to the asset's
+segment documents.
+
 The document goes to the tenant's own `assets_{t}` index as `document_kind: asset`, through
 `shared_utilities.content_indexes.resolve_write_target`; the indexes service creates and maps
 that index. A write that finds the index missing is parked on the indexers' parked queue
 (`infra/parked_writes.py`), redelivered every 15 minutes for 24 hours (96 receives), then
 dead-lettered. The cluster's `auto_create_index` setting excludes the content families, so a late
-write never creates an index.
+write never creates an index. A late event for a tenant whose erasure has begun (the assets erasure worker's
+`TENANTERASURE#<tenant>/ERASING` marker row, written before its first delete and removed after the
+closing pass) or whose asset rows are already gone is dropped at INFO, with no park and no error, and
+its `asset_seq` row is discarded. A missing index for any other tenant still parks.
 
 ## Examples
 

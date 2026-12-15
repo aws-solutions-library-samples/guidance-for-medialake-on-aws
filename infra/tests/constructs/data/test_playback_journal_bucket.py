@@ -1,7 +1,7 @@
 """CDK synthesis tests for PlaybackJournalBucket.
 
 The journal is the authoritative longer-term event archive: the construct exists
-because sharing the pipeline-data bucket, which carries a 90-day object expiry,
+because sharing the runtime-data bucket, which carries a 90-day object expiry,
 would silently expire it. These tests pin that promise — nothing expires the
 journal, and an accidental overwrite stays recoverable.
 

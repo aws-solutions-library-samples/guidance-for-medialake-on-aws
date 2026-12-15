@@ -100,7 +100,9 @@
       "TYPE_ASSET_SHARED": "Asset shared with you",
       "TYPE_ENTITY_VIEW_SUPERSEDED": "Your published view was superseded",
       "TYPE_SYSTEM_ANNOUNCEMENT": "System announcements",
-      "TYPE_DOWNLOAD_RESTORE_STARTED": "Archived files being restored for a download"
+      "TYPE_DOWNLOAD_RESTORE_STARTED": "Archived files being restored for a download",
+      "TYPE_COLLECTION_GRANTED": "You were given access to a collection",
+      "TYPE_INTEGRATION_AUTHORIZATION_LOST": "An integration needs to be reconnected"
     }
   },
   "COUNTS": {

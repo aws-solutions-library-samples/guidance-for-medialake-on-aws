@@ -47,7 +47,7 @@ def _context(state, *, test=False, timeout=None):
         table="mlake-dev-pipeline-trigger-state",
         tenant_id="t-1",
         pipeline_id="p-1",
-        overflow_bucket="mlake-dev-pipeline-data",
+        overflow_bucket="mlake-dev-runtime-data",
         timeout_seconds=timeout,
         test=test,
     )

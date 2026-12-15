@@ -191,6 +191,50 @@ def test_platform_managed_resource_is_adopted_in_range_and_blocks_outside_it() -
     assert row.blocker.reason is BlockReason.PLATFORM_MANAGED
 
 
+def test_the_platform_deploy_upgrades_a_platform_managed_resource() -> None:
+    """ "Upgraded on deploy only" needs the deploy to be able to. It plans through this
+    resolver, so without the flag a platform view shipped at 1.0.0 was blocked on every
+    later deploy as PLATFORM_MANAGED — by the very caller the message names."""
+    installed = _installed("1.0.0", _consumer(A), scope=ResourceScope.PLATFORM)
+    row = _only(
+        _resolve(
+            _req("^1.2.0", "1.2.0"),
+            installed=installed,
+            intent=Intent.UPGRADE,
+            installation=A,
+            platform_deploy=True,
+        )
+    )
+    assert (row.action, row.from_version, row.to_version) == (Action.UPGRADE, "1.0.0", "1.2.0")
+
+
+def test_the_platform_deploy_still_honours_other_consumers_and_never_downgrades() -> None:
+    # A tenant package adopted the platform copy under ~1.0.0: the deploy may not move it
+    # past what that package declared it works with.
+    held = _installed(
+        "1.0.0", _consumer(A), _consumer(C, "~1.0.0", "1.0.0"), scope=ResourceScope.PLATFORM
+    )
+    row = _only(
+        _resolve(
+            _req("^1.2.0", "1.2.0"),
+            installed=held,
+            intent=Intent.UPGRADE,
+            installation=A,
+            platform_deploy=True,
+        )
+    )
+    assert row.blocker.reason is BlockReason.INCOMPATIBLE_CONSUMER
+    assert row.blocker.blocking == (C,)
+
+    newer = _installed("2.1.0", _consumer(A), scope=ResourceScope.PLATFORM)
+    row = _only(
+        _resolve(
+            _req(), installed=newer, intent=Intent.UPGRADE, installation=A, platform_deploy=True
+        )
+    )
+    assert row.blocker.reason is BlockReason.INSTALLED_TOO_NEW
+
+
 def test_foreign_holder_of_the_identity_blocks_at_preview() -> None:
     row = _only(_resolve(_req(), foreign_holders={SCHEMA_KEY: "schema 'entity.interview'"}))
     assert row.blocker.reason is BlockReason.UNMANAGED_CONFLICT

@@ -61,6 +61,40 @@ def _rules(template):
     raise AssertionError("no bucket with a lifecycle configuration")
 
 
+def _rule(template, rule_id):
+    (rule,) = [r for r in _rules(template) if r.get("Id") == rule_id]
+    return rule
+
+
+class TestScratchExpires:
+    """``scratch/`` is the one root that is never an asset, so it is the only one that expires."""
+
+    def test_current_scratch_objects_expire_after_one_day(self, template):
+        rule = _rule(template, "ExpireScratchUploads")
+        assert rule["Status"] == "Enabled"
+        assert rule["Prefix"] == "scratch/"
+        assert rule["ExpirationInDays"] == 1
+
+    def test_scratch_versions_expire_after_one_day_not_seven(self, template):
+        # The versioned bucket keeps an expired object as a noncurrent version; S3
+        # applies the shorter of this rule and the bucket-wide 7-day one.
+        rule = _rule(template, "ExpireScratchUploads")
+        assert rule["NoncurrentVersionExpiration"]["NoncurrentDays"] == 1
+
+    def test_delete_markers_left_by_scratch_expiry_are_cleaned(self, template):
+        rule = _rule(template, "CleanScratchDeleteMarkers")
+        assert rule["Prefix"] == "scratch/"
+        assert rule["ExpiredObjectDeleteMarker"] is True
+
+    def test_no_other_prefix_has_a_short_expiry(self, template):
+        short = [
+            r.get("Prefix")
+            for r in _rules(template)
+            if r.get("ExpirationInDays") and r.get("ExpirationInDays") <= 30
+        ]
+        assert short == ["scratch/"]
+
+
 class TestRegisteredOriginalsSurvive:
     def test_no_rule_expires_a_current_object(self, template):
         # The whole point. An ExpirationInDays here empties every asset registered
@@ -68,7 +102,8 @@ class TestRegisteredOriginalsSurvive:
         offenders = [
             rule
             for rule in _rules(template)
-            if rule.get("ExpirationInDays") or rule.get("ExpirationDate")
+            if (rule.get("ExpirationInDays") or rule.get("ExpirationDate"))
+            and rule.get("Prefix") != "scratch/"
         ]
         assert not offenders, f"current-object expiry would delete asset originals: {offenders}"
 
@@ -82,9 +117,9 @@ class TestWhatIsStillCleanedUp:
     def test_superseded_versions_still_expire(self, template):
         # Safe to expire: the asset addresses the current version, and versioning is
         # on only to stop an in-flight overwrite destroying uncatalogued bytes.
-        noncurrent = [r for r in _rules(template) if r.get("NoncurrentVersionExpiration")]
-        assert noncurrent, "superseded intake versions should still be reclaimed"
-        assert noncurrent[0]["NoncurrentVersionExpiration"]["NoncurrentDays"] == 7
+        rule = _rule(template, "ExpireNoncurrentIntakeVersions")
+        assert "Prefix" not in rule, "the 7-day rule covers the whole bucket"
+        assert rule["NoncurrentVersionExpiration"]["NoncurrentDays"] == 7
 
     def test_incomplete_uploads_are_still_aborted(self, template):
         # The only genuinely abandonable thing left: a multipart upload that never

@@ -33,6 +33,7 @@ REQUIRED_COPIES = (
     "extensions/connectors/s3/1.0.0/src/identity_proof.py",
     # The TAMS connector's worker signs its platform calls as connector-worker.
     "extensions/connectors/tams/1.0.0/src/identity_proof.py",
+    "extensions/connectors/tams/1.1.0/src/identity_proof.py",
 )
 
 _SKIP_PARTS = {"node_modules", ".venv", "cdk.out", "build", "dist", "__pycache__", ".git"}

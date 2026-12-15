@@ -159,6 +159,54 @@ class TestHandler:
         assert erased == ["t-1"]
         assert published and published[0]["detail"]["domain"] == "agents"
 
+    def test_ack_goes_through_the_shared_publisher(self, handler_module, monkeypatch) -> None:
+        """The ack is published with ``publish_detail`` (EventsV2 bus), not a raw
+        classic-bus ``put_events``, so the audit verifier's rule receives it."""
+        calls: list[tuple] = []
+
+        def _publish_detail(source, detail_type, detail, **kwargs):
+            calls.append((source, detail_type, detail, kwargs))
+            return "evt-1"
+
+        monkeypatch.setattr(handler_module, "publish_detail", _publish_detail)
+        ack = handler_module.build_erased_event("t-1", {})
+        handler_module._publish(ack)
+
+        assert len(calls) == 1
+        source, detail_type, detail, kwargs = calls[0]
+        assert (source, detail_type) == ("media-lake.agents", "TenantDataErased")
+        assert detail["domain"] == "agents"
+        assert detail["tenant_id"] == "t-1"
+        assert detail["erasure_contract_version"] == "1"
+        assert kwargs["tenant_id"] == "t-1"
+
+    def test_a_rejected_ack_fails_the_record(
+        self, handler_module, monkeypatch, lambda_context
+    ) -> None:
+        """A bus that does not accept the ack must not read as a finished erasure."""
+        import json
+
+        monkeypatch.setattr(handler_module, "publish_detail", lambda *a, **k: None)
+        monkeypatch.setattr(
+            handler_module,
+            "_erase",
+            lambda tenant_id: handler_module.build_erased_event(tenant_id, {}),
+        )
+        with pytest.raises(handler_module.AckNotPublishedError):
+            handler_module.handler({"detail": {"tenant_id": "t-1"}}, lambda_context)
+
+        record = {
+            "messageId": "m-1",
+            "body": json.dumps({"detail": {"tenant_id": "t-1"}}),
+        }
+        result = handler_module.handler({"Records": [record]}, lambda_context)
+        assert result == {"batchItemFailures": [{"itemIdentifier": "m-1"}]}
+
+    def test_worker_does_not_use_the_classic_bus(self, handler_module) -> None:
+        text = Path(handler_module.__file__).read_text()
+        assert "put_events" not in text
+        assert 'boto3.client("events")' not in text
+
     def test_handler_runs_each_final_pass_message(
         self, handler_module, monkeypatch, lambda_context
     ) -> None:

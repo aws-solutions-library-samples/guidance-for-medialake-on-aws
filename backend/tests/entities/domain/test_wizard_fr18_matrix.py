@@ -132,8 +132,9 @@ def test_the_matrix_is_not_empty_and_covers_all_four_archetypes():
     """The guard the seed loader's own history demands: a glob that silently matches
     nothing turns every parametrized row below into a pass."""
     assert set(_ARCHETYPE_BODIES) == set(ARCHETYPE_TEMPLATES.values())
-    # 4 archetypes × (person, location, widget)
-    assert len(_CELLS) == 12
+    # 4 archetypes × (person, location, narrative-location, character, production-location,
+    # widget)
+    assert len(_CELLS) == 24
 
 
 @pytest.mark.parametrize("entry_id,type_id", _CELLS)

@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "production-set",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "description"
+    ],
+    "keyArt": true,
+    "aspect": "16:9",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "story",
+      "label": "Stands in for",
+      "chipLabel": "Story"
+    },
+    {
+      "id": "production",
+      "label": "Shot on this set",
+      "chipLabel": "Scenes"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "built-at-map",
+      "component": "map",
+      "label": "Built at",
+      "placement": {
+        "rail": true
+      },
+      "style": {
+        "size": "compact"
+      },
+      "relationshipProfile": {
+        "relationshipType": "built-at",
+        "pageSize": 5
+      }
+    },
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "description",
+          "aliases"
+        ]
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "depicts",
+      "component": "relationship-list",
+      "label": "Stands in for",
+      "placement": {
+        "group": "story"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "narrative-location"
+        ],
+        "edgeFields": [
+          "depictionScope",
+          "startDate",
+          "endDate",
+          "description"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "used-in",
+      "component": "relationship-list",
+      "label": "Production scenes",
+      "placement": {
+        "group": "production"
+      },
+      "relationshipProfile": {
+        "relationshipType": "uses-object",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "production-scene"
+        ],
+        "pageSize": 50,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

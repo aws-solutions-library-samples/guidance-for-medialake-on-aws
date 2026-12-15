@@ -13,6 +13,7 @@
 import { memo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { useI18n } from '@/i18n';
+import type { WaveStatusCounts } from '../utils/canvasExecutionModel';
 
 export interface WaveGroupNodeData extends Record<string, unknown> {
   /** Raw wave state name (e.g. "Wave_1"). */
@@ -21,13 +22,17 @@ export interface WaveGroupNodeData extends Record<string, unknown> {
   waveNumber: string | null;
   /** Container status from the step projection (running/succeeded/failed…). */
   status?: string;
+  /** Ids of the member nodes inside this box. */
+  memberIds: string[];
+  /** How the members ended — failed, timed out, stopped. Absent until rolled up. */
+  counts?: WaveStatusCounts;
   width: number;
   height: number;
 }
 
 export const WaveGroupNode = memo(function WaveGroupNode({ data }: NodeProps) {
   const { t } = useI18n('workflows');
-  const { waveName, waveNumber, status, width, height } = data as WaveGroupNodeData;
+  const { waveName, waveNumber, status, counts, width, height } = data as WaveGroupNodeData;
 
   const label =
     waveNumber != null
@@ -50,6 +55,24 @@ export const WaveGroupNode = memo(function WaveGroupNode({ data }: NodeProps) {
           <span className="text-[10px] font-normal uppercase tracking-wide">
             {t('PIPELINES.EXECUTIONS.DETAIL.WAVE_PARALLEL_HINT')}
           </span>
+          {/* What happened inside, in words: a failed wave has ONE failed member
+              and any number of stopped ones, and the count is what tells them
+              apart at a glance. */}
+          {counts && counts.failed > 0 && (
+            <span className="font-normal text-wf-status-error" data-testid="wave-count-failed">
+              {t('CANVAS.EXECUTION.WAVE_FAILED', { n: counts.failed })}
+            </span>
+          )}
+          {counts && counts.timedOut > 0 && (
+            <span className="font-normal text-wf-status-warning" data-testid="wave-count-timed-out">
+              {t('CANVAS.EXECUTION.WAVE_TIMED_OUT', { n: counts.timedOut })}
+            </span>
+          )}
+          {counts && counts.aborted > 0 && (
+            <span className="font-normal text-wf-text-muted" data-testid="wave-count-stopped">
+              {t('CANVAS.EXECUTION.WAVE_STOPPED', { n: counts.aborted })}
+            </span>
+          )}
         </span>
       </div>
     </div>

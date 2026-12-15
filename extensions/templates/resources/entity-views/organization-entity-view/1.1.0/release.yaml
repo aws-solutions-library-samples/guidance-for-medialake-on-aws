@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-14
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Rebuilt on a stacked header. Adds Key stories and Mentioned in, drops the metadata table that had no namespace bound, and previews and pages every relationship section.

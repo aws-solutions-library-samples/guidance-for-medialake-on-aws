@@ -10,6 +10,7 @@ import uuid
 
 from aws_lambda_powertools.metrics import MetricUnit
 from domain import webhook_lifecycle as hooks
+from domain.declaration import WEBHOOK_CHECK_PURPOSES
 from domain.ingest_mode import WEBHOOK, ingest_mode, webhook_state
 from infra.worker_dispatch import WorkerCallFailed, invoke_worker
 from shared_utilities import error_response, get_current_context, json_response
@@ -27,6 +28,7 @@ from handler import (
     repository,
     tracer,
 )
+from provisioning_guard import refuse_while_provisioning
 from repository import WebhookTransitionRefused
 from routes.manage_connectors import (
     _failed_integration_check,
@@ -50,6 +52,8 @@ def activate_webhook(connector_id: str):
     item = repository.get_connector(connector_id, ctx.tenant_id)
     if not item or item.get("status") == "deleted":
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
     declaration = declaration_for(item)
     config = config_of(item)
     if not (declaration.supports("notify") and ingest_mode(config) == WEBHOOK):
@@ -67,7 +71,7 @@ def activate_webhook(connector_id: str):
             409, "WEBHOOK_ALREADY_ACTIVE", "The connector's store webhook is already set up"
         )
     refused = _failed_integration_check(
-        ctx.tenant_id, declaration, None, config, purposes={"webhook"}
+        ctx.tenant_id, declaration, None, config, purposes=set(WEBHOOK_CHECK_PURPOSES)
     )
     if refused is not None:
         return refused
@@ -92,13 +96,25 @@ def rotate_webhook_key(connector_id: str):
 
     Invokes the worker's ``webhook_rotate`` asynchronously, which only enqueues a
     ``rotate`` message on the hooks queue, so the rotation runs serialised with every
-    other change to the store webhook. The connectors API never writes the key.
+    other change to the store webhook. The connectors API never writes the key. A type whose
+    signing keys are kept on its integration (Box) has no key of its own to rotate: ``409
+    WEBHOOK_KEY_ON_INTEGRATION``, and the keys are rotated on the integration.
     """
     ctx = get_current_context()
     metrics.add_metric(name="RotateConnectorWebhookKey", unit=MetricUnit.Count, value=1)
     item = repository.get_connector(connector_id, ctx.tenant_id)
     if not item or item.get("status") == "deleted":
         raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
+    declared = declaration_for(item).webhook
+    if declared is not None and declared.keys_on_integration:
+        return error_response(
+            409,
+            hooks.WEBHOOK_KEY_ON_INTEGRATION,
+            "This connector's webhook is signed with keys kept on its integration; "
+            "rotate them there",
+        )
     now = webhook_flow.now_utc()
     if hooks.transition_in_progress(item, now):
         return _transition_refused()

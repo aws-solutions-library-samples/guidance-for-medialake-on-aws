@@ -1,0 +1,14 @@
+{
+  "image_id": "seedvr-serving",
+  "version": "1.0.0",
+  "name": "SeedVR2 Serving",
+  "description": "SeedVR2 (3B, 7B) video and image super-resolution (seedvr-async profile) on a SageMaker async GPU endpoint: MP4 (with the input's audio) and PNG out.",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "763104351884.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

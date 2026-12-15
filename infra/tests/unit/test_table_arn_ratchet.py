@@ -29,8 +29,20 @@ KNOWN: set[tuple[str, str]] = {
     ("constructs/domain/teams_service.py", "self._users_table_name()"),
     ("stacks/api_stack.py", "agents_table_name"),
     ("stacks/api_stack.py", "assets_table_name"),
-    ("stacks/api_stack.py", "collections_table_name"),
+    # Not debt for the authorizer's read of ``collections.tenant_wide_grants_enabled`` (owner
+    # decision, 2026-12-08: authorizer-path direct lookups are accepted): the custom authorizer
+    # reads the tenant's config row (GetItem, 60 s cache) because a Tenants API round trip
+    # cannot sit inside an authorizer decision. The WebSocket subscribe check and revocation
+    # worker (``websocket_transport_stack.py``, granted through the table construct, so not
+    # matched by this pattern) read it for the same reason, under the same decision. The
+    # Collections API does NOT: it reads the setting through ``GET /tenants/{id}/settings``.
     ("stacks/api_stack.py", "config_table_name"),
+    # Not debt: the authorizer-path exception recorded in the decision record
+    # collection-access-through-auth-projection. The authorizer decides from Auth's
+    # projection and reads the Collections table with one ``GetItem`` (no Query, Scan, index
+    # or write) only while the projection has no row for a collection that was just created.
+    # ``test_imported_table_encryption`` pins the action list.
+    ("stacks/api_stack.py", "collections_table_name"),
     ("stacks/api_stack.py", "permissions_table_name"),
     ("stacks/api_stack.py", "pipelines_table_name"),
     ("stacks/api_stack.py", "upload_aliases_table_name"),
@@ -93,3 +105,12 @@ def test_the_fixed_owner_rule_violations_stay_fixed():
     connector_stack = (stacks / "connector_service_stack.py").read_text()
     assert '"CONFIG_TABLE"' not in connector_stack
     assert 'table_name(\n            "config"' not in connector_stack
+
+
+def test_collections_reads_tenant_settings_through_the_tenants_api():
+    """Owner decision (2026-12-08): only the authorizer-path readers (authorizer, WebSocket
+    subscribe check and revocation) read the tenant config row directly. The Collections
+    service stack never names the config table."""
+    text = (ROOT / "stacks" / "collections_service_stack.py").read_text()
+    assert '"config"' not in text
+    assert "TENANTS_TABLE_NAME" not in text

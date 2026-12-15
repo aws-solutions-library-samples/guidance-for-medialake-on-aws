@@ -57,7 +57,7 @@ import type { Entity } from '../types';
 import { HeaderBadges } from './HeaderBadges';
 import { InterviewTiming, InterviewTitleLink } from './InterviewTiming';
 import { interviewSpanOf } from '../model/interviewSpan';
-import { EntityProvenance } from './EntityProvenance';
+import { EntityAliases } from './EntityAliases';
 import { EntityWebSources } from './EntityWebSources';
 import { mapSectionFor } from './headerAffordances';
 import {
@@ -69,6 +69,7 @@ import { KeyArt } from './KeyArt';
 import { FeatureMediaPlayer } from './FeatureMediaPlayer';
 import type { EntityCardArt } from '../model/entityCard';
 import { MapTile } from './support/MapTile';
+import { ANCHOR_MARKER_ID } from './support/mapModel';
 import { LocationEditor } from './support/LocationEditor';
 import { viewForPlace } from './support/geoExtent';
 import {
@@ -123,11 +124,12 @@ interface StackedHeaderProps {
 /**
  * The header map panel's rendered size, in CSS px, used to fit a place's extent.
  *
- * Matches the widest breakpoint below (`@min-[1280px]:w-[380px]`, `aspect-square`).
- * An approximation is fine and deliberate: it only picks the opening zoom, and being
- * one step out is invisible next to the bug it fixes (a country shown as its capital).
+ * Approximates the panel at the target desktop width: two fifths of the header row
+ * (`@min-[1024px]:w-2/5`) at `aspect-[5/4]`. An approximation is fine and deliberate:
+ * it only picks the opening zoom, and being one step out is invisible next to the bug it
+ * fixes (a country shown as its capital).
  */
-const HEADER_MAP_VIEWPORT_PX = { width: 380, height: 380 };
+const HEADER_MAP_VIEWPORT_PX = { width: 520, height: 416 };
 
 export function StackedHeader({ entityId, entity, summary, body, sections }: StackedHeaderProps) {
   const { t } = useI18n('entities');
@@ -404,6 +406,7 @@ export function StackedHeader({ entityId, entity, summary, body, sections }: Sta
             {model.subtitle}
           </p>
         ) : null}
+        <EntityAliases aliases={entity?.aliases} data-testid="entity-view-stacked-aliases" />
         <HeaderBadges
           boundBadges={model.boundBadges}
           stateChips={model.stateChips}
@@ -414,10 +417,10 @@ export function StackedHeader({ entityId, entity, summary, body, sections }: Sta
           data-testid="entity-view-stacked-badges"
         />
         <InterviewTiming entity={entity} data-testid="entity-view-stacked-interview-timing" />
-        <EntityProvenance
-          provenance={entity?.provenance}
-          data-testid="entity-view-stacked-provenance"
-        />
+        {/*
+          No provenance line here: who made the entity and with which prompts is
+          stated once, in the Provenance & activity panel the header opens.
+        */}
         <EntityWebSources
           metadata={entity?.metadata}
           entityId={entityId}
@@ -491,23 +494,44 @@ export function StackedHeader({ entityId, entity, summary, body, sections }: Sta
 
       {showHeaderMap ? (
         // The interactive location map, right-aligned and vertically centred against the
-        // title block (the parent row is `items-center`). A SQUARE panel — capped width
-        // with `aspect-square` — rather than a wide strip, so it reads as a map tile. On
-        // narrow screens it becomes its own full-width square below the title. Zoom is
-        // header-local state, wired to the map's own scroll/pinch so the two stay in
-        // sync; a compact overlaid +/- gives button control without section chrome.
+        // title block (the parent row is `items-center`). It takes TWO FIFTHS of the
+        // header, wider than tall (`aspect-[5/4]`), because on a place's page the map is
+        // the most identifying picture and a 340px square read as a thumbnail; half the
+        // header was too dominant (reviewed 2026-10-21: about 515×412 at a 1440px window,
+        // halfway between the old 380 square and a 644×429 half). Beside a `feature` key
+        // art, which already claims the left half, it stays the compact square so the
+        // title keeps room. On narrow screens it becomes a full-width panel below the
+        // title. Zoom is header-local state, wired to the map's own scroll/pinch so the
+        // two stay in sync; a compact overlaid +/- gives button control without section
+        // chrome.
         <div
           data-testid="entity-view-header-map"
+          data-map-size={isFeatureMedia ? 'compact' : 'wide'}
           className={clsx(
-            'relative aspect-square w-full shrink-0 overflow-hidden rounded-[13px] border',
+            'relative w-full shrink-0 overflow-hidden rounded-[13px] border',
             'border-[var(--surface-border)] bg-[var(--surface-bg)]',
-            '@min-[1024px]:w-[340px] @min-[1280px]:w-[380px]'
+            isFeatureMedia
+              ? 'aspect-square @min-[1024px]:w-[340px] @min-[1280px]:w-[380px]'
+              : 'aspect-[5/4] @min-[1024px]:w-2/5'
           )}
         >
           <MapTile
-            // The extent's centre when the place has one, else the point itself.
-            lat={openingView?.lat ?? (headerMapPoint as { lat: number }).lat}
-            lon={openingView?.lon ?? (headerMapPoint as { lon: number }).lon}
+            // ONE marker, the page entity's own point (the anchor). The VIEW is the
+            // extent's centre when the place has one, else the point itself — so a
+            // country opens as the country while its pin stays on the stored point.
+            markers={[
+              {
+                id: ANCHOR_MARKER_ID,
+                lat: (headerMapPoint as { lat: number }).lat,
+                lon: (headerMapPoint as { lon: number }).lon,
+                label: model.title,
+                anchor: true,
+              },
+            ]}
+            center={{
+              lat: openingView?.lat ?? (headerMapPoint as { lat: number }).lat,
+              lon: openingView?.lon ?? (headerMapPoint as { lon: number }).lon,
+            }}
             styleUrl={mapStyleUrl as string}
             zoom={effectiveZoom}
             onZoomChange={(next) => setZoomOverride(clampZoom(next))}

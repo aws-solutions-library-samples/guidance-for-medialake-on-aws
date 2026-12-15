@@ -12,7 +12,7 @@ which consumes the published contract.
 from __future__ import annotations
 
 from domain.errors import InvalidEndpointTypeError
-from domain.records import EndpointConstraint, RelationshipSpec
+from domain.records import EndpointConstraint, EndpointPair, RelationshipSpec
 
 # Allowed cardinality values for a relationship type (snake_case, 4-value).
 CARDINALITIES = frozenset({"one_to_one", "one_to_many", "many_to_one", "many_to_many"})
@@ -92,6 +92,77 @@ def validate_endpoint_constraints(spec: RelationshipSpec) -> None:
         _validate_endpoint_constraint(endpoint, constraint, allowed)
 
 
+def _validate_pair(index: int, pair: EndpointPair, spec: RelationshipSpec) -> None:
+    """One pair's shape and its agreement with the type-level endpoint lists."""
+    if not pair.source or not pair.target:
+        raise InvalidEndpointTypeError(
+            f"endpointPairs[{index}] needs both a source and a target type"
+        )
+    if spec.source_types and pair.source not in spec.source_types:
+        raise InvalidEndpointTypeError(
+            f"endpointPairs[{index}].source '{pair.source}' is not in sourceTypes "
+            f"{sorted(spec.source_types)} — a pair can only narrow the endpoint lists"
+        )
+    if spec.target_types and pair.target not in spec.target_types:
+        raise InvalidEndpointTypeError(
+            f"endpointPairs[{index}].target '{pair.target}' is not in targetTypes "
+            f"{sorted(spec.target_types)} — a pair can only narrow the endpoint lists"
+        )
+    for field_name, value in pair.edge_values.items():
+        if not field_name:
+            raise InvalidEndpointTypeError(f"endpointPairs[{index}].edgeValues has an empty key")
+        if not isinstance(value, str) or not value:
+            raise InvalidEndpointTypeError(
+                f"endpointPairs[{index}].edgeValues['{field_name}'] must be a non-empty "
+                "string (pair-determined values target closed-vocabulary edge fields)"
+            )
+
+
+def validate_endpoint_pairs(spec: RelationshipSpec, *, require_complete: bool) -> None:
+    """Validate the ``endpoint_pairs`` block.
+
+    Shape and agreement are checked on every call, because a pair naming a type the
+    endpoint lists exclude is wrong however incomplete the draft is. Two rules wait for
+    publish, when the lists are final:
+
+    * every listed source type and every listed target type must appear in at least one
+      pair. A type that appears in none can never be linked, and it would still be
+      offered by every picker that reads the lists — a dead affordance in the catalog.
+    * the same ``(source, target)`` may not be declared twice. Two declarations of one
+      pairing with different ``edgeValues`` would leave the link-time stamp ambiguous.
+
+    Raises:
+        InvalidEndpointTypeError: SCHEMA-023.
+    """
+    if not spec.endpoint_pairs:
+        return
+    seen: set[tuple[str, str]] = set()
+    for index, pair in enumerate(spec.endpoint_pairs):
+        _validate_pair(index, pair, spec)
+        key = (pair.source, pair.target)
+        if key in seen:
+            raise InvalidEndpointTypeError(
+                f"endpointPairs declares ({pair.source} → {pair.target}) more than once"
+            )
+        seen.add(key)
+    if not require_complete:
+        return
+    paired_sources = {pair.source for pair in spec.endpoint_pairs}
+    paired_targets = {pair.target for pair in spec.endpoint_pairs}
+    orphans = sorted(set(spec.source_types) - paired_sources)
+    if orphans:
+        raise InvalidEndpointTypeError(
+            f"sourceTypes {orphans} appear in no endpointPairs entry, so they could never "
+            "be linked; add a pair for each or remove them from sourceTypes"
+        )
+    orphans = sorted(set(spec.target_types) - paired_targets)
+    if orphans:
+        raise InvalidEndpointTypeError(
+            f"targetTypes {orphans} appear in no endpointPairs entry, so they could never "
+            "be linked; add a pair for each or remove them from targetTypes"
+        )
+
+
 def validate_relationship_spec(spec: RelationshipSpec, *, require_complete: bool) -> None:
     """Validate a relationship-type contract.
 
@@ -110,6 +181,7 @@ def validate_relationship_spec(spec: RelationshipSpec, *, require_complete: bool
             f"Invalid cardinality '{spec.cardinality}'; must be one of {sorted(CARDINALITIES)}"
         )
     validate_endpoint_constraints(spec)
+    validate_endpoint_pairs(spec, require_complete=require_complete)
     if not require_complete:
         return
     if not spec.source_types:

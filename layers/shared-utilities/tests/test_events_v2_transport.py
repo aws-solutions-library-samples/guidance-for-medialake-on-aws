@@ -65,6 +65,15 @@ class GroupedByCollection:
     detail_type: str = "AddedToCollection"
 
 
+@dataclass
+class WithOptionalField:
+    event_omit_when_none: ClassVar[tuple[str, ...]] = ("backfillId",)
+    backfillId: str | None = None  # noqa: N815 - a contract field name
+    tenant_id: str = "t-1"
+    source: str = "media-lake.search"
+    detail_type: str = "SavedMatchHit"
+
+
 @pytest.fixture(autouse=True)
 def _clients(monkeypatch):
     clear_request_context()
@@ -233,6 +242,16 @@ class TestGroups:
         v2, _ = _clients
         publish_event(GroupedByCollection())
         assert _entries(v2)[0]["SystemMetadata"]["EventGroupId"] == "t-1:collection:c-9"
+
+    def test_a_declared_optional_field_leaves_the_detail_while_none(self, _clients):
+        v2, _ = _clients
+        publish_event(WithOptionalField())
+        publish_event(WithOptionalField(backfillId="bf_1"))
+        first, second = (
+            json.loads(call.kwargs["Entries"][0]["Detail"]) for call in v2.put_events.call_args_list
+        )
+        assert "backfillId" not in first
+        assert second["backfillId"] == "bf_1"
 
     def test_ungrouped_class_is_a_group_of_one(self, _clients):
         v2, _ = _clients

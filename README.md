@@ -68,6 +68,156 @@ Media Lake 2.0 is four codebases that deploy together as a single CDK app:
 | Infrastructure | `infra/`  | AWS CDK (Python), one set of stacks per environment                   |
 | Layers       | `layers/`   | Shared Lambda layers + per-domain layers (built by CodeBuild)         |
 
+### System overview
+
+Who calls whom. Ports are in the network overview below and in the linked pages.
+
+```mermaid
+flowchart TB
+    users(["Browser, API and MCP clients"])
+    senders(["External webhook senders"])
+
+    subgraph edge["Edge"]
+        cf["CloudFront + WAF"]
+        cognito["Cognito + WAF"]
+        ws["WebSocket API"]
+        hooks["Hooks API + WAF"]
+    end
+
+    rest["REST API + WAF<br/>Lambda authorizer,<br/>Verified Permissions"]
+
+    subgraph compute["Compute"]
+        svc["Domain service Lambdas<br/>APIs and workers"]
+        pipe["Pipeline runs<br/>Step Functions, node Lambdas,<br/>Fargate tasks, Batch GPU"]
+        agents["Agents<br/>Bedrock AgentCore"]
+        models["Runtime models<br/>SageMaker, Lambda"]
+    end
+
+    subgraph data["Data and events"]
+        ddb[("DynamoDB")]
+        s3[("S3")]
+        os[("OpenSearch")]
+        nep[("Neptune")]
+        bus["EventBridge"]
+    end
+
+    users --> cf
+    users -->|"sign-in"| cognito
+    users -->|"realtime"| ws
+    users -->|"chat stream"| agents
+    senders --> hooks
+    cf -->|"UI and media"| s3
+    cf -->|"/v1/*"| rest
+    cf -->|"/mcp"| agents
+    rest --> svc
+    hooks --> svc
+    agents -->|"tools"| rest
+    svc --> ddb
+    svc --> s3
+    svc --> os
+    svc --> nep
+    svc -->|"publish, consume"| bus
+    svc -->|"start"| pipe
+    svc -->|"invoke"| models
+    svc -->|"push"| ws
+    pipe --> s3
+```
+
+Each arrow with its port, route and the control that allows it:
+[Traffic flows](openwiki/concepts/network/traffic-flows.md) and the
+[connectivity matrix](openwiki/concepts/network/connectivity-matrix.md).
+
+### Network overview
+
+Where things run. Most compute runs outside the VPC. The VPC holds the two data stores
+that have no public endpoint, the Lambdas that use them, pipeline containers and
+runtime models.
+
+```mermaid
+flowchart TB
+    internet(["Internet"])
+
+    subgraph outside["Outside the VPC, on AWS-managed networks"]
+        edgesvc["CloudFront, API Gateway, Cognito"]
+        olam["Most Lambdas, Step Functions,<br/>AgentCore, CodeBuild"]
+    end
+
+    subgraph vpc["VPC, three availability zones"]
+        subgraph private["Private subnets"]
+            vlam["Lambdas that use<br/>OpenSearch or Neptune"]
+            nodes["Pipeline Fargate tasks<br/>and Batch GPU instances"]
+            os[("OpenSearch")]
+            nep[("Neptune")]
+            vpce["VPC endpoints<br/>S3, DynamoDB, Secrets Manager,<br/>EventBridge"]
+        end
+        subgraph public["Public subnets"]
+            nat["NAT gateways"]
+        end
+        subgraph model["Isolated model subnets"]
+            models["Runtime models"]
+            ms3["S3 endpoint<br/>three buckets only"]
+        end
+    end
+
+    internet -->|"TCP 443"| edgesvc
+    edgesvc -->|"invoke"| olam
+    edgesvc -->|"invoke"| vlam
+    vlam -->|"TCP 443"| os
+    vlam -->|"TCP 8182"| nep
+    vlam -->|"TCP 443"| vpce
+    nodes -->|"TCP 443"| vpce
+    vlam -->|"other AWS APIs"| nat
+    nodes -->|"AWS and third-party APIs"| nat
+    nat -->|"outbound only"| internet
+    models -->|"TCP 443"| ms3
+```
+
+- Nothing in the VPC accepts a connection from the internet.
+- Inside the VPC only TCP 443 and TCP 8182 cross a security group.
+- The model subnets have no route to the internet.
+- Media Lake creates this VPC by default. It can also deploy into a VPC you already
+  have ([existing VPC](#deploying-into-an-existing-vpc-networkexisting_vpc)).
+
+### A request, end to end
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant CF as CloudFront + WAF
+    participant API as REST API + WAF
+    participant AZ as Lambda authorizer
+    participant L as Service Lambda
+    participant D as DynamoDB, OpenSearch,<br/>Neptune, S3
+    participant E as EventBridge
+    participant W as Worker Lambdas
+
+    B->>CF: HTTPS request to /v1/*
+    CF->>API: HTTPS, adds origin secret header
+    API->>AZ: check token and permissions
+    AZ-->>API: allow or deny
+    API->>L: invoke
+    L->>D: read and write
+    L->>E: publish event
+    L-->>B: response, back through API and CloudFront
+    E->>W: deliver event
+    W->>D: update indexes and projections
+```
+
+### Network documentation
+
+The diagrams above are summaries. The pages under [`openwiki/concepts/network/`](openwiki/concepts/network/overview.md)
+show each path with its source, destination, protocol and port.
+
+| Page | What it shows |
+| ---- | ------------- |
+| [VPC and subnets](openwiki/concepts/network/vpc-and-subnets.md) | CIDRs, route tables, NAT gateways, VPC endpoints, and what runs in each subnet tier |
+| [Security groups and ports](openwiki/concepts/network/security-groups-and-ports.md) | Every security group rule and every port in use |
+| [Traffic flows](openwiki/concepts/network/traffic-flows.md) | One diagram per flow: edge, API to data stores, outbound, pipeline nodes, runtime models, satellite model locations |
+| [Connectivity matrix](openwiki/concepts/network/connectivity-matrix.md) | One table of every path, and the paths that do not exist |
+| [Existing VPC mode](openwiki/concepts/network/existing-vpc.md) | What changes in a VPC you already have, and the deploy-time checks |
+| [Internet egress](openwiki/concepts/network/internet-egress.md) | What still needs internet access when every VPC endpoint is on |
+
 ### Design principles
 
 - **Domain-driven**: each backend domain has a pure `domain/` layer (no AWS imports), an
@@ -430,6 +580,8 @@ environments:
   security group does not allow HTTPS from the private subnets, and warns when your endpoint
   has a custom endpoint policy, which must allow Media Lake's buckets, tables, secrets and
   event buses.
+- **Additional VPC endpoints** are off by default; see
+  [Additional VPC endpoints](#additional-vpc-endpoints-networkendpoints).
 - **Cleanup** never deletes your VPC, subnets, route tables, NAT or internet gateways. It
   removes only the security groups, endpoints, model subnets and network interfaces Media
   Lake created in it.
@@ -444,6 +596,77 @@ make validate-config PROFILE=<aws-profile>                        # check the wh
 
 `make deploy-configure` offers the same choices under **Advanced networking**, and the
 CloudFormation route uses `cicd/medialake-advanced.yaml` (below).
+
+Diagrams of this mode, the deploy-time checks and the egress your network must allow:
+[Existing VPC mode](openwiki/concepts/network/existing-vpc.md).
+
+### Additional VPC endpoints (`network.endpoints`)
+
+The standard endpoints cover S3, DynamoDB, Secrets Manager and EventBridge. Calls from the
+private subnets to every other AWS service leave through the NAT gateways (or your egress
+route). Media Lake can create an interface endpoint for each of those services instead. They
+are **off by default**, and work in a Media Lake-created VPC and in an existing one.
+
+```yaml
+environments:
+  dev:
+    network:
+      endpoints: all            # every additional endpoint
+```
+
+```yaml
+    network:
+      endpoints:
+        all: true               # every additional endpoint ...
+        cost_explorer: false    # ... but these
+        rekognition: false
+```
+
+```yaml
+    network:
+      endpoints:                # only these
+        sqs: true
+        kms: true
+        sts: true
+```
+
+In an existing VPC the same mapping also holds the standard keys (`s3: false` and so on).
+
+| Name | AWS service | Name | AWS service |
+| ---- | ----------- | ---- | ----------- |
+| `sqs` | SQS | `ssm` | SSM Parameter Store |
+| `kms` | KMS | `scheduler` | EventBridge Scheduler |
+| `sts` | STS | `location_maps` | Amazon Location maps |
+| `step_functions` | Step Functions | `location_places` | Amazon Location places |
+| `lambda_api` | Lambda | `rekognition` | Rekognition |
+| `bedrock` | Bedrock control plane | `cloudwatch_logs` | CloudWatch Logs |
+| `bedrock_runtime` | Bedrock runtime | `cloudwatch_metrics` | CloudWatch metrics |
+| `bedrock_agent` | Bedrock knowledge bases | `sagemaker_runtime` | SageMaker runtime |
+| `bedrock_agent_runtime` | Bedrock retrieval | `cloudformation` | CloudFormation |
+| `bedrock_agentcore` | Bedrock AgentCore data plane | `tagging` | Resource Groups Tagging |
+| `bedrock_agentcore_control` | Bedrock AgentCore control plane | `cost_explorer` | Cost Explorer |
+| `bedrock_agentcore_gateway` | Bedrock AgentCore gateway | `ecr_api` | ECR API |
+| `athena` | Athena | `ecr_docker` | ECR Docker registry |
+| `glue` | Glue | `ecs` | ECS |
+| `s3_tables` | S3 Tables | `ecs_agent` | ECS agent |
+| `s3_vectors` | S3 Vectors | `ecs_telemetry` | ECS telemetry |
+
+- **Cost.** AWS bills each interface endpoint per availability zone and per hour, plus data
+  processed. Thirty-two endpoints in three zones is a real monthly charge; turn on what you
+  need.
+- **Regions.** An endpoint the Region does not offer is left out, and the synth prints a
+  warning. Within a Region, the deploy places each endpoint only in the private subnets
+  whose availability zone offers it.
+- **Internet egress is still needed.** The platform's REST API is a public API, and
+  third-party APIs called by pipelines are outside AWS. Neither has an endpoint.
+- **Private DNS is VPC-wide.** Each endpoint answers its service's normal hostname for the
+  whole VPC, and accepts HTTPS only from Media Lake's Lambda security group and private
+  subnets. In a VPC you share with other workloads, their calls to the same service would
+  be refused. Turn on only the ones that are safe there.
+- **Existing endpoints.** If the VPC already has an endpoint with private DNS for a
+  service, set that name to `false`; the deploy fails with a clear message otherwise.
+
+What each endpoint is used for: [VPC and subnets](openwiki/concepts/network/vpc-and-subnets.md#additional-endpoints-off-by-default).
 
 ### Checking a config before deploying (`make validate-config`)
 
@@ -556,7 +779,7 @@ presigned URL — it contains `&` and `?`.
 | `InitialUserEmail` | Email for the initial Cognito admin user (a mailbox you control). |
 | `InitialUserFirstName` / `InitialUserLastName` | Display name for the initial admin user. |
 | `MediaLakeEnvironmentName` | Environment name, 1–4 lowercase letters (e.g. `dev`, `prod`). |
-| `OpenSearchDeploymentSize` | `small` (1 node), `medium` (2 nodes), or `large` (3 nodes). |
+| `OpenSearchDeploymentSize` | `small` (1 node), `medium` (2 nodes), or `large` (3 nodes). A domain spans as many Availability Zones as it has nodes and is placed in exactly that many private subnets, one per zone, even when the VPC has more. |
 | `NeptuneProfile` | Entity graph sizing: `dev` (1–8 NCU, writer only, single AZ) or `production` (2.5–64 NCU, a reader in a second AZ, 14-day backups, deletion protection). |
 | `Reframe` | Optional, default `Enabled`. `Disabled` turns social reframing and smart crop off: no Reframe button, no reframe default pipelines, and no MediaConvert queues (jobs run on the account's `Default` queue). For an account where `mediaconvert:CreateQueue` or Elemental Inference is not allowed. |
 | `LambdaReservedConcurrency` | Optional, default `Enabled`. `Disabled` turns every Lambda concurrency reservation off, for an account whose unreserved concurrency is already consumed from outside this deployment. |
@@ -576,6 +799,8 @@ plus an **Advanced Networking** group:
 | `ModelSubnetIds` | Optional isolated subnets for runtime models, one per AZ. Empty = Media Lake creates them. |
 | `ModelSubnetCidrs` | Optional CIDRs for the model subnets Media Lake creates. Empty = free /24 blocks. |
 | `VpcEndpoints` | `All` (default), `None`, or `Custom` to use the per-service `S3Endpoint`, `DynamoDbEndpoint`, `SecretsManagerEndpoint`, `EventBridgeEndpoint` and `EventBridgeV2Endpoint` (`Create` / `Skip`). |
+| `AdditionalVpcEndpoints` | `None` (default), `All`, or `Custom`. The [additional VPC endpoints](#additional-vpc-endpoints-networkendpoints), in a created or an existing VPC. |
+| `AdditionalVpcEndpointList` | Comma-separated endpoint names. With `All` these are skipped; with `Custom` only these are created. |
 | `VpcFlowLogs` | `true` adds a flow log to the VPC. Default `false`. |
 
 Run `make network-discover` and `make validate-config` (see [Deploying into an existing
@@ -845,6 +1070,7 @@ cd infra && uv run --extra dev ruff check .
 
 - [User guide](frontend/user-guide/) — using Media Lake, including the pipeline node reference
 - [Knowledge base](openwiki/index.md) — how the system works: domains, events, contracts, runbooks
+- [Network documentation](openwiki/concepts/network/overview.md) — VPC, subnets, security groups, ports and traffic flows
 - [Lambda Layer Build System](layers/README.md)
 - [Deployment templates](cicd/) — `cicd/medialake.yaml`, `cicd/medialake-advanced.yaml` and `cicd/medialake-cleanup.yaml`
 - [Changelog](CHANGELOG.md)

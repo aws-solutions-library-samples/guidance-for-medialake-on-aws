@@ -37,7 +37,7 @@ from aws_cdk import RemovalPolicy, Stack
 from aws_cdk import aws_athena as athena
 from aws_cdk import aws_glue as glue
 
-from constants import ColdTier
+from constants import ColdTier, Reports
 from constants._services.cold_tier import conformed_view
 from constructs import Construct
 
@@ -108,7 +108,10 @@ class ConformedViewStack(Stack):
                 enforce_work_group_configuration=True,
                 publish_cloud_watch_metrics_enabled=True,
                 result_configuration=athena.CfnWorkGroup.ResultConfigurationProperty(
-                    output_location=f"s3://aws-athena-query-results-{self.account}-{self.region}/conformed/",
+                    output_location=(
+                        f"s3://{Reports.bucket_name(prefix, env, self.account, self.region)}"
+                        f"/{Reports.ATHENA_COLD_CONFORMED_PREFIX}"
+                    ),
                     encryption_configuration=(
                         athena.CfnWorkGroup.EncryptionConfigurationProperty(
                             encryption_option="SSE_S3"

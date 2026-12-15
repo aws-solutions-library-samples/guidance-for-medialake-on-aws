@@ -192,3 +192,34 @@ export function getCurrentPath(): string {
   const { pathname, search, hash } = window.location;
   return `${pathname}${search}${hash}`;
 }
+
+/** Storage key that carries the deep link across the Hosted UI round trip. */
+const OAUTH_REDIRECT_KEY = 'ml.postLoginRedirect';
+
+/**
+ * Remembers where to go after an OAuth (SSO) sign-in. The Hosted UI returns to one
+ * fixed callback URL and drops any `redirect` param, so the target is kept here.
+ * Only a valid redirect is stored; anything else clears a stale value.
+ */
+export function saveOAuthRedirect(redirect: string | undefined): void {
+  try {
+    if (redirect && isValidRedirectUrl(redirect)) {
+      window.sessionStorage.setItem(OAUTH_REDIRECT_KEY, redirect);
+    } else {
+      window.sessionStorage.removeItem(OAUTH_REDIRECT_KEY);
+    }
+  } catch {
+    // Storage can be unavailable (private mode); the user lands on the default route.
+  }
+}
+
+/** Returns the saved OAuth redirect once and removes it. Undefined when none or invalid. */
+export function takeOAuthRedirect(): string | undefined {
+  try {
+    const value = window.sessionStorage.getItem(OAUTH_REDIRECT_KEY);
+    window.sessionStorage.removeItem(OAUTH_REDIRECT_KEY);
+    return value && isValidRedirectUrl(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}

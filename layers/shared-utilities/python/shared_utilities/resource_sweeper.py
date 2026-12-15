@@ -46,6 +46,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: A resource type no producer writes any more, but which deployments that ran an
+#: older build still hold rows for. Connectors used to put a weekly S3 Inventory
+#: configuration on each connector bucket. The sweeper must still remove those
+#: rows: an unknown type raises, which fails the sweep and with it the
+#: DeprovisionStack delete.
+LEGACY_S3_INVENTORY_CONFIG = "s3_inventory_config"
+
+#: S3 error codes that mean the bucket, or the configuration on it, is gone.
+#: S3 never uses the shared ``*NotFound*`` codes, so without these a connector
+#: bucket deleted before teardown turned every row on it into a failed sweep.
+_S3_ABSENT_CODES = frozenset(
+    {"NoSuchBucket", "NoSuchConfiguration", "NoSuchLifecycleConfiguration"}
+)
+
 
 @dataclass
 class SweepResult:
@@ -244,6 +258,8 @@ class ResourceDeleter:
     @staticmethod
     def _is_not_found(err: ClientError) -> bool:
         code = err.response.get("Error", {}).get("Code", "")
+        if code in _S3_ABSENT_CODES:
+            return True
         return code in {
             "ResourceNotFoundException",
             "ResourceNotFound",
@@ -308,8 +324,8 @@ class ResourceDeleter:
             ResourceType.STATE_MACHINE.value: self._delete_state_machine,
             ResourceType.CLOUDWATCH_ALARM.value: self._delete_cloudwatch_alarm,
             ResourceType.SCHEDULER_SCHEDULE.value: self._delete_scheduler_schedule,
-            ResourceType.S3_INVENTORY_CONFIG.value: self._delete_s3_inventory_config,
             ResourceType.S3_LIFECYCLE_RULE.value: self._delete_s3_lifecycle_rule,
+            LEGACY_S3_INVENTORY_CONFIG: self._delete_legacy_s3_inventory_config,
             ResourceType.VECTOR_INDEX.value: self._delete_vector_index,
             ResourceType.SECRET.value: self._delete_secret,
             ResourceType.GATEWAY_TARGET.value: self._delete_gateway_target,
@@ -534,7 +550,7 @@ class ResourceDeleter:
     def _delete_s3_lifecycle_rule(self, item, physical_id, extra) -> bool:
         """Remove ONE lifecycle rule by id, keeping every other rule on the bucket.
 
-        ``extra.bucket_name`` is REQUIRED, as for inventory configurations. The bucket's
+        ``extra.bucket_name`` is REQUIRED. The bucket's
         configuration is read, the rule removed by id, and the rest written back
         byte-for-byte; when ours was the only rule the configuration is deleted (an
         empty rule list is not a valid configuration). Never a bare
@@ -550,8 +566,6 @@ class ResourceDeleter:
         try:
             rules = list(s3.get_bucket_lifecycle_configuration(Bucket=bucket).get("Rules") or [])
         except ClientError as e:
-            if e.response.get("Error", {}).get("Code") == "NoSuchLifecycleConfiguration":
-                return False
             if not self._is_not_found(e):
                 raise
             return False
@@ -566,17 +580,13 @@ class ResourceDeleter:
             s3.delete_bucket_lifecycle(Bucket=bucket)
         return True
 
-    def _delete_s3_inventory_config(self, item, physical_id, extra) -> bool:
-        """Delete a bucket inventory configuration.
+    def _delete_legacy_s3_inventory_config(self, item, physical_id, extra) -> bool:
+        """Delete a legacy bucket inventory configuration (see ``LEGACY_S3_INVENTORY_CONFIG``).
 
-        ``extra.bucket_name`` is REQUIRED — an inventory configuration has no
-        identity of its own, only ``(bucket, id)``. This used to ``return``
-        silently when the bucket was missing, which ``sweep_items`` then counted
-        as a successful delete: the registry row was removed and the
-        configuration was left running on the bucket, invisible to every later
-        sweep. Raising instead means a producer that forgets ``bucket_name``
-        shows up as a failed sweep entry naming the configuration, which is the
-        only way anyone finds out.
+        ``extra.bucket_name`` is REQUIRED: a configuration is identified by
+        ``(bucket, id)``. A missing bucket raises, so the row shows up as a failed
+        sweep entry instead of a silent orphan. A bucket or configuration that is
+        already gone is ``already_absent``.
         """
         bucket = (extra or {}).get("bucket_name")
         if not bucket:
@@ -1187,12 +1197,10 @@ class ResourceProbe:
             ResourceType.LOG_GROUP.value: lambda: self._probe_log_group(physical_id),
             ResourceType.CLOUDWATCH_ALARM.value: lambda: self._probe_alarm(physical_id),
             ResourceType.VECTOR_INDEX.value: lambda: self._probe_vector_index(physical_id, extra),
-            ResourceType.S3_INVENTORY_CONFIG.value: lambda: self._probe_inventory(
-                physical_id, extra
-            ),
             ResourceType.S3_LIFECYCLE_RULE.value: lambda: self._probe_lifecycle_rule(
                 physical_id, extra
             ),
+            LEGACY_S3_INVENTORY_CONFIG: lambda: self._probe_legacy_inventory(physical_id, extra),
             ResourceType.BATCH_JOB_DEFINITION.value: lambda: self._probe_job_definition(
                 item, physical_id
             ),
@@ -1303,12 +1311,6 @@ class ResourceProbe:
             return False
         return self._client("s3vectors").get_index(vectorBucketName=bucket, indexName=physical_id)
 
-    def _probe_inventory(self, physical_id, extra) -> Any:
-        bucket = extra.get("bucket_name")
-        if not bucket:
-            return False
-        return self._client("s3").get_bucket_inventory_configuration(Bucket=bucket, Id=physical_id)
-
     def _probe_lifecycle_rule(self, physical_id, extra) -> Any:
         """Existence = a rule with this id is in the bucket's lifecycle configuration."""
         bucket = extra.get("bucket_name")
@@ -1319,10 +1321,17 @@ class ResourceProbe:
                 self._client("s3").get_bucket_lifecycle_configuration(Bucket=bucket).get("Rules")
             )
         except ClientError as e:
-            if e.response.get("Error", {}).get("Code") == "NoSuchLifecycleConfiguration":
+            if e.response.get("Error", {}).get("Code") in _S3_ABSENT_CODES:
                 return False
             raise
         return any(str(r.get("ID") or "") == physical_id for r in rules or [])
+
+    def _probe_legacy_inventory(self, physical_id, extra) -> Any:
+        """Existence of a legacy inventory configuration (needs ``extra.bucket_name``)."""
+        bucket = extra.get("bucket_name")
+        if not bucket:
+            return False
+        return self._client("s3").get_bucket_inventory_configuration(Bucket=bucket, Id=physical_id)
 
     def _probe_scalable_target(self, physical_id, extra) -> Any:
         """Existence = DescribeScalableTargets returns the exact target.

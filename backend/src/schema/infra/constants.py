@@ -35,7 +35,10 @@ SYSTEM_TENANT_ID = "SYSTEM"
 # became invisible, and the only symptom was a field picker missing rows.
 # `tests/schema/infra/test_the_system_catalog_fits_its_read_cap.py` now fails when the catalog
 # gets within its headroom, so the next growth is a build failure rather than a missing row.
-MAX_SYSTEM_CATALOG_SIZE = 500
+#
+# Raised from 500 to 700 when the production model's fields took the field catalog to 276,
+# past the 250 the test's 50% headroom allows.
+MAX_SYSTEM_CATALOG_SIZE = 700
 # Upper bound on ONE partition's records of one type when a catalog list route reads them.
 #
 # The tenant read and the system read both follow `LastEvaluatedKey` to the end, because the

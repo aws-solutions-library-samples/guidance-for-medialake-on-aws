@@ -155,6 +155,9 @@ export function HeaderActions({
     trashEntity,
     eraseEntity,
     mergeEntity,
+    editEntity,
+    linkRelationship,
+    designPage,
   } = useViewSurface();
 
   // The server's effective set for this placement — never the definition's list.
@@ -258,6 +261,26 @@ export function HeaderActions({
               )}
             </MenuItem>
             <MenuSeparator />
+            {/*
+              Changing the entity itself: its name and aliases, and its links. These lead
+              the entity actions because they are the common ones; the destructive ones
+              follow. Each is absent when the caller may not do it.
+            */}
+            {editEntity ? (
+              <MenuItem id="edit" data-testid="header-utility-EDIT" onAction={editEntity}>
+                {t('VIEW_RENDERER.UTILITY_EDIT')}
+              </MenuItem>
+            ) : null}
+            {linkRelationship ? (
+              <MenuItem id="link" data-testid="header-utility-LINK" onAction={linkRelationship}>
+                {t('VIEW_RENDERER.UTILITY_LINK')}
+              </MenuItem>
+            ) : null}
+            {designPage ? (
+              <MenuItem id="design" data-testid="header-utility-DESIGN" onAction={designPage}>
+                {t('VIEW_RENDERER.UTILITY_DESIGN_PAGE')}
+              </MenuItem>
+            ) : null}
             {openActivity ? (
               <MenuItem
                 id="activity"

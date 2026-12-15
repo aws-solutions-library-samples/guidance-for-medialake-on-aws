@@ -238,7 +238,6 @@ class AssetTreeResponse(BaseResponse):
     effective_storage_class: str | None = None
     effective_storage_status: str | None = None
     compliance_status: str | None = None
-    collections: list[str] = Field(default_factory=list)
     projects: list[str] = Field(default_factory=list)
     metadata: dict = Field(default_factory=dict)
     created_at: str | None = None

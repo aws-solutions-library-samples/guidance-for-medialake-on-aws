@@ -356,7 +356,7 @@ def test_segments_ids_are_not_set(monkeypatch):
 
 
 def test_real_diarization_shape_maps_cleanly(monkeypatch):
-    """Faithful sample of a real ibc26demo-speech-diarization final_transcript.json
+    """Faithful sample of a real speech-diarization final_transcript.json
     (495 sentences, seconds, per-sentence confidence, audio_duration_sec
     2867.431). Verified live: 495/495 items, zero clamped, zero dropped."""
     doc = {
@@ -510,7 +510,7 @@ def test_the_real_495_cue_run_with_the_shipped_default(monkeypatch):
 # ---------------------------------------------------------------------------
 # 1.2.0 — GROUPED mode (label on the parent, times on the children)
 #
-# Shapes and values below mirror a real ibc26-face-recognition facemetadata.json:
+# Shapes and values below mirror a real face-recognition facemetadata.json:
 # people[] each carry name / confidence (0..100, null when unnamed) plus
 # appearances[] of {begin_ms, end_ms, representative_frame} sampled roughly once
 # a second.

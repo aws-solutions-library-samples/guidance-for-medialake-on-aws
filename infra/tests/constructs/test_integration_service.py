@@ -289,6 +289,42 @@ class TestApiLambda:
             },
         )
 
+    def test_api_lambda_pins_the_oauth_redirect_to_the_web_app_origin(self, template):
+        """The sign-in reads the CloudFront domain from SSM; localhost needs the dev flag."""
+        template.has_resource_properties(
+            "AWS::Lambda::Function",
+            {
+                "MemorySize": 512,
+                "Environment": {
+                    "Variables": Match.object_like(
+                        {
+                            "WEB_APP_ORIGIN_SSM_PARAM": f"/{_RESOURCE_PREFIX}/dev/cloudfront-domain",
+                            "OAUTH_ALLOW_LOCALHOST_REDIRECT": "true",  # dev
+                        }
+                    )
+                },
+            },
+        )
+
+    def test_api_lambda_may_read_only_the_web_app_origin_parameter(self, template):
+        template.has_resource_properties(
+            "AWS::IAM::Policy",
+            {
+                "PolicyDocument": {
+                    "Statement": Match.array_with(
+                        [
+                            Match.object_like(
+                                {
+                                    "Sid": "ReadWebAppOrigin",
+                                    "Action": "ssm:GetParameter",
+                                }
+                            )
+                        ]
+                    )
+                }
+            },
+        )
+
     def test_api_lambda_has_stack_prefix_env_var(self, template):
         """API Lambda has STACK_PREFIX environment variable."""
         template.has_resource_properties(
@@ -448,6 +484,63 @@ class TestEventBridgeRule:
                 "ScheduleExpression": Match.string_like_regexp(r"rate\(.*\)"),
             },
         )
+
+
+class TestTokenRefreshScheduler:
+    """The schedule that queues OAuth tokens that are due (a sparse GSI4 read)."""
+
+    def test_gsi4_is_the_sparse_refresh_schedule_index(self, template):
+        template.has_resource_properties(
+            "AWS::DynamoDB::GlobalTable",
+            {
+                "GlobalSecondaryIndexes": Match.array_with(
+                    [
+                        Match.object_like(
+                            {
+                                "IndexName": "GSI4",
+                                "KeySchema": [
+                                    {"AttributeName": "GSI4PK", "KeyType": "HASH"},
+                                    {"AttributeName": "GSI4SK", "KeyType": "RANGE"},
+                                ],
+                            }
+                        )
+                    ]
+                ),
+            },
+        )
+
+    def test_a_rule_runs_the_scheduler_every_five_minutes(self, template):
+        template.has_resource_properties(
+            "AWS::Events::Rule", {"ScheduleExpression": "rate(5 minutes)"}
+        )
+
+    def test_scheduler_knows_the_table_and_the_queue(self, template):
+        template.has_resource_properties(
+            "AWS::Lambda::Function",
+            {
+                "Environment": {
+                    "Variables": Match.object_like(
+                        {
+                            "INTEGRATIONS_TABLE_NAME": Match.any_value(),
+                            "TOKEN_REFRESH_QUEUE_URL": Match.any_value(),
+                        }
+                    )
+                },
+                "Description": Match.string_like_regexp("Token Refresh Scheduler"),
+            },
+        )
+
+    def test_scheduler_can_read_only_gsi4_and_send_to_the_queue(self, template):
+        policies = template.find_resources("AWS::IAM::Policy")
+        statements = [
+            st
+            for p in policies.values()
+            for st in p["Properties"]["PolicyDocument"]["Statement"]
+            if "/index/GSI4" in json.dumps(st.get("Resource"))
+        ]
+        assert statements, "no statement reads GSI4"
+        assert all(st["Action"] == "dynamodb:Query" for st in statements)
+        assert all("/index/GSI4" in json.dumps(st["Resource"]) for st in statements)
 
 
 # ===========================================================================

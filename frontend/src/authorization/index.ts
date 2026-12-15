@@ -52,7 +52,8 @@ export {
   RoleHierarchy,
   AssetStatus,
   WorkflowStatus,
-  CollectionVisibility,
+  CollectionAccessLevel,
+  COLLECTION_LEVELS_ALLOWED,
   PermissionErrorKeys,
   ActionTranslationKeys,
   SubjectTranslationKeys,
@@ -66,7 +67,7 @@ export type {
   Role,
   AssetStatusType,
   WorkflowStatusType,
-  CollectionVisibilityType,
+  CollectionAccessLevelType,
 } from './constants';
 
 export type {

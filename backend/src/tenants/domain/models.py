@@ -51,6 +51,14 @@ class TenantFeatures(InternalModel):
     # (welcome modal + guided tours) org-wide. Per-user completion/dismissal is
     # tracked separately in the me/settings 'onboarding' namespace.
     onboarding_enabled: bool = True
+    # Setting ``collections.tenant_wide_grants_enabled``. When False, a collection cannot be
+    # shared with the whole tenant and existing tenant-wide grants stop counting. Auth's
+    # authorizer, the WebSocket subscribe check and the Collections service read it straight
+    # from this map (``shared_utilities.tenant_settings``), so the key is a contract.
+    collections_tenant_wide_grants_enabled: bool = True
+    # Setting ``collections.max_per_tenant``: the soft quota on collections in the tenant.
+    # Collections reads it through ``GET /tenants/{id}/settings`` and refuses a create past it.
+    collections_max_per_tenant: int = 100_000
 
 
 class TenantBranding(InternalModel):

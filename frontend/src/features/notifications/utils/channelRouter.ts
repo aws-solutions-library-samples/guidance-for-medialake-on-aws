@@ -41,6 +41,8 @@ export interface RoutingConfig {
  * - system_announcement: Toast + Notification Center
  * - entity_view_superseded: Notification Center only (news for a view author,
  *   not an interruption — mirrors the backend ROUTING_TABLE)
+ * - integration_authorization_lost: Toast + Notification Center (connectors stop
+ *   until an administrator reconnects)
  */
 export const ROUTING_TABLE: Record<NotificationType, RoutingConfig> = {
   job_started: { toast: false, notificationCenter: false, persist: false },
@@ -56,6 +58,8 @@ export const ROUTING_TABLE: Record<NotificationType, RoutingConfig> = {
   system_announcement: { toast: true, notificationCenter: true, persist: true },
   entity_view_superseded: { toast: false, notificationCenter: true, persist: true },
   download_restore_started: { toast: false, notificationCenter: true, persist: true },
+  collection_granted: { toast: false, notificationCenter: true, persist: true },
+  integration_authorization_lost: { toast: true, notificationCenter: true, persist: true },
 };
 
 /**

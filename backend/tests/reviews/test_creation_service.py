@@ -194,7 +194,7 @@ def test_no_assets_rejected():
         create_review("t1", _cmd(assets=[]), _ports())
 
 
-def test_multiple_assets_rejected_phase1():
+def test_multiple_assets_rejected():
     with pytest.raises(ReviewValidationError):
         create_review(
             "t1",
@@ -767,3 +767,29 @@ def test_an_unconfirmable_create_failure_keeps_the_schedules():
     with pytest.raises(RuntimeError):
         create_review("t1", _cmd(), ports)
     assert not getattr(ports.scheduler, "deleted", [])
+
+
+def test_gateway_rejects_trashed_asset_with_asset_deleted():
+    """AssetGateway: missing -> False; trashed/purging -> 410 ASSET_DELETED."""
+    import pytest
+    from api import deps
+    from domain.errors import AssetDeletedError
+
+    cores = {
+        "gone": None,
+        "ok": {"status": "active"},
+        "legacy": {},
+        "arch": {"status": "archived"},
+        "t": {"status": "trashed"},
+        "p": {"status": "purging"},
+        "d": {"status": "deleted"},
+    }
+    gw = deps.AssetGateway(table_name="x")
+    gw._core = lambda tenant, asset: cores[asset]
+    assert gw.asset_exists("t1", "gone") is False
+    for ok in ("ok", "legacy", "arch"):
+        assert gw.asset_exists("t1", ok) is True
+    for bad in ("t", "p", "d"):
+        with pytest.raises(AssetDeletedError) as e:
+            gw.asset_exists("t1", bad)
+        assert e.value.status_code == 410

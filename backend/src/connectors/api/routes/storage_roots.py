@@ -70,3 +70,30 @@ def get_storage_root(connector_id: str):
     if not record or str(record.get("tenant_id") or tenant_id) != tenant_id:
         raise NotFoundError(f"Connector {connector_id} not found")
     return json_response(storage_root_snapshot(record), convert_case=False)
+
+
+@app.get("/connectors/<connector_id>/copy-targets")
+@tracer.capture_method
+def get_copy_targets(connector_id: str):
+    """The connectors that copy into this one, each with its own path in its bucket.
+
+    The assets service asks before it records an asset's source from its copy tags: a
+    tag naming a connector counts only for a key under that connector's registered path
+    (:mod:`domain.copy_target`). 404 when the tenant has no such connector.
+    """
+    metrics.add_metric(name="GetCopyTargets", unit=MetricUnit.Count, value=1)
+    tenant_id = get_current_context().tenant_id
+    record = repository.get_connector(connector_id, tenant_id)
+    if not record or str(record.get("tenant_id") or tenant_id) != tenant_id:
+        raise NotFoundError(f"Connector {connector_id} not found")
+    copiers, _rev = repository.copy_targets_registered(tenant_id, connector_id)
+    return json_response(
+        {
+            "connectorId": connector_id,
+            "copiers": [
+                {"connectorId": copier, "prefix": prefix}
+                for copier, prefix in sorted(copiers.items())
+            ],
+        },
+        convert_case=False,
+    )

@@ -47,6 +47,17 @@ class TestConstants:
             sys.path.remove(str(_LAYER))
         assert content_indexes.NAME_PREFIXES == ContentIndex.NAME_PREFIXES
 
+    def test_erasure_owners_equal_the_runtime_module(self) -> None:
+        sys.path.insert(0, str(_LAYER))
+        try:
+            from shared_utilities import tenant_index
+        finally:
+            sys.path.remove(str(_LAYER))
+        assert {
+            family.value: owner for family, owner in tenant_index.ERASURE_OWNERS.items()
+        } == ContentIndex.ERASURE_OWNERS
+        assert tenant_index.ERASURE_ACK_TRIGGER == ContentIndex.OWNER_ACK_DETAIL_TYPE
+
     def test_auto_create_excludes_every_prefix(self) -> None:
         assert ContentIndex.AUTO_CREATE_INDEX == "-assets_*,-segments_*,-entities_*,-vectors_*,+*"
 
@@ -58,8 +69,8 @@ class TestConstants:
         assert worker["MAPPED_FIELDS_METRIC"] == ContentIndex.METRIC_MAPPED_FIELDS
 
     def test_the_tenant_budget_is_what_is_left(self) -> None:
-        assert ContentIndex.tenant_field_budget("assets") == 2300
-        assert ContentIndex.tenant_field_budget("entities") == 2500
+        assert ContentIndex.tenant_field_budget("assets") == 11300
+        assert ContentIndex.tenant_field_budget("entities") == 11500
 
 
 @cache
@@ -156,6 +167,17 @@ class TestIndexesStack:
         )
         assert len(rules) == len(ContentIndex.SCHEMA_DERIVED_FAMILIES)
 
+    def test_index_deletion_waits_for_each_owners_ack(self, template: assertions.Template) -> None:
+        rules = template.find_resources(
+            "AWS::Events::Rule",
+            {"Properties": {"EventPattern": {"detail-type": ["TenantDataErased"]}}},
+        )
+        patterns = [r["Properties"]["EventPattern"] for r in rules.values()]
+        # One rule per owned family (assets, entities); vectors have no owner to wait for.
+        assert sorted((p["source"][0], p["detail"]["domain"][0]) for p in patterns) == sorted(
+            ContentIndex.ERASURE_OWNERS.values()
+        )
+
     def test_three_baseline_resources(self, template: assertions.Template) -> None:
         resources = template.find_resources("AWS::CloudFormation::CustomResource")
         families = sorted(
@@ -178,3 +200,19 @@ class TestIndexesStack:
         assert f"{prefix}-assets-index-pending-schemas" in names
         assert f"{prefix}-entities-index-pending-schemas" in names
         assert f"{prefix}-vectors-index-pending-schemas" not in names
+
+
+class TestRouterFailureDestination:
+    def test_a_failed_router_run_lands_in_a_dlq(self, template: assertions.Template) -> None:
+        """A tombstone trigger that the router failed to forward must not vanish."""
+        configs = {
+            logical: res["Properties"]
+            for logical, res in template.find_resources("AWS::Lambda::EventInvokeConfig").items()
+            if "ReconcileRouterFn" in logical
+        }
+        assert len(configs) == len(ContentIndex.FAMILIES), list(configs)
+        queues = template.find_resources("AWS::SQS::Queue")
+        for props in configs.values():
+            assert props["MaximumRetryAttempts"] == 2
+            target = props["DestinationConfig"]["OnFailure"]["Destination"]["Fn::GetAtt"][0]
+            assert queues[target]["Properties"]["QueueName"].endswith("-dlq")

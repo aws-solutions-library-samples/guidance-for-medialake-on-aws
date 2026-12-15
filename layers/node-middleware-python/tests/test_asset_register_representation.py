@@ -841,14 +841,12 @@ def test_roots_come_from_the_node_context_or_its_environment(monkeypatch) -> Non
     from medialake_node_core.locations import StorageRoots
 
     monkeypatch.setenv("DERIVED_BUCKET", "env-derived")
-    monkeypatch.setenv("MEDIA_ASSETS_BUCKET", "env-media")
-    monkeypatch.delenv("PIPELINE_DATA_BUCKET", raising=False)
+    monkeypatch.delenv("RUNTIME_DATA_BUCKET", raising=False)
     monkeypatch.delenv("DATA_BUCKET", raising=False)
     roots = StorageRoots.from_environment(data_bucket="ctx-data")
     assert roots.buckets == {
         "managed:derived": "env-derived",
         "managed:pipeline-data": "ctx-data",
-        "managed:media-assets": "env-media",
     }
     assert (
         StorageRoots.from_environment(derived_bucket="ctx-derived").buckets["managed:derived"]

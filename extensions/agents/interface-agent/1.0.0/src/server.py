@@ -781,7 +781,7 @@ def _run_store_offload(context: dict[str, Any]):
             # Not recorded. The event keeps its digest and no body.
             return ""
         counter["n"] += 1
-        key = f"runs/{tenant_id}/{context['runId']}/events/{counter['n']}.json"
+        key = f"agent-runs/{tenant_id}/{context['runId']}/events/{counter['n']}.json"
         _get_s3().put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")
         return key
 

@@ -368,3 +368,61 @@ class TestNothingSeededTripsTheApiFirewall:
             twice = json.dumps(json.dumps(text))
             assert "../" not in twice
             assert "..\\" not in twice, "a quoted ellipsis or dot-dot-backslash"
+
+
+class TestModelCapabilityGuidance:
+    """Found on a live deployment: asked for an Analyze Image pipeline, the assistant listed
+    selectable models with ``capability=vision``, got an empty list and told the user no image
+    model was available. In the Models Service ``vision`` is the declared capability of label and
+    bounding-box detection models; a multimodal LLM that understands images is ``chat``, which is
+    what analyze-image's model field asks for. The guidance the agent reads must send it to the
+    capability the node declares."""
+
+    NODES_DIR = REPO_ROOT / "extensions" / "nodes"
+
+    @classmethod
+    def _declared_capabilities(cls) -> dict[str, set[str]]:
+        """``{node: {capability, ...}}`` for every node whose model field declares one."""
+        out: dict[str, set[str]] = {}
+        for manifest in sorted(cls.NODES_DIR.glob("*/*/node-manifest.json")):
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            for field in data.get("parameters") or []:
+                if isinstance(field, dict) and isinstance(field.get("capability"), str):
+                    out.setdefault(manifest.parts[-3], set()).add(field["capability"])
+        return out
+
+    @pytest.fixture(scope="class")
+    def selectable_models_text(self) -> str:
+        spec = json.loads(GATEWAY_SPEC.read_text(encoding="utf-8"))
+        op = spec["paths"]["/models/selectable"]["get"]
+        assert op["operationId"] == "list_selectable_models"
+        return " ".join([op["description"], *(p["description"] for p in op["parameters"])])
+
+    @pytest.fixture(scope="class")
+    def building_blocks(self, skills) -> str:
+        refs = skills["pipeline-authoring"]["version"]["references"]
+        (ref,) = [r for r in refs if r["path"] == "references/building-blocks.md"]
+        return ref["content"]
+
+    @pytest.mark.parametrize(
+        "node", ["analyze-image", "analyze-video", "analyze-text", "generate-text"]
+    )
+    def test_the_named_nodes_really_declare_chat(self, node: str) -> None:
+        assert self._declared_capabilities()[node] == {"chat"}
+
+    def test_every_declared_capability_is_named(
+        self, selectable_models_text, building_blocks
+    ) -> None:
+        declared = set().union(*self._declared_capabilities().values())
+        assert declared, "no node declares a model capability; the scan is broken"
+        for text in (selectable_models_text, building_blocks):
+            missing = {c for c in declared if not re.search(rf"\b{re.escape(c)}\b", text)}
+            assert not missing, f"capabilities nodes declare but the guidance omits: {missing}"
+
+    def test_image_understanding_is_chat_not_vision(
+        self, selectable_models_text, building_blocks
+    ) -> None:
+        for text in (selectable_models_text, building_blocks):
+            assert "chat for analyze-image" in text or "`chat` for analyze-image" in text
+            assert not re.search(r"`?vision`? for image", text)
+            assert "bounding-box detection" in text

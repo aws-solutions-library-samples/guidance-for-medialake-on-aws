@@ -1,0 +1,206 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "narrative-scene",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "slugline"
+    ],
+    "badgeBindings": [
+      "sceneNumber",
+      "intExt",
+      "timeOfDay"
+    ],
+    "keyArt": false,
+    "breadcrumb": true
+  },
+  "groups": [
+    {
+      "id": "story",
+      "label": "In the story",
+      "chipLabel": "Story"
+    },
+    {
+      "id": "production",
+      "label": "In production",
+      "chipLabel": "Production"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ancestry",
+      "component": "hierarchy-cards",
+      "label": "Part of",
+      "placement": {
+        "rail": true
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production"
+      }
+    },
+    {
+      "id": "shot-at-map",
+      "component": "map",
+      "label": "Shot at",
+      "placement": {
+        "rail": true
+      },
+      "style": {
+        "size": "compact"
+      },
+      "relationshipProfile": {
+        "relationshipType": "represents",
+        "via": {
+          "relationshipType": "uses-location",
+          "direction": "outgoing"
+        },
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "synopsis",
+          "sceneName",
+          "pageRef"
+        ]
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "set-in",
+      "component": "relationship-list",
+      "label": "Set in",
+      "placement": {
+        "group": "story"
+      },
+      "relationshipProfile": {
+        "relationshipType": "set-in",
+        "renderer": "cards",
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "characters",
+      "component": "relationship-list",
+      "label": "Characters",
+      "placement": {
+        "group": "story"
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-character",
+        "renderer": "chips",
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "objects",
+      "component": "relationship-list",
+      "label": "Objects",
+      "placement": {
+        "group": "story"
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-object",
+        "renderer": "chips",
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "wardrobe",
+      "component": "relationship-list",
+      "label": "Wardrobe",
+      "placement": {
+        "group": "story"
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-wardrobe",
+        "renderer": "chips",
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "shot-as",
+      "component": "relationship-list",
+      "label": "Shot as",
+      "placement": {
+        "group": "production"
+      },
+      "relationshipProfile": {
+        "relationshipType": "represents",
+        "renderer": "cards",
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "shot-at",
+      "component": "relationship-list",
+      "label": "Shot at",
+      "placement": {
+        "group": "production"
+      },
+      "relationshipProfile": {
+        "relationshipType": "represents",
+        "renderer": "map-linked-cards",
+        "via": {
+          "relationshipType": "uses-location",
+          "direction": "outgoing"
+        },
+        "edgeFields": [
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

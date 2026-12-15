@@ -98,7 +98,7 @@ ORPHAN_GRACE_HOURS = 24
 #: tenant's index in one night. The remainder waits for the next sweep.
 MAX_ORPHAN_DELETIONS_PER_RUN = 1000
 
-PIPELINE_BUCKET = os.environ.get("PIPELINE_DATA_BUCKET", "")
+PIPELINE_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "")
 FACE_CROP_BUCKET = os.environ.get("DERIVED_BUCKET", "")
 RESOURCE_PREFIX = os.environ.get("RESOURCE_PREFIX", "")
 ENVIRONMENT = os.environ.get("ENVIRONMENT", "")

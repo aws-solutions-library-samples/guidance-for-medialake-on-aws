@@ -33,7 +33,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { clsx } from 'clsx';
-import { FolderOpen, Share2, Sparkles } from 'lucide-react';
+import { FolderOpen, Share2 } from 'lucide-react';
 import {
   CardConfigProvider,
   CardGridSkeleton,
@@ -49,6 +49,7 @@ import { DataGrid, useDataGrid, type DataGridColumnDef } from '@/shared/componen
 import { useViewMode } from '@/stores/cardPreferencesStore';
 import { formatRelativeTime } from '@/shared/utils/format';
 import { useI18n } from '@/i18n';
+import { COLLECTION_DETAIL_ROUTE } from '@/features/collections/paths';
 
 export interface CollectionShowcaseProps {
   collections: CollectionCardData[];
@@ -96,15 +97,6 @@ function CollectionTable({
         header: t('FIELDS.NAME'),
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-2">
-            {/* The accent colour is the card's identity marker; keeping it here means
-                a collection looks like itself in every view. */}
-            {row.original.color ? (
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                style={{ backgroundColor: row.original.color }}
-                aria-hidden="true"
-              />
-            ) : null}
             <span className="truncate font-medium text-[var(--color-text)]">
               {row.original.name}
             </span>
@@ -114,7 +106,7 @@ function CollectionTable({
       {
         id: 'assetCount',
         // Sort on the number, not a formatted string.
-        accessorFn: (row) => row.totalAssetCount ?? row.assetCount,
+        accessorFn: (row) => row.itemCount,
         header: t('FIELDS.ASSET_COUNT'),
       },
       {
@@ -124,26 +116,11 @@ function CollectionTable({
       },
       {
         id: 'owner',
-        accessorFn: (row) => row.owner?.name ?? '',
+        accessorFn: (row) => row.ownerName ?? '',
         header: t('FIELDS.OWNER'),
         cell: ({ row }) => (
-          <span className="text-[var(--color-text-secondary)]">{row.original.owner?.name}</span>
+          <span className="text-[var(--color-text-secondary)]">{row.original.ownerName}</span>
         ),
-      },
-      {
-        id: 'membership',
-        accessorFn: (row) => row.membershipType ?? 'manual',
-        header: t('FIELDS.MEMBERSHIP'),
-        cell: ({ row }) => {
-          const smart =
-            row.original.membershipType === 'dynamic' || row.original.membershipType === 'hybrid';
-          return (
-            <span className="flex items-center gap-1 text-[var(--color-text-secondary)]">
-              {smart && <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
-              {smart ? t('CARD.SMART_COLLECTION') : t('FIELDS.MANUAL')}
-            </span>
-          );
-        },
       },
       {
         id: 'isShared',
@@ -211,7 +188,7 @@ export function CollectionShowcase({
 
   const open = (collection: CollectionCardData) =>
     void navigate({
-      to: '/collections/$collectionId',
+      to: COLLECTION_DETAIL_ROUTE,
       params: { collectionId: collection.id },
     });
 

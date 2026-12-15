@@ -1,7 +1,7 @@
 """Agents run-archiver worker — a terminal run's three idempotent cold steps.
 
 The worker archives a terminal run when its hot row expires: write the tombstone, MERGE
-the run into the Iceberg cold table, delete ``runs/{tenant}/{run}/`` from the run
+the run into the Iceberg cold table, delete ``agent-runs/{tenant}/{run}/`` from the run
 store. All three are idempotent, so a redelivered SQS batch repeats them
 harmlessly. A tenant with an ``ERASED#`` marker is skipped so a run that arrives
 after erasure is dropped, not re-created.
@@ -79,7 +79,7 @@ class FakeStore:
         self.deleted_prefixes: list[str] = []
 
     def delete_prefix(self, tenant_id: str, run_id: str) -> int:
-        self.deleted_prefixes.append(f"runs/{tenant_id}/{run_id}/")
+        self.deleted_prefixes.append(f"agent-runs/{tenant_id}/{run_id}/")
         return 1
 
 
@@ -117,7 +117,7 @@ class TestArchiveSteps:
         first = logic.archive_run(record, erased=lambda t: False, runs=runs, run_store=store)
         assert first.archived is True
         assert runs.tombstones == [("t-1", "run-1")]
-        assert store.deleted_prefixes == ["runs/t-1/run-1/"]
+        assert store.deleted_prefixes == ["agent-runs/t-1/run-1/"]
 
         second = logic.archive_run(record, erased=lambda t: False, runs=runs, run_store=store)
         assert second.archived is True

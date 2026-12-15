@@ -1,156 +1,190 @@
 ---
 type: Domain Topic
-title: Collections listing and search
-description: How the collection list is answered from the OpenSearch projection, how the indexer keeps it current, which filters and sorts exist, and how the list falls back to a table scan.
+title: Collections listing and favorites
+description: How the collection list is answered from the collections index and filtered by access on table rows, which filters and sorts exist, how favorites work, and how the indexer keeps the index current.
 status: draft
 owners:
 - media-platform
 sources:
-- id: collections-search
-  title: backend/src/collections/domain/collection_search.py
-  resource: ../../../backend/src/collections/domain/collection_search.py
 - id: collections-services
   title: backend/src/collections/domain/services.py
   resource: ../../../backend/src/collections/domain/services.py
-- id: collections-dependencies
-  title: backend/src/collections/api/dependencies.py
-  resource: ../../../backend/src/collections/api/dependencies.py
-- id: collections-manage-collections
-  title: backend/src/collections/api/routes/manage_collections.py
-  resource: ../../../backend/src/collections/api/routes/manage_collections.py
-- id: collections-index-worker
-  title: backend/src/collections/workers/index_collections/handler.py
-  resource: ../../../backend/src/collections/workers/index_collections/handler.py
-- id: collections-repositories
-  title: backend/src/collections/infra/repositories.py
-  resource: ../../../backend/src/collections/infra/repositories.py
-- id: collections-stack
-  title: infra/stacks/collections_service_stack.py
-  resource: ../../../infra/stacks/collections_service_stack.py
-- id: opensearch-constants
-  title: infra/constants/_services/opensearch.py
-  resource: ../../../infra/constants/_services/opensearch.py
+- id: collections-crud-routes
+  title: backend/src/collections/api/routes/crud.py
+  resource: ../../../backend/src/collections/api/routes/crud.py
+- id: collections-favorites-service
+  title: backend/src/collections/domain/favorites_service.py
+  resource: ../../../backend/src/collections/domain/favorites_service.py
+- id: collections-favorites-routes
+  title: backend/src/collections/api/routes/favorites.py
+  resource: ../../../backend/src/collections/api/routes/favorites.py
+- id: collections-search-adapters
+  title: backend/src/collections/infra/search_adapters.py
+  resource: ../../../backend/src/collections/infra/search_adapters.py
+- id: collections-counts
+  title: backend/src/collections/infra/counts.py
+  resource: ../../../backend/src/collections/infra/counts.py
+- id: collections-container
+  title: backend/src/collections/api/container.py
+  resource: ../../../backend/src/collections/api/container.py
+- id: collections-presenters
+  title: backend/src/collections/api/presenters.py
+  resource: ../../../backend/src/collections/api/presenters.py
+- id: collections-indexer
+  title: backend/src/collections/workers/indexer/handler.py
+  resource: ../../../backend/src/collections/workers/indexer/handler.py
+- id: collections-stream-indexer
+  title: backend/src/collections/infra/stream_indexer.py
+  resource: ../../../backend/src/collections/infra/stream_indexer.py
+- id: collections-index-writer
+  title: backend/src/collections/infra/index_writer.py
+  resource: ../../../backend/src/collections/infra/index_writer.py
+- id: collections-reindex
+  title: scripts/reindex-collections.py
+  resource: ../../../scripts/reindex-collections.py
 ---
 
-# Collections listing and search
+# Collections listing and favorites
 
 ## Overview
 
-`GET` `/collections` returns the collections the caller may read. The service answers it from the
-`collections-0001` OpenSearch index, which an indexer worker keeps current from the table's
-stream. The index chooses which collections come back and in which order. The service then reads
-each one from the table, because the table is the system of record and the only place that
-computes what the caller may do with a collection. When the index is not configured or fails, the
-service lists from the table instead.
+`GET /collections` is answered from the collections index, which one indexer fills from the table
+stream. The index only chooses candidates. The service re-reads each candidate from the table,
+decides access on those rows, and returns the rows the caller can read. A stale or forged index
+document can therefore be dropped and never be trusted, and a list never depends on index data for
+authorization. Favorites are one row per user and collection in the table.
 
 ## Rules and behaviour
 
-### Request
+### The list
 
-| Parameter | Meaning |
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API as API function
+    participant Index as Collections index
+    participant Table as collections table
+    Client->>API: GET /collections with filters, sort and cursor
+    API->>Index: candidate ids and sort values
+    Index-->>API: one page of candidates
+    API->>Table: batch read of the rows and their ancestors
+    API->>API: keep the rows the caller can read
+    API-->>Client: items and a cursor
+```
+
+The diagram shows a list request: the index names candidates, the table decides.
+
+The filters, all optional:
+
+| Parameter | Effect |
 |---|---|
+| `parentId` | Direct children of that collection. |
+| `rootOnly` | Collections with no parent. It cannot be combined with `parentId`. |
+| `ownerId` | Collections whose owner has this id. |
+| `typeId` | Collections of that type. |
+| `search` | Words that must all appear in the name or description. A hit in the name weighs twice a hit in the description. |
+| `favorite` | Only the caller's favorites, up to 1,000 of them. |
+| `sort` | `name`, `createdAt` or `updatedAt`, each with a leading `-` for descending. The default is `-updatedAt`. Names sort as stored, in byte order, so capital letters come before lower-case ones. Equal values sort by id. |
 | `limit` | 1 to 100, default 50. |
-| `cursor` | The `nextCursor` of the previous page. |
-| `isShared` | `true` returns collections whose access comes from a share. `false` returns collections the caller owns, directly or through a team. Absent returns both. |
-| `search` | Text matched against name and description. |
-| `ownerId`, `teamId` | The owning user, or the owning team. |
-| `collectionTypeId` | The collection type. |
-| `parentCollectionId` | The direct parent. |
-| `rootOnly` | `true` returns collections with no parent. In the index query it takes precedence over `parentCollectionId`. In the table fallback both filters apply, so the two together match nothing. |
-| `creationSource`, `pipelineId` | The creation context. |
-| `sortBy`, `sortOrder` | `name`, `createdAt`, `updatedAt` or `assetCount`, and `asc` or `desc`. The defaults are `updatedAt` and `desc`. The snake_case spellings are accepted. |
+| `cursor` | The `cursor` of the previous page. |
 
-Boolean parameters accept `true`, `1` and `yes`.
+The index query holds only active collections, and leaves out every descendant of a deleted root.
+It finds the deleted roots with one filtered query, up to 1,000 of them, which stays small because
+roots are purged after 30 days. A deleted collection is never in a list. A person who may recover
+one reaches it by its id.
 
-### Answer from the index
+Filtering by access can leave a page short. The service then reads up to four further pages of
+candidates, each of at most 100, and stops when the page is full or the index is exhausted. There is
+no scan fallback: a page that stays short still returns a `cursor`, and a client keeps asking until
+no cursor comes back. The cursor is the position in the index, encoded as text, and it only decides
+where the next page starts. A malformed one fails with `INVALID_PAGE_TOKEN`.
 
-1. The service builds one query. It requires the caller's tenant and `status: active`, applies the
-   filters, and applies a visibility rule. A tenant admin has no visibility rule beyond the
-   tenant. Any other caller matches a collection when either of these holds:
-   - `readable_by` contains the caller's `user:{id}` token or one of their `team:{id}` tokens. This
-     covers the owner, the owning team and every share without an expiry.
-   - The document has `has_expiring_shares` and a `sharedWith` entry for the caller or one of
-     their teams that has not expired.
-2. A `search` text is a multi-field match on `name` (weight 3), `name.keyword` (weight 5) and
-   `description`.
-3. The query sorts by the chosen field and then by `collection_id` ascending, so each page ends at
-   a unique sort position. The cursor is the base64 form of the last hit's sort values. A page
-   returns a cursor only when it is full. A cursor that cannot be decoded starts the list from the
-   beginning.
-4. For each hit, the service reads the collection from the table by id. The response is built from
-   the table record, with the caller's `my_permission` and `permissions`, and the favorites of the
-   whole page resolved together.
-5. An unsupported `sortBy` fails with a 400 `BAD_REQUEST`, and the service does not fall back.
+The index lags the table by about a second. A collection that was just created or changed can be
+missing from a list, or show its earlier values, until the indexer catches up. Create, update and
+move answers carry the new row, so a client does not need to list to see its own write.
 
-A collection that is in the index but gone from the table, or soft-deleted, makes the table read
-raise `COLLECTION_NOT_FOUND`, and that error ends the whole list request with a 404. The condition
-lasts until the indexer catches up with the stream.
+### Counts
 
-### Fallback to the table
+A collection response carries `counts`: `itemCount`, `subCollectionCount`, `subtreeItemCount`,
+`subtreeCollectionCount` and `asOf`. No counter is stored on any row. `infra/counts.py` computes
+them from aggregates on the two indexes: items of the collection that are not excluded, children
+that are not deleted, and the same two counts for the whole subtree by `path`. The API function
+builds the service with that provider, and a listing, a page of children, the ancestors, one
+collection and the favorites carry counts. The counts are advisory: when the index cannot answer,
+the four counts and `asOf` are `null` and the request still succeeds.
 
-The service lists from the table when `OPENSEARCH_ENDPOINT` is empty, when the search client cannot
-be imported, or when the query raises an error. It logs the error, and for a failed query it also
-logs `CollectionsListDegraded`.
+### Favorites
 
-- It reads up to 10 pages of `max(2 × limit, 50)` active collections through a filtered scan,
-  keeps those the caller can read and that match the filters, sorts the matches, and returns up to
-  `limit`.
-- The scan applies `isShared`, `search` (a case-insensitive substring of name and description),
-  `ownerId`, `teamId`, `collectionTypeId`, `parentCollectionId`, `rootOnly`, `creationSource` and
-  `pipelineId`.
-- The sort covers one page of the scan, not the whole result. An unknown `sortBy` sorts by
-  `updatedAt`.
-- When a page holds more matches than `limit`, the cursor points to the start of that page, so the
-  next request reads it again.
+A favorite is the row `FAVORITE#COLLECTION#{collectionId}` under the user's partition. There is no
+cap and a favorite is private to its user.
 
-### Related reads
+- `PUT /collections/{id}/favorite` needs read access to the collection and repeating it changes
+  nothing. A deleted collection fails with `COLLECTION_DELETED`. The answer is `{id, favorite: true}`.
+- `DELETE /collections/{id}/favorite` needs no access, so a person can always clean up after a
+  collection became unreadable. A favorite that does not exist is not an error.
+- `GET /collections/favorites` lists the caller's favorites in collection id order, with
+  `favorite: true` on each. It reads the rows from the table, decides access on each collection, and
+  leaves out any the caller cannot read. It reads up to four pages to fill `limit`, which
+  defaults to 50 and is at most 100.
 
-- **Children.** `GET` `/collections/{collectionId}/children` reads the children from the parent
-  lookup of the table, filters by read access, sorts by name and pages with an offset cursor.
-- **Favorites.** `GET` `/collections/favorites` pages the caller's favorites. See
-  [sharing and access](sharing.md).
-- **Art credits.** `GET` `/collections/art-credits` is described in [cover art](cover-art.md).
+A purge, a deleted user and a removed member delete favorites. See [lifecycle](lifecycle.md).
 
-### The indexer
+### Keeping the index current
 
-The worker `collections-indexer` reads the table's stream and projects core rows only. The event
-source filters on the sort key `META#CORE`, so item, rule, exclusion and lease rows never reach it.
+One indexer reads the table stream for core rows and item rows, in batches of 25 or after 5
+seconds, and writes both indexes in one bulk request. It retries a failing batch 3 times,
+bisecting it, and reports only the failed records. A record that still fails goes to the
+dead-letter queue. The write rules, the external versions and the rewrite of item paths are in
+[data model](data-model.md#search-indexes).
 
-- It starts at the oldest record, reads batches of up to 25 records with a window of 5 seconds,
-  retries a failed batch 3 times, splits a failing batch in halves, and reports each failed
-  record by sequence number. A record that keeps failing goes to the `collections-indexer`
-  dead-letter queue.
-- An insert or a modify indexes the new image under the document id `{tenantId}#{collectionId}`.
-  Repeated delivery overwrites the document. A remove deletes it, and a delete of a missing
-  document is not an error.
-- A record without a sequence number that fails raises an error and fails the batch.
-- The worker counts `CollectionsIndexed`, `CollectionsDeindexed` and `IndexDocumentFailed`.
+An item document needs its collection's `path`. The indexer takes it from a core row earlier in the
+same batch, then from the indexed collection document. When the collection is not indexed yet, the
+item record fails and is retried, which lets the core write land first.
 
-The index mapping is closed (`dynamic: false`). Fields outside the mapping are stored in the
-document source and are not searchable. The mapping has one shard, one replica and a refresh
-interval of one second. The projected document is described in [data model](data-model.md).
+The indexer reports `DocumentsIndexed`, `DocumentsDeindexed`, `StaleWritesDropped`, `IndexFailures`
+and `IndexLagSeconds`. A write that loses to a newer version counts as dropped, not as a failure.
+`scripts/reindex-collections.py` rebuilds both indexes from the table for a list of tenants, with a
+checkpoint file, and writes with the same external versions as the indexer.
+
+### Health
+
+The health route, `/collections/health`, runs a dependency check of the collections table.
 
 ## Interfaces
 
-| Route | Permission |
-|---|---|
-| `GET` `/collections` | `collections:list` |
-| `GET` `/collections/{collectionId}` | `collections:read` |
-| `GET` `/collections/favorites` | `collections:list` |
+| Route | Permission | Collection level |
+|---|---|---|
+| `GET /collections` | `collections:list` | Rows the caller can read |
+| `GET /collections/favorites` | `collections:list` | Rows the caller can read |
+| `PUT /collections/{id}/favorite` | `collections:read` | `viewer` |
+| `DELETE /collections/{id}/favorite` | `collections:read` | None |
+| `/collections/health` | `platform.observability:read` | None |
 
 The routes are in [API](api.md).
+
+## Errors
+
+| Code | Status | Condition |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | `sort` is not one of the six values, `limit` is not a positive integer, or `parentId` and `rootOnly` are both given. |
+| `INVALID_PAGE_TOKEN` | 400 | The `cursor` is malformed. |
+| `COLLECTION_NOT_FOUND` | 404 | A favorite is added for a collection the caller cannot read. |
+| `COLLECTION_DELETED` | 409 | A favorite is added for a deleted collection. |
 
 ## Limits
 
 | Limit | Value |
 |---|---|
-| Page size | 1 to 100, default 50 |
-| Fallback scan | 10 pages of `max(2 × limit, 50)` rows |
-| Indexer batch | 25 records, 5 seconds, 3 retries |
+| List page | 100 |
+| Candidates asked of the index per page | 20 to 100 |
+| Follow-up candidate pages | 4 |
+| Deleted roots excluded from a list | 1,000 |
+| Favorites used by `favorite=true` | 1,000 |
+| Indexer batch | 25 records or 5 seconds |
 
 ## Related
 
 - [Overview](overview.md)
-- [Sharing and access](sharing.md)
 - [Data model](data-model.md)
-- [Search](../search/overview.md)
+- [Sharing and access](sharing.md)
+- [Lifecycle](lifecycle.md)

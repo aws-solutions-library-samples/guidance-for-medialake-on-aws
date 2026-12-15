@@ -779,11 +779,11 @@ class TestTheSeededChannels:
         item = seed["_profile_item"]("t-1")
         assert "search_mode" not in item
         assert "keyword_fields" not in item
-        # Three lexical (asset, segment, entity) + three vector
-        # (one per Marengo family). The mode derives to `hybrid` from this set.
-        assert len(item["channels"]) == 6
+        # Three lexical (asset, segment, entity) + five vector (three video families,
+        # one image, one audio). The mode derives to `hybrid` from this set.
+        assert len(item["channels"]) == 8
 
-    def test_the_profile_declares_one_vector_channel_per_marengo_family(self, seed):
+    def test_the_profile_declares_a_vector_channel_for_every_media_kind(self, seed):
         """All three families, not just the transcript.
 
         Declaring only ``video-text-segment`` would make "semantic search" quietly
@@ -797,6 +797,8 @@ class TestTheSeededChannels:
             "video-visual-segment",
             "video-audio-segment",
             "video-text-segment",
+            "image-visual-asset",
+            "audio-segment",
         ]
 
     def test_every_vector_channel_pins_a_route_never_an_index(self, seed):

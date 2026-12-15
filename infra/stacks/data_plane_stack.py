@@ -2,8 +2,8 @@
 
 This stack owns only the shared event bus, the OpenSearch domain with FGAC,
 the S3 Vector Bucket for embedding storage, the Neptune Serverless graph
-cluster with its sync pipeline, and MediaConvert infrastructure (execution role, media-assets
-output bucket, endpoint discovery).
+cluster with its sync pipeline, and MediaConvert infrastructure (execution role, queue,
+endpoint discovery).
 DynamoDB tables and SQS queues belong to their respective domain service stacks.
 """
 
@@ -31,14 +31,11 @@ from constants import (
 )
 from constants import ContentIndex as ContentIndexConst
 from constants import OpenSearch as OsConst
+from constants import SearchService as SearchSvcConst
 from constants import Vectors as VectorsConst
 from constructs._cdk import Construct
 from constructs.compute.opensearch_client_layer import OpenSearchClientLayerConstruct
 from constructs.core.domain_tags import DomainTagAspect
-from constructs.data.agent_run_store_bucket import (
-    AgentRunStoreBucket,
-    AgentRunStoreBucketProps,
-)
 from constructs.data.cold_tier_bucket import (
     ColdTierBucket,
     ColdTierBucketProps,
@@ -69,10 +66,6 @@ from constructs.data.neptune import (
     NeptuneGraphPlatform,
     NeptuneGraphPlatformProps,
 )
-from constructs.data.pipeline_data_bucket import (
-    PipelineDataBucket,
-    PipelineDataBucketProps,
-)
 from constructs.data.platform_dlq_events_table import (
     PlatformDlqEventsTable,
     PlatformDlqEventsTableProps,
@@ -84,6 +77,11 @@ from constructs.data.platform_health_snapshot_table import (
 from constructs.data.playback_journal_bucket import (
     PlaybackJournalBucket,
     PlaybackJournalBucketProps,
+)
+from constructs.data.reports_bucket import ReportsBucket, ReportsBucketProps
+from constructs.data.runtime_data_bucket import (
+    RuntimeDataBucket,
+    RuntimeDataBucketProps,
 )
 from constructs.data.s3_vector_store import S3VectorStore, S3VectorStoreProps
 from constructs.data.search_kb_supplemental_bucket import (
@@ -144,6 +142,172 @@ def vector_fgac_category() -> OpenSearchCategory:
         index_patterns=[VectorsConst.OPENSEARCH_INDEX_PATTERN],
         allowed_actions=VectorsConst.ALLOWED_ACTIONS,
         indices=list(VectorsConst.OPENSEARCH_INDICES),
+    )
+
+
+def collections_fgac_categories() -> list[OpenSearchCategory]:
+    """One FGAC identity per Collections function that touches OpenSearch.
+
+    IAM and FGAC grants attach to a role, so while every Collections Lambda ran as
+    the single ``collections`` role, a grant added for one function reached all of
+    them. Each category here becomes one role, imported by exactly one function in
+    ``CollectionsServiceStack`` (design: Infrastructure). The relay and the lifecycle
+    consumer have no category: they never touch OpenSearch.
+
+    No category reaches another domain's index. The old role's read of the tenants'
+    asset read aliases went with the rule evaluator: Search owns that match now.
+
+    The indexer owns the schema: both composable templates are registered before any
+    index is created, and both indexes are created with the explicit mapping. The
+    mappings are strict, so a field they do not declare fails its bulk item.
+    """
+    coll_index = OsConst.INDEX_COLLECTIONS
+    items_index = OsConst.INDEX_COLLECTION_ITEMS
+    coll_pattern = OsConst.COLLECTIONS_INDEX_PATTERN
+    items_pattern = OsConst.COLLECTION_ITEMS_INDEX_PATTERN
+    both = [coll_pattern, items_pattern]
+    return [
+        # Table stream to both indexes: write and read, never index creation.
+        OpenSearchCategory(
+            name=CollectionsService.FGAC_CATEGORY_INDEXER,
+            index_patterns=both,
+            allowed_actions=["write", "read"],
+            index_templates=[
+                {
+                    "name": OsConst.COLLECTIONS_INDEX_TEMPLATE,
+                    "body": OsConst.COLLECTIONS_TEMPLATE_BODY,
+                },
+                {
+                    "name": OsConst.COLLECTION_ITEMS_INDEX_TEMPLATE,
+                    "body": OsConst.COLLECTION_ITEMS_TEMPLATE_BODY,
+                },
+            ],
+            indices=[
+                {
+                    "name": coll_index,
+                    "body": {
+                        "settings": OsConst.COLLECTIONS_INDEX_SETTINGS,
+                        "mappings": OsConst.COLLECTIONS_MAPPING,
+                    },
+                },
+                {
+                    "name": items_index,
+                    "body": {
+                        "settings": OsConst.COLLECTIONS_INDEX_SETTINGS,
+                        "mappings": OsConst.COLLECTION_ITEMS_MAPPING,
+                    },
+                },
+            ],
+        ),
+        # The API reads both indexes (list, items, counts) and writes neither.
+        OpenSearchCategory(
+            name=CollectionsService.FGAC_CATEGORY_API,
+            index_patterns=both,
+            allowed_actions=["read"],
+        ),
+        # The path rewrite worker reads the collections index (descendants of the moved
+        # collection) and updates item documents' ``path`` with ``update_by_query``.
+        OpenSearchCategory(
+            name=CollectionsService.FGAC_CATEGORY_PATH_REWRITE,
+            index_patterns=[items_pattern],
+            allowed_actions=["write", "read"],
+            read_only_index_patterns=[coll_pattern],
+        ),
+        # The saved-match consumer reads the items index to place a new item last.
+        OpenSearchCategory(
+            name=CollectionsService.FGAC_CATEGORY_SAVED_MATCH,
+            index_patterns=[items_pattern],
+            allowed_actions=["read"],
+        ),
+        # The purge worker and the erasure sweeper delete documents from both indexes.
+        OpenSearchCategory(
+            name=CollectionsService.FGAC_CATEGORY_PURGE,
+            index_patterns=both,
+            allowed_actions=["write", "read"],
+        ),
+        OpenSearchCategory(
+            name=CollectionsService.FGAC_CATEGORY_ERASURE,
+            index_patterns=both,
+            allowed_actions=["write", "read"],
+        ),
+    ]
+
+
+def search_saved_match_fgac_categories() -> list[OpenSearchCategory]:
+    """One FGAC identity per Search worker that writes the saved-match percolator index.
+
+    The percolator index (``saved-matches_{tenant}``) is Search's own and sits in neither the
+    ``search-*`` pattern the query path holds nor a content-index family, so these two roles are
+    the only identities that reach it. Both create it on first use and write and read it; neither
+    deletes an index, and neither reaches a content index or any other domain's.
+
+    The registrar (table stream) and the re-registrar (content-index reconcile) are separate
+    functions with separate roles, so a grant added for one never reaches the other.
+    """
+    pattern = SearchSvcConst.SAVED_MATCH_INDEX_PATTERN
+    return [
+        OpenSearchCategory(
+            name=name,
+            index_patterns=[pattern],
+            allowed_actions=["create_index", "write", "read"],
+        )
+        for name in SearchSvcConst.FGAC_CATEGORIES_SAVED_MATCH
+    ]
+
+
+def search_saved_match_evaluator_fgac_category() -> OpenSearchCategory:
+    """The match worker's identity: percolate against saved matches, read documents.
+
+    It reads the tenant's percolator index (``saved-matches_*``) and the assets and entities
+    **read aliases** (``assets_*_read``, ``entities_*_read``), nothing else: no write, no
+    index creation, no segments and no vectors. Search is the one domain allowed to read the
+    content indexes directly, and the read aliases are all the query path gets as well.
+    """
+    return OpenSearchCategory(
+        name=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_EVALUATE,
+        index_patterns=[SearchSvcConst.SAVED_MATCH_INDEX_PATTERN],
+        allowed_actions=["read"],
+        read_only_index_patterns=[
+            ContentIndexConst.read_alias_pattern("assets_"),
+            ContentIndexConst.read_alias_pattern("entities_"),
+        ],
+    )
+
+
+def search_saved_match_backfill_fgac_categories() -> list[OpenSearchCategory]:
+    """The FGAC identity of Search's backfill worker: it only reads content read aliases.
+
+    A backfill runs a saved match's compiled rule against the tenant's assets or entities
+    index, under a point-in-time view. It reads the read aliases, never a write alias or a
+    physical index, never the percolator index and never another domain's. It writes no index.
+    """
+    patterns = [
+        pattern
+        for family in (ContentIndexConst.FAMILY_ASSETS, ContentIndexConst.FAMILY_ENTITIES)
+        for pattern in ContentIndexConst.family_read_alias_patterns(family)
+    ]
+    return [
+        OpenSearchCategory(
+            name=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_BACKFILL,
+            index_patterns=patterns,
+            allowed_actions=["read"],
+        )
+    ]
+
+
+def search_saved_match_erasure_fgac_category() -> OpenSearchCategory:
+    """The FGAC identity of Search's tenant-erasure worker: it deletes percolator indexes.
+
+    ``indices:admin/delete`` on ``saved-matches_*`` and nothing else: no read, no write, no index
+    creation and no existence probe (a ``HEAD`` carries ``indices:admin/exists``, which is not
+    granted, so the worker deletes by name and treats 404 as done). The explicit action is used
+    instead of ``manage`` because ``manage`` carries every ``indices:admin/*`` action. The
+    ``create_index`` group does not carry delete.
+    """
+    return OpenSearchCategory(
+        name=SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_ERASURE,
+        index_patterns=[SearchSvcConst.SAVED_MATCH_INDEX_PATTERN],
+        allowed_actions=["indices:admin/delete"],
     )
 
 
@@ -234,13 +398,13 @@ class DataPlaneStackProps:
     #: The warm index is a searchable PROJECTION of the Iceberg record, so
     #: deleting it loses no cost history — which is what makes a bounded
     #: window safe here.
-    #: Browser origins allowed to presign a PUT into the intake bucket. Empty
-    #: leaves CORS unset, which is correct until a browser uploads directly —
-    #: server-side saves copy object-to-object and never involve a browser origin.
     #: Days a working artifact survives, from
     #: ``infrastructure.s3.working_artifact_expiration_days``. Shared with the
     #: models async-output bucket so generated media and pipeline data agree.
     working_artifact_expiration_days: int | None = None
+    #: ``webhooks.delivery_retention_days`` while the Webhooks service is on, else ``None``.
+    #: Drives the ``webhooks/`` expiry rule on the runtime-data bucket.
+    webhook_retention_days: int | None = None
     #: Asset-download zip lifecycle, from the ``downloads`` deploy-config block.
     downloads_zip_retention_days: int = 5
     downloads_zip_transitions: tuple[tuple[str, int], ...] = ()
@@ -367,6 +531,22 @@ class DataPlaneStack(Stack):
             ),
         )
 
+        # ── Reports bucket ────────────────────────────────────────────
+        # Regenerable output, one top-level prefix per producer: Athena query
+        # results for every cold-tier workgroup, the cost-analytics workgroup and
+        # the conformed workgroup, and connector sync manifests and reports. Domain
+        # stacks resolve it by its deterministic name (``Reports.bucket_name``) and
+        # are granted a single prefix each, never the bucket.
+        self._reports_bucket = ReportsBucket(
+            self,
+            "ReportsBucket",
+            props=ReportsBucketProps(
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                removal_policy=props.removal_policy,
+            ),
+        )
+
         # ── S3 Vector Store ───────────────────────────────────────────
         self._s3_vector_store = S3VectorStore(
             self,
@@ -381,47 +561,31 @@ class DataPlaneStack(Stack):
             ),
         )
 
-        # ── Pipeline Data Bucket ──────────────────────────────────────
-        # Per-execution payloads, artifacts, and metadata. Tenant-isolated
-        # via IAM principal-tag conditions on the bucket policy.
-        self._pipeline_data_bucket = PipelineDataBucket(
+        # ── Runtime Data Bucket ───────────────────────────────────────
+        # Everything services write while they run: per-execution pipeline payloads,
+        # agent runs (agent-runs/), model output (models/) and webhook bodies
+        # (webhooks/). Tenant-isolated via IAM principal-tag conditions on the bucket
+        # policy; each domain's role holds a grant on its own prefix only.
+        self._runtime_data_bucket = RuntimeDataBucket(
             self,
-            "PipelineDataBucket",
-            props=PipelineDataBucketProps(
+            "RuntimeDataBucket",
+            props=RuntimeDataBucketProps(
                 environment=props.environment,
                 resource_prefix=props.resource_prefix,
                 kms_key=props.core.kms_key,
                 removal_policy=props.removal_policy,
                 expiration_days=props.working_artifact_expiration_days,
-            ),
-        )
-
-        # ── Agent Run Store Bucket ────────────────────────────────────
-        # Model-call bodies and large tool payloads of agent runs, under
-        # runs/{tenant}/{run}/. Same isolation and lifecycle as the pipeline
-        # data bucket; the agents stack reads its name and ARN from SSM.
-        self._agent_run_store_bucket = AgentRunStoreBucket(
-            self,
-            "AgentRunStoreBucket",
-            props=AgentRunStoreBucketProps(
-                environment=props.environment,
-                resource_prefix=props.resource_prefix,
-                kms_key=props.core.kms_key,
-                removal_policy=props.removal_policy,
-                expiration_days=props.working_artifact_expiration_days,
+                webhook_retention_days=props.webhook_retention_days,
             ),
         )
 
         # ── Uploads (intake) Bucket ───────────────────────────────────
         #
-        # Separate from media-assets because a landed object arrives
-        # PRE-registration: versioning protects an in-flight overwrite of bytes
-        # nobody has catalogued yet, which does not belong on a bucket holding
-        # registered originals.
-        #
-        # Note it holds them permanently once registered — a connector watches this
-        # bucket, so the object IS the resulting asset's original. There is
-        # deliberately no expiry on current objects; see the construct.
+        # The one managed intake bucket: UI uploads, saved and generated media,
+        # and agent scratch files. A connector watches it, so an object landing
+        # under shared/ or user/ is registered and the default pipelines run, and
+        # that object is the asset's original, kept permanently. Versioned because
+        # an object arrives pre-registration. Only scratch/ expires; see the construct.
         self._uploads_bucket = UploadsBucket(
             self,
             "UploadsBucket",
@@ -436,7 +600,7 @@ class DataPlaneStack(Stack):
         # ── Playback Journal Bucket ───────────────────────────────────
         # Journal-first Playback event archive —
         # dedicated bucket with an INDEPENDENT lifecycle (no expiry), because
-        # the pipeline-data bucket's 90-day object expiry would silently eat
+        # the runtime-data bucket's 90-day object expiry would silently eat
         # the authoritative archive.
         self._playback_journal_bucket = PlaybackJournalBucket(
             self,
@@ -579,11 +743,10 @@ class DataPlaneStack(Stack):
         )
 
         # ── MediaConvert Infrastructure ───────────────────────────────
-        # Execution role, media-assets output bucket, and endpoint
-        # discovery for the mediaconvert-submit pipeline node.
-        # Publishes SSM parameters for execution role ARN, output bucket
-        # name, and endpoint URL so PipelinesServiceStack can inject them
-        # into pipeline node Lambdas at runtime.
+        # Execution role, queue and endpoint discovery for the
+        # mediaconvert-submit pipeline node. Publishes SSM parameters for the
+        # execution role ARN, queue ARN and endpoint URL so PipelinesServiceStack
+        # can inject them into pipeline node Lambdas at runtime.
         self._mediaconvert_infra = MediaConvertInfra(
             self,
             "MediaConvertInfra",
@@ -597,14 +760,16 @@ class DataPlaneStack(Stack):
         )
         # mediaconvert-submit 2.0.0 directs job outputs (proxy + frame
         # sequences) to the execution-scoped scratch area in the pipeline
-        # data bucket (executions/{tenant}/{pipeline}/{execution}/nodes/...),
-        # not the media-assets bucket. Grant the MediaConvert execution role
-        # write access (incl. the bucket CMK) or every 2.0.0 job fails with
+        # data bucket (executions/{tenant}/{pipeline}/{execution}/nodes/...).
+        # Grant the MediaConvert execution role write access (incl. the bucket CMK) or every 2.0.0 job fails with
         # error 1401 "Unable to write to output file ... Access Denied".
         # The tenant-isolation bucket policy only confines TenantId-tagged
         # principals, so this untagged service role is governed by this
-        # identity-policy grant alone.
-        self._pipeline_data_bucket.bucket.grant_write(self._mediaconvert_infra.execution_role)
+        # identity-policy grant alone. Put only, and only under executions/: it must not
+        # reach agent-runs/, models/ or webhooks/.
+        self._runtime_data_bucket.bucket.grant_put(
+            self._mediaconvert_infra.execution_role, "executions/*"
+        )
 
         # ── Platform failed-message store ────────────────────────────
         # Every message that reaches a dead-letter queue is escalated here on
@@ -803,18 +968,24 @@ class DataPlaneStack(Stack):
         )
 
         # ── Collections table ───────────────────────────────────────
-        # Single-table design. The core row (SK=META#CORE) carries ownership
-        # (owner_id XOR owner_team_id) and the additive shared_with_users /
-        # shared_with_teams maps that the custom authorizer resolves directly —
-        # see backend/src/auth/custom_authorizer/resource_attributes.py.
+        # Single table (design: Data model). Every partition key starts with
+        # ``TENANT#{tenantId}``. Row types: collection core (``META#CORE``), item
+        # (``ITEM#{refKey}``), rule (``RULE#{ruleId}``), favorite and type.
         #
-        # Only ONE GSI: listing/filtering/search is served by the OpenSearch
-        # ``collections-*`` projection, but purge cleanup needs a strongly
-        # consistent asset → collections reverse lookup, which an eventually
-        # consistent index cannot give.
+        # Four indexes, each with one reader. A row enters an index only if it
+        # carries both key attributes, so each row type opts in by writing them:
+        #   by-parent   children list by name        (core rows; projection ALL, so
+        #                                             permission checks see the grants)
+        #   by-owner    rehoming on MemberRemoved,   (core rows; keys only: the
+        #               UserDeleted, team deletion    rehoming write is a conditional
+        #                                             update by table key)
+        #   by-grantee  removing a deleted user's    (keys only, same reason)
+        #               or team's grants
+        #   by-ref      item cleanup when an asset   (item rows; keys only)
+        #               or entity is deleted
         #
-        # Streams feed the index worker (core rows → OpenSearch) and are
-        # NEW_AND_OLD_IMAGES so a REMOVE can be projected as a delete.
+        # Streams are NEW_AND_OLD_IMAGES: the indexer projects a REMOVE as a delete and
+        # the relay compares images to decide which events a write produced.
         self._collections_table = DynamoDBTable(
             self,
             "CollectionsTable",
@@ -823,36 +994,18 @@ class DataPlaneStack(Stack):
                 environment=props.environment,
                 resource_prefix=props.resource_prefix,
                 global_secondary_indexes=[
-                    # ONE overloaded index serving two disjoint lookups:
-                    #   TENANT#{t}#ASSET#{id}  → collections containing an asset
-                    #                            (written on ASSET# rows; purge cleanup)
-                    #   TENANT#{t}#PARENT#{id} → a collection's direct children
-                    #                            (written on META#CORE rows; sibling
-                    #                             name-uniqueness + cascade delete)
-                    #
-                    # A second index is unnecessary because the two row types are
-                    # disjoint — an item only enters a GSI if it carries both key
-                    # attributes — and the partition values are namespaced by the
-                    # #ASSET# / #PARENT# segment, so the queries cannot collide.
-                    #
-                    # INCLUDE (not ALL, not KEYS_ONLY): the children lookup needs
-                    # name + status to decide sibling uniqueness without a second
-                    # read, while membership rows carry none of these attributes
-                    # and so pay essentially nothing beyond their keys. The
-                    # sharing maps are deliberately absent — the ACL must never be
-                    # projected into an index.
                     GSIConfig(
-                        index_name=CollectionsService.GSI_LOOKUP,
-                        projection_type=ProjectionType.INCLUDE,
-                        non_key_attributes=[
-                            "collection_id",
-                            "name",
-                            "status",
-                            "membership_type",
-                            "owner_id",
-                            "owner_team_id",
-                        ],
-                    ),
+                        index_name=index_name,
+                        partition_key_name=CollectionsService.GSI_KEYS[index_name][0],
+                        sort_key_name=CollectionsService.GSI_KEYS[index_name][1],
+                        projection_type=projection,
+                    )
+                    for index_name, projection in (
+                        (CollectionsService.GSI_BY_PARENT, ProjectionType.ALL),
+                        (CollectionsService.GSI_BY_OWNER, ProjectionType.KEYS_ONLY),
+                        (CollectionsService.GSI_BY_GRANTEE, ProjectionType.KEYS_ONLY),
+                        (CollectionsService.GSI_BY_REF, ProjectionType.KEYS_ONLY),
+                    )
                 ],
                 enable_streams=True,
                 stream_view_type=dynamodb.StreamViewType.NEW_AND_OLD_IMAGES,
@@ -869,7 +1022,7 @@ class DataPlaneStack(Stack):
                 props.resource_prefix, props.environment
             ),
             string_value=self._collections_table.table_stream_arn or "",
-            description="Collections table DynamoDB Streams ARN (index worker ESM source)",
+            description="Collections table DynamoDB Streams ARN (indexer and relay ESM source)",
         )
 
         # ── FGAC categories ─────────────────────────────────────────
@@ -911,6 +1064,12 @@ class DataPlaneStack(Stack):
                     self._neptune.read_role.role_arn,
                     f"arn:{self.partition}:iam::{self.account}:role/"
                     + NeptuneGraph.entities_api_role_name(props.resource_prefix, props.environment),
+                    # The indexer's own role (EntityServiceStack): it may delete the search
+                    # sequence row of an entity that is gone, which this category's role may not.
+                    f"arn:{self.partition}:iam::{self.account}:role/"
+                    + NeptuneGraph.entities_indexer_role_name(
+                        props.resource_prefix, props.environment
+                    ),
                 ],
                 # The tenant's entities index: entity documents (the entity indexer) and
                 # relationship documents (the read-plane projector), and every read of
@@ -997,46 +1156,28 @@ class DataPlaneStack(Stack):
                 read_only_index_patterns=list(ContentIndexConst.RECONCILE_TASK_RESULT_PATTERNS),
             )
         )
-        self.collections_os_role = self.search_platform.register_category(
-            OpenSearchCategory(
-                name=OsConst.CATEGORY_COLLECTIONS,
-                index_patterns=["collections-*"],
-                allowed_actions=["create_index", "write", "read"],
-                # Rule matching queries the tenant's assets index to decide which
-                # assets a dynamic collection contains — the API's preview and
-                # "Evaluate Now" and the scheduled evaluator all run that query.
-                # Read-only on purpose: collections must never write to another
-                # domain's index. Without this the category role could reach
-                # only ``collections-*`` and every match raised
-                # ``security_exception: no permissions for
-                # [indices:data/read/search]`` (seen on a dev account).
-                # Through the tenants' assets read aliases (`assets_*_read`) only.
-                read_only_index_patterns=[
-                    ContentIndexConst.read_alias_pattern(ContentIndexConst.NAME_PREFIXES[0])
-                ],
-                # The projection schema rides with the category: the composable
-                # template is registered before index creation and
-                # ``collections-0001`` is created with the explicit body, so the
-                # collection filters and the nested "shared with me" query never
-                # fall back to dynamic mapping. The collections index worker is
-                # the only writer.
-                index_templates=[
-                    {
-                        "name": OsConst.COLLECTIONS_INDEX_TEMPLATE,
-                        "body": OsConst.COLLECTIONS_TEMPLATE_BODY,
-                    }
-                ],
-                indices=[
-                    {
-                        "name": OsConst.INDEX_COLLECTIONS,
-                        "body": {
-                            "settings": OsConst.COLLECTIONS_TEMPLATE_BODY["template"]["settings"],
-                            "mappings": OsConst.COLLECTIONS_TEMPLATE_BODY["template"]["mappings"],
-                        },
-                    }
-                ],
-            )
+        # Collections: one category, and so one IAM role, per function that touches
+        # OpenSearch. See collections_fgac_categories().
+        self._collections_os_roles = {
+            category.name: self.search_platform.register_category(category)
+            for category in collections_fgac_categories()
+        }
+        # Search's saved matches: one category, and so one role, per worker that writes the
+        # percolator index. See search_saved_match_fgac_categories().
+        self._saved_match_os_roles = {
+            category.name: self.search_platform.register_category(category)
+            for category in search_saved_match_fgac_categories()
+        }
+        self._saved_match_os_roles[SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_EVALUATE] = (
+            self.search_platform.register_category(search_saved_match_evaluator_fgac_category())
         )
+        self._saved_match_os_roles[SearchSvcConst.FGAC_CATEGORY_SAVED_MATCH_ERASURE] = (
+            self.search_platform.register_category(search_saved_match_erasure_fgac_category())
+        )
+        self._saved_match_backfill_os_roles = {
+            category.name: self.search_platform.register_category(category)
+            for category in search_saved_match_backfill_fgac_categories()
+        }
         self.connectors_os_role = self.search_platform.register_category(
             OpenSearchCategory(
                 name=OsConst.CATEGORY_CONNECTORS,
@@ -1461,6 +1602,14 @@ class DataPlaneStack(Stack):
         return self._cold_tier_bucket
 
     @property
+    def reports_bucket(self) -> ReportsBucket:
+        """The reports bucket (Athena results, connector sync reports).
+
+        Other stacks resolve it by name or from SSM rather than through this property.
+        """
+        return self._reports_bucket
+
+    @property
     def reviews_table(self) -> DynamoDBTable:
         """Returns the reviews DynamoDB table construct (Review Service).
 
@@ -1473,11 +1622,10 @@ class DataPlaneStack(Stack):
     def collections_table(self) -> DynamoDBTable:
         """Returns the collections DynamoDB table construct.
 
-        Streams are enabled (``NEW_AND_OLD_IMAGES``) to feed the collection
-        index worker; the stream ARN is published to SSM so
-        ``CollectionsServiceStack`` can attach its ESM without a cross-stack
-        reference. ``GSI4`` is the asset → collections reverse lookup used by
-        purge cleanup.
+        Streams are enabled (``NEW_AND_OLD_IMAGES``) to feed the indexer and the
+        relay; the stream ARN is published to SSM so ``CollectionsServiceStack``
+        can attach its ESMs without a cross-stack reference. The four indexes are
+        ``by-parent``, ``by-owner``, ``by-grantee`` and ``by-ref``.
         """
         return self._collections_table
 
@@ -1506,18 +1654,13 @@ class DataPlaneStack(Stack):
         return self._s3_vector_store
 
     @property
-    def pipeline_data_bucket(self) -> PipelineDataBucket:
-        """Returns the Pipeline Data Bucket construct.
+    def runtime_data_bucket(self) -> RuntimeDataBucket:
+        """Returns the Runtime Data Bucket construct.
 
         Downstream service stacks grant their Lambdas access to this bucket
         for reading/writing per-execution payloads, artifacts, and metadata.
         """
-        return self._pipeline_data_bucket
-
-    @property
-    def agent_run_store_bucket(self) -> AgentRunStoreBucket:
-        """The agent run store."""
-        return self._agent_run_store_bucket
+        return self._runtime_data_bucket
 
     @property
     def playback_journal_bucket(self) -> PlaybackJournalBucket:
@@ -1553,8 +1696,7 @@ class DataPlaneStack(Stack):
     def mediaconvert_infra(self) -> MediaConvertInfra:
         """Returns the MediaConvert Infrastructure construct.
 
-        Provides execution role, media-assets output bucket, and endpoint
-        discovery. SSM parameters are published for cross-stack lookup by
+        Provides execution role, queue and endpoint discovery. SSM parameters are published for cross-stack lookup by
         PipelinesServiceStack and pipeline node Lambdas.
         """
         return self._mediaconvert_infra

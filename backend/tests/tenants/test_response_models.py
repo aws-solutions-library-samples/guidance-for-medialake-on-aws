@@ -529,3 +529,52 @@ class TestOnboardingFeatureFlag:
         )
         model = Tenant.model_validate(cleaned)
         assert model.features.onboarding_enabled is False
+
+
+# ---------------------------------------------------------------------------
+# Unit Tests — collections.tenant_wide_grants_enabled (tenant setting)
+# ---------------------------------------------------------------------------
+
+
+class TestCollectionsTenantWideGrantsSetting:
+    """``collections.tenant_wide_grants_enabled`` is a tenant feature flag, default on.
+
+    Auth's authorizer, the WebSocket subscribe check and Collections read it straight from
+    the ``feature_flags`` map (``shared_utilities.tenant_settings``), so the stored key is a
+    contract between this service and them.
+    """
+
+    def test_domain_default_is_on(self):
+        assert TenantFeatures().collections_tenant_wide_grants_enabled is True
+
+    def test_response_carries_it_in_camel_case(self):
+        tenant = _make_tenant(features=TenantFeatures(collections_tenant_wide_grants_enabled=False))
+        dumped = TenantResponse.from_domain(tenant).model_dump(mode="json", by_alias=True)
+        assert dumped["featureFlags"]["collectionsTenantWideGrantsEnabled"] is False
+
+    def test_update_request_accepts_it_and_a_partial_update_names_only_it(self):
+        from api.models import UpdateTenantFeaturesRequest
+
+        req = UpdateTenantFeaturesRequest.model_validate(
+            {"collectionsTenantWideGrantsEnabled": False}
+        )
+        assert req.model_dump(exclude_unset=True, by_alias=True) == {
+            "collectionsTenantWideGrantsEnabled": False
+        }
+
+    def test_the_update_is_stored_under_the_key_the_readers_use(self):
+        from infra.repository import _camel_to_snake_keys
+
+        assert _camel_to_snake_keys({"collectionsTenantWideGrantsEnabled": False}) == {
+            "collections_tenant_wide_grants_enabled": False
+        }
+
+    def test_a_tenant_with_no_stored_value_hydrates_on(self):
+        cleaned = strip_dynamo_keys(_raw_tenant_dynamo_item(feature_flags={"api_keys": True}))
+        assert Tenant.model_validate(cleaned).features.collections_tenant_wide_grants_enabled
+
+    def test_a_stored_off_hydrates_off(self):
+        cleaned = strip_dynamo_keys(
+            _raw_tenant_dynamo_item(feature_flags={"collections_tenant_wide_grants_enabled": False})
+        )
+        assert not Tenant.model_validate(cleaned).features.collections_tenant_wide_grants_enabled

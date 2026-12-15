@@ -3,7 +3,6 @@
 Handles DynamoDB operations for:
 - System settings
 - System onboarding (platform-level walkthrough)
-- Collection types (system defaults)
 
 Tenant CRUD belongs to the tenants service (``backend/src/tenants/``). The
 deploy-time default-tenant seed lives in
@@ -21,7 +20,6 @@ from aws_lambda_powertools import Logger
 from shared_utilities.dynamo_utils import strip_dynamo_keys
 
 from domain.models import (
-    CollectionType,
     SystemOnboardingState,
     SystemSettings,
     TenantOnboardingPolicy,
@@ -48,16 +46,6 @@ def theme_policy_key(tenant_id: str) -> dict[str, str]:
     return {"PK": f"TENANT#{tenant_id}", "SK": THEME_POLICY_SK}
 
 
-# System collection types — the definition now lives in the shared single source
-# of truth ``shared_utilities.system_config_seeds.SYSTEM_COLLECTION_TYPES`` (snake_case
-# item shape, shared by the deploy CR + the new-tenant provisioning worker). Re-
-# exported here for backward compatibility with any importer of this name; the
-# former divergent camelCase copy was removed to end the drift.
-from shared_utilities.system_config_seeds import (  # noqa: E402
-    SYSTEM_COLLECTION_TYPES as SYSTEM_COLLECTION_TYPES,
-)
-
-
 class ConfigRepository:
     """Repository for Configuration Service data access."""
 
@@ -72,7 +60,7 @@ class ConfigRepository:
     def get_system_settings(self, tenant_id: str) -> "SystemSettings | None":
         """Get system settings for a tenant.
 
-        Accepts legacy camelCase keys (``featureFlags``, ``mediaAssets``) as
+        Accepts legacy camelCase keys (``featureFlags``, ``defaultTenantId``) as
         well as the new snake_case storage shape produced by the refactor.
         ``InternalModel.extra="ignore"`` discards any non-field keys such as
         ``PK``/``SK``/``tenant_id``/``entity_type``.
@@ -311,78 +299,6 @@ class ConfigRepository:
         )
         return policy
 
-    # =========================================================================
-    # Collection Type Operations
-    # =========================================================================
-
-    def get_collection_types(self, tenant_id: str) -> "list[CollectionType]":
-        """Get all collection types for a tenant.
-
-        Tolerates both camelCase (legacy) and snake_case DynamoDB items by
-        normalizing top-level keys before Pydantic validation.
-        """
-        try:
-            from boto3.dynamodb.conditions import Key
-
-            response = self._table.query(
-                KeyConditionExpression=Key("PK").eq(f"TENANT#{tenant_id}#SYSTEM")
-                & Key("SK").begins_with("COLLTYPE#"),
-            )
-            items = response.get("Items", [])
-            result: list[CollectionType] = []
-            for item in items:
-                cleaned = strip_dynamo_keys(
-                    item,
-                    extra_keys=frozenset({"tenantId", "tenant_id", "entity_type"}),
-                )
-                result.append(
-                    CollectionType.model_validate(_normalize_collection_type_keys(cleaned))
-                )
-            return result
-        except Exception as e:
-            logger.error("Failed to get collection types", extra={"error": str(e)})
-            return []
-
-    # =========================================================================
-    # Initialization (called by CDK custom resource)
-    # =========================================================================
-
-    def initialize_defaults(self, tenant_id: str = "default") -> dict[str, Any]:
-        """Initialize system collection types.
-
-        Idempotent — skips records that already exist.
-
-        Delegates to the shared seed registry
-        (``shared_utilities.system_config_seeds.CollectionTypesSeedProvider``) so
-        this runtime path, the deploy-time custom resource, and the new-tenant
-        provisioning worker all write the SAME collection-type definitions. The
-        former local ``SYSTEM_COLLECTION_TYPES`` copy was removed to end the drift
-        with the CDK stack's inline seed.
-
-        Note: the default *tenant* record (``TENANT#default / CONFIG``) is seeded
-        by the deploy-time custom resource in
-        ``infra/custom_resources/seed_tenant_resources`` (via the same registry),
-        NOT here. Tenant CRUD is owned by the tenants service.
-        """
-        from shared_utilities.system_config_seeds import CollectionTypesSeedProvider
-        from shared_utilities.system_seed_registry import SeedContext
-
-        provider = CollectionTypesSeedProvider()
-        written = provider.seed(
-            SeedContext(
-                tenant_id=tenant_id,
-                is_default=(tenant_id == "default"),
-                force=False,
-                tables={"CONFIG_TABLE_NAME": self._table},
-                # This legacy runtime path only ever targets the ``default``
-                # tenant (see signature default), for which no posture is written,
-                # so no delegation writer is needed. A non-default tenant MUST be
-                # seeded through the provisioning worker, which supplies one.
-                delegation_writer=None,
-            )
-        )
-        return {"collectionTypes": written}
-
 
 # ---------------------------------------------------------------------------
 # Internal helpers — input normalization for Simple_Domain Pydantic hydration
@@ -404,7 +320,6 @@ def _split_camel(name: str) -> str:
 _SETTINGS_CAMEL_TO_SNAKE: dict[str, str] = {
     "featureFlags": "feature_flags",
     "defaultTenantId": "default_tenant_id",
-    "mediaAssets": "media_assets",
     "semanticSearch": "semantic_search",
     "workflowCanvas": "workflow_canvas",
     "apiKeys": "api_keys",
@@ -423,18 +338,3 @@ def _normalize_settings_keys(item: dict[str, Any]) -> dict[str, Any]:
         else:
             out[snake_key] = value
     return out
-
-
-_COLLECTION_TYPE_CAMEL_TO_SNAKE: dict[str, str] = {
-    "isActive": "is_active",
-    "isSystem": "is_system",
-    "allowedItemTypes": "allowed_item_types",
-    "tenantId": "tenant_id",
-    "createdAt": "created_at",
-    "updatedAt": "updated_at",
-}
-
-
-def _normalize_collection_type_keys(item: dict[str, Any]) -> dict[str, Any]:
-    """Normalize top-level keys on a CollectionType DynamoDB item."""
-    return {_COLLECTION_TYPE_CAMEL_TO_SNAKE.get(k, _split_camel(k)): v for k, v in item.items()}

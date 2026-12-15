@@ -21,6 +21,7 @@ import api.handler  # noqa: F401 — triggers route registration
 import pytest
 
 from tests._support.activity import committing
+from tests._support.document_events import as_published
 
 
 @pytest.fixture(autouse=True)
@@ -532,15 +533,22 @@ class TestPromote:
 class TestPromoteReValidatesExistingRelationships:
     """A kind transition must not leave edges the contract no longer permits.
 
-    ``portrays`` requires a ``human_person`` source and a character target, and
-    endpoint enforcement runs at LINK time — so without this check, demoting a
-    portrayer would silently leave an invalid edge and nothing would ever notice.
+    A contract may narrow an endpoint by identity kind, and endpoint enforcement runs
+    at LINK time — so without this check, re-kinding an endpoint would silently leave
+    an invalid edge and nothing would ever notice.
+
+    No SEEDED contract narrows by kind any more: ``portrays`` was the only one, and it
+    went when ``character`` became a type of its own.
+    The mechanism is generic and a tenant may still author such a contract, so it is
+    exercised here with one: an identified human flags a recurring face nobody has
+    named yet, so the source must be ``human_person`` and the target
+    ``unknown_recurring_identity``.
     """
 
-    PORTRAYS_ROW = {
-        "relationship_type_id": "portrays",
-        "display_name": "Portrays",
-        "reverse_label": "portrayedBy",
+    FLAGGED_FOR_ROW = {
+        "relationship_type_id": "flagged-for",
+        "display_name": "Flagged for",
+        "reverse_label": "flags",
         "source_types": ["person"],
         "target_types": ["person"],
         "cardinality": "many_to_many",
@@ -549,19 +557,19 @@ class TestPromoteReValidatesExistingRelationships:
             "source": {"entity_type_id": "person", "fields": {"identityKind": ["human_person"]}},
             "target": {
                 "entity_type_id": "person",
-                "fields": {"identityKind": ["fictional_character", "animated_character"]},
+                "fields": {"identityKind": ["unknown_recurring_identity"]},
             },
         },
-        "origin": "system",
+        "origin": "tenant",
         "status": "active",
-        "source_schema_id": "sch-system-relationship-portrays",
+        "source_schema_id": "sch-tenant-relationship-flagged-for",
     }
 
     @staticmethod
     def _edge(rel_id="rel-1", source_id="e-1", target_id="e-2") -> dict:
         return {
             "relationship_id": rel_id,
-            "relationship_type": "portrays",
+            "relationship_type": "flagged-for",
             "source_id": source_id,
             "target_id": target_id,
         }
@@ -570,7 +578,7 @@ class TestPromoteReValidatesExistingRelationships:
     @patch("routes.identity_transitions.publish_event", create=True)
     @patch("routes.identity_transitions._repository")
     @patch("routes.identity_transitions.get_current_context")
-    def test_demoting_a_portrayer_is_refused_with_the_offending_ids(
+    def test_demoting_a_constrained_source_is_refused_with_the_offending_ids(
         self, mock_ctx, mock_repo, _publish, mock_linker_repo
     ):
         mock_ctx.return_value = MagicMock(
@@ -578,13 +586,13 @@ class TestPromoteReValidatesExistingRelationships:
         )
         mock_repo.get.return_value = _entity(identity_kind="human_person")
         mock_repo.list_relationships.return_value = [self._edge()]
-        mock_linker_repo.list_relationship_types.return_value = [self.PORTRAYS_ROW]
+        mock_linker_repo.list_relationship_types.return_value = [self.FLAGGED_FOR_ROW]
 
         status, body = _call(
             _event(
                 "POST",
                 "/entities/e-1/promote",
-                body={"identityKind": "fictional_character", **_review_auth()},
+                body={"identityKind": "unknown_recurring_identity", **_review_auth()},
             )
         )
 
@@ -602,47 +610,56 @@ class TestPromoteReValidatesExistingRelationships:
     def test_a_compatible_reclassification_still_lands(
         self, mock_ctx, mock_repo, _publish, mock_linker_repo
     ):
-        # The entity is the TARGET of the portrays edge, and
-        # fictional_character → animated_character keeps satisfying the target
-        # constraint, so a legitimate reclassification must not be blocked.
+        # The entity is the TARGET of an edge whose target constraint admits both
+        # kinds, so naming the face must not be blocked.
+        permissive = {
+            **self.FLAGGED_FOR_ROW,
+            "endpoint_constraints": {
+                **self.FLAGGED_FOR_ROW["endpoint_constraints"],
+                "target": {
+                    "entity_type_id": "person",
+                    "fields": {"identityKind": ["unknown_recurring_identity", "human_person"]},
+                },
+            },
+        }
         mock_ctx.return_value = MagicMock(
             tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
         )
-        mock_repo.get.return_value = _entity(identity_kind="fictional_character")
+        mock_repo.get.return_value = _entity(identity_kind="unknown_recurring_identity")
         mock_repo.update.side_effect = committing(
             _publish, lambda t, e, updates, **_: {**_entity(), **updates}
         )
         mock_repo.list_relationships.return_value = [
-            self._edge(source_id="e-actor", target_id="e-1")
+            self._edge(source_id="e-reviewer", target_id="e-1")
         ]
-        mock_linker_repo.list_relationship_types.return_value = [self.PORTRAYS_ROW]
+        mock_linker_repo.list_relationship_types.return_value = [permissive]
 
         status, body = _call(
             _event(
                 "POST",
                 "/entities/e-1/promote",
-                body={"identityKind": "animated_character", **_review_auth()},
+                body={"identityKind": "human_person", **_review_auth()},
             )
         )
 
         assert status == 200
-        assert body["identityKind"] == "animated_character"
+        assert body["identityKind"] == "human_person"
 
     @patch("routes.relationship_linker._repository")
     @patch("routes.identity_transitions.publish_event", create=True)
     @patch("routes.identity_transitions._repository")
     @patch("routes.identity_transitions.get_current_context")
-    def test_promoting_a_character_to_human_breaks_its_incoming_edge(
+    def test_naming_a_constrained_target_breaks_its_incoming_edge(
         self, mock_ctx, mock_repo, _publish, mock_linker_repo
     ):
         mock_ctx.return_value = MagicMock(
             tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
         )
-        mock_repo.get.return_value = _entity(identity_kind="fictional_character")
+        mock_repo.get.return_value = _entity(identity_kind="unknown_recurring_identity")
         mock_repo.list_relationships.return_value = [
-            self._edge(source_id="e-actor", target_id="e-1")
+            self._edge(source_id="e-reviewer", target_id="e-1")
         ]
-        mock_linker_repo.list_relationship_types.return_value = [self.PORTRAYS_ROW]
+        mock_linker_repo.list_relationship_types.return_value = [self.FLAGGED_FOR_ROW]
 
         status, _ = _call(
             _event(
@@ -681,6 +698,157 @@ class TestPromoteReValidatesExistingRelationships:
         assert status == 200
         mock_repo.list_relationships.assert_not_called()
         mock_linker_repo.list_relationship_types.assert_not_called()
+
+
+class TestNarrativeEntitiesAreRefusedByTheTransitionRoutes:
+    """A character or a story place is not an identity.
+
+    Promote, verify and merge are decisions about who a REAL face belongs to; on a
+    role in a script they would mint an identity history for something no camera ever
+    saw. Refused by TYPE, with a typed error naming the remedy, before anything is read
+    beyond the row itself or written.
+    """
+
+    @staticmethod
+    def _character(entity_id="e-1") -> dict:
+        item = _entity(entity_id, entity_type_id="character", name="Example Role")
+        for key in ("identity_kind", "lifecycle_state", "verification_state"):
+            item.pop(key, None)
+        return item
+
+    @patch("routes.identity_transitions.publish_event", create=True)
+    @patch("routes.identity_transitions._repository")
+    @patch("routes.identity_transitions.get_current_context")
+    def test_promote_refuses_a_character(self, mock_ctx, mock_repo, mock_publish):
+        mock_ctx.return_value = MagicMock(
+            tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
+        )
+        mock_repo.get.return_value = self._character()
+
+        status, body = _call(
+            _event(
+                "POST",
+                "/entities/e-1/promote",
+                body={"identityKind": "human_person", **_review_auth()},
+            )
+        )
+
+        assert status == 422
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        mock_repo.update.assert_not_called()
+        mock_repo.list_relationships.assert_not_called()
+        mock_publish.assert_not_called()
+
+    @patch("routes.identity_transitions.publish_event", create=True)
+    @patch("routes.identity_transitions._repository")
+    @patch("routes.identity_transitions.get_current_context")
+    def test_verify_refuses_a_story_place(self, mock_ctx, mock_repo, mock_publish):
+        mock_ctx.return_value = MagicMock(
+            tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
+        )
+        mock_repo.get.return_value = {
+            **self._character(),
+            "entity_type_id": "narrative-location",
+        }
+
+        status, body = _call(
+            _event(
+                "POST",
+                "/entities/e-1/verify",
+                body={"verificationState": "human_confirmed", **_review_auth()},
+            )
+        )
+
+        assert status == 422
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        mock_repo.update.assert_not_called()
+        mock_publish.assert_not_called()
+
+    @pytest.mark.parametrize("narrative_end", ["loser", "survivor"])
+    @patch("routes.identity_transitions._identity")
+    @patch("routes.identity_transitions.publish_event", create=True)
+    @patch("routes.identity_transitions._repository")
+    @patch("routes.identity_transitions.get_current_context")
+    def test_merge_refuses_a_character_at_either_end(
+        self, mock_ctx, mock_repo, mock_publish, mock_identity, narrative_end
+    ):
+        """Both ends, because a merge INTO a character would hand a real person's
+        faces and audit trail to a role just as surely as merging the role away."""
+        mock_ctx.return_value = MagicMock(
+            tenant_id="tenant-1", user_id="user-1", principal_type="user", is_service=False
+        )
+        mock_identity.get_face_profile.return_value = None
+        narrative_id = "e-1" if narrative_end == "loser" else "e-2"
+        mock_repo.get.side_effect = lambda _t, eid: (
+            self._character(eid) if eid == narrative_id else _entity(eid)
+        )
+
+        status, body = _call(
+            _event(
+                "POST",
+                "/entities/e-1/merge",
+                body={"mergedInto": "e-2", **_review_auth()},
+            )
+        )
+
+        assert status == 422, body
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        assert narrative_id in json.dumps(body)
+        mock_repo.merge_into.assert_not_called()
+        mock_repo.update.assert_not_called()
+        mock_publish.assert_not_called()
+
+    @patch("routes.create_entity.publish_event", create=True)
+    @patch("routes.create_entity._repository")
+    @patch("routes.create_entity.get_current_context")
+    def test_create_refuses_an_identity_kind_on_a_character(self, mock_ctx, mock_repo, _publish):
+        """The create route is the fourth way to give an entity an identity history:
+        an ``identityKind`` on the body starts the lifecycle and verification states."""
+        mock_ctx.return_value = MagicMock(
+            tenant_id="tenant-1", user_id="user-1", principal_type="user"
+        )
+        mock_repo.create.side_effect = lambda item, **_: item
+
+        status, body = _call(
+            _event(
+                "POST",
+                "/entities",
+                body={
+                    "entityTypeId": "character",
+                    "name": "Example Role",
+                    "identityKind": "human_person",
+                },
+            )
+        )
+
+        assert status == 422
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        mock_repo.create.assert_not_called()
+
+    @patch("routes.create_entity.publish_event", create=True)
+    @patch("routes.create_entity._repository")
+    @patch("routes.create_entity.get_current_context")
+    def test_a_character_without_an_identity_kind_is_created_normally(
+        self, mock_ctx, mock_repo, _publish
+    ):
+        mock_ctx.return_value = MagicMock(
+            tenant_id="tenant-1", user_id="user-1", principal_type="user"
+        )
+        mock_repo.create.side_effect = lambda item, **_: item
+
+        status, body = _call(
+            _event(
+                "POST",
+                "/entities",
+                body={"entityTypeId": "character", "name": "Example Role"},
+            )
+        )
+
+        assert status == 201
+        written = mock_repo.create.call_args.args[0]
+        assert "identity_kind" not in written
+        assert "lifecycle_state" not in written
+        assert "verification_state" not in written
 
 
 class TestVerify:
@@ -870,6 +1038,8 @@ class TestMerge:
         )
         assert merged_event.canonical_entity_id == "e-2"
         assert merged_event.merged_entity_id == "e-1"
+        # The producer matches contracts/events/entity-merged.schema.json.
+        as_published(merged_event, tenant_id=merged_event.tenant_id)
 
     # The merge and its voice follow-up moved into infra.identity_merge (shared with the
     # name-variant proposal apply), so the voice registry is patched where it is called.

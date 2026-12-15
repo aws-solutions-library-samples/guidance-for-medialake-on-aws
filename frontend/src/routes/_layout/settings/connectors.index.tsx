@@ -40,6 +40,7 @@ import {
 } from '@/features/connectors/api';
 import { useIsCreateModalOpen, useConnectorActions } from '@/features/connectors/store';
 import { hasCapability } from '@/features/connectors/model/settings';
+import { provisioningRefusalKey } from '@/features/connectors/model/provisioning';
 import {
   fleetSortRank,
   useFleetHealth,
@@ -150,18 +151,18 @@ function ConnectorsListPage() {
       }
       logger.info('[ConnectorsPage] Create succeeded');
       closeCreateModal();
-      toast.success(t('CONNECTORS.TOAST.CREATE_SUCCESS'));
-      // A connector that watches sources does nothing until it is given some: land
-      // where they are added.
-      if (
-        created &&
-        (hasCapability(created, 'sources') ||
-          created.declaration?.capabilities?.includes('sources'))
-      ) {
+      toast.success(t('CONNECTORS.PROVISIONING.ACCEPTED'));
+      // The create is accepted, not finished: open the new connector's page, where its
+      // setup progress shows. A connector that watches sources does nothing until it is
+      // given some, so its page opens on them (the progress shows until it is ready).
+      if (created) {
+        const watchesSources =
+          hasCapability(created, 'sources') ||
+          created.declaration?.capabilities?.includes('sources');
         navigate({
           to: '/settings/connectors/$connectorId' as string,
           params: { connectorId: created.connectorId } as Record<string, string>,
-          search: { tab: 'sources' } as Record<string, string>,
+          ...(watchesSources ? { search: { tab: 'sources' } as Record<string, string> } : {}),
         });
       }
     },
@@ -172,7 +173,8 @@ function ConnectorsListPage() {
     (id: string) => {
       syncMutation.mutate(id, {
         onSuccess: () => toast.success(t('CONNECTORS.TOAST.SYNC_TRIGGERED')),
-        onError: () => toast.error(t('CONNECTORS.TOAST.SYNC_FAILED')),
+        onError: (err: unknown) =>
+          toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.SYNC_FAILED'))),
       });
     },
     [syncMutation, t]
@@ -191,7 +193,7 @@ function ConnectorsListPage() {
       try {
         await updateMutation.mutateAsync({ id: editTarget.connectorId, data: updates });
       } catch (err: unknown) {
-        toast.error(t('CONNECTORS.TOAST.UPDATE_FAILED'));
+        toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.UPDATE_FAILED')));
         throw err;
       }
       setEditTarget(null);
@@ -226,7 +228,12 @@ function ConnectorsListPage() {
         onError: (err: unknown) => {
           logger.error('[Connectors] toggle failed', { error: err });
           toast.error(
-            t(isActive ? 'CONNECTORS.TOAST.DISABLE_FAILED' : 'CONNECTORS.TOAST.ENABLE_FAILED')
+            t(
+              provisioningRefusalKey(
+                err,
+                isActive ? 'CONNECTORS.TOAST.DISABLE_FAILED' : 'CONNECTORS.TOAST.ENABLE_FAILED'
+              )
+            )
           );
         },
       });

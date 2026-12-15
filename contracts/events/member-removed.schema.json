@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/member-removed.schema.json",
+  "title": "MemberRemoved",
+  "description": "Emitted by Tenants when a member is removed from a tenant. Collections transfers the user's collections to transfer_to (default the removing admin) and deletes the user's grants. Producer fields mirror backend/src/tenants/domain/events.py::MemberRemoved. transfer_to is added by the Collections redesign. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "MemberRemoved"
+    },
+    "source": {
+      "const": "media-lake.tenants"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "user_id"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "removed_by": {
+          "type": "string"
+        },
+        "transfer_to": {
+          "type": "string",
+          "description": "User id that takes over the removed member's collections. Absent means the removing admin."
+        }
+      }
+    }
+  }
+}

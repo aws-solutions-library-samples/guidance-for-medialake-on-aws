@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -797,3 +798,94 @@ class TestTestConnectionRoute:
 
         assert status == 404
         assert body["error"]["code"] == "INTEGRATION_NOT_FOUND"
+
+
+# ---------------------------------------------------------------------------
+# OAuth sign-in routes
+# ---------------------------------------------------------------------------
+
+
+class TestOAuthSignInRoutes:
+    """Both steps need a signed-in user holding ``integrations:update``."""
+
+    CALLBACK = "https://app.example.com/integrations/oauth/callback"
+
+    @pytest.fixture
+    def api(self, monkeypatch):
+        handler_module = _load_handler_module(monkeypatch)
+        from domain.oauth_signin import OAuthStateInvalidError, SignInStarted  # noqa: PLC0415
+        from routes import oauth_sign_in as route  # noqa: PLC0415
+
+        calls: list = []
+
+        def start(ctx, integration_id, redirect_uri):
+            calls.append(("start", integration_id, redirect_uri))
+            return SignInStarted(
+                authorize_url="https://account.example.com/authorize?state=abc",
+                expires_at=datetime(2026, 12, 9, 12, 10, tzinfo=UTC),
+            )
+
+        def complete(ctx, code, state):
+            calls.append(("complete", code, state))
+            raise OAuthStateInvalidError("The sign-in is unknown, expired or already used")
+
+        monkeypatch.setattr(route.oauth_sign_in_service, "start", start)
+        monkeypatch.setattr(route.oauth_sign_in_service, "complete", complete)
+        return SimpleNamespace(app=handler_module.app, route=route, calls=calls)
+
+    def _as(self, api, monkeypatch, ctx):
+        monkeypatch.setattr(api.route, "get_current_context", lambda: ctx)
+
+    def test_start_returns_the_authorize_url(self, api, monkeypatch):
+        self._as(api, monkeypatch, _ctx({"integrations:update"}))
+        status, body = _resolve(
+            api.app,
+            _event(
+                "POST",
+                "/integrations/int-1/oauth/authorize",
+                body={"redirectUri": self.CALLBACK},
+            ),
+        )
+        assert status == 200
+        assert body["data"]["authorizeUrl"].startswith("https://account.example.com/")
+        assert body["data"]["expiresAt"] == "2026-12-09T12:10:00+00:00"
+        assert api.calls == [("start", "int-1", self.CALLBACK)]
+
+    def test_complete_answers_one_error_for_a_bad_state(self, api, monkeypatch):
+        self._as(api, monkeypatch, _ctx({"integrations:update"}))
+        status, body = _resolve(
+            api.app,
+            _event("POST", "/integrations/oauth/complete", body={"code": "c", "state": "s"}),
+        )
+        assert status == 400
+        assert body["error"]["code"] == "OAUTH_STATE_INVALID"
+
+    @pytest.mark.parametrize(
+        ("method", "path", "payload"),
+        [
+            ("POST", "/integrations/int-1/oauth/authorize", {"redirectUri": CALLBACK}),
+            ("POST", "/integrations/oauth/complete", {"code": "c", "state": "s"}),
+        ],
+    )
+    def test_both_need_the_update_right(self, api, monkeypatch, method, path, payload):
+        self._as(api, monkeypatch, _ctx({"integrations:read"}))
+        status, _ = _resolve(api.app, _event(method, path, body=payload))
+        assert status == 403
+        assert api.calls == []
+
+    def test_a_service_caller_has_no_user_to_bind_the_sign_in_to(self, api, monkeypatch):
+        self._as(api, monkeypatch, _ctx({"integrations:update"}, is_service=True))
+        status, _ = _resolve(
+            api.app,
+            _event("POST", "/integrations/oauth/complete", body={"code": "c", "state": "s"}),
+        )
+        assert status == 403
+        assert api.calls == []
+
+    def test_an_unexpected_field_or_missing_state_is_refused(self, api, monkeypatch):
+        self._as(api, monkeypatch, _ctx({"integrations:update"}))
+        status, _ = _resolve(
+            api.app, _event("POST", "/integrations/oauth/complete", body={"code": "c"})
+        )
+        assert status in (400, 422)
+        assert api.calls == []

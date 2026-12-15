@@ -33,6 +33,7 @@ permission each route requires is defined in
 |---|---|---|---|---|
 | POST | `/search` | Execute one profile-resolved search over every kind the profile targets. | none | 200; standard envelope |
 | GET | `/search/capabilities` | What the resolved profile can actually do — drives the UI's controls. | none | 200; standard envelope |
+| POST | `/search/collections/<collection_id>` | Execute one profile-resolved search over every kind the profile targets. | path: `collection_id` | 200; standard envelope |
 | POST | `/search/graph` | Run a graph search plan for the caller's tenant. | none | 200; standard envelope |
 | GET | `/search/profiles` | Profiles the CALLER may select. | none | defined by return path; delegated/direct |
 | GET | `/search/providers` | The tenant's providers plus what this Region can offer. | none | defined by return path; delegated/direct |
@@ -40,6 +41,11 @@ permission each route requires is defined in
 | GET | `/search/providers/<provider_id>` | ``/search/providers`` — the tenant's externally-owned retrieval lane. | path: `provider_id` | 200; standard envelope |
 | DELETE | `/search/providers/<provider_id>` | Mark deleting and hand off. 202; the row disappears when the worker finishes. | path: `provider_id` | 202; standard envelope |
 | POST | `/search/providers/<provider_id>/sync` | Start an ingestion job. 202. A job already running absorbs the request. | path: `provider_id` | 202; standard envelope |
+| GET | `/search/rule-fields` | The exact-matchable fields a rule may use for one target. | none | 200; standard envelope |
+| PUT | `/search/saved-matches/<owner_ref>` | Validate and store a saved match; the percolator index follows. | path: `owner_ref`<br>body: `PutSavedMatchRequest` | defined by return path; delegated/direct |
+| DELETE | `/search/saved-matches/<owner_ref>` | Remove a saved match. Answers 202 whether or not it was registered. | path: `owner_ref` | defined by return path; delegated/direct |
+| POST | `/search/saved-matches/<owner_ref>/backfill` | Start a new backfill of a registered saved match. | path: `owner_ref` | defined by return path; delegated/direct |
+| POST | `/search/saved-matches/preview` | How many documents of the tenant a rule matches now. Stores nothing, starts nothing. | body: `PreviewRequest` | 200; standard envelope |
 | POST | `/search/suggestions` | Value suggestions for ``valueSuggestEligible`` fields. | none | 200; standard envelope |
 | POST | `/search/telemetry` | Record one impression or click (search telemetry). | none | 202; standard envelope |
 
@@ -98,6 +104,35 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'profile': {'profileId': runnable.profile_id, 'revision': runnable.revision, 'status': runnable.st…`.
+
+</details>
+
+<details>
+<summary><code>POST /search/collections/&lt;collection_id&gt;</code> — request/response example</summary>
+
+Source: `backend/src/search/api/routes/content_search.py`
+
+**Request**
+
+```http
+POST /search/collections/collection-id-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'items': page_items, 'pagination': {'nextCursor': encode_cursor({'offset': page.next_offset}) if p\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'items': page_items, 'pagination': {'nextCursor': encode_cursor({'offset': page.next_offset}) if p…`.
 
 </details>
 
@@ -289,6 +324,141 @@ Content-Type: application/json
 ```
 
 Implementation result: `_provider_payload(provider)`.
+
+</details>
+
+<details>
+<summary><code>GET /search/rule-fields</code> — request/response example</summary>
+
+Source: `backend/src/search/api/routes/rule_fields.py`
+
+**Request**
+
+```http
+GET /search/rule-fields HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'target': target.value, 'schemaVersion': SCHEMA_VERSION, 'limits': {'maxDepth': MAX_DEPTH, 'maxLea\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'target': target.value, 'schemaVersion': SCHEMA_VERSION, 'limits': {'maxDepth': MAX_DEPTH, 'maxLea…`.
+
+</details>
+
+<details>
+<summary><code>PUT /search/saved-matches/&lt;owner_ref&gt;</code> — request/response example</summary>
+
+Source: `backend/src/search/api/routes/saved_matches.py`
+
+**Request**
+
+```http
+PUT /search/saved-matches/owner-ref-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"savedMatchVersion":1,"rule":{}}
+```
+
+Body model: `PutSavedMatchRequest` from `backend/src/search/api/routes/saved_matches.py`. Required fields are shown above.
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by _invalid_rule_response(exc) or _accepted(ctx.tenant_id, owner_ref, savedMatchVersion=record.saved_match_version, repeated=not chan…>
+```
+
+Implementation result: `_invalid_rule_response(exc) or _accepted(ctx.tenant_id, owner_ref, savedMatchVersion=record.saved_match_version, repeated=not chan…`.
+
+</details>
+
+<details>
+<summary><code>DELETE /search/saved-matches/&lt;owner_ref&gt;</code> — request/response example</summary>
+
+Source: `backend/src/search/api/routes/saved_matches.py`
+
+**Request**
+
+```http
+DELETE /search/saved-matches/owner-ref-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by _accepted(ctx.tenant_id, owner_ref, removed=removed is not None)>
+```
+
+Implementation result: `_accepted(ctx.tenant_id, owner_ref, removed=removed is not None)`.
+
+</details>
+
+<details>
+<summary><code>POST /search/saved-matches/&lt;owner_ref&gt;/backfill</code> — request/response example</summary>
+
+Source: `backend/src/search/api/routes/saved_matches.py`
+
+**Request**
+
+```http
+POST /search/saved-matches/owner-ref-123/backfill HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by _accepted(ctx.tenant_id, owner_ref, savedMatchVersion=record.saved_match_version, backfillId=job.ba…>
+```
+
+Implementation result: `_accepted(ctx.tenant_id, owner_ref, savedMatchVersion=record.saved_match_version, backfillId=job.ba…`.
+
+</details>
+
+<details>
+<summary><code>POST /search/saved-matches/preview</code> — request/response example</summary>
+
+Source: `backend/src/search/api/routes/saved_matches.py`
+
+**Request**
+
+```http
+POST /search/saved-matches/preview HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"rule":{}}
+```
+
+Body model: `PreviewRequest` from `backend/src/search/api/routes/saved_matches.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'target': target.value, 'count': count}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'target': target.value, 'count': count}`.
 
 </details>
 

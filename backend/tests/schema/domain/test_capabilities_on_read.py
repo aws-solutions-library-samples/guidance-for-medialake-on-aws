@@ -117,7 +117,7 @@ class TestEntityTypesComeFromEntityBlocks:
 
     def test_relationship_blocks_are_not_types(self, repository):
         types = _document(repository)["resolvableTypes"]
-        assert not {"part-of", "portrays", "same-as", "based-in"} & set(types)
+        assert not {"part-of", "depicts", "same-as", "based-in"} & set(types)
 
     def test_no_value_leaks(self, repository):
         """The closed identity vocabulary is a value list; the document is structural."""

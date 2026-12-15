@@ -226,11 +226,16 @@ class TestLinkTargetConstraint:
 # ---------------------------------------------------------------------------
 
 
-def _portrays_row():
+def _flagged_for_row():
+    """A tenant contract only a field constraint can express: both ends are ``person``.
+
+    No SEEDED contract narrows by kind since ``portrays`` was retired (a character is
+    its own type now); a tenant may still author one, so the picker must honour it.
+    """
     return {
-        "relationship_type_id": "portrays",
-        "display_name": "Portrays",
-        "reverse_label": "portrayedBy",
+        "relationship_type_id": "flagged-for",
+        "display_name": "Flagged for",
+        "reverse_label": "flags",
         "source_types": ["person"],
         "target_types": ["person"],
         "cardinality": "many_to_many",
@@ -239,12 +244,12 @@ def _portrays_row():
             "source": {"entity_type_id": "person", "fields": {"identityKind": ["human_person"]}},
             "target": {
                 "entity_type_id": "person",
-                "fields": {"identityKind": ["fictional_character", "animated_character"]},
+                "fields": {"identityKind": ["unknown_recurring_identity"]},
             },
         },
-        "origin": "system",
+        "origin": "tenant",
         "status": "active",
-        "source_schema_id": "sch-system-relationship-portrays",
+        "source_schema_id": "sch-tenant-relationship-flagged-for",
     }
 
 
@@ -266,8 +271,8 @@ class TestLinkTargetKindConstraint:
     """``target_types`` alone narrows NOTHING for ``portrays``.
 
     Both endpoints are ``person``, so a types-only filter offers every person in
-    the tenant as a character to portray and the link 422s on submit. The kind
-    constraint is what makes the picker correct.
+    the tenant and the link 422s on submit. The kind constraint is what makes the
+    picker correct.
     """
 
     @patch("routes.list_entities._repository")
@@ -280,22 +285,22 @@ class TestLinkTargetKindConstraint:
 
         mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
         mock_link_repo.list_relationship_types.side_effect = lambda t: (
-            [_portrays_row()] if t == "tenant-1" else []
+            [_flagged_for_row()] if t == "tenant-1" else []
         )
         self.mock_browse.side_effect = _fake_browse(
             [
-                _person("e-char", "A Character", "fictional_character"),
-                _person("e-toon", "A Toon", "animated_character"),
-                _person("e-human", "An Actor", "human_person"),  # not portrayable
+                _person("e-face-7", "Person 7", "unknown_recurring_identity"),
+                _person("e-face-9", "Person 9", "unknown_recurring_identity"),
+                _person("e-human", "A Reviewer", "human_person"),  # wrong kind
                 _person("e-nokind", "No Kind"),  # kind never established
             ],
         )
 
-        response = handler(_event({"relationshipType": "portrays"}), lambda_context)
+        response = handler(_event({"relationshipType": "flagged-for"}), lambda_context)
 
         assert response["statusCode"] == 200
         items = json.loads(response["body"])["data"]["items"]
-        assert {i["entityId"] for i in items} == {"e-char", "e-toon"}
+        assert {i["entityId"] for i in items} == {"e-face-7", "e-face-9"}
 
     @patch("routes.list_entities._repository")
     @patch("routes.list_entities.search_entities")
@@ -308,18 +313,20 @@ class TestLinkTargetKindConstraint:
 
         mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
         mock_link_repo.list_relationship_types.side_effect = lambda t: (
-            [_portrays_row()] if t == "tenant-1" else []
+            [_flagged_for_row()] if t == "tenant-1" else []
         )
-        mock_search.return_value = [_person("e-char", "A Character", "fictional_character")]
+        mock_search.return_value = [_person("e-face-7", "Person 7", "unknown_recurring_identity")]
         # Hits flow through the thumbnail resolver, which reads the type catalog.
         mock_repo.list_entity_types.return_value = []
 
-        response = handler(_event({"relationshipType": "portrays", "q": "char"}), lambda_context)
+        response = handler(
+            _event({"relationshipType": "flagged-for", "q": "person"}), lambda_context
+        )
 
         assert response["statusCode"] == 200
         kwargs = mock_search.call_args.kwargs
         assert kwargs["entity_types"] == ["person"]
-        assert kwargs["identity_kinds"] == ["fictional_character", "animated_character"]
+        assert kwargs["identity_kinds"] == ["unknown_recurring_identity"]
 
     @patch("routes.list_entities.search_entities")
     @patch("routes.relationship_linker._repository")

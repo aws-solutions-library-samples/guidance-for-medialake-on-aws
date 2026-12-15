@@ -16,10 +16,10 @@ Owns:
   declared-entity resolver reads at decision time.
 - one consolidated Uploads API Lambda at ``/uploads`` (presign — managed /
   scratch / connector-targeted / alias-targeted — sign-part / complete / abort,
-  targets list, alias CRUD + grants), reading/writing both tables, the shared
-  media-assets S3 bucket, connector buckets (write set, ABAC-governed at the
-  edge), the connectors table (read: bucket/prefix/uploadPermission resolution),
-  and the Asset Service registration core (SigV4 execute-api, asset context).
+  targets list, alias CRUD + grants), reading/writing both tables, the uploads
+  S3 bucket (by root), connector buckets (write set, ABAC-governed at the edge),
+  and the connectors API (read: bucket/prefix/uploadPermission resolution). It
+  never registers an asset: the connector watching the uploads bucket does.
 """
 
 from dataclasses import dataclass
@@ -43,6 +43,7 @@ from constructs.compute.custom_resource_provider import (
     CustomResourceProviderProps,
 )
 from constructs.core.managed_queue import ManagedQueue, ManagedQueueProps, import_observability
+from constructs.core.s3_grants import outside_platform_buckets
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
 from constructs.data.tables import DynamoDBTable, DynamoDBTableProps, GSIConfig
 from constructs.edge.rest_api import BaseApiGateway
@@ -56,10 +57,9 @@ class UploadsServiceStackProps:
     resource_prefix: str
     event_bus_name: str
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
-    # Scratch (ephemeral) context knobs — env-overridable code defaults exist;
-    # set here so a deployment can tune them without code change.
+    # Scratch session retention. The bucket expires scratch/ objects after one day
+    # (UploadsBucket), so a value above 24h would outlive the object it describes.
     scratch_ttl_seconds: int = 24 * 60 * 60
-    scratch_key_prefix: str = "scratch"
 
 
 class UploadsServiceStack(Stack):
@@ -89,11 +89,10 @@ class UploadsServiceStack(Stack):
             SSMPaths.api_gateway_authorizer_id(props.resource_prefix, props.environment),
         )
 
-        # The shared media-assets bucket (created by the MediaConvert infra in
-        # DataPlaneStack) — resolved by deterministic name to avoid deploy-time
-        # SSM ordering coupling.
-        self._media_bucket_name = ResourceNames.bucket_name(
-            "media-assets",
+        # The uploads bucket (created in DataPlaneStack) — resolved by deterministic
+        # name to avoid deploy-time SSM ordering coupling.
+        self._uploads_bucket_name = ResourceNames.bucket_name(
+            "uploads",
             props.environment,
             props.resource_prefix,
             account_id=self.account,
@@ -168,10 +167,9 @@ class UploadsServiceStack(Stack):
         """Create the consolidated Uploads API Lambda at /uploads."""
         props = self._props
 
-        # Registration-core handoff (asset context): SigV4-signed POST /assets on
-        # the shared REST API; the IAM strategy resolves SERVICE#uploads-service
-        # (seeded in ApiStack) from X-Source-Service and scopes it to
-        # allowedActions.
+        # SigV4-signed reads of the connectors API on the shared REST API; the IAM
+        # strategy resolves SERVICE#uploads-service (seeded in ApiStack) from
+        # X-Source-Service and scopes it to allowedActions.
         api_endpoint = ssm.StringParameter.value_for_string_parameter(
             self,
             SSMPaths.api_gateway_rest_api_endpoint(props.resource_prefix, props.environment),
@@ -179,9 +177,6 @@ class UploadsServiceStack(Stack):
         rest_api_id = ssm.StringParameter.value_for_string_parameter(
             self,
             SSMPaths.api_gateway_rest_api_id(props.resource_prefix, props.environment),
-        )
-        asset_api_execute_arn = (
-            f"arn:aws:execute-api:{self.region}:{self.account}:{rest_api_id}/v1/*/assets*"
         )
 
         # Connector-targeted uploads read the connector through the connectors API
@@ -203,10 +198,9 @@ class UploadsServiceStack(Stack):
             environment_variables={
                 "ASSET_UPLOADS_TABLE": self._uploads_table.table_name,
                 "UPLOAD_ALIASES_TABLE": self._aliases_table.table_name,
-                "S3_BUCKET": self._media_bucket_name,
+                "S3_BUCKET": self._uploads_bucket_name,
                 "PLATFORM_API_BASE_URL": api_endpoint,
                 "SCRATCH_TTL": str(props.scratch_ttl_seconds),
-                "SCRATCH_KEY_PREFIX": props.scratch_key_prefix,
             },
         )
 
@@ -214,7 +208,9 @@ class UploadsServiceStack(Stack):
         self._uploads_table.grant_read_write_data(self._uploads_api.function)
         self._aliases_table.grant_read_write_data(self._uploads_api.function)
 
-        # Presign + multipart against the shared media-assets bucket.
+        # Presign + multipart against the uploads bucket, by root. Scoped to the three
+        # roots the contexts write (user/ and shared/ intake, scratch/); nothing here
+        # may touch the rest of the bucket. ListBucket* are bucket-level actions.
         self._uploads_api.lambda_construct.add_to_role_policy(
             iam.PolicyStatement(
                 actions=[
@@ -224,12 +220,17 @@ class UploadsServiceStack(Stack):
                     "s3:PutObjectTagging",
                     "s3:AbortMultipartUpload",
                     "s3:ListMultipartUploadParts",
-                    "s3:ListBucketMultipartUploads",
                 ],
                 resources=[
-                    f"arn:aws:s3:::{self._media_bucket_name}",
-                    f"arn:aws:s3:::{self._media_bucket_name}/*",
+                    f"arn:aws:s3:::{self._uploads_bucket_name}/{root}/*"
+                    for root in ("user", "shared", "scratch")
                 ],
+            )
+        )
+        self._uploads_api.lambda_construct.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+                resources=[f"arn:aws:s3:::{self._uploads_bucket_name}"],
             )
         )
 
@@ -242,7 +243,7 @@ class UploadsServiceStack(Stack):
         # Cross-account buckets use the connectors service's AssumeRole signing
         # helpers instead of this grant.
         self._uploads_api.lambda_construct.add_to_role_policy(
-            iam.PolicyStatement(
+            outside_platform_buckets(
                 actions=[
                     "s3:PutObject",
                     "s3:PutObjectTagging",
@@ -261,7 +262,8 @@ class UploadsServiceStack(Stack):
                 # multipart) require the OBJECT ARN pattern; a bucket-only ARN
                 # authorizes none of them. ListBucketMultipartUploads needs the
                 # bucket ARN, so both patterns are required.
-                resources=["arn:aws:s3:::*", "arn:aws:s3:::*/*"],
+                # Every bucket EXCEPT the platform's own: the uploads bucket is granted
+                # above by root, and no other platform bucket is this role's to touch.
                 # The bucket axis stays '*' on purpose — a connector bucket can
                 # be any bucket and they are created at runtime — but the grant
                 # is constrained to the region this stack is deployed into. S3
@@ -275,6 +277,9 @@ class UploadsServiceStack(Stack):
                 # bucket outside this region will be denied here until its region
                 # is added. Cross-ACCOUNT buckets are unaffected: they sign with
                 # the connectors service's AssumeRole helpers, not this role.
+                resource_prefix=props.resource_prefix,
+                environment=props.environment,
+                account_id=self.account,
                 conditions={"StringEquals": {"aws:RequestedRegion": [self.region]}},
             )
         )
@@ -297,11 +302,11 @@ class UploadsServiceStack(Stack):
             )
         )
 
-        # Registration-core handoff: SigV4 execute-api call to POST /assets.
+        # SigV4 execute-api reads of the connectors API (connector-targeted uploads).
         self._uploads_api.lambda_construct.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["execute-api:Invoke"],
-                resources=[asset_api_execute_arn, connectors_api_execute_arn],
+                resources=[connectors_api_execute_arn],
             )
         )
 
@@ -379,7 +384,7 @@ class UploadsServiceStack(Stack):
                 # the worker dies with KeyError at init and every AssetCreated
                 # correlation silently fails (found live in a test deployment: sessions never
                 # reached registrationStatus=registered).
-                "S3_BUCKET": self._media_bucket_name,
+                "S3_BUCKET": self._uploads_bucket_name,
                 "UPLOAD_ALIASES_TABLE": self._aliases_table.table_name,
             },
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "handlers/**", "api/**"],

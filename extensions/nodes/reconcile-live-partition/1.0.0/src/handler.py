@@ -250,7 +250,7 @@ the open segments, split, merge, settle a prefix), and commits in this order:
 
 A revision conflict re-reads ``hour`` and re-applies the same partition; when the fresh
 state is already at or past this run's head the run is a no-op (another run covered it,
-step 8). ``shadow`` (rollout phases 1 and 2) emits no action: the state is
+step 8). ``shadow`` (the early rollout stages) emits no action: the state is
 the result, and ``validate-hour`` compares it with the whole-hour reference. ``decide``
 emits the interview actions. A finalize run settles every open segment at the hour's end
 and commits ``status: finalizing``.

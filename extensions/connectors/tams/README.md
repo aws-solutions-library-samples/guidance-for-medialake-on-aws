@@ -224,3 +224,13 @@ nothing writes a source's timeline, its renditions or its derived assets.
 
 The tests use the in-memory store (`shared_utilities.tams.fake`) and moto, and import
 the repository's shared-utilities source, which the deployed layer is built from.
+
+## Versions
+
+- **1.0.0** is the release baseline.
+- **1.1.0** is a refactor with the same settings, capabilities and resource names, so a
+  connector upgrades in place and can roll back. The worker's actions run from one table
+  (`ACTION_TABLE` in `src/handler.py`), its inputs are read once into `WorkerInput`
+  (`src/worker_input.py`), and the template declares `published_events`, the eleven TAMS
+  detail types the worker's role may publish. `tests/test_characterisation.py` runs the same
+  scripted scenario against 1.0.0 and 1.1.0 and requires equal answers, calls and rows.

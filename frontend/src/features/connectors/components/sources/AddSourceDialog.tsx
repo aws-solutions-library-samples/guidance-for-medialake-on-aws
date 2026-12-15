@@ -1,12 +1,20 @@
 /**
  * AddSourceDialog — find a source the connector could watch, and watch it.
  *
+ * A worker that lists a tree (its entries carry a `parent`: a folder store) is shown as
+ * a lazy folder tree, a level at a time ({@link AvailableSourceTree}); any other keeps the
+ * flat list below.
+ *
  * Searches `GET /connectors/{id}/sources/available` as the reader types (debounced
  * `q`), a page at a time (`cursor`, "Load more"). Watching sends the source's own label,
  * which becomes the asset's title. When the connector type declares `sourceParameters`,
  * choosing a source first shows its settings (how it is divided into assets, how much new
  * media is announced for analysis at a time), seeded with the declared defaults, and the
  * watch sends them as `config`; a type that declares none watches in one step.
+ *
+ * A refusal with its own copy (the Box folder rules: a folder beside a watched root, the
+ * root beside a watched folder, an overlap, the folder cap) is shown in the dialog in the
+ * reader's language ({@link watchRefusalKey}); any other keeps the server's message.
  *
  * A source this Media Lake deployment created for one of its derived assets
  * (`createdByMediaLake`) is already an asset here: it is shown disabled, as a cut of its
@@ -20,16 +28,19 @@
  */
 
 import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import { ArrowLeft, ExternalLink, Eye, Plus, Search } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Plus, Search } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Button, Dialog, Input, Spinner, toast } from '@/shared/components/ui/primitives';
 import { ApiError } from '@/shared/api';
 import { PermissionGate } from '@/authorization';
 import { useAvailableSources, useWatchSource } from '../../api/sources';
+import type { SourcesKeys } from '../../model/typePages';
+import { watchRefusalKey } from '../../model/watchRefusal';
 import type { AvailableSource, ConnectorSettings } from '../../types';
-import { AvailableFrom } from './AvailableFrom';
+import { AvailableSourceRow } from './AvailableSourceRow';
+import { AvailableSourceTree } from './AvailableSourceTree';
+import { isTreeListing } from './sourceTree';
 import { SourceSettingsForm, type SourceSettingsState } from './SourceSettingsForm';
 import { sourceFormParameters, type SourceDeclaration } from './sourceDeclaration';
 import { TamsSourcePreview } from './TamsSourcePreview';
@@ -52,6 +63,11 @@ export interface AddSourceDialogProps {
    * source can then be previewed before it is watched.
    */
   integrationId?: string | null;
+  /** The connector type's own wording (`model/typePages`); the generic one when absent. */
+  wording?: Pick<
+    SourcesKeys,
+    'addTitle' | 'addDesc' | 'searchLabel' | 'searchPlaceholder' | 'settingsBeforeWatchDesc'
+  >;
 }
 
 export function AddSourceDialog({
@@ -62,6 +78,7 @@ export function AddSourceDialog({
   availableFromByRef,
   declaration,
   integrationId,
+  wording,
 }: AddSourceDialogProps) {
   const { t } = useI18n(['settings', 'common']);
   const [query, setQuery] = useState('');
@@ -77,6 +94,9 @@ export function AddSourceDialog({
   const [previewing, setPreviewing] = useState<AvailableSource | null>(null);
 
   const items = available.data?.pages.flatMap((page) => page.items) ?? [];
+  // A worker that says where each entry sits (its `parent`) lists a tree: folders are
+  // opened one at a time. One that does not keeps the flat, searchable list.
+  const treeMode = !debouncedQuery.trim() && isTreeListing(items);
 
   const handleWatch = (source: AvailableSource, config?: ConnectorSettings) => {
     setRefusal(null);
@@ -89,7 +109,10 @@ export function AddSourceDialog({
         },
         onError: (error) => {
           setRefusal(error);
-          if (!(config && ApiError.isApiError(error) && error.details)) {
+          const ownKey = watchRefusalKey(error);
+          if (ownKey) {
+            toast.error(t(ownKey));
+          } else if (!(config && ApiError.isApiError(error) && error.details)) {
             toast.error(
               ApiError.isApiError(error) && error.message
                 ? error.message
@@ -110,6 +133,18 @@ export function AddSourceDialog({
     setRefusal(null);
     setChosen(source);
   };
+
+  const refusalKey = watchRefusalKey(refusal);
+  const refusalNotice = refusalKey ? (
+    <div
+      className="mt-3 flex items-start gap-2 rounded-md border border-danger/40 bg-danger/5 p-3"
+      role="alert"
+      data-testid="watch-refusal"
+    >
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+      <p className="min-w-0 text-xs text-text-secondary">{t(refusalKey)}</p>
+    </div>
+  ) : null;
 
   if (previewing && integrationId && !chosen) {
     const label = previewing.label || previewing.sourceRef;
@@ -170,7 +205,7 @@ export function AddSourceDialog({
           {t('CONNECTORS.SOURCES.SETTINGS_TITLE', { label })}
         </h2>
         <p className="mb-4 text-sm text-text-secondary">
-          {t('CONNECTORS.SOURCES.SETTINGS_BEFORE_WATCH_DESC')}
+          {t(wording?.settingsBeforeWatchDesc ?? 'CONNECTORS.SOURCES.SETTINGS_BEFORE_WATCH_DESC')}
         </p>
         <SourceSettingsForm
           declaration={declaration}
@@ -178,6 +213,7 @@ export function AddSourceDialog({
           onChange={setSettings}
           refusal={refusal}
         />
+        {refusalNotice}
         <div className="mt-6 flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -212,30 +248,49 @@ export function AddSourceDialog({
       isOpen={isOpen}
       onClose={onClose}
       size="lg"
-      aria-label={t('CONNECTORS.SOURCES.ADD_TITLE')}
+      aria-label={t(wording?.addTitle ?? 'CONNECTORS.SOURCES.ADD_TITLE')}
     >
-      <h2 className="text-lg font-semibold text-text mb-1">{t('CONNECTORS.SOURCES.ADD_TITLE')}</h2>
-      <p className="text-sm text-text-secondary mb-4">{t('CONNECTORS.SOURCES.ADD_DESC')}</p>
+      <h2 className="text-lg font-semibold text-text mb-1">
+        {t(wording?.addTitle ?? 'CONNECTORS.SOURCES.ADD_TITLE')}
+      </h2>
+      <p className="text-sm text-text-secondary mb-4">
+        {t(wording?.addDesc ?? 'CONNECTORS.SOURCES.ADD_DESC')}
+      </p>
 
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary"
-          aria-hidden="true"
-        />
-        <Input
-          value={query}
-          onChange={setQuery}
-          placeholder={t('CONNECTORS.SOURCES.SEARCH_PLACEHOLDER')}
-          aria-label={t('CONNECTORS.SOURCES.SEARCH_LABEL')}
-          inputClassName="pl-9"
-          className="w-full"
-          autoFocus
-          data-testid="available-sources-search"
-        />
-      </div>
+      {!treeMode && (
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary"
+            aria-hidden="true"
+          />
+          <Input
+            value={query}
+            onChange={setQuery}
+            placeholder={t(wording?.searchPlaceholder ?? 'CONNECTORS.SOURCES.SEARCH_PLACEHOLDER')}
+            aria-label={t(wording?.searchLabel ?? 'CONNECTORS.SOURCES.SEARCH_LABEL')}
+            inputClassName="pl-9"
+            className="w-full"
+            autoFocus
+            data-testid="available-sources-search"
+          />
+        </div>
+      )}
+
+      {refusalNotice}
 
       <div className="mt-4 max-h-80 overflow-y-auto" data-testid="available-sources">
-        {available.isLoading ? (
+        {treeMode ? (
+          <AvailableSourceTree
+            connectorId={connectorId}
+            enabled={isOpen}
+            watchedRefs={watchedRefs}
+            availableFromByRef={availableFromByRef}
+            canPreview={Boolean(integrationId)}
+            isBusy={watchSource.isPending}
+            onWatch={handleChoose}
+            onPreview={setPreviewing}
+          />
+        ) : available.isLoading ? (
           <div className="flex justify-center py-8">
             <Spinner />
           </div>
@@ -251,94 +306,22 @@ export function AddSourceDialog({
           </p>
         ) : (
           <ul className="divide-y divide-border/40">
-            {items.map((source) => {
-              const watched = watchedRefs.has(source.sourceRef);
-              const cut = source.createdByMediaLake;
-              return (
-                <li
-                  key={source.sourceRef}
-                  className="flex items-center justify-between gap-3 py-2"
-                  data-testid="available-source"
-                  aria-disabled={cut ? true : undefined}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-text">
-                      {source.label || source.sourceRef}
-                    </p>
-                    {source.description && (
-                      <p className="truncate text-xs text-text-secondary">{source.description}</p>
-                    )}
-                    <p className="truncate font-mono text-[11px] text-text-secondary">
-                      {source.sourceRef}
-                    </p>
-                  </div>
-                  {cut ? (
-                    <div
-                      className="flex shrink-0 flex-col items-end gap-0.5 text-right"
-                      data-testid="available-source-created-by-media-lake"
-                    >
-                      <span
-                        className="text-xs text-text-secondary"
-                        title={t('CONNECTORS.SOURCES.CREATED_BY_MEDIA_LAKE_HINT')}
-                      >
-                        {t('CONNECTORS.SOURCES.CREATED_BY_MEDIA_LAKE', {
-                          origin: cut.originLabel || cut.originSourceRef || source.label,
-                        })}
-                      </span>
-                      {cut.assetId && (
-                        <Link
-                          to="/assets/$assetId"
-                          params={{ assetId: cut.assetId }}
-                          className="inline-flex items-center gap-1 rounded px-1 text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        >
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          {t('CONNECTORS.SOURCES.OPEN_ASSET')}
-                        </Link>
-                      )}
-                    </div>
-                  ) : watched ? (
-                    <div className="flex shrink-0 items-center gap-2">
-                      {integrationId && (
-                        <PreviewButton
-                          label={source.label || source.sourceRef}
-                          onPress={() => setPreviewing(source)}
-                        />
-                      )}
-                      <div className="flex flex-col items-end gap-0.5 text-right">
-                        <span className="text-xs text-text-secondary">
-                          {t('CONNECTORS.SOURCES.ALREADY_WATCHED')}
-                        </span>
-                        <AvailableFrom ns={availableFromByRef?.get(source.sourceRef)} />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex shrink-0 items-center gap-1">
-                      {integrationId && (
-                        <PreviewButton
-                          label={source.label || source.sourceRef}
-                          onPress={() => setPreviewing(source)}
-                        />
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onPress={() => handleChoose(source)}
-                        isDisabled={watchSource.isPending}
-                        aria-label={t('CONNECTORS.SOURCES.WATCH_ARIA', {
-                          label: source.label || source.sourceRef,
-                        })}
-                      >
-                        <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        {t('CONNECTORS.SOURCES.WATCH')}
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {items.map((source) => (
+              <li key={source.sourceRef} className="flex">
+                <AvailableSourceRow
+                  source={source}
+                  watched={watchedRefs.has(source.sourceRef)}
+                  availableFrom={availableFromByRef?.get(source.sourceRef)}
+                  canPreview={Boolean(integrationId)}
+                  isBusy={watchSource.isPending}
+                  onWatch={handleChoose}
+                  onPreview={setPreviewing}
+                />
+              </li>
+            ))}
           </ul>
         )}
-        {available.hasNextPage && (
+        {!treeMode && available.hasNextPage && (
           <div className="flex justify-center pt-3">
             <Button
               size="sm"
@@ -358,24 +341,5 @@ export function AddSourceDialog({
         </Button>
       </div>
     </Dialog>
-  );
-}
-
-/** Preview, offered only to a holder of `connectors:create` (the preview routes need it). */
-function PreviewButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const { t } = useI18n(['settings']);
-  return (
-    <PermissionGate action="create" subject="Connector">
-      <Button
-        size="sm"
-        variant="ghost"
-        onPress={onPress}
-        aria-label={t('CONNECTORS.SOURCES.PREVIEW_ARIA', { label })}
-        data-testid="available-source-preview"
-      >
-        <Eye className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-        {t('CONNECTORS.SOURCES.PREVIEW')}
-      </Button>
-    </PermissionGate>
   );
 }

@@ -44,7 +44,7 @@ from .enums import (
 from .identity import is_ulid, new_id, ulid_created_at
 from .placement import FailoverPolicy, PlacementMember, PlacementPolicy
 from .placement_rules import (
-    PHASE1_HOME_DRIVERS,
+    DEFAULT_HOME_DRIVERS,
     freeze_resolution,
     resolve_members,
     validate_placement,
@@ -266,7 +266,7 @@ def evaluate_preview(
     rollouts: Iterable[Rollout] = (),
     validate_member: MemberValidator | None = None,
     admit_member: MemberAdmission | None = None,
-    accepted_home_drivers: Collection[str] = PHASE1_HOME_DRIVERS,
+    accepted_home_drivers: Collection[str] = DEFAULT_HOME_DRIVERS,
     preview_id: str | None = None,
     platform_binding: str | None = None,
 ) -> PlacementPreview:

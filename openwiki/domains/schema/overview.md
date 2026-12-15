@@ -272,7 +272,7 @@ and [Templates](../templates/overview.md), [Config](../config/overview.md) and
 | `pageSize` | Default 50, at most 200 |
 | Majors of one block read from a tenant or the system partition | 2000, above which a list is `SCHEMA-066` |
 | Profiles in one composition request | 24 |
-| Fields mapped into one content-index family | 3000 in total; see [lifecycle](lifecycle.md#field-budget) |
+| Fields mapped into one content-index family | 12000 in total; see [lifecycle](lifecycle.md#field-budget) |
 | Presentation payload | 32 KiB, with string, list and pointer bounds; see [blocks](blocks.md) |
 | Keyword mapping `ignore_above` | 256 |
 | `capabilities` cache lifetime | 60 seconds, private |
@@ -298,5 +298,7 @@ and [Templates](../templates/overview.md), [Config](../config/overview.md) and
 - [Events](events.md)
 - [Architecture](architecture.md)
 - [Data model](data-model.md)
+- [Seeded narrative types and field summaries](narrative-types.md)
 - [Assets](../assets/overview.md), [Entities](../entities/overview.md), [Indexes](../indexes/overview.md)
+- [Collection types](../collections/types.md), which bind a block of scope `collection` and validate against its compiled artifact
 - `openwiki/runbooks/runbook-schema-catalog-changes.md`

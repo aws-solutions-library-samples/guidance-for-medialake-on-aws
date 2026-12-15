@@ -1,13 +1,12 @@
 {
     "preset_id": "diarization-to-metadata",
     "name": "Diarization → Asset Metadata",
-    "description": "Writes the external speech-diarization result into the asset's 'processing' metadata namespace. Pairs with the external-sfn-step 'ibc26-speech-diarization' preset: it reads {{nodes.external_state_machine.output.external_result.data.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'.",
+    "description": "Writes the external speech-diarization result into the asset's 'processing' metadata namespace. Pairs with an external-sfn-step that runs an external speech-diarization state machine: it reads {{nodes.external_state_machine.output.external_result.data.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'.",
     "icon": "database-edit",
     "tags": [
         "diarization",
         "metadata",
-        "processing",
-        "ibc26"
+        "processing"
     ],
     "version": "1.0.0",
     "node_version_range": ">=1.0.0",

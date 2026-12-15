@@ -348,7 +348,7 @@ plugin needs are preselected.
 What the assistant can do once connected: search assets, moments and people; read an
 asset's metadata, transcripts and tags; hand you a link that opens Media Lake's player
 at a moment (playback happens here, after you sign in; the assistant never receives the
-media); put assets or clips in your collections and create new ones; read and post
+media); list your collections and what is in them, search inside one collection, put assets or clips in your collections and take them out, and create new ones (the assistant cannot change who a collection is shared with, its rules or its types); read and post
 comments on an asset, a moment or a clip; change an asset's title or description; and tell
 you who it is connected as and what it may do. Before any write it asks you first, and it
 can only do what your own Media Lake role allows.

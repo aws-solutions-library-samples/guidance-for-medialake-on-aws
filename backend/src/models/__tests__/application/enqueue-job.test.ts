@@ -748,3 +748,81 @@ describe('enqueueJob for /segment', () => {
         expect(mockCreateJob).not.toHaveBeenCalled();
     });
 });
+
+// ── Upscaling (SeedVR2 on seedvr-async) ─────────────────────────────
+
+describe('enqueueJob for /upscale', () => {
+    const upscaleArgs = (payload: Record<string, unknown> = {}) =>
+        baseArgs({
+            invocationType: 'media_upscale' as const,
+            requestPayload: {
+                task: 'video-upscale',
+                video: { kind: 'asset', assetId: 'a-1' },
+                options: { scale: 2 },
+                ...payload,
+            },
+        });
+    const declared = (upscale: Record<string, unknown> = {}) =>
+        mockResolveTarget.mockResolvedValue({
+            modelId: 'huggingface/Comfy-Org/SeedVR2#3b',
+            providerId: 'internal',
+            providerModelId: 'huggingface/Comfy-Org/SeedVR2#3b',
+            region: '',
+            status: 'active',
+            transport: 'internal-sagemaker',
+            capabilities: ['upscale'],
+            upscale: {
+                family: 'seedvr2',
+                tasks: ['video-upscale', 'image-upscale'],
+                maxFrames: 240,
+                maxScale: 4,
+                modelVersion: 'x',
+                ...upscale,
+            },
+        });
+
+    it('refuses a model that does not declare upscale before any job exists', async () => {
+        await expect(enqueueJob(upscaleArgs())).rejects.toMatchObject({
+            code: 'CAPABILITY_NOT_DECLARED',
+            statusCode: 422,
+        });
+        expect(mockCreateJob).not.toHaveBeenCalled();
+    });
+
+    it('queues a job for an upscale model with the SageMaker deadline', async () => {
+        declared();
+        const result = await enqueueJob(upscaleArgs());
+        expect(result.status).toBe('queued');
+        const job = mockCreateJob.mock.calls[0][0];
+        expect(job.invocationType).toBe('media_upscale');
+        expect(new Date(job.deadlineAt).getTime() - Date.now()).toBeGreaterThan(
+            deadlineMsFor('chat', 'internal'),
+        );
+    });
+
+    it.each([
+        [{ options: {} }, 'exactly one'],
+        [{ options: { scale: 2, resolution: 1080 } }, 'exactly one'],
+        [{ options: { scale: 2, steps: 4 } }, 'not supported'],
+        [{ image: { kind: 'url', url: 'https://x/y.png' } }, 'does not belong'],
+        [{ video: undefined }, 'input.video is required'],
+    ])('refuses a request outside the contract (%j)', async (payload, message) => {
+        declared();
+        await expect(enqueueJob(upscaleArgs(payload))).rejects.toMatchObject({
+            code: 'VALIDATION_ERROR',
+            statusCode: 422,
+            message: expect.stringContaining(message),
+        });
+        expect(mockCreateJob).not.toHaveBeenCalled();
+    });
+
+    it('refuses a task or a factor the model does not serve', async () => {
+        declared({ tasks: ['image-upscale'] });
+        await expect(enqueueJob(upscaleArgs())).rejects.toMatchObject({ statusCode: 422 });
+        declared({ maxScale: 2 });
+        await expect(enqueueJob(upscaleArgs({ options: { scale: 3 } }))).rejects.toMatchObject({
+            statusCode: 422,
+        });
+        expect(mockCreateJob).not.toHaveBeenCalled();
+    });
+});

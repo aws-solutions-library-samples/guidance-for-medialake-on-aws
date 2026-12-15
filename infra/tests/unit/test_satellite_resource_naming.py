@@ -42,13 +42,13 @@ class TestSatelliteResourceNameUnit:
 
     def test_basic_format(self):
         result = ResourceNames.satellite_resource_name(
-            purpose="connector-artifacts",
+            purpose="artifacts",
             account_id="123456789012",
             region="eu-west-1",
             environment="dev",
             resource_prefix="ml",
         )
-        assert result == "ml-dev-connector-artifacts-123456789012-eu-west-1"
+        assert result == "ml-dev-artifacts-123456789012-eu-west-1"
 
     def test_pipeline_io_format(self):
         result = ResourceNames.satellite_resource_name(

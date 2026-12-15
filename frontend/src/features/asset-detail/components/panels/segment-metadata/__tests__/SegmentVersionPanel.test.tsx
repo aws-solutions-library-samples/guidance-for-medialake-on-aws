@@ -91,7 +91,7 @@ vi.mock('../../../../api/writer-label', () => ({
   }),
 }));
 
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({ resolveUser: (id: string | null | undefined) => id ?? '—' }),
 }));
 

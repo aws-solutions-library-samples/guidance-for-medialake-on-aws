@@ -41,7 +41,7 @@ BASELINE_DIR = Path(__file__).resolve().parent / "baselines"
 BASELINE_REVISION = 1
 
 #: ``index.mapping.total_fields.limit`` of every family index (design 7.6).
-TOTAL_FIELDS_LIMIT = 3000
+TOTAL_FIELDS_LIMIT = 12000
 
 _KEYWORD: dict[str, Any] = {"type": "keyword"}
 

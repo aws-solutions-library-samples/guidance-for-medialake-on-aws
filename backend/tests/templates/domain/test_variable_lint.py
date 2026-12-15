@@ -286,8 +286,9 @@ class TestShippedContentConforms:
                     assert decl.substitute_into == "display_name"
                     declared += 1
         # 65 plus the streaming clip-embeddings, transcript and video pipelines, plus the
-        # nine live-source pipelines.
-        assert declared == 77
+        # nine live-source pipelines, plus the four OMC narrative package pipelines, plus
+        # Default Video Pipeline 1.1.0 (its 1.0.0 still ships beside it).
+        assert declared == 82
 
 
 class TestDisplayNameVariablesAreScoped:

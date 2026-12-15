@@ -1,28 +1,22 @@
-"""LayerBuildStack must deploy after CoreStack, or a greenfield deploy dies at stack 2.
+"""Every stack that writes build output must deploy after CoreStack, or a greenfield deploy dies.
 
 Found by deploying to a fresh account, twice, by two people independently — and by
 nothing else.
 
-`LayerBuildStack` owns `LayerStorage/LayerArtifactBucket`. `ServerAccessLoggingAspect`
-points every bucket's S3 server access logs at the CENTRALIZED logs bucket that
-`CoreStack` creates, and it resolves that bucket by **deterministic name** (the naming
-convention / SSM lookup) rather than by CloudFormation reference. That is a deliberate
-convention — the repo avoids cross-stack exports — but it means **CDK cannot see the
-dependency**, so `cdk deploy --all --concurrency N` is free to schedule the two stacks
-in parallel.
+The shared ``artifacts`` bucket is created in `CoreStack`, and the layer, connector and
+node-Lambda build stacks find it by **deterministic name** (the naming convention)
+rather than by CloudFormation reference. That is a deliberate convention — the repo
+avoids cross-stack exports — but it means **CDK cannot see the dependency**, so
+`cdk deploy --all --concurrency N` is free to schedule the stacks in parallel.
 
-On an account that already holds the logs bucket, nothing happens; that is why this hid
-for so long, since every long-lived environment predates access logging. On a FRESH
-account the bucket create fails with *"The target bucket for logging does not exist"*,
-`LayerBuildStack` rolls back, and `cdk deploy` abandons the 40+ stacks queued behind it.
-The whole deploy is lost to an ordering CDK was never told about, and **nothing alarms** —
-the failure looks like an S3 problem, not a graph problem.
-
-It was fixed twice, on the same day, by two people who each hit it (`31929206f` and
-`e4546d79a`), leaving a duplicated `add_dependency` call and zero tests. The duplication
-is now consolidated, which is exactly why this file exists: the edge is invisible to CDK
-and to `cdk synth`, so a future reader tidying "a redundant line" removes the only thing
-standing between a fresh account and a 40-stack failure.
+The bucket also logs to the centralized logs bucket in the same stack, again by name.
+Before the consolidation the failure showed up as *"The target bucket for logging does
+not exist"* on a fresh account: the stack rolled back and `cdk deploy` abandoned the 40+
+stacks queued behind it. It was fixed twice, on the same day, by two people who each hit
+it (`31929206f` and `e4546d79a`), leaving a duplicated `add_dependency` call and zero
+tests, which is why this file exists: the edge is invisible to CDK and to `cdk synth`, so
+a future reader tidying "a redundant line" removes the only thing standing between a
+fresh account and a 40-stack failure.
 
 This is an ordering property, so it is asserted on the DEPENDENCY GRAPH rather than a
 synthesized template — a template assertion cannot see "these two stacks may run
@@ -74,13 +68,15 @@ def graph() -> dict[str, set[str]]:
 
 
 class TestTheLoggingDestinationExistsFirst:
-    def test_layer_build_depends_on_core(self, graph):
-        assert _reaches(graph, "layer_build_stack", "core_stack"), (
-            "LayerBuildStack must depend on CoreStack. Its artifact bucket logs to the "
-            "centralized logs bucket CoreStack creates, resolved BY NAME — so CDK sees "
-            "no edge, schedules them concurrently, and on a fresh account the bucket "
-            'create fails with "The target bucket for logging does not exist", rolling '
-            "back LayerBuildStack and abandoning every stack queued behind it."
+    @pytest.mark.parametrize(
+        "stack", ["layer_build_stack", "connector_build_stack", "node_build_stack"]
+    )
+    def test_build_stacks_depend_on_core(self, graph, stack):
+        assert _reaches(graph, stack, "core_stack"), (
+            f"{stack} must depend on CoreStack. It writes into the `artifacts` bucket "
+            "CoreStack creates, resolved BY NAME — so CDK sees no edge, schedules them "
+            "concurrently, and on a fresh account the build fails on a bucket that does "
+            "not exist, abandoning every stack queued behind it."
         )
 
     def test_the_edge_is_declared_exactly_once(self):
@@ -120,23 +116,19 @@ class TestTheFixsAssumptionsStillHold:
             "LayerBuildStack after CoreStack no longer guarantees the destination exists."
         )
 
-    def test_layer_build_still_owns_the_logged_bucket(self):
-        """The bucket that actually failed the greenfield deploy was
-        `LayerStorage/LayerArtifactBucket` — declared in the LayerStorage CONSTRUCT and
-        wired into LayerBuildStack, not inline in the stack. Assert both halves, because
-        the dependency protects a bucket in a stack and either half can move."""
-        construct = (_INFRA / "constructs" / "compute" / "layer_storage.py").read_text(
+    def test_core_still_owns_the_artifacts_bucket(self):
+        """The dependency protects a bucket in CoreStack; if the bucket moves to a
+        stack that deploys later, the ordering above no longer guarantees it exists."""
+        core = (_INFRA / "stacks" / "core_stack.py").read_text(encoding="utf-8")
+        assert "ArtifactsBucketConstruct(" in core, (
+            "CoreStack no longer creates the artifacts bucket — re-derive which stack "
+            "the build stacks must be ordered after."
+        )
+        storage = (_INFRA / "constructs" / "compute" / "layer_storage.py").read_text(
             encoding="utf-8"
         )
-        assert "LayerArtifactBucket" in construct, (
-            "LayerArtifactBucket is no longer declared in constructs/compute/layer_storage.py "
-            "— re-derive which construct owns the first centrally-logged bucket."
-        )
-        stack = (_INFRA / "stacks" / "layer_build_stack.py").read_text(encoding="utf-8")
-        assert "LayerStorageConstruct" in stack, (
-            "LayerBuildStack no longer instantiates LayerStorageConstruct, so ordering it "
-            "after CoreStack no longer protects that bucket. Point this test at whichever "
-            "stack now owns it."
+        assert "from_name" in storage and "s3.Bucket(" not in storage, (
+            "LayerStorageConstruct must resolve the artifacts bucket by name, not create one."
         )
 
     def test_the_aspect_resolves_the_destination_by_name_not_by_reference(self):

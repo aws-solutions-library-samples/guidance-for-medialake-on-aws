@@ -20,6 +20,7 @@ from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
+from aws_cdk import aws_lambda_destinations as lambda_destinations
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_ssm as ssm
@@ -786,6 +787,14 @@ class TemplatesServiceStack(Stack):
             ),
         ).queue
 
+        # The target's DLQ above catches only a failure to DELIVER the event. Once Lambda has
+        # accepted it, a function error is retried twice by Lambda's async queue and then
+        # dropped, which left a deleted tenant half-erased with no trace and no alarm. The
+        # on-failure destination sends the exhausted event to the same alarmed queue.
+        fn.function.configure_async_invoke(
+            on_failure=lambda_destinations.SqsDestination(dlq),
+            retry_attempts=2,
+        )
         event_bus = events.EventBus.from_event_bus_name(
             self, "DeprovisionEventBus", self._props.event_bus_name
         )

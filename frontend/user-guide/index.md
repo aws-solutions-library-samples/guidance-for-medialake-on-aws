@@ -19,7 +19,7 @@ chapters for the page you are on.
 - [Getting started](11-getting-started.md) — the welcome, guided tours, setup checklists, sample data, and where help lives
 - [Assets](12-assets.md) — browsing, selecting, the asset detail page, metadata, versions and the asset bin
 - [Search](13-search.md) — keyword and semantic search, scope, filters, sorting and saved searches
-- [Collections](14-collections.md) — manual, smart and hybrid collections, nesting and sharing
+- [Collections](14-collections.md) — nested collections, items, rules, sharing with inheritance, types and covers
 - [Entities and schema](15-entities-and-schema.md) — people, places and other entities; metadata blocks and fields
 - [Content reviews](16-review.md) — requesting, deciding and organising reviews
 - [Video editor](17-video-editor.md) — cutting a sequence from video assets

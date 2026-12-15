@@ -323,6 +323,31 @@ class TestUpdateTenantFeatures:
         assert updated.features.api_keys is True
 
 
+class TestCollectionsTenantWideGrantsSettingRoundTrip:
+    """What the Tenants API stores is what Auth and Collections read."""
+
+    @mock_aws
+    def test_the_patched_value_is_the_one_the_shared_reader_returns(self):
+        import boto3
+
+        from shared_utilities.tenant_settings import TenantSettingsReader
+
+        os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+        _create_tenants_table()
+        repo = _tenant_repo()
+        repo.create_tenant(
+            {"tenant_id": "t-wide", "name": "Wide Test", "feature_flags": {"api_keys": True}}
+        )
+        table_name = TENANTS_TABLE
+        resource = boto3.resource("dynamodb", region_name="us-east-1")
+
+        assert TenantSettingsReader(resource, table_name).tenant_wide_grants_enabled("t-wide")
+        repo.update_tenant_features("t-wide", {"collectionsTenantWideGrantsEnabled": False})
+        assert not TenantSettingsReader(resource, table_name).tenant_wide_grants_enabled("t-wide")
+        repo.update_tenant_features("t-wide", {"collectionsTenantWideGrantsEnabled": True})
+        assert TenantSettingsReader(resource, table_name).tenant_wide_grants_enabled("t-wide")
+
+
 # =========================================================================
 # 8. update_tenant_branding — partial update
 # =========================================================================

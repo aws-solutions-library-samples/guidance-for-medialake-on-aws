@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/user-deleted.schema.json",
+  "title": "UserDeleted",
+  "description": "Emitted by Users when a user is permanently removed. With no earlier transfer, Collections makes the user's collections tenant-owned (orphaned) and deletes the user's grants. Producer fields mirror backend/src/users/domain/events.py::UserDeleted. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "UserDeleted"
+    },
+    "source": {
+      "const": "media-lake.users"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "user_id"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deleted_by": {
+          "type": "string"
+        },
+        "identity_deleted": {
+          "type": "boolean",
+          "description": "True when the identity was deleted everywhere; false when only this tenant's rows went."
+        }
+      }
+    }
+  }
+}

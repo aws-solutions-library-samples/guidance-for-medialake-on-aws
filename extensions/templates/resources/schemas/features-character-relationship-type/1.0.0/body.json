@@ -1,0 +1,25 @@
+{
+  "namespace": "relationship.features-character",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Features Character",
+  "description": "The character appears in the scene.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "allowCircular": false,
+    "hierarchy": false,
+    "sourceTypes": [
+      "narrative-scene"
+    ],
+    "targetTypes": [
+      "character"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Appears in"
+  }
+}

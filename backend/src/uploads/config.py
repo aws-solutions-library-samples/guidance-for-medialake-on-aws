@@ -155,17 +155,3 @@ SCRATCH_KEY_PREFIX = os.environ.get("SCRATCH_KEY_PREFIX", "scratch")
 SHARED_MEDIA_KEY_PREFIX = os.environ.get("SHARED_MEDIA_KEY_PREFIX", "shared")
 USER_MEDIA_KEY_PREFIX = os.environ.get("USER_MEDIA_KEY_PREFIX", "user")
 SCRATCH_TTL = int(os.environ.get("SCRATCH_TTL", str(24 * 60 * 60)))  # 24h default
-
-# Registration-core handoff (asset context).
-#
-# On completing an ``asset`` upload, Uploads is an intake adapter over the shared
-# registration core: it calls ``POST /assets`` (source=upload) via a SigV4-signed
-# execute-api request, which the custom authorizer's IAM strategy resolves from the
-# ``X-Source-Service`` header. The API base comes from the consolidated
-# ``PLATFORM_API_BASE_URL`` (shared_utilities.service_urls); an unconfigured base
-# disables the handoff (the object still completes, just unregistered).
-ASSET_SERVICE_TIMEOUT = int(os.environ.get("ASSET_SERVICE_TIMEOUT", "10"))
-# Trusted service identity the authorizer's IAM strategy maps to allowedActions
-# (a SERVICE#uploads-service auth-table item granting assets:create is provisioned
-# in the infra slice).
-UPLOADS_SOURCE_SERVICE = os.environ.get("UPLOADS_SOURCE_SERVICE", "uploads-service")

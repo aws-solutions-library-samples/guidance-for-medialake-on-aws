@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/document-indexed.schema.json",
+  "title": "DocumentIndexed",
+  "description": "Emitted by Assets and Entities after every write of a search document, from every writer (the indexers, the mapping backfill, the reindex, segment propagation). Search reads the document and evaluates its saved matches. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "DocumentIndexed"
+    },
+    "source": {
+      "enum": [
+        "media-lake.assets",
+        "media-lake.entities"
+      ]
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "kind",
+        "id",
+        "docSeq"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The document family: asset or entity."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The document's id."
+        },
+        "docSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The document's sequence (the external version of its index write)."
+        }
+      }
+    }
+  }
+}

@@ -288,7 +288,7 @@
       "name": "diarize",
       "type": "boolean",
       "label": "Label Speakers (Diarization)",
-      "description": "Ask the model to label WHO is speaking, putting a provider-scoped `speaker` tag (`speaker_0`) on every cue. This is what makes voice identity binding possible (PersonaIdentity, Phase 4b) — `speaker-identify` groups turns by that tag. REQUESTABLE, NOT GUARANTEED: support is per-endpoint, and a model that does not diarize returns a perfectly good transcript with every speaker empty rather than an error. Read `output.diarized` to see whether it actually happened; `diarization_requested` without `diarized` means the configured model cannot label speakers, which is otherwise indistinguishable from an asset where nobody spoke.",
+      "description": "Ask the model to label WHO is speaking, putting a provider-scoped `speaker` tag (`speaker_0`) on every cue. This is what makes voice identity binding possible (PersonaIdentity) — `speaker-identify` groups turns by that tag. REQUESTABLE, NOT GUARANTEED: support is per-endpoint, and a model that does not diarize returns a perfectly good transcript with every speaker empty rather than an error. Read `output.diarized` to see whether it actually happened; `diarization_requested` without `diarized` means the configured model cannot label speakers, which is otherwise indistinguishable from an asset where nobody spoke.",
       "default": false,
       "face": true
     },

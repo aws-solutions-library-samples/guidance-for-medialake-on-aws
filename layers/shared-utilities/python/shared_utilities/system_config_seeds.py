@@ -2,11 +2,10 @@
 is seeded with, registered against :mod:`shared_utilities.system_seed_registry`.
 
 This module replaces the hand-written inline DynamoDB seed in
-``infra/stacks/config_service_stack.py::_initialize_defaults`` and the duplicated
-``SYSTEM_COLLECTION_TYPES`` constant in ``backend/src/config/api/repository.py``
-(which had already drifted from each other). Both the deploy-time custom resource
-and the runtime provisioning worker import the providers here, so the ``default``
-tenant and every new tenant are seeded from the SAME definitions.
+``infra/stacks/config_service_stack.py::_initialize_defaults``. Both the deploy-time custom
+resource and the runtime provisioning worker import the providers here, so the ``default``
+tenant and every new tenant are seeded from the SAME definitions. (Collection types are not
+seeded here: Collections owns them and creates its system ``default`` type on first use.)
 
 Adding a new seedable resource type
 ------------------------------------
@@ -14,7 +13,7 @@ Add ONE provider class here (or in the owning domain) and call
 ``register_seed_provider(...)`` — the deploy CR and runtime worker pick it up with
 no engine change ("adopt without rework"). Choose the strategy:
 
-* PER_TENANT — you write tenant-partition rows (like collection types). Implement
+* PER_TENANT — you write tenant-partition rows (like the tenant config). Implement
   ``seed`` with conditional (create-only) writes when ``ctx.force`` is False and
   unconditional overwrites when True.
 * SHARED_SYSTEM — the platform catalog already lives once under a ``SYSTEM#…``
@@ -57,7 +56,6 @@ POSTURE_RESERVED = "reserved"
 CAP_FEATURES = "features"
 CAP_LIMITS = "limits"
 CAP_BRANDING = "branding"
-CAP_COLLECTION_TYPES = "collection_types"
 CAP_TEMPLATES = "templates"
 CAP_SCHEMAS = "schemas"
 CAP_PROMPTS = "prompts"
@@ -108,17 +106,24 @@ def _write_delegation(ctx: SeedContext, capability: str, posture: str) -> None:
 #: ``default`` tenant is seeded with the same catalog by the deploy CR.
 #:
 #: Kept in lock-step with the authoritative domain model
-#: ``tenants.domain.models.TenantFeatures`` (four tenant capabilities; guarded by
+#: ``tenants.domain.models.TenantFeatures`` (tenant capabilities and settings; guarded by
 #: ``backend/tests/tenants/test_seed_provider_hydration.py``). ``ai_tagging`` /
 #: ``video_transcription`` were removed from that model (they are *workflows*,
 #: not tenant features — see ``tenants.api.models.TenantFeatureFlags``) and must
 #: NOT be seeded here: a force reconcile would otherwise push dead flags onto
 #: every tenant.
-DEFAULT_FEATURE_FLAGS: dict[str, bool] = {
+DEFAULT_FEATURE_FLAGS: dict[str, bool | int] = {
     "semantic_search": True,
     "workflow_canvas": True,
     "api_keys": True,
     "onboarding_enabled": True,
+    # ``collections.tenant_wide_grants_enabled``. Auth's authorizer and the WebSocket check read
+    # it straight from the tenant row (``shared_utilities.tenant_settings``): keep the key in
+    # step with it. Collections reads it through ``GET /tenants/{id}/settings``.
+    "collections_tenant_wide_grants_enabled": True,
+    # ``collections.max_per_tenant``: the soft quota on collections, an integer (not a switch).
+    # Collections reads it through ``GET /tenants/{id}/settings``.
+    "collections_max_per_tenant": 100_000,
 }
 
 #: Default tenant resource limits.
@@ -296,98 +301,6 @@ class TenantConfigSeedProvider:
 
 
 # ---------------------------------------------------------------------------
-# System collection types (PER_TENANT).
-# ---------------------------------------------------------------------------
-
-#: The system collection types every tenant is seeded with. This is now the ONLY
-#: definition of this data (previously duplicated in the CDK stack and the config
-#: repository, which had drifted on ``allowed_item_types``/``description``).
-SYSTEM_COLLECTION_TYPES: tuple[dict[str, Any], ...] = (
-    {
-        "id": "ct-system-general",
-        "name": "General",
-        "description": "General purpose collection",
-        "color": "#6B7280",
-        "icon": "Folder",
-        "allowed_item_types": ["image", "video", "audio", "document", "other"],
-    },
-    {
-        "id": "ct-system-project",
-        "name": "Project",
-        "description": "Project-related assets",
-        "color": "#3B82F6",
-        "icon": "Work",
-        "allowed_item_types": ["image", "video", "audio", "document"],
-    },
-    {
-        "id": "ct-system-archive",
-        "name": "Archive",
-        "description": "Archived assets",
-        "color": "#9CA3AF",
-        "icon": "Archive",
-        "allowed_item_types": ["image", "video", "audio", "document", "other"],
-    },
-)
-
-
-@dataclass(frozen=True)
-class CollectionTypesSeedProvider:
-    """Seeds the system collection types under the tenant's SYSTEM sub-partition.
-
-    Item shape matches ``config.api.repository.ConfigRepository.initialize_defaults``
-    (``PK=TENANT#{tenant}#SYSTEM``, ``SK=COLLTYPE#{id}``) so the config read paths
-    hydrate the seeded rows unchanged.
-    """
-
-    resource: str = "collection-types"
-    strategy: SeedStrategy = SeedStrategy.PER_TENANT
-    table_env_vars: tuple[str, ...] = ("CONFIG_TABLE_NAME",)
-    delegation_capability: str | None = CAP_COLLECTION_TYPES
-
-    def definition_fingerprint(self) -> Any:
-        return list(SYSTEM_COLLECTION_TYPES)
-
-    def seed(self, ctx: SeedContext) -> list[str]:
-        table = ctx.tables.get("CONFIG_TABLE_NAME")
-        if table is None:
-            return []
-        now = _now()
-        written: list[str] = []
-        for ct in SYSTEM_COLLECTION_TYPES:
-            item = {
-                "PK": f"TENANT#{ctx.tenant_id}#SYSTEM",
-                "SK": f"COLLTYPE#{ct['id']}",
-                "entity_type": "COLLECTION_TYPE",
-                "tenant_id": ctx.tenant_id,
-                "is_active": True,
-                "is_system": True,
-                "created_at": now,
-                "updated_at": now,
-                **ct,
-            }
-            if ctx.force:
-                table.put_item(Item=item)
-                written.append(ct["id"])
-            else:
-                try:
-                    # Composite-key create-only guard: check the FULL key so each
-                    # distinct COLLTYPE# sort key under the shared
-                    # ``TENANT#{id}#SYSTEM`` partition is created, and only a
-                    # re-seed of the SAME type is skipped (matches the
-                    # composite-key idiom used elsewhere, e.g. the worker's
-                    # membership write and ``seed_role_resolved_permissions``).
-                    table.put_item(
-                        Item=item,
-                        ConditionExpression="attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                    )
-                    written.append(ct["id"])
-                except _cc_failed(table):
-                    pass
-        _write_delegation(ctx, CAP_COLLECTION_TYPES, POSTURE_DELEGATED)
-        return written
-
-
-# ---------------------------------------------------------------------------
 # Shared-system catalogs (SHARED_SYSTEM) — schemas, prompts, node presets,
 # templates. The catalog lives ONCE under a SYSTEM#… partition and every tenant
 # reads it via fallback, so there is nothing to copy per tenant. We only seed the
@@ -426,7 +339,6 @@ class _SharedSystemGovernanceProvider:
 def register_all_providers() -> None:
     """Register every built-in seed provider. Idempotent; safe at import time."""
     register_seed_provider(TenantConfigSeedProvider())
-    register_seed_provider(CollectionTypesSeedProvider())
     register_seed_provider(
         _SharedSystemGovernanceProvider(resource="schemas", delegation_capability=CAP_SCHEMAS)
     )

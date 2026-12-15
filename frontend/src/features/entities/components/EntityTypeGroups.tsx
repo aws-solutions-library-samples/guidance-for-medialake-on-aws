@@ -32,6 +32,7 @@ import {
 } from '@/shared/components/layout/AppScrollContext';
 import { useI18n } from '@/i18n';
 import { ENTITY_GROUP_PAGE_SIZE, useInfiniteEntitiesByType, type EntityListFilters } from '../api';
+import { useCollapsedGroups, useEntitiesActions } from '../store';
 import { duplicateNameEntityIds } from '../model/entityGroups';
 import { IN_VIEW_ROOT_MARGIN, useInView } from '../view-renderer/useInView';
 import type { Entity } from '../types';
@@ -67,7 +68,8 @@ export function EntityTypeGroups({
   selectionController,
   onRenderedEntitiesChange,
 }: EntityTypeGroupsProps) {
-  const [collapsedSlugs, setCollapsedSlugs] = useState<ReadonlySet<string>>(new Set());
+  const collapsedSlugs = useCollapsedGroups();
+  const { toggleGroupCollapsed: toggleCollapsed } = useEntitiesActions();
   const [rowsBySlug, setRowsBySlug] = useState<Readonly<Record<string, Entity[]>>>({});
   const [laidOutEagerSlugs, setLaidOutEagerSlugs] = useState<ReadonlySet<string>>(new Set());
   const eagerSlugs = useMemo(() => groups.slice(0, 2).map((group) => group.slug), [groups]);
@@ -78,15 +80,6 @@ export function EntityTypeGroups({
       if (previous.has(slug)) return previous;
       const next = new Set(previous);
       next.add(slug);
-      return next;
-    });
-  }, []);
-
-  const toggleCollapsed = useCallback((slug: string) => {
-    setCollapsedSlugs((previous) => {
-      const next = new Set(previous);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
       return next;
     });
   }, []);
@@ -317,15 +310,8 @@ export function LoadedEntityTypeGroups({
   onRenderedEntitiesChange,
 }: LoadedEntityTypeGroupsProps) {
   const { t } = useI18n(['entities']);
-  const [collapsedSlugs, setCollapsedSlugs] = useState<ReadonlySet<string>>(new Set());
-  const toggleCollapsed = useCallback((slug: string) => {
-    setCollapsedSlugs((previous) => {
-      const next = new Set(previous);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
-      return next;
-    });
-  }, []);
+  const collapsedSlugs = useCollapsedGroups();
+  const { toggleGroupCollapsed: toggleCollapsed } = useEntitiesActions();
   const renderedEntities = useMemo(
     () => groups.flatMap((group) => (collapsedSlugs.has(group.slug) ? [] : group.entities)),
     [collapsedSlugs, groups]

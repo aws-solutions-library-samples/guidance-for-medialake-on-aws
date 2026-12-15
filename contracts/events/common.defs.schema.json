@@ -4,6 +4,28 @@
   "title": "Media Lake event contract shared definitions",
   "description": "Shared $defs referenced by every event schema in contracts/events/. Open-content policy: additionalProperties:false is forbidden across the contract library so consumers tolerate unknown fields (must-ignore semantics).",
   "$defs": {
+    "fieldSummary": {
+      "type": "object",
+      "description": "One field of a published entity or relationship type, as a type-catalog consumer needs it: the view validator judges bindings against name and type, the link path checks an edge value against type and allowed_values, and a form offers an input for every editable field. Describes a field; never carries a value.",
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string" },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The DECLARED field type token (string, number, date, enum, geoPoint, ...), not the compiled JSON carrier type."
+        },
+        "allowed_values": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "The closed vocabulary in declared order; null when the field has none."
+        },
+        "required": { "type": "boolean" },
+        "editable": { "type": "boolean" },
+        "system_defined": { "type": "boolean" }
+      }
+    },
     "tenantId": {
       "type": "string",
       "minLength": 1,

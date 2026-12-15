@@ -1,11 +1,8 @@
 /**
  * RelevanceSlider — the control, and the three things it must say.
  *
- * The slider's value is a FRACTION of the top hit's score, never a raw score: the
- * underlying numbers are RRF-fused, so their magnitude tracks channel count and rank
- * depth rather than match quality. Showing "0.0241" would be showing an implementation
- * detail nobody can act on, which is why the end labels and the hidden-count carry the
- * whole affordance and no number is rendered.
+ * The slider's value is a MINIMUM SIMILARITY, the raw (1 + cosine) / 2 the vector index
+ * reports. The number is shown in the message line so the user sees what it means.
  */
 
 import { describe, expect, it, vi, afterEach } from 'vitest';
@@ -41,12 +38,18 @@ describe('the control', () => {
     expect(screen.getByText('RELEVANCE.HIGH')).toBeInTheDocument();
   });
 
-  it('never renders the underlying score', () => {
-    // Guards against reinstating the primitive's `label`, which makes it render a value
-    // readout beside the track.
-    render(<RelevanceSlider value={0.35} onChange={vi.fn()} />);
+  it('states the minimum similarity it is set to', () => {
+    render(<RelevanceSlider value={0.55} onChange={vi.fn()} />);
 
-    expect(screen.queryByText('0.35')).not.toBeInTheDocument();
+    expect(screen.getByTestId('relevance-slider-value').textContent).toContain('0.55');
+  });
+
+  it('spans the measured similarity band', () => {
+    render(<RelevanceSlider value={0.55} onChange={vi.fn()} />);
+
+    const slider = screen.getByRole('slider');
+    expect(slider.getAttribute('min')).toBe('0.45');
+    expect(slider.getAttribute('max')).toBe('0.7');
   });
 });
 
@@ -61,20 +64,20 @@ describe('what it reports back', () => {
 
   it('says it is showing everything at the low end', () => {
     // The explicit contract of the low position, stated rather than implied by an absence.
-    render(<RelevanceSlider value={0} onChange={vi.fn()} hidden={0} />);
+    render(<RelevanceSlider value={0.45} onChange={vi.fn()} hidden={0} />);
 
     expect(screen.getByTestId('relevance-slider-showing-all')).toBeInTheDocument();
     expect(screen.queryByTestId('relevance-slider-hidden')).not.toBeInTheDocument();
   });
 
   it('reports nothing hidden when the gate ran and found no weak rows', () => {
-    // Distinct from the low end: the gate DID run, it just cut nothing. Printing
-    // "0 hidden" would read as "nothing was weak" — true here, but the caller passes 0 for
-    // "did not run" too, so the control stays silent rather than guessing which it was.
+    // The gate may have run and cut nothing, or not run: the control prints no "0 hidden"
+    // and shows the minimum it is set to.
     render(<RelevanceSlider value={0.5} onChange={vi.fn()} hidden={0} />);
 
     expect(screen.queryByTestId('relevance-slider-hidden')).not.toBeInTheDocument();
     expect(screen.queryByTestId('relevance-slider-showing-all')).not.toBeInTheDocument();
+    expect(screen.getByTestId('relevance-slider-value')).toBeInTheDocument();
   });
 
   it('explains itself instead of going dead under a non-relevance sort', () => {
@@ -167,16 +170,5 @@ describe('the feedback is announced, not only drawn', () => {
     const slider = screen.getByRole('slider');
     const reason = screen.getByTestId('relevance-slider-disabled');
     expect(slider.getAttribute('aria-describedby')).toBe(reason.id);
-  });
-
-  it('claims no description when there is nothing to say', () => {
-    // Pointing aria-describedby at the empty reserved slot would announce a description
-    // the control does not have. react-aria emits the attribute as an empty string rather
-    // than omitting it, so the contract under test is that it references NO element — an
-    // empty IDREF list, which announces nothing.
-    render(<RelevanceSlider value={0.5} onChange={vi.fn()} hidden={0} />);
-
-    const describedBy = screen.getByRole('slider').getAttribute('aria-describedby');
-    expect(describedBy ?? '').toBe('');
   });
 });

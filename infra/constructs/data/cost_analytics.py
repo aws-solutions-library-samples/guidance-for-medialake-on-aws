@@ -65,15 +65,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import aws_cdk as cdk
-from aws_cdk import RemovalPolicy
 from aws_cdk import aws_athena as athena
 from aws_cdk import aws_glue as glue
 from aws_cdk import aws_iam as iam
-from aws_cdk import aws_s3 as s3
 
-from constants import ColdTier
+from constants import ColdTier, Reports
 
 from .._cdk import Construct
+from .reports_bucket import grant_reports_prefix
 
 #: Columns the conformed query exposes, in order. A fixed projection rather than
 #: ``SELECT *`` because the union requires every branch to agree column-for-column:
@@ -171,9 +170,6 @@ class CostAnalyticsProps:
             :meth:`CostAnalytics._create_reader_role`).
         table_bucket_arn: The S3 Tables bucket holding those namespaces. Reading
             an Iceberg table needs ``s3tables`` permissions in addition to Glue.
-        removal_policy: Applied to the results bucket. Query results are
-            regenerable, so destroying them loses nothing — unlike the domain
-            namespaces, which this construct does not own and cannot delete.
     """
 
     environment: str
@@ -181,7 +177,6 @@ class CostAnalyticsProps:
     publisher_databases: list[str] = field(default_factory=list)
     catalog_id: str = ""
     table_bucket_arn: str = ""
-    removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
 
 
 class CostAnalytics(Construct):
@@ -193,25 +188,11 @@ class CostAnalytics(Construct):
         stack = cdk.Stack.of(self)
         prefix = f"{props.resource_prefix}-{props.environment}"
 
-        # Query results only. Deliberately NOT a store of cost data: nothing here
-        # is authoritative, so a lifecycle expiry on it cannot lose a fact.
-        self.results_bucket = s3.Bucket(
-            self,
-            "ResultsBucket",
-            bucket_name=f"{prefix}-cost-analytics-results-{stack.account}-{stack.region}",
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            versioned=False,
-            removal_policy=props.removal_policy,
-            auto_delete_objects=props.removal_policy == RemovalPolicy.DESTROY,
-            lifecycle_rules=[
-                s3.LifecycleRule(
-                    id="expire-query-results",
-                    expiration=cdk.Duration.days(30),
-                    enabled=True,
-                )
-            ],
+        # Query results only, under this workgroup's prefix of the shared reports
+        # bucket. Deliberately NOT a store of cost data: nothing here is
+        # authoritative, so the prefix's expiry cannot lose a fact.
+        self._results_bucket_name = Reports.bucket_name(
+            props.resource_prefix, props.environment, stack.account, stack.region
         )
 
         self.workgroup = athena.CfnWorkGroup(
@@ -237,7 +218,9 @@ class CostAnalytics(Construct):
                 enforce_work_group_configuration=True,
                 publish_cloud_watch_metrics_enabled=True,
                 result_configuration=athena.CfnWorkGroup.ResultConfigurationProperty(
-                    output_location=f"s3://{self.results_bucket.bucket_name}/results/",
+                    output_location=(
+                        f"s3://{self._results_bucket_name}/{Reports.ATHENA_COST_ANALYTICS_PREFIX}"
+                    ),
                     encryption_configuration=(
                         athena.CfnWorkGroup.EncryptionConfigurationProperty(
                             encryption_option="SSE_S3"
@@ -280,7 +263,7 @@ class CostAnalytics(Construct):
         principal = grantee.grant_principal
         for statement in self._read_statements(cdk.Stack.of(self)):
             principal.add_to_principal_policy(statement)
-        self.results_bucket.grant_read_write(grantee)
+        self._grant_results(grantee, "CostAnalyticsResultsReader")
         principal.add_to_principal_policy(
             iam.PolicyStatement(
                 sid="ReadReconciliationMetrics",
@@ -290,6 +273,14 @@ class CostAnalytics(Construct):
                 actions=["cloudwatch:GetMetricStatistics"],
                 resources=["*"],
             )
+        )
+
+    def _grant_results(self, grantee: iam.IGrantable, sid: str) -> None:
+        grant_reports_prefix(
+            grantee,
+            bucket_name=self._results_bucket_name,
+            prefix=Reports.ATHENA_COST_ANALYTICS_PREFIX,
+            sid=sid,
         )
 
     def _create_conformed_query(self) -> athena.CfnNamedQuery:
@@ -466,7 +457,7 @@ class CostAnalytics(Construct):
     def _create_reader_role(self, stack: cdk.Stack, prefix: str) -> iam.Role:
         """The role the reconciler runs as: reads every publisher, writes nothing.
 
-        Its only writable location is its own query-results bucket, whose contents
+        Its only writable location is its own query-results prefix of the reports bucket, whose contents
         are regenerable.
         """
         role = iam.Role(
@@ -490,8 +481,8 @@ class CostAnalytics(Construct):
         for statement in self._read_statements(stack):
             role.add_to_policy(statement)
 
-        # Its own results bucket is the one writable location.
-        self.results_bucket.grant_read_write(role)
+        # Its own results prefix is the one writable location.
+        self._grant_results(role, "CostAnalyticsResults")
 
         # A Lambda role this construct declares assumable by lambda.amazonaws.com
         # must be able to write its own logs, and this is not cosmetic: Powertools

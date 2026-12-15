@@ -6,8 +6,8 @@ builds or edits it. ``step`` selects what to do:
 
 * ``lookup``: the region's ``com.amazonaws.<region>.s3`` prefix list id (the template's egress);
 * ``stage_code``: copy the location code zips (agent, gateway, runtime layer), each named by its
-  SHA-256, from home's ``layer-artifacts`` bucket into the satellite's shared artifact bucket under
-  ``modelctl/location-code/``, the same path layers and connectors take (``sync_artifacts``);
+  SHA-256, from home's ``artifacts`` bucket into the satellite's shared artifact bucket under
+  ``layers/modelctl/location-code/``, the same path layers and connectors take (``sync_artifacts``);
 * ``apply`` (the default): **advance** the stack once. No stack → ``CreateStack``; a finished
   stack whose deployed template (``GetTemplate``) differs → ``UpdateStack``; in progress →
   ``in_progress``; finished → ``complete`` with the stack outputs, or ``failed`` with the status
@@ -39,7 +39,7 @@ logger = Logger(child=True)
 PRIMARY_ACCOUNT_ID = os.environ.get("PRIMARY_ACCOUNT_ID", "")
 PRIMARY_REGION = os.environ.get("PRIMARY_REGION") or os.environ.get("AWS_REGION", "")
 PRIMARY_ARTIFACT_BUCKET = os.environ.get("PRIMARY_ARTIFACT_BUCKET", "")
-CODE_PREFIX = "modelctl/location-code/"
+CODE_PREFIX = "layers/modelctl/location-code/"
 PLATFORM_TENANT = "PLATFORM"
 
 _IN_PROGRESS_SUFFIX = "_IN_PROGRESS"
@@ -66,7 +66,7 @@ _STEP_FIELDS = {
     ),
     "delete": ("satellite_id", "account_id", "region", "stack_name", "code_bucket"),
 }
-_CODE_KEY = re.compile(r"^modelctl/location-code/(agent|gateway|runtime)/[0-9a-f]{64}\.zip$")
+_CODE_KEY = re.compile(r"^layers/modelctl/location-code/(agent|gateway|runtime)/[0-9a-f]{64}\.zip$")
 
 
 class FoundationRefused(ValueError):
@@ -110,14 +110,16 @@ def _check(event: dict[str, Any]) -> None:
     ):
         raise FoundationRefused("the deployer role must be in the location account")
     if step in ("stage_code", "delete"):
-        expected = rf"[a-z0-9-]+-connector-artifacts-{event['account_id']}-{event['region']}"
+        # Not the foundation's own ``…-modelctl-artifacts-…`` bucket, which a bare
+        # ``-artifacts-`` pattern would also match.
+        expected = rf"(?!.*-modelctl-)[a-z0-9-]+-artifacts-{event['account_id']}-{event['region']}"
         if not re.fullmatch(expected, str(event["code_bucket"])):
             raise FoundationRefused("the code bucket is not this satellite's artifact bucket")
     if step == "stage_code":
         keys = event["keys"]
         if not isinstance(keys, list) or not all(_CODE_KEY.fullmatch(str(k)) for k in keys):
             raise FoundationRefused(
-                "keys are modelctl/location-code/{agent|gateway|runtime}/<sha256>.zip"
+                "keys are layers/modelctl/location-code/{agent|gateway|runtime}/<sha256>.zip"
             )
         if not PRIMARY_ARTIFACT_BUCKET:
             raise FoundationRefused("PRIMARY_ARTIFACT_BUCKET is not set")

@@ -947,13 +947,15 @@ describe('the map card', () => {
 
     const tile = await screen.findByTestId('map-tile-map');
     expect(tile).toHaveAttribute('data-map-expanded', 'false');
-    expect(tile.className).toContain('aspect-[16/9]');
+    // No `style.size` → the STANDARD preset, defaulted in code.
+    expect(tile).toHaveAttribute('data-map-size', 'standard');
+    expect(tile.className).toContain('h-[320px]');
 
     await userEvent.click(screen.getByTestId('map-expand-map'));
     await waitFor(() => expect(tile).toHaveAttribute('data-map-expanded', 'true'));
     // A LITERAL class swap — Tailwind has no safelist here.
-    expect(tile.className).toContain('aspect-[4/3]');
-    expect(tile.className).not.toContain('aspect-[16/9]');
+    expect(tile.className).toContain('h-[520px]');
+    expect(tile.className).not.toContain('h-[320px]');
     // Differentiated by ring and shadow, never by background: `--surface-elevated-bg`
     // equals `--surface-bg` in 56/56 combos, so an "elevated" fill would be identical.
     expect(tile.className).toContain('ring-1');
@@ -963,7 +965,7 @@ describe('the map card', () => {
 
     await userEvent.click(screen.getByTestId('map-expand-map'));
     await waitFor(() => expect(tile).toHaveAttribute('data-map-expanded', 'false'));
-    expect(tile.className).toContain('aspect-[16/9]');
+    expect(tile.className).toContain('h-[320px]');
   });
 
   it('makes the zoom controls change something observable, and stops them at their bound', async () => {

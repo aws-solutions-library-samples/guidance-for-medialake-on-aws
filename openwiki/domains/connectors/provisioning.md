@@ -43,13 +43,121 @@ sources:
 ## Overview
 
 Creating a connector writes its record and then provisions its infrastructure: a Worker
-function, an ingestion queue, a dead-letter queue, an event route, a role, an alarm and a bucket
-inventory configuration. One implementation, `provision_connector_infrastructure`, serves two
-callers. `POST /connectors` runs it inside the request. The provisioning worker runs it from an
-asynchronous invocation, for a connector whose record already exists. The API function is
-capped at 35 seconds, so a create that outlasts the cap leaves the caller with a timeout and no
-answer; the worker runs on the five-minute background profile and records its outcome on the
-connector's `status` and `status_message`.
+function, an ingestion queue, a dead-letter queue, an event route, a role, an alarm. Creating takes about 30 seconds and API Gateway cuts a request at 29,
+so every type is created asynchronously. `POST /connectors` validates, writes the record with
+status `provisioning` and a `provisioning` block, fires the provisioning worker
+(`InvocationType=Event`) and answers **202** with the connector. The worker runs one
+implementation, `provision_connector_infrastructure`, on the five-minute background profile, and
+the managed-intake seeder, `POST /connectors/{connectorId}/provision` and the upgrade path run
+the same code. The outcome is on the record (`status`, `provisioning`); a push on the realtime
+channel tells a client sooner.
+
+### Provisioning progress
+
+The record's `provisioning` block (served camelCase by `GET /connectors` and
+`GET /connectors/{connectorId}`):
+
+| Field | Meaning |
+|---|---|
+| `state` | `running`, `succeeded` or `failed`. |
+| `step`, `totalSteps` | 1-based step in progress (the last one reached once the run ended), and the fixed total. |
+| `stepKey` | Stable id of that step. |
+| `stepKeys` | Every step key of the run in order, so a client can name all steps up front: `stepKeys[step - 1] == stepKey`, length `totalSteps`. Empty on a record written before it existed. |
+| `startedAt`, `updatedAt` | ISO-8601. |
+| `error {code, message}` | Only when `failed`. |
+
+Steps: `record` (settings saved; step 1, done when the 202 is sent), the building steps of the
+shape's plan by function name (`QUEUE_PLAN`: `dead_letter_queue`, `dlq_escalator`,
+`ingestion_queue`, `s3_event_route`, `queue_worker_role`, `queue_worker_function`,
+`queue_trigger`, `bucket_event_notifications`, `upload_cors`, `error_alarm`;
+`POLL_PLAN`: `worker_function_queues`, `poll_worker_role`, `poll_worker_function`,
+`worker_functions`, `tick_schedule`), then `register` (resources recorded for teardown),
+`connectivity` and `finish` (full-sync schedule, status). The bookkeeping steps
+(`queue_shape_result`, `poll_shape_result`, `poll_shape_functions_result`) build nothing and are
+not counted. `run_plan` calls the hook of the enclosing `step_hook` with each building step's key
+before it runs; the flow's hook writes the block and publishes the frame.
+
+Before each step the worker writes the block, then publishes `connector.provisioning` on
+`connectors:tenant:{tenantId}`, coalesced by connector id: `{connectorId, status, state, step,
+totalSteps, stepKey, stepKeys, updatedAt, error?}`. A frame that cannot be published is logged and does not
+fail the run. On success one write sets the final status (`active`, or `inactive` when the
+connectivity gate fails) and `state: succeeded`. On failure the status is `error`, `state` is
+`failed` with the error, and what was built is rolled back.
+
+A run is **claimed** once. The create and retry routes mint a `run_id` into the block and pass it
+in the invocation; the worker's first write is conditional on that run being `running` and not yet
+claimed, so a second delivery, a Lambda retry, a run the stall sweep failed and a request a newer
+retry replaced all do nothing. A failed run is not retried by Lambda (the user retries it); the
+managed-intake seeder, which has no run id, still raises so Lambda retries, and its `failed`
+block can be claimed again.
+
+A run with no update for 15 minutes is marked `failed` with `PROVISIONING_STALLED` by the
+liveness probe's scheduled sweep (every five minutes), which also publishes the frame. The probe
+skips a running connector otherwise. `POST /connectors/{connectorId}/provision` takes over a
+stalled run before the sweep reaches it.
+
+#### A create still provisioning during erasure
+
+A tenant erasure does not delete under a run that is building: when a connector's run is `running`
+and updated within the 15-minute stall window, the erasure worker requeues its message with a
+60-second delay and looks again; a stalled run is torn down as it is. A run that outlives that
+check stops itself. Each step writes the `provisioning` block with a write that is conditional on
+the connector's row existing, and the write that records the plan's output and the full-sync
+schedule are checked the same way. When the row is gone (the erasure deleted it) the run raises
+`ConnectorErased` before the next step creates anything, deletes what it built with the same
+teardown a connector delete uses (the plan's own rollback, then the registry rows and the record's
+resource names), removes the sync schedule, and stops. The provisioning worker answers
+`skipped` / `CONNECTOR_ERASED` and writes nothing to the record; no store webhook is requested for
+a connector that is gone.
+
+Each resource of a build is recorded for the sweeper (runtime registry `RUNTIME_RESOURCE` rows, `service =
+connectors`) the moment its plan step makes it, not at the `register` step, so a build that is
+killed part-way leaves rows for what it made. A failed in-process build deletes what it made and
+removes those rows, except what it could not delete. A retry of a failed or stalled run, and a delete
+of a connector that never finished building (no `lambda_function_name`), first delete what the rows
+name (`clear_unfinished_build`), by the connector's own resource names, and remove the rows. The
+`register` step then writes the full set again (idempotent, with ARNs). A satellite's resources are
+not recorded this way.
+
+### Commands while a run is in progress
+
+While `status` is `provisioning`, sync, source sync, source routes, settings (`PATCH`),
+upgrade, rollback, enable, disable, webhook activate and rotate, the connectivity test and
+`rotate-external-id` answer `409 CONNECTOR_PROVISIONING`; so does `DELETE`. A `failed` connector
+(status `error`) can be deleted. `POST /connectors/{connectorId}/provision`
+(`connectors:create`) retries a `failed` run: `202`; `409 CONNECTOR_PROVISIONING` when one runs,
+`409 ALREADY_PROVISIONED` when the connector has a Worker, `409 NO_WORKER_VERSION` when no version
+is published. The write that starts the retry is conditional on the record as read, so of two
+retries one wins.
+
+`Idempotency-Key` (or `X-Idempotency-Key`) on `POST /connectors` returns the first answer, now
+a `202` body, for the same key, so a client that timed out and repeats the create does not hit
+`COPY_TARGET_OVERLAP`.
+
+### Web app
+
+The connector pages under `frontend/src/features/connectors/` are rendered from each type's
+declaration. A copying type (`copyTarget` in the catalog) gets a target pick and a suggested path
+in the wizard. The add-source dialog is a lazy tree when the worker's entries carry `parent`. The
+sync views follow the engine (`frontend/src/features/connectors/model/sync.ts`: batch, or the
+connector's own worker). A lost integration sign-in shows Reconnect
+(`frontend/src/shared/components/integrations/IntegrationSignInState.tsx`). See
+[Box connector](box.md#web-app).
+
+A create is asynchronous. The wizard sends an `Idempotency-Key` (one per wizard open), takes the
+`202`, and opens the new connector's page. For every type, that page shows a progress panel
+(`frontend/src/features/connectors/components/ConnectorProvisioningPanel.tsx`) while `status` is
+`provisioning`. A failed run shows its error with Retry (`POST /connectors/{id}/provision`) and
+Delete.
+
+The connectors layout mounts one realtime subscription on `connectors:tenant:{tenantId}`
+(`frontend/src/features/connectors/hooks/useConnectorQueueLive.ts`) for two frame types:
+`connector.queue_stats` (queue and dead-letter gauges) and `connector.provisioning` (the step of a
+connector being created: `status`, `state`, `step`, `totalSteps`, `stepKey`, `error`). Both patch
+the connector list and detail caches in place. A `provisioning` frame that ends the run also
+refetches the connector, because the record is the truth. While the socket is not delivering, the
+detail page reads `GET /connectors/{id}` every 3 s for a connector in `provisioning`, and the
+layout invalidates the connector caches every 30 s.
 
 ## Rules and behaviour
 
@@ -67,7 +175,6 @@ eight characters of the connector id.
 | Worker | `-ingest` | Python 3.13, arm64, 300-second timeout, 1,024 MB, active tracing, created from the version catalog artifact. |
 | Event source mapping | none | Ingestion queue to the Worker, batch size 10, partial batch failures reported. |
 | Error alarm | `-error-alarm` | `Errors` of the Worker, sum over 300 seconds, above 5, publishes to the connector health topic. |
-| Inventory configuration | `-inventory` | Weekly CSV of current versions, written to the connector artifact bucket under `inventory/{connectorId}`. |
 
 The Worker's environment carries `CONNECTOR_ID`, `TENANT_ID`, `DEPLOYED_VERSION`,
 `PLATFORM_API_BASE_URL`, `EVENT_BUS_NAME`, `EVENT_BUS_ARN`, `CONNECTOR_CONFIG`,
@@ -79,7 +186,7 @@ merged with the bucket's existing rules; its allowed origins come from
 `UPLOAD_CORS_ALLOWED_ORIGINS` and default to `*` when the variable is unset. A managed bucket
 gets no CORS rule, because the deployment declares it.
 
-The alarm and the inventory configuration are best effort: a failure logs a warning and the
+The alarm is best effort: a failure logs a warning and the
 connector still provisions. Every other step is required. When a required step fails, the
 provisioner deletes every resource it created, re-raises the original error, and the connector
 record is marked `error`.
@@ -97,7 +204,15 @@ A template declares these items:
 | `parameters` | The connector's own settings, in the platform's parameter language (`shared_utilities.parameters`), which node manifests also use. |
 | `source_parameters` | The settings each selected source carries. A source may override every one of them. |
 | `immutable_parameters` | Top-level settings fixed when the connector is created. |
-| `capabilities` | What the Worker answers, from a closed set: `browse`, `notify`, `poll`, `sync`, `read_range`, `upload`. |
+| `capabilities` | What the Worker answers, from a closed set: `browse`, `notify`, `poll`, `sync`, `read_range`, `upload`, `sources`, `create_derived_asset_sources`, `publish_events`, `source_preview`, `cleanup` and `stats`. `stats` means the worker answers a read-only summary of its own state, served on `GET /connectors/{id}/stats` ([Box connector](box.md#stats)). `cleanup` means the worker prepares for the connector's deletion ([Cleanup before delete](lifecycle.md#cleanup-before-delete)); its role then also gets `dynamodb:UpdateItem` and `DeleteItem` in the connector's own partition (`owns_state`; no `BatchWriteItem`, which the permissions boundary does not allow, so a sweep deletes row by row). |
+| `published_events` | The detail types a worker with the `publish_events` capability may put on the platform bus (TAMS 1.1.0). The role's `events:PutEvents` is conditioned on exactly these, with source `media-lake.connectors`. A name must be a connector-owned event (`CONNECTOR_DETAIL_TYPES` in `backend/src/connectors/domain/published_events.py`), listed once, and the capability must be declared; anything else makes the declaration invalid, so another domain's events cannot be granted from a template. A version that declares none (TAMS 1.0.0) keeps the per-type table in that module, so it works unchanged. |
+| `webhook` | `{profile, signing_keys_from}`, needs `notify`: the webhooks service's endpoint profile of the type, and the integration reference whose secret holds the keys the sender signs with. With it the platform makes no per-connector key secret: the endpoint reads that integration's secret (named by its resolve answer), the worker gets no `WEBHOOK_KEY_SECRET_ARN`, a rollback or a switch back to polling never deletes a secret, and key rotation is refused with `WEBHOOK_KEY_ON_INTEGRATION`. Without it a `notify` type gets the TAMS behaviour. See [Box webhook mode](box.md#webhook-mode). |
+| `copy_target` | `{connector, prefix}`: for a type that copies files from another system (Box), the two immutable top-level `text` settings naming the S3 connector that receives the copies and the path in its bucket. See [Copy targets](#copy-targets). |
+
+The TAMS connector has two versions with the same settings, capabilities and resource names:
+1.0.0, and 1.1.0, a refactor with no change to what ingest does (see [versions](versions.md)).
+Both are served by the same platform code. The only template difference the platform reads is
+`published_events`, declared by 1.1.0.
 
 The form and the JSON Schema that validates the settings are generated from the one declaration.
 The schema refuses unknown keys at every depth. A setting set to `null` means not set, unless the
@@ -117,6 +232,37 @@ immutable settings are `bucketName`, `bucketRegion`, `bucketAccountId`, `prefix`
 `uploadPermission`. The deduplication strategies are `link_and_review` (default),
 `link_auto_accept`, `independent_copy`, `merge` and `prevent`.
 
+### Copy targets
+
+A type that declares `copy_target` writes the files it copies into another connector's bucket,
+and that connector registers them. When such a connector is created:
+
+1. The target must be a live connector of the tenant (`404 COPY_TARGET_NOT_FOUND`) of type `s3`
+   (`400 COPY_TARGET_TYPE`).
+2. The path must be a relative key prefix ending in `/`, without empty, `.` or `..` parts, and at
+   most 512 characters (`400 COPY_TARGET_PREFIX`).
+3. The path must be inside the prefix the target watches. In a managed bucket it must also start
+   with `shared/{tenantId}/` (`400 COPY_TARGET_OUTSIDE_SCOPE`).
+4. A target reached through an assumed role (`iamRoleArn`) or deployed in a satellite is refused
+   (`400 COPY_TARGET_ACCOUNT`): the copier's own role writes the bytes.
+5. The record keeps the target as `copy_target_connector_id` and `copy_target_prefix`. The create
+   transaction also writes the copier's path on the target's `COPY_TARGETS` row (copier id to
+   path, with a `rev`) and requires the target not to be deleted. A path that overlaps another
+   copier's path on the same target answers `409 COPY_TARGET_OVERLAP`. A target deleted
+   meanwhile answers `404 COPY_TARGET_NOT_FOUND`.
+
+A connector that others copy into cannot be deleted while they exist. The delete and its preview
+answer `409 CONNECTOR_TARGETED` with the copiers' ids. The delete transaction also requires the
+connector's own `COPY_TARGETS` row to be empty, so a copier created after the check still stops
+it. Deleting a copier removes its path from its target's row in the same transaction.
+
+The copier's poll role may write only under its own path, `arn:aws:s3:::{bucket}/{path}*`, with
+the target's bucket read when the role is built or refreshed: `s3:PutObject`,
+`s3:PutObjectTagging`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:AbortMultipartUpload`,
+`s3:ListMultipartUploadParts` and `s3:DeleteObjectVersion` (the copy engine deletes the version
+of a copy that failed its check). It also gets `kms:GenerateDataKey` and `kms:Decrypt` on this
+account's keys through S3 only. A poll role without a target has no S3 grant.
+
 ### How settings reach the worker
 
 The validated settings of a connector are given to its Worker as one environment variable,
@@ -130,6 +276,11 @@ Worker, including a Worker in another account that cannot read the connectors ta
 - Lambda limits a function's environment to 4,096 bytes, measured as its variables object in
   compact JSON. Settings above 3,000 bytes are refused at validation with `INVALID_CONFIG`,
   where a person can still fix them. The whole environment is checked again where it is written.
+- A copying type's `COPY_TARGET_BUCKET` and `COPY_TARGET_PREFIX` are written once, at
+  provisioning. Every later environment write reads the Worker's current variables and changes
+  only what it names, so these survive a settings push (`push_worker_config`), an upgrade and a
+  rollback (`deploy_connector_version`, which also writes them to the declared copy function) and
+  a role refresh (which writes the policy, not the environment). Tests pin each of these paths.
 - A push raises on failure, so a caller can report that the record and the Worker differ.
 - The settings are not secrets. Credentials stay in integrations.
 
@@ -161,14 +312,15 @@ differs from a same-account, same-Region one:
 - `partIngest` is refused for a satellite connector: the provisioning flow raises, and the
   caller receives `PROVISIONING_FAILED`.
 
-The Worker code is read from the artifact bucket and uploaded as a zip file when the target is
+The Worker code is read from the `artifacts` bucket (`connectors/` prefix) and uploaded as a zip file when the target is
 a satellite or another Region.
 
 ### Connectivity gate
 
 After provisioning, the flow confirms that EventBridge notifications are configured on the
 bucket and runs `connectivity_passed`. A pass sets the connector `active` and clears its status
-message. A failure disables the ingestion event source mapping and leaves the connector
+message (a failed full-sync schedule leaves its message there). The status and the run's
+`succeeded` block are one write. A failure disables the ingestion event source mapping and leaves the connector
 `inactive` with `connectivity_passed: false`, so no object is ingested until the connector is
 tested and enabled. A status change made by the gate records `ConnectorEnabled` or
 `ConnectorDisabled` with the reason `connectivity`.
@@ -179,16 +331,21 @@ every failed step.
 
 ### Asynchronous provisioning worker
 
-The worker accepts `{tenantId, connectorId}`, or `{action: "seed_managed_intake", tenantId,
-bucketName, bucketRegion, seedRevision}`. It is idempotent:
+The worker accepts `{tenantId, connectorId, userId, runId}`, or `{action: "seed_managed_intake",
+tenantId, bucketName, bucketRegion, seedRevision}`. It is idempotent:
 
 - A missing identifier returns `rejected` without retry.
 - A connector whose record is missing returns `skipped`.
 - A connector that already has a Worker returns `already_provisioned` after it re-applies the
   role's current policy and boundary.
-- `NO_WORKER_VERSION` sets the status `error`, with the reason as status message, and returns
-  without retrying.
-- Any other provisioning failure sets the status and message, then raises so Lambda retries.
+- A delivery whose run is not the one the record names, or that was already claimed, returns
+  `skipped` (`NOT_CLAIMED`).
+- A provisioning failure sets the status `error`, the message and the `failed` block, and returns
+  `failed` without raising when the run came from the API (the user retries). Without a `runId`
+  (the seeder) a retryable failure raises so Lambda retries. `NO_WORKER_VERSION`, undeclared
+  versions and invalid settings never raise.
+- After success, a webhook-mode connector's store webhook is requested
+  (`request_webhook_activation`), as the create route did before.
 
 The worker also accepts `{action: "upgrade", tenantId, connectorId, targetVersion, userId}`, which
 does what `POST /connectors/{connectorId}/upgrade` does for a caller that is not a person, and
@@ -221,16 +378,18 @@ The record has ownership `managed`, the `uploadPermission` setting `read_write`,
 the connectivity gate enables it, no prefix, and the marker `seededBy`. A later seed refreshes
 the descriptive fields it owns (name, description and settings)
 and records `ConnectorUpdated` when they change. A record an operator changed is left alone. A
-managed connector cannot be deleted.
+managed connector cannot be deleted. Nor can a connector that another connector copies into
+([Copy targets](#copy-targets)).
 
 ### Teardown
 
 `DELETE /connectors/{connectorId}` deprovisions through the provisioner that reaches the
 connector's account, including a satellite that is not active. Teardown removes, in this
 order: the event source mappings, the Worker, the EventsV2 subscribers, the rule and its
-targets, both queues, the alarm, the inventory configuration, Media Lake's tier lifecycle rules,
+targets, both queues, the alarm, Media Lake's tier lifecycle rules,
 Media Lake's CORS rule, and the role. A failure at any step logs a warning and the sequence
-continues. Every runtime resource is registered at provisioning for the Deprovision service's
+continues. A connector whose build never finished has no resource fields on its record: teardown
+reads its registry rows instead (see Provisioning progress). Every runtime resource is registered at provisioning for the Deprovision service's
 sweeper, so a resource that teardown missed is still removed when the deployment is deleted;
 see [Deprovision](../deprovision/overview.md).
 
@@ -240,7 +399,8 @@ Every same-account connector role carries the managed policy
 `{prefix}-{env}-connector-role-boundary`. The stack renders it from
 `backend/src/connectors/api/connector_role_boundary.json`, and a unit test checks every inline
 policy the provisioner can emit against that file. The boundary caps a role at S3 object and
-bucket access, KMS decrypt through S3, the connector's own queues, the checksum compute queue,
+bucket access (including deleting an object version), KMS decrypt and data keys through S3,
+the connector's own queues, the checksum compute queue,
 event publishing to the deployment bus, Asset Service invoke, the Human Review table, the
 connector's log groups and X-Ray.
 
@@ -255,6 +415,12 @@ connector's log groups and X-Ray.
   `CONNECTOR_ROLE_BOUNDARY_ARN` raises `ConnectorRoleBoundaryError` before any IAM call.
 - A role created without the boundary keeps its policy and cannot be widened until the next
   upgrade or provisioning-worker run attaches the boundary.
+- S3 access in the boundary is any bucket except the platform's own: the statement uses
+  `NotResource` with every platform bucket ARN pattern, and one named statement gives the
+  managed intake connector the uploads bucket's `user/` and `shared/` roots. The provisioner
+  refuses to write a role for a connector on any other platform bucket
+  (`PlatformBucketError`), and raises the same error when `PLATFORM_BUCKET_ARN_PATTERNS` or
+  `MANAGED_INTAKE_BUCKET` is unset, so it never writes a policy without the check.
 - The Worker's inline policy grants object reads on the whole bucket, retrieval
   (`s3:RestoreObject`) on the connector's prefix, and writes only for `read_write` connectors,
   scoped to the prefix. `s3:GetIncompleteUpload` is granted only with `partIngest`.
@@ -275,7 +441,7 @@ The stack passes the API and the provisioning worker one shared environment.
 |---|---|
 | `CONNECTORS_TABLE`, `HUMAN_REVIEW_TABLE`, `VERSION_TABLE`, `OUTBOX_TABLE_NAME`, `SYNC_JOB_TABLE` | Table names. |
 | `CONNECTOR_ROLE_BOUNDARY_ARN` | The boundary every same-account connector role carries. |
-| `ARTIFACT_BUCKET` | Bucket that holds Worker artifacts and receives inventory reports. |
+| `ARTIFACT_BUCKET` | Bucket that holds Worker artifacts. |
 | `ASSET_API_EXECUTE_ARN` | Execute-API ARN granted to each Worker role. |
 | `CHECKSUM_COMPUTE_QUEUE_URL`, `CHECKSUM_COMPUTE_QUEUE_ARN` | The asynchronous hash queue. |
 | `CONNECTOR_LAMBDA_LAYERS`, `POWERTOOLS_LAYER_ARN`, `SHARED_UTILITIES_LAYER_ARN` | Layers attached to a same-account Worker. Placeholder ARNs are ignored. |

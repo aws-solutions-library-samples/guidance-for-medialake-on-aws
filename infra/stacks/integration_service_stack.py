@@ -103,6 +103,8 @@ class IntegrationServiceStack(Stack):
                 integrations_domain_layer=integrations_domain_layer,
                 secret_resource_tags=props.secret_resource_tags,
                 cmk_arn=props.cmk_arn,
+                # Same rule as the API's CORS origins: localhost only outside prod.
+                allow_localhost_oauth_redirect=props.environment != "prod",
                 removal_policy=props.removal_policy,
             ),
         )

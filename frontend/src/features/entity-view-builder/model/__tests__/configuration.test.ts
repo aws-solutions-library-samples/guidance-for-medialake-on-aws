@@ -38,6 +38,7 @@ import {
   setSectionBinding,
   setSectionHelpText,
   setSectionInlineEditing,
+  setSectionLinking,
   setSectionStyle,
   sectionById,
   sectionsOf,
@@ -328,6 +329,31 @@ describe('setSectionInlineEditing', () => {
   it('returns the SAME body for a no-op', () => {
     const base = body();
     expect(setSectionInlineEditing(base, 'meta', false)).toBe(base);
+  });
+});
+
+describe('setSectionStyle — the map size preset', () => {
+  it('writes the size and deletes it back to the default', () => {
+    const sized = setSectionStyle(body(), 'credits', { size: 'compact' });
+    expect(section(sized, 'credits').style).toEqual({ size: 'compact' });
+    const cleared = setSectionStyle(sized, 'credits', { size: null });
+    expect(section(cleared, 'credits')).not.toHaveProperty('style');
+  });
+});
+
+describe('setSectionLinking — defaulted ON in code, so OFF is the only written value', () => {
+  it('OFF writes `linking: false`; ON deletes the key, because absent IS linked', () => {
+    const off = setSectionLinking(body(), 'credits', false);
+    expect(section(off, 'credits').linking).toBe(false);
+    const on = setSectionLinking(off, 'credits', true);
+    expect(section(on, 'credits')).not.toHaveProperty('linking');
+  });
+
+  it('returns the SAME body for a no-op in either direction', () => {
+    const base = body();
+    expect(setSectionLinking(base, 'credits', true)).toBe(base);
+    const off = setSectionLinking(base, 'credits', false);
+    expect(setSectionLinking(off, 'credits', false)).toBe(off);
   });
 });
 

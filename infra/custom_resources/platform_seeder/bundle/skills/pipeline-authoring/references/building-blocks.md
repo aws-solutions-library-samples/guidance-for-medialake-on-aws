@@ -6,8 +6,8 @@ Rules learned from pipelines that validated and deployed but failed when they ra
 
 A node's default model can come from a provider this deployment has not set up. Validation does not catch it; the run fails "Model reference ... not found". For every node with a model setting (analyze-image, analyze-video, analyze-text, generate-text, transcribe-audio, generate-embeddings, image-generation):
 
-1. Call `medialake-api___list_selectable_models` with the capability: `vision` for image or video understanding, `chat` for text, `transcribe` for speech, `embed` for embeddings, `image` for image generation.
-2. Keep the node's default only when it is in that list. Otherwise set the model to one from the list (Claude for vision and chat when present).
+1. Call `medialake-api___list_selectable_models` with the capability the node's model field declares in `get_node_version` (its `capability`): `chat` for analyze-image, analyze-video, analyze-text and generate-text, `transcribe` for speech, `embed` for embeddings, `image` for image generation, `segment` for segment-image. Image and video understanding by a model such as Claude is `chat`. `vision` lists only label and bounding-box detection models, so an empty `vision` list does not mean no model can analyze images.
+2. Keep the node's default only when it is in that list. Otherwise set the model to one from the list (Claude for chat when present).
 3. A model setting is either an object, for example `{"kind": "providerModel", "providerId": "bedrock", "providerModelId": "anthropic.claude-sonnet-5-5"}` or `{"kind": "alias", "aliasId": "default-vision"}`, or on some nodes a string such as `aws-transcribe/batch`. Match the type `get_node_version` declares, and take the ids from the list.
 
 ## Start multi-step media chains from a template

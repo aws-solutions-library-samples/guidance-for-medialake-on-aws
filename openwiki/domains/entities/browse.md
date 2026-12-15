@@ -97,6 +97,11 @@ consistent with writes. Detail reads (`GET /entities/{id}`) go to DynamoDB.
   gets the full document. An entity in Trash gets a minimal document (name, type, `status`,
   `deleted_at`, `purge_at`, `created_by`). A purging or absent entity has its document deleted, and
   a late event cannot recreate it.
+- Allocates the entity's next `doc_seq` (the `SEQ` row, see [data model](data-model.md)) before it
+  reads `CORE`, and writes the document with that value as its OpenSearch external version. Of two
+  overlapping rebuilds the later reader carries the higher `doc_seq` and wins. A write that meets a
+  version conflict is stale and is dropped, not retried. The same value is stored in the document as
+  `doc_seq`, which is how an event consumer orders entity documents.
 - On `EntityMerged` it indexes both sides, so the loser stays queryable under
   `lifecycleState: merged` and the survivor reflects what it absorbed.
 - Writes `name_sort` (the lowercased name) and `metadata_fields`, nested rows `{k, s, l, n, b}` for
@@ -104,7 +109,12 @@ consistent with writes. Detail reads (`GET /entities/{id}`) go to DynamoDB.
   row. A failed catalog read fails the record, so SQS retries it, and no empty rows are indexed.
 - Takes `EntityMetadataUpdated` and `MetadataAliasUpdated`, named by `resource_id`, so every value
   change reaches the rows.
-- Parks a write whose tenant index does not exist yet, in a parked queue, instead of failing it.
+- Parks a write whose tenant index does not exist yet, in a parked queue, instead of failing it. A late event for a tenant whose lifecycle row is `deleted` (set when the erasure begins) or
+  whose entity rows are gone is dropped at INFO and its sequence row discarded. A missing index for
+  any other tenant still parks. The read-plane projector (`projectreadplanefn`) drops a missing-index
+  failure for a `deleted` tenant the same way; for any other tenant it still fails and retries. The
+  Indexes domain deletes `entities_{t}` only after the entities erasure has acknowledged, so the
+  lifecycle row is already `deleted` whenever the index is gone.
 
 `project_read_plane`:
 
@@ -233,6 +243,22 @@ Link counts are read from the projection. The daily `count_drift` worker compare
 authoritative `REL#` rows for a sample of entities per tenant and publishes `CountDrift` (see
 [activity](activity.md)). Recovery is the read-plane rebuild.
 
+### Batch read by id
+
+`POST /entities/batch-get` takes `{entityIds: [...]}` (1 to 100 ids, else 400) and answers 200
+with one summary per distinct id, in request order. It needs `entities:read` at the edge. It reads
+the `CORE` rows with the repository's `batch_get`. Each summary has `result`:
+
+| `result` | When | Fields |
+|---|---|---|
+| `found` | The caller may read the entity. | `entityId`, `entityTypeId`, `name`, `status`, `lifecycleState`, `mergedInto`, `trashed`, and the resolved art `thumbnail` and `thumbnailAssetType`. |
+| `not_found` | No such entity in the tenant, or the entity is being purged. | `entityId` only. |
+| `no_access` | The caller lacks `entities:read`, or the entity is in the trash and the caller lacks `entities:restore`. | `entityId` only. |
+
+A caller without `entities:read` gets `no_access` for every id without any read, so it cannot
+tell which ids exist. These are the visibility rules the [activity](activity.md) feed applies to
+the entities it names. Collections hydrate entity items through this route, in chunks of 100.
+
 ## Interfaces
 
 | Route | Permission |
@@ -240,6 +266,7 @@ authoritative `REL#` rows for a sample of entities per tenant and publishes `Cou
 | `GET /entities`, `GET /entities/facets`, `GET /entities/types`, `GET /entities/relationship-types`, `GET /entities/graph/model` | `entities:read` |
 | `GET /entities/{id}`, `GET /entities/{id}/context-summary`, `GET /entities/{id}/sections/relationships`, `GET /entities/{id}/sections/assets` | `entities:read` |
 | `GET /entities/search/semantic` | `entities:read` |
+| `POST /entities/batch-get` | `entities:read` |
 
 ## Errors
 

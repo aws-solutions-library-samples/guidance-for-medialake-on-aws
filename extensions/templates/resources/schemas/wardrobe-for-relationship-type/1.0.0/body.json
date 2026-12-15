@@ -1,0 +1,25 @@
+{
+  "namespace": "relationship.wardrobe-for",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Wardrobe For",
+  "description": "The character wears this wardrobe in the story.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "allowCircular": false,
+    "hierarchy": false,
+    "sourceTypes": [
+      "narrative-wardrobe"
+    ],
+    "targetTypes": [
+      "character"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Wardrobe"
+  }
+}

@@ -58,9 +58,8 @@ class _CompleteBody:
     e_tag = "etag-1"
 
 
-def _run_complete(session, register_calls, tag_calls=None):
+def _run_complete(session, tag_calls=None):
     mod = _mod()
-    tags_sink = tag_calls if tag_calls is not None else []
     with patch.multiple(
         mod,
         parse_request_body=lambda *_a, **_k: _CompleteBody(),
@@ -72,8 +71,6 @@ def _run_complete(session, register_calls, tag_calls=None):
             "contentLength": 10,
             "contentType": "video/mp4",
         },
-        put_object_tags=lambda key, tags, **_kw: tags_sink.append((key, tags)),
-        register_uploaded_asset=lambda *a, **k: register_calls.append(1) or ("a-1", "new_asset"),
     ):
         resp = mod.complete_upload()
     status = getattr(resp, "status_code", 200)
@@ -98,30 +95,25 @@ def _session(context):
 
 
 class TestCompletionByContext:
-    @pytest.mark.parametrize("context", ["connector", "alias"])
-    def test_target_context_completes_without_core_handoff(self, context):
-        """The regression: this raised ValueError before the fix."""
-        register_calls: list = []
+    @pytest.mark.parametrize(
+        "context", ["asset", "shared_media", "user_media", "connector", "alias"]
+    )
+    def test_minting_context_completes_and_leaves_registration_to_the_connector(self, context):
+        """Every asset-minting context is registered by the connector, never by Uploads."""
+        assert not hasattr(_mod(), "register_uploaded_asset")
         tag_calls: list = []
-        status, body = _run_complete(_session(context), register_calls, tag_calls)
+        status, body = _run_complete(_session(context), tag_calls)
         assert status == 200, body
-        assert register_calls == []  # worker registers, not the core
         assert "resourceId" not in body
-        # Provenance tags ARE stamped for targeted contexts:
-        # the worker reads medialake-uploaded-by / -upload-session for
-        # attribution and correlation.
-        assert len(tag_calls) == 1
-        _key, tags = tag_calls[0]
-        assert tags["medialake-uploaded-by"] == USER
-        assert tags["medialake-upload-session"] == "up-1"
+        # Provenance tags are signed into the presign (see test_upload_origin_tags_at_presign),
+        # not written here, so the connector sees them on its first read.
+        assert tag_calls == []
 
     def test_unknown_context_degrades_to_no_handoff(self):
-        register_calls: list = []
         tag_calls: list = []
-        status, body = _run_complete(_session("future-context"), register_calls, tag_calls)
+        status, body = _run_complete(_session("future-context"), tag_calls)
         assert status == 200, body
-        assert register_calls == []
-        assert tag_calls == []  # unknown context: no spec, no tags
+        assert tag_calls == []
 
 
 class _PresignBody:

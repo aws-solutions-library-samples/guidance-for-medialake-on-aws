@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/webhooks/box-notification.schema.json",
+  "title": "BoxNotification",
+  "description": "One Box webhook delivery on a Box connector's hooks queue (a FIFO queue, group = connectorId, MessageDeduplicationId = sha256(endpointId | \"box\" | Box event id), so Box's retries of one event collapse). The webhooks ingress sends it after it verified Box's HMAC signature on a connector endpoint with the box profile; tenantId and connectorId come from the endpoint record, never from the request body. A hint is a reason to observe a folder, never data the worker trusts: the worker re-reads Box. Only the six hint fields are taken from the body; no key, signature, header, URL, file name, path, user or raw body is ever on a message. Open-content: consumers must ignore unknown fields. The Box worker's own message kinds (sweep, check, and so on) are not defined here.",
+  "type": "object",
+  "required": ["v", "kind", "deliveryId", "endpointId", "tenantId", "connectorId", "receivedAt", "hint"],
+  "properties": {
+    "v": { "const": 1, "description": "Message version." },
+    "kind": { "const": "box.notification" },
+    "deliveryId": { "type": "string", "pattern": "^dlv_[a-z2-7]+$" },
+    "endpointId": { "type": "string", "pattern": "^whk_[a-z2-7]{32}$" },
+    "tenantId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "receivedAt": { "type": "string", "format": "date-time" },
+    "hint": {
+      "type": "object",
+      "required": ["trigger", "eventId"],
+      "properties": {
+        "trigger": {
+          "enum": [
+            "FILE.UPLOADED",
+            "FILE.COPIED",
+            "FILE.MOVED",
+            "FILE.RENAMED",
+            "FILE.TRASHED",
+            "FILE.DELETED",
+            "FILE.RESTORED",
+            "FOLDER.CREATED",
+            "FOLDER.RENAMED",
+            "FOLDER.MOVED",
+            "FOLDER.TRASHED",
+            "FOLDER.DELETED",
+            "FOLDER.RESTORED",
+            "FOLDER.COPIED",
+            "WEBHOOK.DELETED",
+            "NO_ACTIVE_SESSION"
+          ],
+          "description": "The Box trigger. WEBHOOK.DELETED and NO_ACTIVE_SESSION name no file or folder: the worker repairs its webhook."
+        },
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Box's event id (the body's id): stable across Box's retries, so it is the dedupe key."
+        },
+        "createdAt": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "maxLength": 40, "format": "date-time" }
+          ],
+          "description": "When Box says the event happened."
+        },
+        "sourceType": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[a-z_]{1,32}$" }],
+          "description": "file or folder for FILE.* and FOLDER.* triggers."
+        },
+        "sourceId": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/boxId" }],
+          "description": "The file or folder id; always set for FILE.* and FOLDER.* triggers."
+        },
+        "webhookId": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/boxId" }],
+          "description": "The Box webhook the event was delivered for."
+        }
+      },
+      "if": { "properties": { "trigger": { "pattern": "^(FILE|FOLDER)\\." } } },
+      "then": {
+        "required": ["sourceType", "sourceId"],
+        "properties": {
+          "sourceType": { "enum": ["file", "folder"] },
+          "sourceId": { "$ref": "#/$defs/boxId" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "boxId": {
+      "type": "string",
+      "pattern": "^[0-9]{1,32}$",
+      "description": "A Box id: a digit string (0 is the root folder)."
+    }
+  }
+}

@@ -27,6 +27,7 @@ import {
   webhookProblemCode,
   webhookReasonText,
 } from '../model/webhook';
+import { webhookWords } from '../model/typePages';
 import { durationParts } from './sources/sourceStats';
 
 /** How often the connector is read again while its webhook is being set up or turned off. */
@@ -84,6 +85,10 @@ export function ConnectorWebhookStatus({ connector }: ConnectorWebhookStatusProp
   const graceMinutes = rotationGraceMinutes(reconcileIntervalMinutes(connector.config));
   const lastDelivery = formatAge(webhook.lastDeliveryAt);
   const lastRepair = formatAge(webhook.repairedAt);
+  const words = webhookWords(connector.connectorType);
+  // A paused connector's webhook is switched off on purpose: it must not read "Active".
+  const paused =
+    webhook.state === 'active' && (webhook.paused === true || connector.status === 'inactive');
   const canRotate = isEffectiveWebhookState(webhook.state) && !webhook.rotationInProgress;
 
   const refusalText = (error: unknown) =>
@@ -117,19 +122,24 @@ export function ConnectorWebhookStatus({ connector }: ConnectorWebhookStatusProp
       variant="card"
       className="p-4 space-y-3"
       data-testid="connector-webhook-status"
-      data-state={webhook.state}
+      data-state={paused ? 'paused' : webhook.state}
     >
-      <span className="block text-sm font-medium text-text">{t('CONNECTORS.WEBHOOK.TITLE')}</span>
+      <span className="block text-sm font-medium text-text">{t(words.title)}</span>
 
       <Chip
         size="sm"
-        className={clsx('px-2 h-auto whitespace-normal py-0.5', STATE_CLASSES[webhook.state])}
+        className={clsx(
+          'px-2 h-auto whitespace-normal py-0.5',
+          paused ? 'bg-status-warning-bg text-status-warning-text' : STATE_CLASSES[webhook.state]
+        )}
         role={webhook.state === 'activation_failed' ? 'alert' : undefined}
         data-testid="connector-webhook-state"
       >
         {webhook.state === 'activation_failed'
           ? t(STATE_KEYS.activation_failed, { reason: problem })
-          : t(STATE_KEYS[webhook.state])}
+          : paused
+            ? t('CONNECTORS.WEBHOOK.STATE.PAUSED')
+            : t(STATE_KEYS[webhook.state])}
       </Chip>
 
       {(webhook.state === 'repairing' || webhook.state === 'degraded') && problem && (
@@ -173,7 +183,7 @@ export function ConnectorWebhookStatus({ connector }: ConnectorWebhookStatusProp
                 {t('CONNECTORS.WEBHOOK.RETRY_ACTIVATION')}
               </Button>
             )}
-            {isEffectiveWebhookState(webhook.state) && (
+            {isEffectiveWebhookState(webhook.state) && words.rotatable && (
               <Button
                 size="sm"
                 variant="ghost"

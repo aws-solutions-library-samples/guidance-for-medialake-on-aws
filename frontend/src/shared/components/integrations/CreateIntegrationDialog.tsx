@@ -32,6 +32,7 @@ import {
   authMethodsForType,
   initialAuthMethodFor,
 } from '@/shared/components/integrations/integrationAuthMethods';
+import { defaultUrlProvider, oauthRedirectUri } from '@/features/integrations/oauth';
 import { IntegrationHelpLink } from './IntegrationHelpLink';
 import { IntegrationAccessFields } from './IntegrationAccessFields';
 import type {
@@ -64,13 +65,13 @@ export interface CreateIntegrationDialogProps {
 const INTEGRATION_TYPES: { id: IntegrationType; labelKey: string }[] = [
   { id: 'inference_provider', labelKey: 'TYPES.INFERENCE_PROVIDER' },
   { id: 'search_provider', labelKey: 'TYPES.SEARCH_PROVIDER' },
+  { id: 'storage_connector', labelKey: 'TYPES.STORAGE_CONNECTOR' },
   { id: 'pipeline_node', labelKey: 'TYPES.PIPELINE_NODE' },
   { id: 'secure_value', labelKey: 'TYPES.SECURE_VALUE' },
   { id: 'notification_channel', labelKey: 'TYPES.NOTIFICATION_CHANNEL' },
   { id: 'custom', labelKey: 'TYPES.CUSTOM' },
 ];
-// `storage_connector` is deliberately absent: it is reserved for future non-S3
-// connectors and has no consumer, so offering it would create records nothing reads.
+// `storage_connector` is offered for the providers that sign in with OAuth (Box).
 
 /**
  * Auth methods the server will accept for a given type.
@@ -86,6 +87,11 @@ const MAX_NAME_LENGTH = 255;
 const MAX_TAGS = 20;
 const MIN_INTERVAL = 1;
 const MAX_INTERVAL = 365;
+
+/** Providers offered for a storage connector: those that sign in with OAuth. */
+const STORAGE_PROVIDER_OPTIONS: { id: string; labelKey: string }[] = [
+  { id: 'box', labelKey: 'PROVIDERS.BOX' },
+];
 
 /** Predefined inference provider options shown when type is inference_provider */
 const AI_PROVIDER_OPTIONS: { id: string; labelKey: string }[] = [
@@ -317,7 +323,7 @@ export function CreateIntegrationDialog({
                 setType(nextType);
                 // A caller-fixed provider survives a type change; only the
                 // free inference-provider choice is cleared.
-                if (nextType !== 'inference_provider' && !lockedProvider) setProvider('');
+                if (nextType !== type && !lockedProvider) setProvider('');
                 // Keep the auth method consistent with the new type rather than
                 // leaving a pair the server rejects. `secure_value` has exactly one
                 // valid method, so pick it; otherwise drop `opaque` if it was held.
@@ -373,13 +379,22 @@ export function CreateIntegrationDialog({
           </div>
         ) : (
           /* Inference Provider selector — shown when type is inference_provider */
-          type === 'inference_provider' && (
+          (type === 'inference_provider' || type === 'storage_connector') && (
             <div>
               <Select
                 label={t('FORM.PROVIDER')}
-                items={AI_PROVIDER_OPTIONS}
+                items={
+                  type === 'storage_connector' ? STORAGE_PROVIDER_OPTIONS : AI_PROVIDER_OPTIONS
+                }
                 selectedKey={provider || null}
-                onSelectionChange={(key) => setProvider(key as string)}
+                onSelectionChange={(key) => {
+                  setProvider(key as string);
+                  // Box signs in with OAuth and nothing else.
+                  if (key === 'box') {
+                    setAuthMethod('oauth2_authorization_code');
+                    setCredentials({});
+                  }
+                }}
                 placeholder={t('FORM.PROVIDER_PLACEHOLDER')}
               >
                 {(item) => (
@@ -400,6 +415,7 @@ export function CreateIntegrationDialog({
           <CredentialFields
             authMethod={authMethod as AuthMethod}
             integrationType={type as IntegrationType}
+            provider={provider}
             credentials={credentials}
             onUpdate={updateCredential}
             t={t}
@@ -491,17 +507,22 @@ export function CreateIntegrationDialog({
 export function CredentialFields({
   authMethod,
   integrationType,
+  provider,
   credentials,
   onUpdate,
   t,
 }: {
   authMethod: AuthMethod;
   integrationType?: IntegrationType;
+  /** A provider with fixed OAuth addresses (Box) asks for far fewer fields. */
+  provider?: string | null;
   credentials: Record<string, string>;
   onUpdate: (key: string, value: string) => void;
   t: (key: string) => string;
 }) {
   const isInferenceProvider = integrationType === 'inference_provider';
+  const fixedProvider =
+    authMethod === 'oauth2_authorization_code' ? defaultUrlProvider(provider) : undefined;
 
   return (
     <div className="space-y-3">
@@ -622,7 +643,46 @@ export function CredentialFields({
           />
         </div>
       )}
-      {authMethod === 'oauth2_authorization_code' && (
+      {fixedProvider && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label={t('FORM.CLIENT_ID')}
+              placeholder={t('FORM.CLIENT_ID_PLACEHOLDER')}
+              value={credentials.clientId ?? ''}
+              onChange={(v) => onUpdate('clientId', v)}
+              isRequired
+            />
+            <Input
+              label={t('FORM.CLIENT_SECRET')}
+              placeholder={t('FORM.CLIENT_SECRET_PLACEHOLDER')}
+              type="password"
+              value={credentials.clientSecret ?? ''}
+              onChange={(v) => onUpdate('clientSecret', v)}
+              isRequired
+            />
+          </div>
+          {fixedProvider.extraFields.map((field) => (
+            <Input
+              key={field}
+              label={t(
+                `FORM.${field === 'webhookSigningKeyPrimary' ? 'WEBHOOK_KEY_PRIMARY' : 'WEBHOOK_KEY_SECONDARY'}`
+              )}
+              type="password"
+              value={credentials[field] ?? ''}
+              onChange={(v) => onUpdate(field, v)}
+            />
+          ))}
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            {t('FORM.WEBHOOK_KEYS_HINT')}
+          </p>
+          <Input label={t('FORM.REDIRECT_URI')} value={oauthRedirectUri()} isReadOnly />
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            {t('FORM.REDIRECT_URI_HINT')}
+          </p>
+        </div>
+      )}
+      {authMethod === 'oauth2_authorization_code' && !fixedProvider && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-4">
             <Input

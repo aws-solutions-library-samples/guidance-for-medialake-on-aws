@@ -1,4 +1,4 @@
-"""MOSS-Transcribe-Diarize serving container — self-hosted speech models, phase 1.
+"""MOSS-Transcribe-Diarize serving container — self-hosted speech models.
 
 Same container interface as demucs-serving (``/ping`` + ``/invocations`` on 8080) and the
 same ``audio.model-request.v1`` contract, so the transport, the async job lifecycle and the

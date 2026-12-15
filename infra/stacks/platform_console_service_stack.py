@@ -20,7 +20,7 @@ write permissions); enabling them requires widening IAM/FGAC and setting
 
 from dataclasses import dataclass
 
-from aws_cdk import Duration, RemovalPolicy, Stack
+from aws_cdk import Duration, RemovalPolicy, Stack, Tags
 from aws_cdk import aws_cloudwatch as cloudwatch
 from aws_cdk import aws_cloudwatch_actions as cw_actions
 from aws_cdk import aws_ec2 as ec2
@@ -47,6 +47,7 @@ from constructs.compute.lambda_profiles import LambdaProfiles
 from constructs.compute.layer_lookup import LayerLookupConstruct
 from constructs.compute.opensearch_client_layer import OpenSearchClientLayerConstruct
 from constructs.compute.python_lambda import PythonLambdaConstruct
+from constructs.compute.service_caller_tags import SERVICE_CALLER_TAG
 from constructs.core import core_vpc_subnet_attributes
 from constructs.core.managed_queue import import_observability
 from constructs.core.role_import import import_same_account_role
@@ -54,6 +55,10 @@ from constructs.data.cost_analytics import CostAnalytics, CostAnalyticsProps
 from constructs.data.platform_dlq_events_table import PlatformDlqEventsTable
 from constructs.data.platform_health_snapshot_table import PlatformHealthSnapshotTable
 from constructs.edge.rest_api import BaseApiGateway
+
+#: The tenant the post-deploy check signs its calls with; the role is pinned to it.
+#: Equal to ``DEFAULT_TENANT_ID`` in ``scripts/post-deploy-health-check.py``.
+POST_DEPLOY_CHECK_TENANT_ID = "deploy-health-check"
 
 
 @dataclass
@@ -111,7 +116,6 @@ class PlatformConsoleServiceStack(Stack):
                 # Glue ARNs — see CostAnalytics._create_reader_role.
                 catalog_id=ColdTier.catalog_id(resource_prefix, environment),
                 table_bucket_arn=cold_table_bucket_arn,
-                removal_policy=props.removal_policy,
             ),
         )
 
@@ -362,6 +366,12 @@ class PlatformConsoleServiceStack(Stack):
         nothing, so the script assumes this role first. Assumable by principals of
         this account that may ``sts:AssumeRole`` it (the deploying operator); it
         holds no permission beyond calling the self-test route.
+
+        The caller proof (``X-ML-Caller-Proof``, required of every service by
+        default) accepts a role only by its ``MediaLakeServiceCaller`` tag, and the
+        Lambda-role aspect does not reach this role. The tag names only
+        ``platform-observability``, so ``TenantId`` must match the call's tenant and
+        the role cannot act as any other service.
         """
         role = iam.Role(
             self,
@@ -374,6 +384,8 @@ class PlatformConsoleServiceStack(Stack):
             ),
             max_session_duration=Duration.hours(1),
         )
+        Tags.of(role).add(SERVICE_CALLER_TAG, "platform-observability")
+        Tags.of(role).add("TenantId", POST_DEPLOY_CHECK_TENANT_ID)
         role.add_to_policy(
             iam.PolicyStatement(
                 sid="InvokePlatformSelfTests",

@@ -295,6 +295,22 @@ class TestEveryTimelineAndMapBindsThroughTheChannelItsReaderReads:
 
     @pytest.mark.parametrize(("entry_id", "section"), _SECTIONS)
     def test_the_bound_fields_ride_the_fields_key(self, entry_id: str, section: dict):
+        """Every timeline and map has a source its reader actually reads.
+
+        Two channels: the page entity's own fields
+        (`bindings.fields`, and ONLY that key — `boundFieldNames` reads nothing else) and
+        a relationship (`relationshipProfile.relationshipType`, whose rows the section
+        plots). A section with neither renders its unbound/no-data state on every entity.
+        """
+        profile = section.get("relationshipProfile")
+        if isinstance(profile, dict):
+            rel_type = profile.get("relationshipType")
+            assert isinstance(rel_type, str) and rel_type, (
+                f"{entry_id}:{section['id']} carries a relationshipProfile with no "
+                "relationshipType — a relationship source that names no relationship"
+            )
+            if "bindings" not in section:
+                return
         bindings = section.get("bindings")
         assert isinstance(bindings, dict), f"{entry_id}:{section['id']} binds nothing"
         fields = bindings.get("fields")
@@ -306,19 +322,25 @@ class TestEveryTimelineAndMapBindsThroughTheChannelItsReaderReads:
         assert all(isinstance(f, str) and f for f in fields), fields
 
     @pytest.mark.parametrize(("entry_id", "section"), _SECTIONS)
-    def test_a_timeline_key_carries_no_relationship_profile(self, entry_id: str, section: dict):
-        """`component: "timeline"` and `renderer: "timeline"` are two different paths
-        and are deliberately NOT unified: this component reads the entity's own date
-        fields with **zero requests**, while a `relationship-list` whose renderer is
-        `timeline` reads a relationship page. Both reference seeds originally carried
-        a `relationshipProfile` on the `component: "timeline"` key — inert, and the
-        reason their timelines drew the unbound state.
+    def test_a_relationship_sourced_timeline_or_map_dates_or_locates_its_rows(
+        self, entry_id: str, section: dict
+    ):
+        """A relationship source must say what it plots.
+
+        A `component: "timeline"` with a profile used to be INERT — it read only the
+        entity's own date fields with zero requests, and both reference seeds drew the
+        unbound state because of it. It now reads the relationship (one lane per
+        counterpart, one bar per edge), so the profile is no longer refused here; what
+        is required instead is that a relationship-sourced TIMELINE names the edge dates
+        it lays out, or it would draw only undated markers.
         """
-        if section["component"] != "timeline":
+        profile = section.get("relationshipProfile")
+        if section["component"] != "timeline" or not isinstance(profile, dict):
             return
-        assert "relationshipProfile" not in section, (
-            f"{entry_id}:{section['id']} is a `component: timeline` key, which issues no "
-            "requests — a relationshipProfile here is silently ignored"
+        edge_fields = set(profile.get("edgeFields") or [])
+        assert edge_fields & {"startDate", "endDate"}, (
+            f"{entry_id}:{section['id']} is a relationship-sourced timeline whose "
+            "edgeFields name no startDate/endDate, so every bar would be undated"
         )
 
 

@@ -411,6 +411,185 @@ class TestRelationshipScopePublished:
         assert kwargs["hierarchy"] is True
         assert kwargs["origin"] == "system"
 
+    def test_endpoint_pairs_and_ontology_refs_are_projected(self, mock_repository, lambda_context):
+        """The pairs are the ENFORCEMENT copy link time reads,
+        so they ride verbatim; the interop CURIEs ride the presentation block."""
+        from workers.project_schema_types.handler import handler
+
+        pairs = [
+            {
+                "source": "location",
+                "target": "narrative-location",
+                "edge_values": {"depictionType": "depiction"},
+            }
+        ]
+        detail = {
+            "tenant_id": "SYSTEM",
+            "block_id": "sch-system-relationship-depicts",
+            "scope": "relationship",
+            "namespace": "relationship.depicts",
+            "major": 1,
+            "display_name": "Depicts",
+            "presentation": {"ontology_refs": ["omc:Depiction", "not a curie"]},
+            "relationship": {
+                "source_types": ["location"],
+                "target_types": ["narrative-location"],
+                "cardinality": "many_to_many",
+                "reverse_label": "depictedBy",
+                "endpoint_pairs": pairs,
+            },
+        }
+        result = handler(
+            _make_sqs_event([_envelope("BlockVersionPublished", detail)]), lambda_context
+        )
+
+        assert result["batchItemFailures"] == []
+        kwargs = mock_repository.upsert_relationship_type.call_args.kwargs
+        assert kwargs["endpoint_pairs"] == pairs
+        # Annotation, not a rule: a malformed entry is dropped, never fatal.
+        assert kwargs["ontology_refs"] == ["omc:Depiction"]
+
+    def test_a_contracts_edge_field_summary_is_projected(self, mock_repository, lambda_context):
+        """The summary is what the link path checks edge values against and what
+        the relationship-type wire offers the link dialog."""
+        from workers.project_schema_types.handler import handler
+
+        detail = {
+            "tenant_id": "SYSTEM",
+            "block_id": "sch-system-relationship-depicts",
+            "scope": "relationship",
+            "namespace": "relationship.depicts",
+            "major": 1,
+            "display_name": "Depicts",
+            "relationship": {"source_types": ["location"], "target_types": ["narrative-location"]},
+            "fields": [
+                {
+                    "name": "depictionScope",
+                    "display_name": "Depiction Scope",
+                    "type": "enum",
+                    "allowed_values": ["exterior", "interior"],
+                    "required": False,
+                    "editable": True,
+                    "system_defined": False,
+                },
+                {"name": "note", "type": "string", "allowed_values": None},
+                {"name": "", "type": "string"},
+            ],
+        }
+        handler(_make_sqs_event([_envelope("BlockVersionPublished", detail)]), lambda_context)
+
+        kwargs = mock_repository.upsert_relationship_type.call_args.kwargs
+        assert kwargs["fields"] == [
+            {
+                "name": "depictionScope",
+                "type": "enum",
+                "display_name": "Depiction Scope",
+                "required": False,
+                "editable": True,
+                "system_defined": False,
+                "allowed_values": ["exterior", "interior"],
+            },
+            {
+                "name": "note",
+                "type": "string",
+                "display_name": "note",
+                "required": False,
+                "editable": True,
+                "system_defined": False,
+            },
+        ]
+
+    def test_an_event_without_a_summary_projects_none_not_empty(
+        self, mock_repository, lambda_context
+    ):
+        """None reads back as UNKNOWN (rules skip); [] would claim "no fields" and fail
+        every binding."""
+        from workers.project_schema_types.handler import handler
+
+        detail = {
+            "tenant_id": _TENANT_ID,
+            "block_id": "sch-memberof",
+            "scope": "relationship",
+            "namespace": "relationship.memberOf",
+            "major": 1,
+            "relationship": {},
+        }
+        handler(_make_sqs_event([_envelope("BlockVersionPublished", detail)]), lambda_context)
+
+        assert mock_repository.upsert_relationship_type.call_args.kwargs["fields"] is None
+
+    def test_an_entity_types_field_summary_is_projected(self, mock_repository, lambda_context):
+        """The view validator reads a seeded type's field set off this row, because the
+        SYSTEM partition's blocks cannot be resolved by any consumer."""
+        from workers.project_schema_types.handler import handler
+
+        detail = {
+            "tenant_id": "SYSTEM",
+            "block_id": "sch-system-entity-location",
+            "scope": "entity",
+            "namespace": "entity.location",
+            "major": 1,
+            "fields": [{"name": "coordinates", "type": "geoPoint"}],
+        }
+        handler(_make_sqs_event([_envelope("BlockVersionPublished", detail)]), lambda_context)
+
+        fields = mock_repository.upsert_entity_type.call_args.kwargs["fields"]
+        assert [(f["name"], f["type"]) for f in fields] == [("coordinates", "geoPoint")]
+
+    def test_a_presentation_edit_keeps_the_summary_the_last_publish_stored(
+        self, mock_repository, lambda_context
+    ):
+        """The presentation event carries no summary and the row write is a full replace, so
+        without carrying the stored summary forward a re-label would erase the field set."""
+        from workers.project_schema_types.handler import handler
+
+        stored = [{"name": "coordinates", "type": "geoPoint", "display_name": "Coordinates"}]
+        mock_repository.get_entity_type.return_value = {"fields": stored}
+        detail = {
+            "tenant_id": _TENANT_ID,
+            "block_id": "blk-location",
+            "namespace": "entity.location",
+            "scope": "entity",
+            "status": "active",
+            "presentation": {"plural_display_name": "Places"},
+            "updated_at": "2026-10-14T00:00:00+00:00",
+        }
+        result = handler(
+            _make_sqs_event([_envelope("BlockPresentationUpdated", detail)]), lambda_context
+        )
+
+        assert result["batchItemFailures"] == []
+        mock_repository.get_entity_type.assert_any_call(_TENANT_ID, "blk-location")
+        fields = mock_repository.upsert_entity_type.call_args.kwargs["fields"]
+        assert [(f["name"], f["type"]) for f in fields] == [("coordinates", "geoPoint")]
+
+    def test_an_entity_types_geo_role_and_ontology_refs_are_projected(
+        self, mock_repository, lambda_context
+    ):
+        from workers.project_schema_types.handler import handler
+
+        detail = {
+            "tenant_id": "SYSTEM",
+            "block_id": "sch-system-entity-location",
+            "scope": "entity",
+            "namespace": "entity.location",
+            "major": 1,
+            "display_name": "Location",
+            "presentation": {
+                "plural_display_name": "Locations",
+                "geo_field": "coordinates",
+                "ontology_refs": ["omc:Location", "ec:Location"],
+            },
+        }
+        result = handler(
+            _make_sqs_event([_envelope("BlockVersionPublished", detail)]), lambda_context
+        )
+
+        assert result["batchItemFailures"] == []
+        kwargs = mock_repository.upsert_entity_type.call_args.kwargs
+        assert kwargs["geo_field"] == "coordinates"
+        assert kwargs["ontology_refs"] == ["omc:Location", "ec:Location"]
+
     def test_relationship_system_tenant_is_system_origin(self, mock_repository, lambda_context):
         from workers.project_schema_types.handler import handler
 

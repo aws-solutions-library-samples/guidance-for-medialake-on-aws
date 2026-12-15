@@ -20,3 +20,6 @@ export type { RotateCredentialsDialogProps } from './RotateCredentialsDialog';
 
 export { EditIntegrationDialog } from './EditIntegrationDialog';
 export type { EditIntegrationDialogProps } from './EditIntegrationDialog';
+
+export { IntegrationSignInState } from './IntegrationSignInState';
+export type { IntegrationSignInStateProps } from './IntegrationSignInState';

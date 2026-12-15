@@ -35,7 +35,7 @@ import {
 } from '@/shared/components/ui/primitives';
 import { StructuredDiffGrid } from '@/shared/components/diff';
 import type { DiffVersion } from '@/shared/diff/structuredDiff';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { bodyToText, structureOf } from '../utils/diff';
 import type { ComparableContent, PromptDraft, PromptVersion } from '../types';
 

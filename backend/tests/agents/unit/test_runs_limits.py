@@ -68,10 +68,10 @@ def test_payload_limits_BR16():
 
     # A reference outside the run's own tenant/run is refused ACTOR_MISMATCH.
     with pytest.raises(FabricError) as ei3:
-        svc.validate_payload_ref(run_id="r-1", tenant_id="t-1", ref="runs/t-1/r-OTHER/x")
+        svc.validate_payload_ref(run_id="r-1", tenant_id="t-1", ref="agent-runs/t-1/r-OTHER/x")
     assert ei3.value.code == FabricErrorCode.ACTOR_MISMATCH
     # A reference under the run's own prefix is accepted.
-    svc.validate_payload_ref(run_id="r-1", tenant_id="t-1", ref="runs/t-1/r-1/x")
+    svc.validate_payload_ref(run_id="r-1", tenant_id="t-1", ref="agent-runs/t-1/r-1/x")
 
 
 # ---------------------------------------------------------------- idempotency

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-rule-state-changed.schema.json",
+  "title": "CollectionRuleStateChanged",
+  "description": "Emitted when a rule's state changes (pending, backfilling, ready, failed, deleting, deleted). Drives the UI's realtime status and pipeline triggers. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionRuleStateChanged"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "rule_id",
+        "ruleVersion",
+        "state"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ruleVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rule row's version."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "backfilling",
+            "ready",
+            "failed",
+            "deleting",
+            "deleted"
+          ],
+          "description": "``deleted`` is the final event of a rule: its row was removed."
+        },
+        "backfill": {
+          "type": "object",
+          "description": "Backfill counts; present once a backfill has started.",
+          "properties": {
+            "backfillId": {
+              "type": "string"
+            },
+            "hitCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Matches the backfill reported."
+            },
+            "completedAt": {
+              "$ref": "common.defs.schema.json#/$defs/timestamp"
+            }
+          }
+        }
+      }
+    }
+  }
+}

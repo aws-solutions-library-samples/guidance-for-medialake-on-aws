@@ -21,11 +21,33 @@ fix so the grant cannot silently regress to DynamoDB-only.
 
 from __future__ import annotations
 
+import ast
 import json
 import pathlib
 import re
 
 _STACKS = pathlib.Path(__file__).resolve().parents[2] / "stacks"
+
+
+def _authorizer_grants_naming(marker: str) -> list[tuple[list[str], list[str]]]:
+    """``(actions, resource_arns)`` of each ``iam.Grant.add_to_principal`` on the authorizer
+    whose resource list mentions *marker* (read from ``api_stack.py``'s source)."""
+    tree = ast.parse((_STACKS / "api_stack.py").read_text(encoding="utf-8"))
+    found: list[tuple[list[str], list[str]]] = []
+    for node in ast.walk(tree):
+        if not (
+            isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_to_principal"
+        ):
+            continue
+        kw = {k.arg: k.value for k in node.keywords}
+        if "actions" not in kw or "resource_arns" not in kw:
+            continue
+        resources = [ast.unparse(e) for e in getattr(kw["resource_arns"], "elts", [])]
+        if any(marker in r for r in resources):
+            actions = [e.value for e in kw["actions"].elts]
+            found.append((actions, resources))
+    return found
+
 
 #: Stacks that import the collections table and grant a Lambda access to it.
 _IMPORTERS = ("collections_service_stack.py", "notifications_stack.py")
@@ -98,48 +120,54 @@ class TestSynthesizedPolicyGrantsKms:
         assert any("Decrypt" in a for a in kms_actions), f"kms:Decrypt missing: {kms_actions}"
 
 
-class TestAuthorizerCanResolveCollections:
-    """The authorizer must be able to point-read a collection's core row.
+class TestAuthorizerReadsCollectionAccessFromTheProjection:
+    """The authorizer decides a collection from Auth's projection; the Collections table is a fallback.
 
-    ``resource_attributes`` declares ``COLLECTIONS_TABLE_NAME`` for the
-    ``collections`` / ``collection`` scopes. If the authorizer's environment lacks
-    it, the resolver cannot fetch the owner / owning-team / sharing attributes and
-    fails CLOSED: every collection-scoped request is denied with
-    ``resource attribute unresolved (resource-table-unconfigured)``.
-
-    That is what happened on the first working deploy to a dev account — creation
-    succeeded (no resource id to resolve) while every read, share, favourite and
-    delete returned 403.
+    The authorizer environment must carry the projection table's name: without it every
+    collection-scoped request is denied with ``resource attribute unresolved
+    (resource-table-unconfigured)``. The decision record
+    (collection-access-through-auth-projection) lets it read the Collections table directly
+    only for a collection whose projection row has not arrived yet, with one ``GetItem``.
+    Its grant on that table is ``dynamodb:GetItem`` on the table ARN alone: no Query, Scan,
+    write or index.
     """
 
-    def test_api_stack_sets_the_collections_table_env_var(self):
+    def test_api_stack_sets_the_projection_table_env_var(self):
         text = (_STACKS / "api_stack.py").read_text(encoding="utf-8")
-        assert '"COLLECTIONS_TABLE_NAME"' in text, (
-            "the authorizer environment must carry COLLECTIONS_TABLE_NAME or every "
+        assert '"AUTHZ_PROJECTION_TABLE_NAME"' in text, (
+            "the authorizer environment must carry AUTHZ_PROJECTION_TABLE_NAME or every "
             "collection-scoped authorization fails closed"
         )
 
-    def test_api_stack_grants_getitem_on_the_collections_table(self):
-        text = (_STACKS / "api_stack.py").read_text(encoding="utf-8")
-        assert "collections_table_name" in text
-        # The grant must reference the collections table in the scoped statement.
-        block = text.split('actions=["dynamodb:GetItem"]', 1)
-        assert len(block) > 1, "no scoped GetItem statement found"
-        assert "collections_table_name" in block[1][:600], (
-            "the collections table is not in the authorizer's scoped GetItem grant"
+    def test_the_authorizer_reads_the_collections_table_with_get_item_only(self):
+        grants = _authorizer_grants_naming("collections_table_name")
+        assert len(grants) == 1, "exactly one grant may name the Collections table"
+        actions, resources = grants[0]
+        assert actions == ["dynamodb:GetItem"]
+        assert len(resources) == 1
+        assert resources[0].endswith("table/{collections_table_name}'"), (
+            "the table ARN alone: an index ARN (or a wildcard) would let the authorizer query it"
         )
 
-    def test_the_env_var_name_matches_what_the_resolver_reads(self):
-        resolver = (
+    def test_the_projection_stays_the_authorizers_normal_source(self):
+        grants = _authorizer_grants_naming("_authz_projection_table")
+        assert len(grants) == 1
+        actions, _resources = grants[0]
+        assert sorted(actions) == ["dynamodb:BatchGetItem", "dynamodb:GetItem"]
+        text = (_STACKS / "api_stack.py").read_text(encoding="utf-8")
+        assert '"AUTHZ_PROJECTION_TABLE_NAME": self._authz_projection_table.table_name' in text
+
+    def test_the_env_var_name_matches_what_the_authorizer_reads(self):
+        authorizer = (
             _STACKS.parents[1]
             / "backend"
             / "src"
             / "auth"
             / "custom_authorizer"
-            / "resource_attributes.py"
+            / "collection_authz.py"
         )
-        if not resolver.exists():
+        if not authorizer.exists():
             import pytest
 
             pytest.skip("authorizer source not available")
-        assert 'table_env_var="COLLECTIONS_TABLE_NAME"' in resolver.read_text(encoding="utf-8")
+        assert 'TABLE_ENV = "AUTHZ_PROJECTION_TABLE_NAME"' in authorizer.read_text(encoding="utf-8")

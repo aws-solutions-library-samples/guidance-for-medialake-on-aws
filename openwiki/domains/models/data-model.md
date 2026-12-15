@@ -127,7 +127,7 @@ tables. Other domains learn about changes through events listed on [Events](even
 ## Limits
 
 - DynamoDB limits an item to 400 KB. `createJob` and `markSucceeded` move a request or result
-  that does not fit into the `models-async-output` bucket and keep a reference on the job record.
+  that does not fit into the `models/{tenantId}/` prefix of the runtime-data bucket and keep a reference on the job record.
   That bucket expires objects after `working_artifact_expiration_days` days, or 90 days when the value is unset.
 - A runtime transaction that would exceed the DynamoDB transaction size is refused with
   `TRANSACTION_TOO_LARGE`.

@@ -513,7 +513,7 @@ def ask_endpoints(clashes: set[str]) -> object:
         [
             (
                 "all",
-                "every endpoint: S3, DynamoDB, Secrets Manager, EventBridge, EventBridge V2",
+                "the standard set: S3, DynamoDB, Secrets Manager, EventBridge, EventBridge V2",
             ),
             ("none", "none: the VPC provides them, or the traffic uses egress"),
             ("custom", "choose per service"),

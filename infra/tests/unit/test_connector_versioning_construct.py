@@ -1,6 +1,6 @@
 """Unit tests for ConnectorVersioningConstruct.
 
-Tests S3 bucket configuration, DynamoDB table schema, and SSM parameter creation.
+Tests the DynamoDB table schema, SSM parameter creation and artifacts bucket resolution.
 
 """
 
@@ -43,62 +43,20 @@ def connector_versioning(stack):
         environment="dev",
         resource_prefix="ml2",
         removal_policy=RemovalPolicy.DESTROY,
-        artifact_retention_days=90,
-        intelligent_tiering_days=30,
     )
     return ConnectorVersioningConstruct(stack, "ConnectorVersioning", props)
 
 
-class TestS3BucketConfiguration:
-    """Tests for S3 bucket configuration."""
+class TestArtifactsBucket:
+    """The construct owns no bucket; it resolves CoreStack's shared ``artifacts`` bucket."""
 
-    def test_bucket_has_versioning_enabled(self, stack, connector_versioning):
-        """S3 bucket has versioning enabled for rollback capability."""
+    def test_creates_no_bucket(self, stack, connector_versioning):
         template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "VersioningConfiguration": {"Status": "Enabled"},
-            },
-        )
+        template.resource_count_is("AWS::S3::Bucket", 0)
 
-    def test_bucket_blocks_public_access(self, stack, connector_versioning):
-        """S3 bucket blocks all public access."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "PublicAccessBlockConfiguration": {
-                    "BlockPublicAcls": True,
-                    "BlockPublicPolicy": True,
-                    "IgnorePublicAcls": True,
-                    "RestrictPublicBuckets": True,
-                },
-            },
-        )
-
-    def test_bucket_has_encryption(self, stack, connector_versioning):
-        """S3 bucket has encryption enabled."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "BucketEncryption": {
-                    "ServerSideEncryptionConfiguration": assertions.Match.any_value(),
-                },
-            },
-        )
-
-    def test_bucket_has_lifecycle_rules(self, stack, connector_versioning):
-        """S3 bucket has lifecycle rules configured."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::S3::Bucket",
-            {
-                "LifecycleConfiguration": {
-                    "Rules": assertions.Match.any_value(),
-                },
-            },
+    def test_resolves_the_shared_artifacts_bucket_by_name(self, stack, connector_versioning):
+        assert connector_versioning.artifact_bucket.bucket_name == (
+            "ml2-dev-artifacts-1234567-us-east-1"
         )
 
 
@@ -174,28 +132,6 @@ class TestDynamoDBTableSchema:
 class TestSSMParameters:
     """Tests for SSM parameter creation."""
 
-    def test_creates_bucket_name_parameter(self, stack, connector_versioning):
-        """Creates SSM parameter for bucket name."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": "/ml2/dev/connectors/artifact-bucket-name",
-                "Type": "String",
-            },
-        )
-
-    def test_creates_bucket_arn_parameter(self, stack, connector_versioning):
-        """Creates SSM parameter for bucket ARN."""
-        template = assertions.Template.from_stack(stack)
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": "/ml2/dev/connectors/artifact-bucket-arn",
-                "Type": "String",
-            },
-        )
-
     def test_creates_table_name_parameter(self, stack, connector_versioning):
         """Creates SSM parameter for table name."""
         template = assertions.Template.from_stack(stack)
@@ -223,7 +159,7 @@ class TestConstructProperties:
     """Tests for construct properties."""
 
     def test_artifact_bucket_property(self, connector_versioning):
-        """artifact_bucket property returns bucket."""
+        """artifact_bucket property returns the shared bucket."""
         assert connector_versioning.artifact_bucket is not None
 
     def test_version_table_property(self, connector_versioning):

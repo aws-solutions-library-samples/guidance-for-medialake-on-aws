@@ -3,11 +3,9 @@
  *
  * One component for both because the fields overlap almost entirely and the
  * validation must not drift between them. The difference is what the API accepts:
- * **type and membership are fixed at creation.** `UpdateCollectionParams` has no
- * `membershipType` or `collectionTypeId`, and the service rejects an attempt to
- * change them, so in edit mode those controls are shown disabled with a reason
- * rather than hidden — a user who picked "manual" should be able to see that is
- * what it is, and why it cannot be switched.
+ * **the type is fixed at creation** (a later block upgrade has its own route), so in edit
+ * mode the control is shown disabled with a reason rather than hidden. An edit sends the
+ * collection's `version` as `expectedVersion`.
  */
 
 import { useState } from 'react';
@@ -21,24 +19,45 @@ import {
   toast,
 } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
-import { useCollectionTypes, useCreateCollection, useUpdateCollection } from '../api';
-import type { Collection } from '../types';
-import { CoverArtPicker } from './CoverArtPicker';
-import { MetadataEditor } from './MetadataEditor';
-import { pairsFromRecord, recordFromPairs, type MetadataPair } from './metadata-pairs';
+import { ApiError } from '@/shared/api';
+import {
+  SchemaForm,
+  pointerToPath,
+  pruneEmpty,
+  validateSchemaValue,
+  withDefaults,
+  type JsonSchema,
+} from '@/shared/components/schema-form';
+import {
+  useCollectionTypes,
+  useCollectionTypeSchema,
+  useCreateCollection,
+  useUpdateCollection,
+  useUpgradeCollectionType,
+} from '../api';
+import type { CollectionSummary } from '../types';
+import { CoverPicker } from '../cover';
 
 /** Max name length the API enforces; mirrored so the user is told before submitting. */
 const NAME_MAX = 255;
 
-export type MembershipType = 'manual' | 'dynamic' | 'hybrid';
+/** The server's metadata failures (`details.errors[].path`) as messages by form path. */
+function serverMetadataErrors(error: unknown): Record<string, string> | null {
+  if (!(error instanceof ApiError) || String(error.code) !== 'METADATA_VALIDATION_FAILED')
+    return null;
+  const list = (error.details as { errors?: { path: string; message: string }[] } | undefined)
+    ?.errors;
+  if (!Array.isArray(list)) return null;
+  return Object.fromEntries(list.map((entry) => [pointerToPath(entry.path), entry.message]));
+}
 
 export interface CollectionFormDialogProps {
   isOpen: boolean;
   onClose: () => void;
   /** Omit to create. Provide to edit that collection. */
-  collection?: Collection | null;
+  collection?: CollectionSummary | null;
   /** Pre-select a parent when creating from inside another collection. */
-  parentCollectionId?: string;
+  parentId?: string;
   /** Called with the new collection's id after a successful create. */
   onCreated?: (collectionId: string) => void;
 }
@@ -50,7 +69,7 @@ export interface CollectionFormDialogProps {
  * the effect runs).
  */
 export function CollectionFormDialog(props: CollectionFormDialogProps) {
-  const key = `${props.isOpen}-${props.collection?.collectionId ?? 'new'}`;
+  const key = `${props.isOpen}-${props.collection?.id ?? 'new'}`;
   return <CollectionFormBody key={key} {...props} />;
 }
 
@@ -58,7 +77,7 @@ function CollectionFormBody({
   isOpen,
   onClose,
   collection = null,
-  parentCollectionId,
+  parentId,
   onCreated,
 }: CollectionFormDialogProps) {
   const { t } = useI18n(['collections', 'common']);
@@ -66,20 +85,32 @@ function CollectionFormBody({
 
   const createCollection = useCreateCollection();
   const updateCollection = useUpdateCollection();
+  const upgradeType = useUpgradeCollectionType();
   const { data: types } = useCollectionTypes();
 
   // Seeded from props; the keyed remount above is what makes a fresh open clean.
   const [name, setName] = useState(collection?.name ?? '');
   const [description, setDescription] = useState(collection?.description ?? '');
-  const [membershipType, setMembershipType] = useState<MembershipType>(
-    (collection?.membershipType as MembershipType) ?? 'manual'
+  const [typeId, setTypeId] = useState<string>(collection?.typeId ?? 'default');
+  // Metadata is edited against the block major the collection was written with (a type's
+  // current major when creating). `null` until the user edits: the shown value is then the
+  // stored metadata with the schema defaults filled in.
+  const { data: typeSchema } = useCollectionTypeSchema(
+    typeId,
+    isEdit ? collection?.blockMajor : undefined
   );
-  const [collectionTypeId, setCollectionTypeId] = useState<string>(
-    collection?.collectionTypeId ?? 'default'
-  );
-  const [color, setColor] = useState<string | null>(collection?.color ?? null);
-  const [tags, setTags] = useState((collection?.tags ?? []).join(', '));
-  const [pairs, setPairs] = useState<MetadataPair[]>(pairsFromRecord(collection?.metadata));
+  const schema = (typeSchema?.schema ?? null) as JsonSchema | null;
+  const [metadataEdits, setMetadataEdits] = useState<Record<string, unknown> | null>(null);
+  const [metadataErrors, setMetadataErrors] = useState<Record<string, string>>({});
+  const metadata = schema ? (metadataEdits ?? withDefaults(schema, collection?.metadata)) : {};
+
+  const typeBlockMajor = types?.find((ct) => ct.typeId === typeId)?.block?.major ?? null;
+  const upgradeTo =
+    isEdit && collection?.blockMajor != null && typeBlockMajor !== null
+      ? typeBlockMajor > collection.blockMajor
+        ? typeBlockMajor
+        : null
+      : null;
 
   const trimmed = name.trim();
   const isValid = trimmed.length >= 1 && trimmed.length <= NAME_MAX;
@@ -88,22 +119,26 @@ function CollectionFormBody({
   const handleSubmit = () => {
     if (!isValid) return;
 
+    const payload = schema ? (pruneEmpty(metadata) as Record<string, unknown>) : {};
+    if (schema) {
+      const problems = validateSchemaValue(schema, payload, t);
+      setMetadataErrors(problems);
+      if (Object.keys(problems).length > 0) return;
+    }
+    const onMetadataError = (error: unknown) => {
+      const fromServer = serverMetadataErrors(error);
+      if (fromServer) setMetadataErrors(fromServer);
+    };
+
     if (isEdit && collection) {
       updateCollection.mutate(
         {
-          id: collection.collectionId,
+          id: collection.id,
           data: {
+            expectedVersion: collection.version,
             name: trimmed,
-            description: description.trim() || undefined,
-            // Cover art is NOT part of this patch: it is image bytes written by
-            // its own route, so the picker below saves immediately rather than
-            // waiting for this form. See CoverArtPicker.
-            color,
-            tags: tags
-              .split(',')
-              .map((v) => v.trim())
-              .filter(Boolean),
-            metadata: recordFromPairs(pairs),
+            description: description.trim(),
+            metadata: payload,
           },
         },
         {
@@ -111,7 +146,10 @@ function CollectionFormBody({
             toast.success(t('EDIT.SUCCESS'));
             onClose();
           },
-          onError: () => toast.error(t('EDIT.ERROR')),
+          onError: (error) => {
+            onMetadataError(error);
+            toast.error(t('EDIT.ERROR'));
+          },
         }
       );
       return;
@@ -121,30 +159,41 @@ function CollectionFormBody({
       {
         name: trimmed,
         description: description.trim() || undefined,
-        membershipType,
-        collectionTypeId,
-        parentCollectionId,
-        // A cover asset cannot be chosen before the collection has any members,
-        // but a colour can.
-        ...(color ? { color } : {}),
+        typeId,
+        parentId,
+        metadata: schema && Object.keys(payload).length > 0 ? payload : undefined,
       },
       {
         onSuccess: (created) => {
           toast.success(t('CREATE.SUCCESS'));
-          onCreated?.(created.collectionId);
+          onCreated?.(created.id);
           onClose();
         },
-        onError: () => toast.error(t('CREATE.ERROR')),
+        onError: (error) => {
+          onMetadataError(error);
+          toast.error(t('CREATE.ERROR'));
+        },
       }
     );
   };
 
-  const membershipOptions: { id: MembershipType; label: string; hint: string }[] = [
-    { id: 'manual', label: t('CREATE.MANUAL'), hint: t('CREATE.MANUAL_HINT') },
-    { id: 'dynamic', label: t('CREATE.SMART'), hint: t('CREATE.SMART_HINT') },
-    { id: 'hybrid', label: t('CREATE.HYBRID'), hint: t('CREATE.HYBRID_HINT') },
-  ];
-  const selectedMembership = membershipOptions.find((o) => o.id === membershipType);
+  const handleUpgrade = () => {
+    if (!collection || upgradeTo === null) return;
+    upgradeType.mutate(
+      { id: collection.id, major: upgradeTo, expectedVersion: collection.version },
+      {
+        onSuccess: () => {
+          toast.success(t('METADATA_FORM.UPGRADE_SUCCESS', { major: upgradeTo }));
+          onClose();
+        },
+        onError: (error) => {
+          const fromServer = serverMetadataErrors(error);
+          if (fromServer) setMetadataErrors(fromServer);
+          toast.error(t('METADATA_FORM.UPGRADE_ERROR'));
+        },
+      }
+    );
+  };
 
   const typeOptions = (types ?? []).map((ct) => ({
     id: ct.typeId,
@@ -185,28 +234,17 @@ function CollectionFormBody({
           data-testid="collection-description-input"
         />
 
-        <div>
-          <Select
-            label={t('CREATE.MEMBERSHIP')}
-            selectedKey={membershipType}
-            onSelectionChange={(key) => key && setMembershipType(key as MembershipType)}
-            items={membershipOptions}
-            isDisabled={isEdit}
-            data-testid="collection-membership-select"
-          >
-            {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-          </Select>
-          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            {isEdit ? t('CREATE.MEMBERSHIP_LOCKED') : selectedMembership?.hint}
-          </p>
-        </div>
-
         {typeOptions.length > 1 && (
           <div>
             <Select
               label={t('CREATE.TYPE')}
-              selectedKey={collectionTypeId}
-              onSelectionChange={(key) => key && setCollectionTypeId(key)}
+              selectedKey={typeId}
+              onSelectionChange={(key) => {
+                if (!key) return;
+                setTypeId(key);
+                setMetadataEdits(null);
+                setMetadataErrors({});
+              }}
               items={typeOptions}
               isDisabled={isEdit}
               data-testid="collection-type-select"
@@ -222,16 +260,41 @@ function CollectionFormBody({
         )}
         {/* Appearance and metadata: real, updatable fields. */}
         <div className="space-y-4 border-t border-border pt-4">
-          <CoverArtPicker
-            collectionId={collection?.collectionId ?? null}
-            collection={collection}
-            color={color}
-            onChange={(next) => {
-              if ('color' in next) setColor(next.color ?? null);
-            }}
-          />
-          {isEdit && (
-            <MetadataEditor pairs={pairs} onChange={setPairs} tags={tags} onTagsChange={setTags} />
+          <CoverPicker collection={collection} />
+          {schema && (
+            <section aria-label={t('METADATA_FORM.TITLE')} className="space-y-3">
+              <h3 className="text-sm font-medium text-text">{t('METADATA_FORM.TITLE')}</h3>
+              {isEdit && collection?.blockMajor != null && (
+                <p className="text-xs text-text-secondary" data-testid="metadata-major">
+                  {t('METADATA_FORM.VERSION', { major: collection.blockMajor })}
+                </p>
+              )}
+              <SchemaForm
+                schema={schema}
+                value={metadata}
+                onChange={setMetadataEdits}
+                errors={metadataErrors}
+                isDisabled={isPending}
+                idPrefix="collection-metadata"
+              />
+              {upgradeTo !== null && (
+                <div className="space-y-1">
+                  <p className="text-xs text-text-secondary">
+                    {t('METADATA_FORM.UPGRADE_HINT', { major: upgradeTo })}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={handleUpgrade}
+                    isDisabled={isPending || upgradeType.isPending}
+                    isPending={upgradeType.isPending}
+                    data-testid="collection-upgrade-type"
+                  >
+                    {t('METADATA_FORM.UPGRADE', { major: upgradeTo })}
+                  </Button>
+                </div>
+              )}
+            </section>
           )}
         </div>
       </div>

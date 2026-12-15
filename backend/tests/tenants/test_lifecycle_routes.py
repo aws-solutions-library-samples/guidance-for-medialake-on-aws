@@ -144,7 +144,9 @@ def env(monkeypatch):
         mt.repository = TenantRepository(TENANTS_TABLE)
 
         captured: list = []
-        with patch.object(mt, "publish_event", side_effect=lambda ev: captured.append(ev)):
+        with patch.object(
+            mt, "publish_event", side_effect=lambda ev: captured.append(ev) or "evt-1"
+        ):
             yield app, table, captured
 
 
@@ -219,6 +221,27 @@ class TestCreateTenant:
         (event,) = events
         _assert_answers_contract(event, "tenant-created.schema.json")
         assert event.tenant_generation == 1
+
+    def test_create_records_who_created_the_tenant(self, env):
+        # Found by post-deploy validation: every new tenant answered createdBy: null.
+        app, table, events = env
+        # The route module bound ``get_current_context`` at import, so _resolve's
+        # patch of the source function does not reach it; patch the bound name too.
+        routes = next(m for name, m in sys.modules.items() if name.endswith("manage_tenants"))
+        with patch.object(routes, "get_current_context", return_value=_admin_context()):
+            result = _resolve(
+                app,
+                _make_event(
+                    "POST",
+                    "/tenants",
+                    {"name": "Acme", "firstAdmin": {"email": "admin@acme.example.com"}},
+                ),
+            )
+        assert result["statusCode"] == 201
+        data = result["body"]["data"]
+        assert data["createdBy"] == "u-admin"
+        stored = table.get_item(Key={"PK": f"TENANT#{data['tenantId']}", "SK": "CONFIG"})["Item"]
+        assert stored["created_by"] == "u-admin"
 
     def test_create_returns_provisioning_non_default_with_generated_id(self, env):
         # The tenant id is auto-generated server-side as a short prefixed UID
@@ -520,6 +543,21 @@ class TestDeletePreconditions:
         (event,) = [e for e in events if e.detail_type == "TenantDeletionRequested"]
         _assert_answers_contract(event, "tenant-deletion-requested.schema.json")
 
+    def test_delete_acknowledges_the_tenants_own_erasure(self, env):
+        app, table, events = env
+        _seed_tenant(table, "t1", status="inactive")
+        _resolve(
+            app,
+            _make_event(
+                "DELETE",
+                "/tenants/t1",
+                {"confirm": True, "confirmTenantId": "t1", "confirmErasure": True},
+            ),
+        )
+        (ack,) = [e for e in events if e.detail_type == "TenantDataErased"]
+        assert ack.domain == "tenants" and ack.tenant_id == "t1"
+        _assert_answers_contract(ack, "tenant-data-erased.schema.json")
+
     def test_delete_tenant_id_mismatch_rejected(self, env):
         # Triple confirmation: confirmTenantId must match the path tenant.
         app, table, events = env
@@ -537,4 +575,40 @@ class TestDeletePreconditions:
         assert result["statusCode"] == 400
         assert result["body"]["error"]["code"] == "DELETE_CONFIRMATION_MISMATCH"
         assert _get_status(table, "t1") == "inactive"  # NOT deleted
+        assert events == []
+
+
+# ==========================================================================
+# Erasure re-drive: re-publish TenantDeletionRequested for a deleted tenant
+# ==========================================================================
+
+
+class TestRedriveTenantErasure:
+    def test_a_deleted_tenant_gets_its_deletion_request_again(self, env):
+        app, table, events = env
+
+        result = _resolve(app, _make_event("POST", "/tenants/tnt_e1d0a00396db46d5/erasure/redrive"))
+
+        assert result["statusCode"] == 202
+        (event,) = events
+        assert event.detail_type == "TenantDeletionRequested"
+        assert event.tenant_id == "tnt_e1d0a00396db46d5"
+        _assert_answers_contract(event, "tenant-deletion-requested.schema.json")
+
+    def test_a_tenant_that_still_exists_is_refused(self, env):
+        app, table, events = env
+        _seed_tenant(table, "t1", status="inactive")
+
+        result = _resolve(app, _make_event("POST", "/tenants/t1/erasure/redrive"))
+
+        assert result["statusCode"] == 409
+        assert result["body"]["error"]["code"] == "TENANT_NOT_DELETED"
+        assert events == []
+
+    def test_the_default_tenant_is_refused(self, env):
+        app, table, events = env
+
+        result = _resolve(app, _make_event("POST", "/tenants/default/erasure/redrive"))
+
+        assert result["statusCode"] == 409
         assert events == []

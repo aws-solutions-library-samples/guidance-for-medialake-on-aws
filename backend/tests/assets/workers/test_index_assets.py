@@ -641,6 +641,45 @@ def test_an_asset_without_a_timeline_carries_none(mock_repo, mock_gateway):
 
 @patch("workers.index_assets.logic.search_gateway")
 @patch("workers.index_assets.logic._repository")
+def test_source_facts_project_the_system_the_mark_and_the_display_object(mock_repo, mock_gateway):
+    """The document carries where the asset came from; the connector id stays out of it."""
+    from workers.index_assets import logic
+
+    core = dict(
+        _CORE_ROWS[0],
+        source_facts={
+            "system": "box",
+            "connector_id": "box-conn",
+            "file_id": "f-1",
+            "version_id": "v-1",
+            "path": "/Projects/Example/clip.mp4",
+            "removed_at_source": True,
+        },
+    )
+    mock_repo.get_asset_tree.return_value = [core]
+    logic.process_event("evt", "t1", "AssetUpdated", {"asset_id": "a1"})
+
+    doc = mock_gateway.index_asset.call_args.args[0]
+    assert doc["source_system"] == "box"
+    assert doc["removed_at_source"] is True
+    assert doc["source"]["path"] == "/Projects/Example/clip.mp4"
+    assert "connectorId" not in doc["source"]
+
+
+@patch("workers.index_assets.logic.search_gateway")
+@patch("workers.index_assets.logic._repository")
+def test_an_asset_without_a_source_carries_none(mock_repo, mock_gateway):
+    from workers.index_assets import logic
+
+    mock_repo.get_asset_tree.return_value = _CORE_ROWS
+    logic.process_event("evt", "t1", "AssetCreated", {"asset_id": "a1"})
+    doc = mock_gateway.index_asset.call_args.args[0]
+    assert doc["source"] is None and doc["source_system"] is None
+    assert doc["removed_at_source"] is None
+
+
+@patch("workers.index_assets.logic.search_gateway")
+@patch("workers.index_assets.logic._repository")
 def test_members_and_facets_carry_active_renditions_only(mock_repo, mock_gateway):
     """Design one member per active representation, removed renditions gone
     from every field (purposes included), and the flat rendition facets."""

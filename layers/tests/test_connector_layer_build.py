@@ -16,6 +16,8 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tarfile
+import uuid
 from pathlib import Path
 
 import pytest
@@ -33,8 +35,12 @@ while [ $# -gt 0 ]; do
     *) shift ;;
   esac
 done
-case "$url" in *johnvansickle*) exit 22 ;; esac
-printf 'ffprobe' | gzip -c > "$out"
+case "$url" in
+  *johnvansickle*)
+    [ -n "${STUB_PRIMARY_ARCHIVE:-}" ] && cp "$STUB_PRIMARY_ARCHIVE" "$out" && exit 0
+    exit 22 ;;
+esac
+printf '#!/bin/sh\necho "ffprobe version 7.0.2-static"\n' | gzip -c > "$out"
 """,
     "dnf": "#!/bin/bash\nexit 1\n",
     "yum": "#!/bin/bash\nexit 1\n",
@@ -129,3 +135,33 @@ def test_a_wheel_without_its_bundled_library_fails_the_build(build_env, flag, me
     result = _run({**env, flag: "1"})
     assert result.returncode != 0
     assert message in result.stdout
+
+
+def test_a_large_primary_archive_is_read_without_a_broken_pipe(build_env):
+    """Reading the archive's first entry must not end the script with SIGPIPE.
+
+    Under ``set -o pipefail``, ``tar -tf ... | head -1`` fails with status 141 when
+    head exits before tar has written its whole listing. A listing larger than a
+    pipe buffer makes that happen on every run.
+    """
+    if shutil.which("xz") is None:
+        pytest.skip("needs xz")
+    tmp_path, env, _, _ = build_env
+    top = f"ffmpeg-7.0.2-arm64-static-{uuid.uuid4().hex}"
+    src = tmp_path / "src" / top
+    src.mkdir(parents=True)
+    (src / "ffprobe").write_text('#!/bin/sh\necho "ffprobe version 7.0.2-static"\n')
+    (src / "ffprobe").chmod(0o755)
+    filler = src / "filler"
+    filler.mkdir()
+    for i in range(3000):
+        (filler / f"{i:05d}-{'x' * 60}").write_bytes(b"")
+    archive = tmp_path / "primary.tar.xz"
+    with tarfile.open(archive, "w:xz") as tar:
+        tar.add(src, arcname=top)
+    try:
+        result = _run({**env, "STUB_PRIMARY_ARCHIVE": str(archive)})
+    finally:
+        shutil.rmtree(Path("/tmp") / top, ignore_errors=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Extracting ffprobe binary" in result.stdout

@@ -8,8 +8,8 @@ Verifies that the stack:
   ``AWS::Lambda::Function`` exists whose ``FunctionName`` ends with
   ``-cb-trigger`` or whose logical ID contains the construct path
   ``PipelineNodeBuildTrigger...Handler...``.
-* Looks up the pipeline-data bucket name from SSM via
-  ``SSMPaths.pipeline_data_bucket_name(resource_prefix, environment)``, which
+* Looks up the runtime-data bucket name from SSM via
+  ``SSMPaths.runtime_data_bucket_name(resource_prefix, environment)``, which
   CDK renders as an ``AWS::SSM::Parameter::Value<String>`` template
   parameter whose ``Default`` is the SSM parameter name.
 """
@@ -116,22 +116,22 @@ class TestPipelineNodeBuildStackInstantiated:
             f"Found Lambdas: {list(functions.keys())}"
         )
 
-    def test_pipeline_data_bucket_ssm_lookup_present(self, app, env, repo_fixture):
-        """The pipeline-data bucket name is resolved from SSM.
+    def test_runtime_data_bucket_ssm_lookup_present(self, app, env, repo_fixture):
+        """The runtime-data bucket name is resolved from SSM.
 
         ``ssm.StringParameter.value_for_string_parameter`` renders as a
         CloudFormation template parameter of type
         ``AWS::SSM::Parameter::Value<String>`` whose ``Default`` is the
         SSM parameter name. We assert that at least one such parameter
         references ``pipeline-data-bucket-name`` /
-        ``data-bucket-name`` for the pipeline-data bucket path.
+        ``data-bucket-name`` for the runtime-data bucket path.
         """
         stack = _create_stack(app, env, repo_fixture)
         template = Template.from_stack(stack)
 
         parameters = template.to_json().get("Parameters", {}) or {}
 
-        expected_substring = "pipelines/data-bucket-name"
+        expected_substring = "runtime-data/bucket-name"
 
         matches = [
             (name, spec)

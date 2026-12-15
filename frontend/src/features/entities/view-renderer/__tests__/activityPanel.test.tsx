@@ -109,6 +109,37 @@ describe('EntityActivityPanel', () => {
     expect(screen.getByRole('complementary')).toBeInTheDocument();
   });
 
+  it('reads a row as two lines: who as a caption, what as the line, the time last', async () => {
+    mockGet.mockResolvedValue(page([item({ details: { relationshipType: 'interviewee' } })]));
+    renderPanel();
+    const rowEl = await screen.findByTestId('activity-row');
+    const action = within(rowEl).getByTestId('activity-row-action');
+    const actor = within(rowEl).getByText('ACTIVITY.ACTOR_YOU');
+    const time = rowEl.querySelector('time')!;
+
+    // What changed is its own element, so it is not buried after a bold actor run.
+    expect(action.textContent).toContain('ACTIVITY.KIND_RELATIONSHIP_ADDED');
+    expect(action).not.toContainElement(actor);
+    expect(action).not.toContainElement(time);
+    // The actor is a caption, not the heaviest text in the row.
+    expect(actor.className.split(' ')).not.toContain('font-semibold');
+    expect(actor.className.split(' ')).not.toContain('font-bold');
+    // Still one sentence in reading order: who, what, when.
+    const text = rowEl.textContent ?? '';
+    expect(text.indexOf('ACTIVITY.ACTOR_YOU')).toBeLessThan(
+      text.indexOf('ACTIVITY.KIND_RELATIONSHIP_ADDED')
+    );
+    expect(actor.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(action.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names the entity the panel is about', async () => {
+    mockGet.mockResolvedValue(page([item()]));
+    renderPanel({ entity: { id: 'e1', name: 'Reza Izad' } as never });
+    await screen.findByTestId('activity-row');
+    expect(within(screen.getByRole('complementary')).getByText('Reza Izad')).toBeInTheDocument();
+  });
+
   it('collapses a pipeline run into one line', async () => {
     const run = {
       runId: 'r1',

@@ -113,11 +113,18 @@ produces a reminder each day until it is rotated. The worker does not remember e
 
 ### Token refresh
 
-The token refresh worker consumes the `integration-token-refresh` queue, one message at a time. A
-message names `tenant_id` and `integration_id`, in the body or under `detail`. The worker:
+A scheduler function runs every 5 minutes. It queries the sparse index `GSI4` (`GSI4PK` is
+`OAUTH_REFRESH`, `GSI4SK` is the token's expiry in UTC), which holds only integrations that are
+signed in and have a refresh token, and sends one message per integration whose token expires within
+10 minutes to the `integration-token-refresh` queue. It never scans the table. A message is only a
+pointer, so a duplicate does nothing. Only this service refreshes a token; a consumer reads the
+secret.
+
+The token refresh worker consumes the queue, one message at a time. A message names `tenant_id` and
+`integration_id`, in the body or under `detail`. The worker:
 
 1. Reads the record. A missing record, or a record whose status is not `active`, is skipped.
-2. Skips the record when its `oauth_state.tokenExpiresAt` is missing, unreadable, or more than five
+2. Skips the record when its `oauth_state.tokenExpiresAt` is missing, unreadable, or more than ten
    minutes in the future.
 3. Takes a lock by writing `refresh_lock_until`, 30 seconds ahead, with a condition that no
    unexpired lock exists. A held lock skips the message.
@@ -127,22 +134,40 @@ message names `tenant_id` and `integration_id`, in the body or under `detail`. T
 6. Posts a `refresh_token` grant to the token endpoint with a 10-second timeout, and refuses to
    follow any redirect, because a redirect could carry the client credentials to an address that the
    check did not see.
-7. Writes the new `accessToken`, and a new `refreshToken` when the response has one, to the secret
-   as `AWSCURRENT`.
-8. Updates `secret_version`, `oauth_state.tokenExpiresAt` and `oauth_state.tokenRefreshedAt` on the
-   record, and publishes `CredentialRotated` with the actor `system:token-refresh-worker`.
+7. Writes the new `accessToken`, the real expiry as `tokenExpiresAt` (from `expires_in`), and the
+   new `refreshToken` when the response has one, to the secret as `AWSCURRENT`. Box's refresh token
+   works once, so the rotated one is always stored. A response without a usable `expires_in` is
+   stored with a one-hour expiry and a warning, because the provider has already spent the old
+   refresh token.
+8. Updates `secret_version`, `oauth_state.tokenExpiresAt`, `oauth_state.tokenRefreshedAt`,
+   `oauth_state.authorizationStatus` (`authorized`) and the `GSI4SK` expiry on the record, and
+   publishes `CredentialRotated` with the actor `system:token-refresh-worker`.
 9. Removes the lock.
 
 A refresh writes no audit row and does not clear the resolution cache of any function instance.
 
-The worker sets `tokenExpiresAt` to one hour after the refresh and does not read the lifetime from
-the token response.
+When the token endpoint answers 400 or 401 with `invalid_grant`, the provider has refused the
+refresh token for good. The worker sets `oauth_state.authorizationStatus` to `lost` and
+`oauth_state.lostAt` (and `lostReason`), removes the integration from the refresh schedule,
+publishes `IntegrationAuthorizationLost`, and counts the message as degraded. The integration shows
+"reconnect" until a [sign-in](oauth-sign-in.md) succeeds. Any other failure is logged and counted as
+failed, the message is deleted, and the next scheduler run queues the integration again. Only an
+error outside the refresh itself, for example an unreadable message, is returned to the queue as a
+failed batch item.
 
-When the token endpoint answers 400 or 401 with `invalid_grant`, the refresh token has expired. The
-worker keeps the existing secret, sets `oauth_state.authorizationStatus` to `expired`, and counts
-the message as degraded. Any other failure is logged and counted as failed, and the message is
-deleted. Only an error outside the refresh itself, for example an unreadable message, is returned to
-the queue as a failed batch item.
+### Order with a sign-in, and storing the new tokens
+
+The worker and a [sign-in](oauth-sign-in.md) both write the secret, and Box refresh tokens work
+once, so both take one lock per integration (`infra/refresh_lock.py`: a conditional write of
+`refresh_lock_until` and `refresh_lock_owner` on the record, 30-second expiry, released only by its
+owner). After the worker wins the lock it reads the record again and refreshes only if the token is
+still due; a sign-in that finished first leaves a fresh token, so the message is skipped as `not_due`.
+A held lock skips the message as `lock_held`, and the next scheduler run queues it again.
+
+Once the provider has answered, the old refresh token is spent, so storing the new secret version
+comes before any record write. The write is tried three times (0.5 and 1 second apart). If all
+fail, the worker marks the authorization lost with `lostReason` `token_storage_failed`, leaves the
+schedule and publishes `IntegrationAuthorizationLost` with that reason; the user signs in again.
 
 ## Interfaces
 
@@ -178,7 +203,8 @@ Other failures propagate as `500`, for example a version conflict on the final r
 | Rotation interval | 1 to 365 days, 90 by default |
 | Reminder thresholds | At most 10 |
 | Reminder schedule | Once a day |
-| Token refresh window | Five minutes before expiry |
+| Token refresh window | Ten minutes before expiry |
+| Token refresh schedule | Every 5 minutes |
 | Token refresh lock | 30 seconds |
 | Token endpoint timeout | 10 seconds |
 | Token refresh batch size | 1 message |
@@ -188,4 +214,5 @@ Other failures propagate as `500`, for example a version conflict on the final r
 
 - [Overview](overview.md)
 - [Credentials](credentials.md)
+- [OAuth sign-in](oauth-sign-in.md)
 - [Events](events.md)

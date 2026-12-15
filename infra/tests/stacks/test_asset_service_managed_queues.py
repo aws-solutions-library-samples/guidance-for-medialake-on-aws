@@ -31,11 +31,13 @@ EXPECTED_QUEUES = [
     # An approved review publishes the lane versions it reviewed.
     "assets-review-decision",
     "assets-index",
+    # Collections item events -> the asset's local collection membership copy.
+    "assets-collection-ids",
     # Writes that found the tenant's content index missing, retried for 24 h (one per
     # indexer, so a parked message only returns to the code that parked it).
     "assets-index-parked",
     "assets-segments-index-parked",
-    # Entity-link freshness for the segment projection (search plan 3.0).
+    # Entity-link freshness for the segment projection.
     "assets-segments-entity-links",
     # The segment lane's delayed backstops: the split-commit finisher and the purge's
     # second sweep.
@@ -50,6 +52,8 @@ EXPECTED_QUEUES = [
     "assets-downloads-cut",
     # Bulk storage placement fan-out.
     "assets-tier-bulk",
+    # TenantDeletionRequested → the tenant erasure worker.
+    "assets-tenant-erasure",
 ]
 
 #: STANDALONE dead-letter queues — ``ManagedDeadLetterQueue``, not a

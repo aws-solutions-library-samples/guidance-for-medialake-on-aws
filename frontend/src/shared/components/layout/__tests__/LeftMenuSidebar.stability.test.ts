@@ -3,6 +3,7 @@ import {
   getLaneCollapseStorageKey,
   isPathWithinBoundary,
   loadLaneCollapseState,
+  longestMatchingPath,
   sanitizeLaneCollapseState,
 } from '../LeftMenuSidebar';
 
@@ -62,5 +63,31 @@ describe('lane route boundaries', () => {
   it('preserves case-sensitive router semantics while enforcing segment boundaries', () => {
     expect(isPathWithinBoundary('/METADATA/SCHEMA/FIELDS', '/metadata/schema')).toBe(false);
     expect(isPathWithinBoundary('/SETTINGS-OLD', '/settings')).toBe(false);
+  });
+});
+
+describe('primary rail active item', () => {
+  const paths = [
+    '/',
+    '/assets',
+    '/metadata/entities',
+    '/metadata/schema',
+    '/review',
+    '/review/identity',
+  ];
+
+  it('keeps a section lit on its detail routes', () => {
+    expect(longestMatchingPath('/metadata/entities/entity-1', paths)).toBe('/metadata/entities');
+    expect(longestMatchingPath('/assets/asset-1', paths)).toBe('/assets');
+  });
+
+  it('gives a nested item its own routes instead of its parent', () => {
+    expect(longestMatchingPath('/review/identity', paths)).toBe('/review/identity');
+    expect(longestMatchingPath('/review/review-1', paths)).toBe('/review');
+  });
+
+  it('lights Home only on the exact root', () => {
+    expect(longestMatchingPath('/', paths)).toBe('/');
+    expect(longestMatchingPath('/search', paths)).toBeUndefined();
   });
 });

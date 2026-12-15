@@ -51,6 +51,8 @@ export interface CorrelationNode {
   parentExecutionId: string | null;
   environmentSlug: string | null;
   isTest: boolean | null;
+  /** Name of the file the run worked on, when the run recorded one. */
+  subjectName?: string | null;
 }
 
 export interface CorrelationEdge {

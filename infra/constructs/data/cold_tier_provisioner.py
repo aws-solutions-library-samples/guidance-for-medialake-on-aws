@@ -29,13 +29,14 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_ssm as ssm
 
-from constants import CloudWatch, ColdTier
+from constants import CloudWatch, ColdTier, Reports
 
 from .._cdk import Construct
 from ..compute.custom_resource_provider import (
     CustomResourceProvider,
     CustomResourceProviderProps,
 )
+from .reports_bucket import grant_reports_prefix
 
 #: Handler source, resolved absolutely — see the ``from_asset`` call below.
 _PROVISIONER_SOURCE = Path(__file__).resolve().parent / "cold_tier" / "provisioner"
@@ -277,25 +278,17 @@ class ColdTierProvisioner(Construct):
                 ],
             )
         )
-        self.role.add_to_policy(
-            iam.PolicyStatement(
-                sid="WriteSchemaQueryResults",
-                actions=[
-                    "s3:GetBucketLocation",
-                    "s3:GetObject",
-                    "s3:PutObject",
-                    "s3:ListBucket",
-                ],
-                # The per-domain results buckets the cold workgroups write to.
-                # The pattern anchors on account AND region because the bucket
-                # name carries both (S3 names are global — see
-                # ColdTierTable._create_results_bucket); the wildcard is the
-                # domain segment, since this provider is shared by all of them.
-                resources=[
-                    f"arn:aws:s3:::{prefix}-*-cold-results-{stack.account}-{stack.region}",
-                    f"arn:aws:s3:::{prefix}-*-cold-results-{stack.account}-{stack.region}/*",
-                ],
-            )
+        # The provisioner runs DDL in every domain's workgroup, so it is the one
+        # principal granted the whole ``athena-cold/`` prefix rather than one domain's.
+        # It is still a prefix: nothing under ``athena-cost-analytics/`` or
+        # ``connector-sync/`` is reachable.
+        grant_reports_prefix(
+            self.role,
+            bucket_name=Reports.bucket_name(
+                self._props.resource_prefix, self._props.environment, stack.account, stack.region
+            ),
+            prefix=Reports.ATHENA_COLD_PREFIX,
+            sid="WriteSchemaQueryResults",
         )
 
     @staticmethod

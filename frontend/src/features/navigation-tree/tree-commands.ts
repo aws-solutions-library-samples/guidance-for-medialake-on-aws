@@ -12,11 +12,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   useCollections,
   useCreateCollection,
-  useDeleteCollectionWithCascade,
   useMoveCollection,
+  useRecoverCollection,
   useUpdateCollection,
-  keys as collectionKeys,
+  collectionKeys,
 } from '@/features/collections/api';
+import { toCollectionSummary } from '@/features/collections/mappers';
 import type { Collection } from '@/features/collections/types';
 import { toast } from '@/shared/toast';
 import { useI18n } from '@/i18n';
@@ -25,29 +26,36 @@ import { useTreeStore, type NodeId, type TreeNodeEntity } from './tree-store';
 
 /** Map an API collection onto a tree entity. */
 export function toEntity(c: Collection): TreeNodeEntity {
-  const perms = c.permissions;
+  const summary = toCollectionSummary(c);
   return {
-    id: c.collectionId,
-    name: c.name,
+    id: summary.id,
+    name: summary.name,
     kind: 'collection',
-    parentId: c.parentCollectionId ?? null,
+    parentId: summary.parentId,
     childIds: [],
     // A count of 0 is authoritative: there is nothing to expand into.
-    hasMoreChildren: (c.subCollectionCount ?? 0) > 0,
-    childrenLoaded: (c.subCollectionCount ?? 0) === 0,
+    hasMoreChildren: summary.subCollectionCount > 0,
+    childrenLoaded: summary.subCollectionCount === 0,
     childCursor: null,
     childrenLoading: false,
     permissions: {
       canRead: true,
-      canRename: perms?.canEdit ?? false,
-      canMove: perms?.canEdit ?? false,
-      canCreateChildren: perms?.canEdit ?? false,
+      canRename: summary.canEdit,
+      canMove: summary.canEdit,
+      // A child is created by a contributor on the parent.
+      canCreateChildren: summary.canContribute,
     },
-    version: 0,
-    assetCount: c.assetCount ?? 0,
-    color: c.color,
-    isShared: c.isShared ?? false,
-    isSmart: c.membershipType === 'dynamic' || c.membershipType === 'hybrid',
+    version: summary.version,
+    assetCount: summary.itemCount,
+    subCollectionCount: summary.subCollectionCount,
+    subtreeItemCount: summary.subtreeItemCount,
+    countsAsOf: c.counts.asOf,
+    isShared: summary.isShared,
+    status: summary.status,
+    // A tenant-owned collection has no person or team to answer for it.
+    isOrphaned: summary.owner.kind === 'tenant',
+    canDelete: summary.canDelete,
+    descendantCount: c.counts.subtreeCollectionCount,
   };
 }
 
@@ -57,12 +65,11 @@ export function useTreeCommands() {
   const moveCollection = useMoveCollection();
   const updateCollection = useUpdateCollection();
   const createCollection = useCreateCollection();
-  const deleteCollection = useDeleteCollectionWithCascade();
+  const recoverCollection = useRecoverCollection();
 
   const applyMove = useTreeStore((s) => s.applyMove);
   const setPending = useTreeStore((s) => s.setPending);
   const upsert = useTreeStore((s) => s.upsert);
-  const remove = useTreeStore((s) => s.remove);
 
   /** Validate a prospective drop without performing it (drives drop affordances). */
   const canDrop = useCallback(
@@ -89,10 +96,14 @@ export function useTreeCommands() {
         const undo = applyMove(id, plan.destinationParentId, plan.insertIndex);
         setPending(id, true);
         try {
-          await moveCollection.mutateAsync({
-            collectionId: id,
-            parentCollectionId: plan.destinationParentId,
+          const moved = await moveCollection.mutateAsync({
+            id,
+            data: {
+              parentId: plan.destinationParentId,
+              expectedVersion: state.entities[id]?.version ?? 1,
+            },
           });
+          upsert({ id, version: moved.version });
         } catch {
           undo();
           toast.error(t('MOVE.ERROR'));
@@ -103,7 +114,7 @@ export function useTreeCommands() {
       // The server owns ancestor paths and counts; re-read rather than guess.
       queryClient.invalidateQueries({ queryKey: collectionKeys.all });
     },
-    [applyMove, setPending, moveCollection, queryClient, t]
+    [applyMove, setPending, upsert, moveCollection, queryClient, t]
   );
 
   const rename = useCallback(
@@ -115,7 +126,11 @@ export function useTreeCommands() {
       const previous = node.name;
       upsert({ id, name: trimmed });
       try {
-        await updateCollection.mutateAsync({ id, data: { name: trimmed } });
+        const updated = await updateCollection.mutateAsync({
+          id,
+          data: { name: trimmed, expectedVersion: node.version },
+        });
+        upsert({ id, version: updated.version });
       } catch {
         upsert({ id, name: previous });
         toast.error(t('EDIT.ERROR'));
@@ -127,40 +142,54 @@ export function useTreeCommands() {
   const createChild = useCallback(
     async (parentId: NodeId | null, name: string) => {
       const trimmed = name.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        useTreeStore.getState().cancelCreate();
+        return;
+      }
       try {
-        await createCollection.mutateAsync({
+        const created = await createCollection.mutateAsync({
           name: trimmed,
-          parentCollectionId: parentId ?? undefined,
+          parentId: parentId ?? undefined,
         });
+        // The create reply is the whole row: show it now, without a refetch.
+        useTreeStore.getState().insertChild(toEntity(created));
         toast.success(t('CREATE.SUCCESS'));
-        queryClient.invalidateQueries({ queryKey: collectionKeys.all });
       } catch {
         toast.error(t('CREATE.ERROR'));
       }
     },
-    [createCollection, queryClient, t]
+    [createCollection, t]
   );
 
+  /**
+   * Delete a collection. Only this row is flagged; its descendants are deleted with it
+   * because a collection is deleted when it or any ancestor is. The row stays in the store
+   * (hidden unless "show deleted" is on) so it can be recovered.
+   */
   const removeNode = useCallback(
     async (id: NodeId) => {
       const node = useTreeStore.getState().entities[id];
       if (!node) return;
-      // Cascade only when it actually has children; the API refuses otherwise and
-      // asking for cascade unconditionally would over-grant the destruction.
-      const cascade = node.childIds.length > 0 || node.hasMoreChildren;
-      try {
-        await deleteCollection.mutateAsync({ collectionId: id, cascade });
-        remove(id);
-        toast.success(t('DELETE.SUCCESS'));
-      } catch {
-        toast.error(t('DELETE.ERROR'));
-      }
+      upsert({ id, status: 'deleted' });
+      useTreeStore.getState().setSelected([]);
     },
-    [deleteCollection, remove, t]
+    [upsert]
   );
 
-  return { canDrop, executeMove, rename, createChild, removeNode };
+  const recover = useCallback(
+    async (id: NodeId) => {
+      try {
+        const recovered = await recoverCollection.mutateAsync(id);
+        upsert({ id, status: recovered.status, version: recovered.version });
+        toast.success(t('TREE_TOOLS.RECOVER_SUCCESS'));
+      } catch {
+        toast.error(t('TREE_TOOLS.RECOVER_ERROR'));
+      }
+    },
+    [recoverCollection, upsert, t]
+  );
+
+  return { canDrop, executeMove, rename, createChild, removeNode, recover };
 }
 
 /** Re-export so callers need not import the collections API directly. */

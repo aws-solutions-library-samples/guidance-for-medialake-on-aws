@@ -33,7 +33,7 @@ sources:
 Self-hosted models are installations in the runtime table, each with one or more Deployments.
 Models placed outside `home` have their own procedures in
 [Operating runtime models across locations](runbook-runtime-model-locations.md). The `deploy_model` worker moves Deployments through their states, and a reconcile run
-every 15 minutes checks them and publishes the gauges the alarms watch. Every alarm below goes to the
+every 5 minutes checks them and publishes the gauges the alarms watch. Every alarm below goes to the
 platform alarm topic and is named `{prefix}-{env}-modelctl-<alarm>`.
 
 API routes are written without the `/v1` stage prefix the URL carries. They need `platform.models:manage` (reads need
@@ -67,6 +67,18 @@ The metrics are in the `MediaLake/ModelRuntime` namespace, dimension `service=mo
 `waiting_for_capacity` means SageMaker (or Lambda) refused for lack of capacity. The Deployment is
 never failed for this: it retries after 15 minutes, doubling each time up to 6 hours. The
 `capacity-wait-over-6h` alarm means it has kept failing for six hours.
+
+SageMaker itself reports `InsufficientInstanceCapacity` only after about an hour. The driver does
+not wait for that: a `Creating` endpoint that has started no instance (no `CurrentInstanceCount`,
+no log stream in `/aws/sagemaker/Endpoints/<name>`) after `capacity_launch_deadline_seconds`
+(default 2400, 0 turns it off, set per profile) is deleted and the Deployment becomes
+`waiting_for_capacity` with `no GPU capacity for <types> after N min`. Reconcile observes it every
+5 minutes, so the stall shows 40 to 45 minutes after the create. The deadline is 40 minutes
+because healthy creates on dev17 showed their first log stream up to 34 minutes in, when an
+`InstancePools` create fell through to a later pool. From 2 minutes on, a still
+`provisioning` Deployment reads `waiting for a machine since <time>, trying <types>`. Once an
+instance has started the deadline never applies. Jobs sent meanwhile are parked; they fail with
+`waiting_for_capacity` on their next attempt after the flip.
 
 1. Read the installation and note the Deployment's `statusReason` and the instance type
    (`driverConfig.instance_types`).
@@ -141,7 +153,7 @@ To review one:
 
 ## Reconcile stopped
 
-`reconcile-liveness` fires when no reconcile run published `ReconcileRuns` for two 15-minute
+`reconcile-liveness` fires when no reconcile run published `ReconcileRuns` for two 5-minute
 periods. Check that the `{prefix}-{env}-modelctl-reconcile` EventBridge rule is enabled and that the
 `deploy-model` function is not failing (its `-errors` alarm and logs). Run one by hand with
 `aws lambda invoke --function-name {prefix}-{env}-modelctl-deploy-model --payload '{"action":"reconcile"}' --cli-binary-format raw-in-base64-out out.json`;

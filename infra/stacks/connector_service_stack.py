@@ -23,20 +23,22 @@ from aws_cdk import aws_iam as iam
 from aws_cdk import aws_kms as kms
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_logs as logs
-from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_sns_subscriptions as sns_subs
 from aws_cdk import aws_ssm as ssm
 
 from config.models.yaml_models import ConnectorSyncConfig
 from constants import (
+    ArtifactsBucket,
     CloudWatch,
     ConnectorBuild,
     ConnectorService,
     EnvVars,
     EventsV2,
     LambdaLayers,
+    PlatformBuckets,
     PlatformObservability,
+    Reports,
     ResourceNames,
     SSMPaths,
     WebhooksService,
@@ -56,11 +58,14 @@ from constructs.core import (
     import_observability,
 )
 from constructs.core.boundary_template import render_boundary_document
+from constructs.core.s3_grants import outside_platform_buckets
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
+from constructs.data.buffered_subscription import BufferedSubscription, BufferedSubscriptionProps
 from constructs.data.connector_table import ConnectorTableConstruct, ConnectorTableProps
 from constructs.data.event_outbox import EventOutbox, EventOutboxProps
 from constructs.data.eventsv2 import event_bus_env
 from constructs.data.sync_job_table import SyncJobTableConstruct, SyncJobTableProps
+from constructs.data.uploads_bucket import UploadsBucket
 from constructs.edge.rest_api import BaseApiGateway
 
 #: The connector outbox sweep's metrics dimension
@@ -206,63 +211,112 @@ class ConnectorServiceStack(Stack):
             string_value=self._sync_relay_queue.queue_arn,
         )
 
-        # Sync infrastructure bucket: destination for per-sync S3
-        # Inventory reports + S3 Batch Operations completion reports. Short-lived
-        # operational artifacts — auto-expired after 30 days.
-        #
-        # Named through `ResourceNames.bucket_name` like every other bucket, which adds the
-        # REGION this was missing. S3 bucket names are global, so
-        # `{prefix}-{env}-connector-sync-{account}` resolved to one name in every region and
-        # the same account deploying to a second region failed with
-        # `BucketAlreadyOwnedByYou`. `cold_tier_table.py` hit exactly this and carries the
-        # note; this one was still live. Safe to rename: the contents are inventory manifests
-        # and completion reports with a 30-day expiry and `RemovalPolicy.DESTROY`, so there is
-        # nothing here worth preserving across a replacement.
-        self._sync_infra_bucket = s3.Bucket(
-            self,
-            "SyncInfrastructureBucket",
-            bucket_name=ResourceNames.bucket_name(
-                "connector-sync",
-                props.environment,
-                props.resource_prefix,
-                account_id=self.account,
-                region=self.region,
-            ),
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            enforce_ssl=True,
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            removal_policy=RemovalPolicy.DESTROY,
-            auto_delete_objects=True,
-            lifecycle_rules=[
-                s3.LifecycleRule(id="ExpireSyncArtifacts", expiration=Duration.days(30))
-            ],
+        # Connector buckets are named at run time, so S3 grants on them are wildcards.
+        # A wildcard excludes every platform bucket (``outside_platform_buckets``); the
+        # one platform bucket connectors really use is the uploads bucket, watched by the
+        # managed intake connector, and each role gets it by name and only for what it does.
+        self._uploads_bucket_name = ResourceNames.bucket_name(
+            "uploads",
+            props.environment,
+            props.resource_prefix,
+            account_id=self.account,
+            region=self.region,
         )
+
+        def any_connector_bucket(actions, *, conditions=None, sid=None):
+            return outside_platform_buckets(
+                actions,
+                resource_prefix=props.resource_prefix,
+                environment=props.environment,
+                account_id=self.account,
+                conditions=conditions,
+                sid=sid,
+            )
+
+        def managed_intake(*, bucket_actions=(), object_actions=(), conditions=None, sid):
+            """The managed intake connector's bucket, by name."""
+            arn = f"arn:aws:s3:::{self._uploads_bucket_name}"
+            statements = []
+            if bucket_actions:
+                statements.append(
+                    iam.PolicyStatement(
+                        sid=f"{sid}Bucket",
+                        actions=list(bucket_actions),
+                        resources=[arn],
+                        conditions=conditions,
+                    )
+                )
+            if object_actions:
+                # By root, never ``/*``: ``scratch/`` holds agent scratch files that are
+                # not assets, and the managed intake connector excludes it.
+                statements.append(
+                    iam.PolicyStatement(
+                        sid=f"{sid}Objects",
+                        actions=list(object_actions),
+                        resources=[
+                            f"{arn}/{UploadsBucket.USER_PREFIX}*",
+                            f"{arn}/{UploadsBucket.SHARED_PREFIX}*",
+                        ],
+                    )
+                )
+            return statements
+
+        # Sync manifests, chunk files and S3 Batch completion reports live under
+        # ``connector-sync/`` in the shared reports bucket (DataPlaneStack), resolved by
+        # its deterministic name like every other cross-stack bucket. Each role below
+        # gets only the prefixes it uses; none gets the bucket. Everything there is
+        # regenerable operational output and expires after 30 days.
+        reports_bucket_name = Reports.bucket_name(
+            props.resource_prefix, props.environment, self.account, self.region
+        )
+        manifests_prefix = f"{Reports.CONNECTOR_SYNC_MANIFESTS_PREFIX}*"
+        reports_prefix = f"{Reports.CONNECTOR_SYNC_REPORTS_PREFIX}*"
         # S3 Batch Operations execution role: assumed by
-        # batchoperations.s3.amazonaws.com to read the inventory manifest, invoke the
-        # sync processor per object, and write the completion report.
+        # batchoperations.s3.amazonaws.com to read the job manifest, invoke the
+        # sync processor per object, and write the generated manifest and the
+        # completion report.
         self._batch_ops_role = iam.Role(
             self,
             "SyncBatchOperationsRole",
             role_name=f"{props.resource_prefix}-{props.environment}-connector-sync-batch-role",
             assumed_by=iam.ServicePrincipal("batchoperations.s3.amazonaws.com"),
         )
-        self._sync_infra_bucket.grant_read_write(self._batch_ops_role)
+        # Reads the manifest and chunk files, writes the generated manifest under
+        # sync-manifests/, and writes only the completion report under sync-reports/.
+        self._batch_ops_role.add_to_policy(
+            iam.PolicyStatement(
+                sid="ReadWriteSyncManifests",
+                actions=["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"],
+                resources=[f"arn:aws:s3:::{reports_bucket_name}/{manifests_prefix}"],
+            )
+        )
+        self._batch_ops_role.add_to_policy(
+            iam.PolicyStatement(
+                sid="WriteSyncReports",
+                actions=["s3:PutObject"],
+                resources=[f"arn:aws:s3:::{reports_bucket_name}/{reports_prefix}"],
+            )
+        )
         # Batch generates each sync's object list itself (ManifestGenerator), which
         # needs these on the connector's bucket. Any bucket name, because connectors
         # name their buckets at runtime; bucket-level actions only (no object reads);
         # and only buckets this account owns. Only S3 Batch can assume this role, and
         # only the sync engine may pass it.
+        batch_bucket_actions = [
+            "s3:ListBucket",
+            "s3:GetBucketLocation",
+            "s3:PutInventoryConfiguration",
+        ]
+        batch_account_only = {"StringEquals": {"s3:ResourceAccount": self.account}}
         self._batch_ops_role.add_to_policy(
-            iam.PolicyStatement(
-                actions=[
-                    "s3:ListBucket",
-                    "s3:GetBucketLocation",
-                    "s3:PutInventoryConfiguration",
-                ],
-                resources=["arn:aws:s3:::*"],
-                conditions={"StringEquals": {"s3:ResourceAccount": self.account}},
-            )
+            any_connector_bucket(batch_bucket_actions, conditions=batch_account_only)
         )
+        for statement in managed_intake(
+            bucket_actions=batch_bucket_actions,
+            conditions=batch_account_only,
+            sid="BatchManagedIntake",
+        ):
+            self._batch_ops_role.add_to_policy(statement)
         sync_cfg = props.connector_sync
         # Per-sync intake Lambda (S3 Batch's target in generated-manifest mode). The
         # engine creates one per sync from this code package, on this role and into
@@ -368,7 +422,7 @@ class ConnectorServiceStack(Stack):
                 "CONNECTORS_TABLE": self._tables.connectors_table.table_name,
                 "RELAY_QUEUE_URL": self._sync_relay_queue.queue_url,
                 "ACCOUNT_ID": self.account,
-                "INFRASTRUCTURE_BUCKET": self._sync_infra_bucket.bucket_name,
+                "REPORTS_BUCKET": reports_bucket_name,
                 "BATCH_ROLE_ARN": self._batch_ops_role.role_arn,
                 "PROCESSOR_LAMBDA_ARN": "",  # Wired after processor creation
                 # S3 Batch lists the bucket and calls this sync's intake Lambda per
@@ -386,27 +440,36 @@ class ConnectorServiceStack(Stack):
         self._sync_job_table.table.grant_read_write_data(self._sync_engine.function)
         self._tables.connectors_table.grant_read_write_data(self._sync_engine.function)
         self._sync_relay_queue.grant_send_messages(self._sync_engine.function)
-        # Inventory manifest read + config writes on the sync infra bucket.
-        self._sync_infra_bucket.grant_read_write(self._sync_engine.function)
+        # Writes each sync's chunk files and manifest; reads nothing back.
+        self._sync_engine.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="WriteSyncManifests",
+                actions=["s3:PutObject"],
+                resources=[f"arn:aws:s3:::{reports_bucket_name}/{manifests_prefix}"],
+            )
+        )
         # PassRole for the concrete batch-ops role (the wildcard *batch* grant below
         # remains for backward-compat with pre-existing roles).
         self._batch_ops_role.grant_pass_role(self._sync_engine.function)
         # S3 ListObjectsV2 / ListObjectVersions for the bounded manifest enumeration (any
         # connected bucket), and the bucket's versioning and lifecycle configuration for
         # the effective version retention.
+        engine_bucket_actions = [
+            "s3:ListBucket",
+            "s3:ListBucketVersions",
+            "s3:GetBucketVersioning",
+            "s3:GetLifecycleConfiguration",
+        ]
+        engine_object_actions = ["s3:GetObject", "s3:HeadObject"]
         self._sync_engine.function.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=[
-                    "s3:ListBucket",
-                    "s3:ListBucketVersions",
-                    "s3:GetBucketVersioning",
-                    "s3:GetLifecycleConfiguration",
-                    "s3:GetObject",
-                    "s3:HeadObject",
-                ],
-                resources=["*"],
-            )
+            any_connector_bucket(engine_bucket_actions + engine_object_actions)
         )
+        for statement in managed_intake(
+            bucket_actions=engine_bucket_actions,
+            object_actions=engine_object_actions,
+            sid="SyncEngineManagedIntake",
+        ):
+            self._sync_engine.function.add_to_role_policy(statement)
         # A sync re-evaluates the version retention first; a change is pushed
         # into the connector Worker's VERSION_RETENTION, as the liveness probe does.
         self._sync_engine.function.add_to_role_policy(
@@ -548,7 +611,7 @@ class ConnectorServiceStack(Stack):
                 "RELAY_QUEUE_URL": self._sync_relay_queue.queue_url,
                 # Each S3 Batch task names a chunk file of object keys the engine
                 # wrote here; the processor refuses a chunk on any other bucket.
-                "INFRASTRUCTURE_BUCKET": self._sync_infra_bucket.bucket_name,
+                "REPORTS_BUCKET": reports_bucket_name,
                 "SYNC_WORK_QUEUE_URL": self._sync_work_queue.queue_url,
                 "SYNC_CHUNK_CONCURRENCY": str(sync_cfg.lookup_concurrency),
             },
@@ -593,11 +656,21 @@ class ConnectorServiceStack(Stack):
         if observability.alarm_topic is not None:
             old_work.add_alarm_action(cloudwatch_actions.SnsAction(observability.alarm_topic))
         # Read-only, and only the manifests and chunk files (not the reports).
-        self._sync_infra_bucket.grant_read(self._sync_processor.function, "sync-manifests/*")
+        self._sync_processor.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ReadSyncManifests",
+                actions=["s3:GetObject"],
+                resources=[f"arn:aws:s3:::{reports_bucket_name}/{manifests_prefix}"],
+            )
+        )
         # History import lists one new object's older versions .
         self._sync_processor.function.add_to_role_policy(
-            iam.PolicyStatement(actions=["s3:ListBucketVersions"], resources=["*"])
+            any_connector_bucket(["s3:ListBucketVersions"])
         )
+        for statement in managed_intake(
+            bucket_actions=["s3:ListBucketVersions"], sid="SyncProcessorManagedIntake"
+        ):
+            self._sync_processor.function.add_to_role_policy(statement)
 
         # Background retry of a sync's failed objects (all, by reason, by prefix).
         # Continues itself with a cursor before its 15 minutes run out. Its own
@@ -849,21 +922,21 @@ class ConnectorServiceStack(Stack):
                     ],
                 )
             )
-        self._liveness_probe.function.add_to_role_policy(
-            iam.PolicyStatement(
-                # Verify S3 notification config + bucket reachability (best-effort; cross-account
-                # buckets may deny — the probe never false-flags on AccessDenied).
-                # GetBucketVersioning / GetLifecycleConfiguration: daily re-evaluation
-                # of match_s3 version retention.
-                actions=[
-                    "s3:GetBucketNotificationConfiguration",
-                    "s3:ListBucket",
-                    "s3:GetBucketVersioning",
-                    "s3:GetLifecycleConfiguration",
-                ],
-                resources=["arn:aws:s3:::*"],
-            )
-        )
+        # Verify S3 notification config + bucket reachability (best-effort; cross-account
+        # buckets may deny — the probe never false-flags on AccessDenied).
+        # GetBucketVersioning / GetLifecycleConfiguration: daily re-evaluation
+        # of match_s3 version retention.
+        probe_bucket_actions = [
+            "s3:GetBucketNotificationConfiguration",
+            "s3:ListBucket",
+            "s3:GetBucketVersioning",
+            "s3:GetLifecycleConfiguration",
+        ]
+        self._liveness_probe.function.add_to_role_policy(any_connector_bucket(probe_bucket_actions))
+        for statement in managed_intake(
+            bucket_actions=probe_bucket_actions, sid="LivenessManagedIntake"
+        ):
+            self._liveness_probe.function.add_to_role_policy(statement)
         self._liveness_probe.function.add_to_role_policy(
             iam.PolicyStatement(
                 # Read ObjectsIngested for last-ingest + emit the HumanReviewBacklog gauge.
@@ -1005,6 +1078,9 @@ class ConnectorServiceStack(Stack):
                 self._queue_stats_queue,
                 batch_size=25,
                 max_batching_window=Duration.seconds(1),
+                # The handler returns batchItemFailures for connectors whose sample
+                # raised; without this flag Lambda ignores them and deletes the batch.
+                report_batch_item_failures=True,
             )
         )
 
@@ -1065,6 +1141,55 @@ class ConnectorServiceStack(Stack):
             targets=[AppBusTarget.queue(self._queue_stats_queue)],
         )
 
+        # An integration's sign-in lost or restored → "reconnect" on the connectors that
+        # name it.
+        self._integration_authorization = factory.worker_function(
+            "IntegrationAuthorization",
+            function_name="connector-integration-authorization",
+            entry="backend/src/connectors/workers/integration_authorization",
+            handler="handler.handler",
+            profile=LambdaProfiles.BACKGROUND,
+            description="Marks connectors whose integration needs a new sign-in (or clears it)",
+            domain_layer=connectors_domain_layer,
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+            environment_variables={
+                "CONNECTORS_TABLE": self._tables.connectors_table.table_name,
+            },
+        )
+        self._tables.connectors_table.grant_read_write_data(
+            self._integration_authorization.function
+        )
+        self._integration_authorization.function.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["events:PutEvents"],
+                resources=[
+                    f"arn:aws:events:{self.region}:{self.account}:event-bus/{props.event_bus_name}"
+                ],
+            )
+        )
+        # Durable: a lost event would leave a connector without its "reconnect" until the
+        # next sign-in. One subscription: the reasons are the lost event's two and the
+        # sign-in's; the refresh worker's own CredentialRotated carries none.
+        BufferedSubscription(
+            self,
+            "IntegrationAuthorizationSubscription",
+            BufferedSubscriptionProps(
+                name="connector-integration-authorization",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="connectors",
+                event_bus=central_bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.integrations"],
+                    detail_type=["IntegrationAuthorizationLost", "CredentialRotated"],
+                    detail={"reason": ["invalid_grant", "token_storage_failed", "oauth_sign_in"]},
+                ),
+                function=self._integration_authorization.function,
+                observability=observability,
+                max_concurrency=5,
+            ),
+        )
+
         if not props.deploy_api:
             return
 
@@ -1084,8 +1209,7 @@ class ConnectorServiceStack(Stack):
         version_table_name = ResourceNames.table_name(
             "connector-versions", props.environment, props.resource_prefix
         )
-        artifact_bucket_name = ResourceNames.bucket_name(
-            "connector-artifacts",
+        artifact_bucket_name = ArtifactsBucket.bucket_name_for(
             props.environment,
             props.resource_prefix,
             account_id=self.account,
@@ -1157,13 +1281,12 @@ class ConnectorServiceStack(Stack):
             )
         )
         # Stream/read customer objects to hash them.
-        self._checksum_compute.function.add_to_role_policy(
-            # GetObjectVersion: the compute hashes the S3 version the Worker
-            # registered, not the latest.
-            iam.PolicyStatement(
-                actions=["s3:GetObject", "s3:GetObjectVersion"], resources=["arn:aws:s3:::*/*"]
-            )
-        )
+        # GetObjectVersion: the compute hashes the S3 version the Worker
+        # registered, not the latest.
+        checksum_read = ["s3:GetObject", "s3:GetObjectVersion"]
+        self._checksum_compute.function.add_to_role_policy(any_connector_bucket(checksum_read))
+        for statement in managed_intake(object_actions=checksum_read, sid="ChecksumManagedIntake"):
+            self._checksum_compute.function.add_to_role_policy(statement)
         # ...and DECRYPT them. GetObject on an SSE-KMS object needs kms:Decrypt on the
         # object's key, and this role had none: every object in the platform's own
         # uploads bucket (encrypted with the core CMK) failed with AccessDenied
@@ -1274,6 +1397,12 @@ class ConnectorServiceStack(Stack):
                     "EventBusName": props.event_bus_name,
                     "ChecksumComputeQueueArn": self._checksum_compute_queue.queue_arn,
                     "HumanReviewTableArn": self._tables.human_review_table.table_arn,
+                    "ManagedIntakeBucket": self._uploads_bucket_name,
+                    # The wildcard statement excludes every platform bucket; the managed
+                    # intake bucket is the one named statement.
+                    "PlatformBucketArnPatterns": PlatformBuckets.arn_patterns(
+                        props.resource_prefix, props.environment, self.account
+                    ),
                 },
             ),
         )
@@ -1289,6 +1418,19 @@ class ConnectorServiceStack(Stack):
             # Every same-account connector role must carry this boundary; IAM
             # refuses the API's role writes otherwise (backend provisioner.py).
             ConnectorService.ROLE_BOUNDARY_ENV: self._connector_role_boundary.managed_policy_arn,
+            # The provisioner refuses a connector on a platform bucket other than the
+            # managed intake bucket. The compact form (two patterns), not the exact
+            # per-bucket list the boundary excludes: the exact list is about 620
+            # characters, and this function's environment is already near Lambda's
+            # 4 KB limit, which is enforced at deploy time only. The compact pattern
+            # is also the one per-pipeline roles exclude, so a bucket refused here is
+            # exactly a bucket no pipeline could read.
+            ConnectorService.PLATFORM_BUCKET_PATTERNS_ENV: ",".join(
+                PlatformBuckets.compact_arn_patterns(
+                    props.resource_prefix, props.environment, self.account
+                )
+            ),
+            ConnectorService.MANAGED_INTAKE_BUCKET_ENV: self._uploads_bucket_name,
             "HUMAN_REVIEW_TABLE": self._tables.human_review_table.table_name,
             "VERSION_TABLE": version_table_name,
             "ARTIFACT_BUCKET": artifact_bucket_name,
@@ -1401,7 +1543,6 @@ class ConnectorServiceStack(Stack):
         self._outbox.grant_writer(self._api_lambda.function)
         self._tables.human_review_table.grant_read_write_data(self._api_lambda.function)
         self._sync_job_table.table.grant_read_data(self._api_lambda.function)
-
         # Allow the API to invoke the Sync Engine (manual + scheduled sync). The
         # SYNC_LAMBDA_ARN env var above tells trigger_sync which function to start;
         # without this grant the invoke is denied and the connector would stick in
@@ -1486,6 +1627,11 @@ class ConnectorServiceStack(Stack):
             f"arn:aws:lambda:*:{self.account}:function:"
             f"{ConnectorService.runtime_poll_function_name_pattern(props.resource_prefix, props.environment)}"
         )
+        # The extra worker functions a type declares are ``…-????????-fn-*``.
+        connector_worker_function_arn_pattern = (
+            f"arn:aws:lambda:*:{self.account}:function:"
+            f"{ConnectorService.runtime_worker_function_name_pattern(props.resource_prefix, props.environment)}"
+        )
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
                 sid="CreateBoundedConnectorRole",
@@ -1528,8 +1674,9 @@ class ConnectorServiceStack(Stack):
             )
         )
         # Grant Lambda create/delete for per-connector Lambdas. Functions only on the
-        # ????????-ingest and ????????-poll patterns: CDK functions such as connector-sync-engine run as
-        # their own roles, and changing their code would step around the boundary.
+        # ????????-ingest, ????????-poll and ????????-fn-* patterns: CDK functions such as
+        # connector-sync-engine run as their own roles, and changing their code would step
+        # around the boundary.
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=[
@@ -1538,7 +1685,11 @@ class ConnectorServiceStack(Stack):
                     "lambda:GetFunction",
                     "lambda:TagResource",
                 ],
-                resources=[connector_function_arn_pattern, connector_poll_function_arn_pattern],
+                resources=[
+                    connector_function_arn_pattern,
+                    connector_poll_function_arn_pattern,
+                    connector_worker_function_arn_pattern,
+                ],
             )
         )
         self._api_lambda.function.add_to_role_policy(
@@ -1562,10 +1713,6 @@ class ConnectorServiceStack(Stack):
             self,
             ConnectorBuild.SSMPaths.version_table_arn(props.resource_prefix, props.environment),
         )
-        artifact_bucket_arn = ssm.StringParameter.value_for_string_parameter(
-            self,
-            ConnectorBuild.SSMPaths.artifact_bucket_arn(props.resource_prefix, props.environment),
-        )
 
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
@@ -1576,7 +1723,10 @@ class ConnectorServiceStack(Stack):
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["s3:GetObject"],
-                resources=[f"{artifact_bucket_arn}/*"],
+                resources=[
+                    f"arn:{self.partition}:s3:::{artifact_bucket_name}"
+                    f"/{ArtifactsBucket.CONNECTORS_PREFIX}*"
+                ],
             )
         )
 
@@ -1595,6 +1745,8 @@ class ConnectorServiceStack(Stack):
                     f"{ConnectorService.runtime_function_name_pattern(props.resource_prefix, props.environment)}",
                     f"arn:aws:lambda:{self.region}:{self.account}:function:"
                     f"{ConnectorService.runtime_poll_function_name_pattern(props.resource_prefix, props.environment)}",
+                    f"arn:aws:lambda:{self.region}:{self.account}:function:"
+                    f"{ConnectorService.runtime_worker_function_name_pattern(props.resource_prefix, props.environment)}",
                 ],
             )
         )
@@ -1609,19 +1761,49 @@ class ConnectorServiceStack(Stack):
         # S3 Explorer same-account browse: list + per-object head for
         # any connected bucket in this account (cross-account browse goes through the
         # assumed MediaLakeExecutionRole instead). Read-only, no object writes.
+        # Everything the API does to a connector's bucket, in ONE statement because each
+        # wildcard statement carries the platform-bucket exclusion list and the role's
+        # inline policies share a 10,240-character budget. The same actions and resources
+        # as the separate statements they replace: browse (Explorer), read the version
+        # retention (match_s3), enable EventBridge notifications, the browser-upload CORS
+        # rule, and the storage-tier lifecycle rules (written only when a tenant
+        # administrator opts a connector in, merged with the bucket's own rules, removed
+        # by id on disable / delete). Bucket-configuration writes never reach a platform
+        # bucket through this statement.
+        api_read_bucket = [
+            "s3:ListBucket",
+            "s3:GetBucketVersioning",
+            "s3:GetLifecycleConfiguration",
+        ]
+        api_read_object = ["s3:GetObject", "s3:GetObjectAttributes"]
         self._api_lambda.function.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=[
-                    "s3:ListBucket",
-                    "s3:GetObject",
-                    "s3:GetObjectAttributes",
-                    # Effective version retention under match_s3.
-                    "s3:GetBucketVersioning",
-                    "s3:GetLifecycleConfiguration",
+            any_connector_bucket(
+                api_read_bucket
+                + api_read_object
+                + [
+                    "s3:GetBucketNotification",
+                    "s3:PutBucketNotification",
+                    # Browser-upload CORS on connector buckets: the provisioner adds ONE
+                    # identified rule additively when a connector opts into uploads and
+                    # removes only that rule on delete (Get is required to preserve
+                    # existing rules).
+                    "s3:GetBucketCORS",
+                    "s3:PutBucketCORS",
+                    "s3:PutLifecycleConfiguration",
                 ],
-                resources=["arn:aws:s3:::*"],
+                sid="ConnectorBucketsOutsidePlatform",
             )
         )
+        # The managed intake connector's bucket: browse and read it, and let the
+        # provisioner turn on EventBridge notifications there (the deployment declares its
+        # CORS and lifecycle, so those writes are not granted).
+        for statement in managed_intake(
+            bucket_actions=api_read_bucket
+            + ["s3:GetBucketNotification", "s3:PutBucketNotification"],
+            object_actions=api_read_object,
+            sid="ApiManagedIntake",
+        ):
+            self._api_lambda.function.add_to_role_policy(statement)
         # Debug Console invocation stream: Logs Insights over the
         # per-connector Worker log groups. StartQuery is scoped to those log groups;
         # GetQueryResults does not support resource-level permissions (query-id-keyed).
@@ -1706,23 +1888,6 @@ class ConnectorServiceStack(Stack):
             )
         )
 
-        # S3 EventBridge notification configuration (Gap 2)
-        self._api_lambda.function.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=[
-                    "s3:GetBucketNotification",
-                    "s3:PutBucketNotification",
-                    # Browser-upload CORS on connector buckets: the
-                    # provisioner adds ONE identified rule additively when a
-                    # connector opts into uploads and removes only that rule
-                    # on delete (Get is required to preserve existing rules).
-                    "s3:GetBucketCORS",
-                    "s3:PutBucketCORS",
-                ],
-                resources=["*"],
-            )
-        )
-
         # EventBridge Scheduler for scheduled full sync (Gap 7)
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
@@ -1773,31 +1938,8 @@ class ConnectorServiceStack(Stack):
             )
         )
 
-        # S3 Inventory configuration for sync optimization
-        self._api_lambda.function.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=[
-                    "s3:PutInventoryConfiguration",
-                    "s3:GetInventoryConfiguration",
-                    "s3:DeleteInventoryConfiguration",
-                ],
-                resources=["*"],
-            )
-        )
-        # Media Lake-managed lifecycle rules for storage tiering:
-        # written only when a tenant administrator opts a connector in, merged with
-        # the bucket's own rules, removed by id on disable / delete.
-        self._api_lambda.function.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=[
-                    "s3:GetLifecycleConfiguration",
-                    "s3:PutLifecycleConfiguration",
-                ],
-                resources=["*"],
-            )
-        )
-
-        # Lambda event source mapping management (Gap 2)
+        # Lambda event source mapping management (Gap 2). List: an upgrade finds the
+        # mappings of a declared worker function by its name.
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=[
@@ -1805,6 +1947,7 @@ class ConnectorServiceStack(Stack):
                     "lambda:DeleteEventSourceMapping",
                     "lambda:GetEventSourceMapping",
                     "lambda:UpdateEventSourceMapping",
+                    "lambda:ListEventSourceMappings",
                 ],
                 resources=["*"],
             )
@@ -1885,6 +2028,116 @@ class ConnectorServiceStack(Stack):
             string_value=self._provisioning_worker.function.function_arn,
             description="Connector asynchronous provisioning worker Lambda ARN",
         )
+
+        # Tenant erasure worker (TenantDeletionRequested → queue → worker).
+        #
+        # A deleted tenant's connectors keep running until something tears them down: the
+        # ingestion queue, role, worker function, mappings and rule of every connector. The
+        # worker runs the very teardown ``DELETE /connectors/{id}`` runs
+        # (``routes.manage_connectors.teardown_connector_runtime``), then deletes the rows,
+        # and acknowledges with TenantDataErased (domain connectors).
+        #
+        # **It shares the API function's execution role, like the provisioning worker
+        # above, for the same reason**: the teardown is that code, so the API role already
+        # holds every power it needs (queues, roles, mappings, rules, schedules, alarms,
+        # bucket configuration), and a second role would copy that list and let the two
+        # drift. The queue's consume grant and the ack's PutEvents land on that role too.
+        # (BufferedSubscription is imported at module level: a local import here would
+        # make the name local to the whole method and break its earlier use.)
+        self._tenant_erasure = factory.worker_function(
+            "ConnectorTenantErasureWorker",
+            function_name=f"{props.resource_prefix}-{props.environment}-connector-tenant-erasure",
+            entry="backend/src/connectors/api",
+            profile=LambdaProfiles.BACKGROUND,
+            description="Tears down a deleted tenant's connectors and erases their rows",
+            handler="tenant_erasure_worker.handler",
+            domain_layer=connectors_domain_layer,
+            execution_role=self._api_lambda.function.role,
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+            environment_variables=connectors_api_env,
+        )
+        erasure_subscription = BufferedSubscription(
+            self,
+            "TenantErasureSubscription",
+            BufferedSubscriptionProps(
+                name="connectors-tenant-erasure",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="connectors",
+                event_bus=events.EventBus.from_event_bus_name(
+                    self, "TenantErasureRuleBus", props.event_bus_name
+                ),
+                event_pattern=events.EventPattern(
+                    source=["media-lake.tenants"], detail_type=["TenantDeletionRequested"]
+                ),
+                function=self._tenant_erasure.function,
+                observability=observability,
+                max_concurrency=2,
+            ),
+        )
+        # A long erasure continues itself on a fresh message when the invocation runs short.
+        erasure_subscription.queue.grant_send_messages(self._tenant_erasure.function)
+        self._tenant_erasure.function.add_environment(
+            "ERASURE_QUEUE_URL", erasure_subscription.queue.queue_url
+        )
+        events.EventBus.from_event_bus_name(
+            self, "TenantErasureAckBus", props.event_bus_name
+        ).grant_put_events_to(self._tenant_erasure.function)
+
+        # The sync-job rows of a deleted tenant's connectors are deleted by their own
+        # function on its own role: the API role (shared with the erasure worker above) only
+        # queues work and updates job rows. The role may query the connector index and delete
+        # from the sync-job table, and nothing else.
+        sync_job_eraser = factory.worker_function(
+            "ConnectorSyncJobEraser",
+            function_name=f"{props.resource_prefix}-{props.environment}-connector-sync-job-eraser",
+            entry="backend/src/connectors/api",
+            profile=LambdaProfiles.BACKGROUND,
+            description=(
+                "Ends one connector's running syncs and deletes its sync-job rows "
+                "for the tenant erasure worker"
+            ),
+            handler="sync_job_eraser.handler",
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+            environment_variables={
+                "SYNC_JOB_TABLE": self._sync_job_table.table.table_name,
+                "RESOURCE_PREFIX": props.resource_prefix,
+                "ENVIRONMENT": props.environment,
+                "ACCOUNT_ID": self.account,
+            },
+        )
+        sync_job_table_arn = self._sync_job_table.table.table_arn
+        sync_job_eraser.function.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["dynamodb:Query", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"],
+                resources=[sync_job_table_arn, f"{sync_job_table_arn}/index/GSI1"],
+            )
+        )
+        # A running sync is cancelled first: its row is marked (UpdateItem), its S3 Batch job
+        # is cancelled and its per-sync intake function deleted, which gives back the
+        # function's reserved concurrency. Deleting is confined to the intake name pattern;
+        # the function's reservation goes with it, so no PutFunctionConcurrency is needed.
+        sync_job_eraser.function.add_to_role_policy(
+            # GetItem reads each job's INFO row (consistent) before it is released.
+            iam.PolicyStatement(
+                actions=["dynamodb:GetItem", "dynamodb:UpdateItem"],
+                resources=[sync_job_table_arn],
+            )
+        )
+        sync_job_eraser.function.add_to_role_policy(
+            iam.PolicyStatement(actions=["lambda:DeleteFunction"], resources=intake_arns)
+        )
+        sync_job_eraser.function.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:UpdateJobStatus"],
+                resources=[f"arn:aws:s3:{self.region}:{self.account}:job/*"],
+            )
+        )
+        sync_job_eraser.function.grant_invoke(self._tenant_erasure.function)
+        self._tenant_erasure.function.add_environment(
+            "SYNC_JOB_ERASER_FUNCTION", sync_job_eraser.function.function_name
+        )
+
         self._seed_managed_intake_connector(props)
 
         # Trigger API Gateway deployment
@@ -1975,10 +2228,20 @@ class ConnectorServiceStack(Stack):
         self._sync_work_queue.grant_send_messages(fn)
         fn.add_environment("SYNC_RETRY_FUNCTION_ARN", self._sync_retry.function.function_arn)
         self._sync_retry.function.grant_invoke(fn)
-        # PutItem: a background retry run's RUN#retry row (conditional, one per sync).
+        # PutItem: a background retry run's RUN#retry row (conditional, one per sync),
+        # and a worker sync's JOB# row (conditional on its absence). DeleteItem: a
+        # worker sync report clears the failure rows of objects a retry recovered, one
+        # row a call. ConditionCheckItem: a worker sync report writes a failure row in a
+        # transaction that checks the job row is neither deleted nor cancelled, so no row
+        # appears after a tenant erasure ends the sync. No BatchWriteItem.
         fn.add_to_role_policy(
             iam.PolicyStatement(
-                actions=["dynamodb:UpdateItem", "dynamodb:PutItem"],
+                actions=[
+                    "dynamodb:UpdateItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:DeleteItem",
+                    "dynamodb:ConditionCheckItem",
+                ],
                 resources=[self._sync_job_table.table.table_arn],
             )
         )

@@ -10,6 +10,8 @@ the catalog code while keeping the correct HTTP status, so
 
 from typing import Any
 
+from domain.models import MAX_RULES_PER_COLLECTION
+
 from shared_utilities.exceptions import MediaLakeError
 
 
@@ -46,13 +48,6 @@ class CollectionTypeNotFoundError(MediaLakeError):
         super().__init__(message, error_code="COLLECTION_TYPE_NOT_FOUND", status_code=404)
 
 
-class NameConflictError(MediaLakeError):
-    """A sibling collection already uses this name."""
-
-    def __init__(self, message: str = "Name already exists in parent") -> None:
-        super().__init__(message, error_code="NAME_CONFLICT", status_code=409)
-
-
 class CollectionIdConflictError(MediaLakeError):
     """A collection already exists with this id.
 
@@ -86,22 +81,27 @@ class BatchSizeExceededError(MediaLakeError):
         super().__init__(message, error_code="BATCH_SIZE_EXCEEDED", status_code=400)
 
 
-class AssetAlreadyInCollectionError(MediaLakeError):
-    """The asset is already a member.
+class RuleLimitExceededError(MediaLakeError):
+    """A collection holds at most ``MAX_RULES_PER_COLLECTION`` rules."""
 
-    Note: the *add* paths treat this as an idempotent no-op; this error exists
-    for callers that explicitly opt into strict behaviour.
-    """
+    def __init__(self) -> None:
+        super().__init__(
+            f"A collection may have at most {MAX_RULES_PER_COLLECTION} rules.",
+            error_code="RULE_LIMIT_EXCEEDED",
+            status_code=409,
+            details={"limit": MAX_RULES_PER_COLLECTION},
+        )
 
-    def __init__(self, message: str = "Asset already a member") -> None:
-        super().__init__(message, error_code="ASSET_ALREADY_IN_COLLECTION", status_code=409)
 
+class CollectionQuotaExceededError(MediaLakeError):
+    """The tenant holds as many collections as ``collections.max_per_tenant`` allows."""
 
-class RuleEvaluationInProgressError(MediaLakeError):
-    """An evaluation for this collection is already running."""
-
-    def __init__(self, message: str = "Evaluation already running") -> None:
-        super().__init__(message, error_code="RULE_EVALUATION_IN_PROGRESS", status_code=429)
+    def __init__(self, limit: int) -> None:
+        super().__init__(
+            f"This tenant already has the most collections it may have ({limit})",
+            error_code="QUOTA_EXCEEDED",
+            status_code=409,
+        )
 
 
 class RuleNotFoundError(MediaLakeError):
@@ -129,15 +129,71 @@ class NotTeamMemberError(MediaLakeError):
         super().__init__(message, error_code="NOT_TEAM_MEMBER", status_code=403)
 
 
-class QuotaExceededError(MediaLakeError):
-    """The owning team has reached its collection quota."""
-
-    def __init__(self, message: str = "Team collection quota exceeded") -> None:
-        super().__init__(message, error_code="QUOTA_EXCEEDED", status_code=400)
-
-
 class CollectionTypeInUseError(MediaLakeError):
     """A type cannot be deleted while collections still reference it."""
 
     def __init__(self, message: str = "Collection type is in use") -> None:
         super().__init__(message, error_code="COLLECTION_TYPE_IN_USE", status_code=409)
+
+
+class CollectionTypeImmutableError(MediaLakeError):
+    """A system type cannot be changed or deleted."""
+
+    def __init__(self, message: str = "System collection types cannot be changed") -> None:
+        super().__init__(message, error_code="COLLECTION_TYPE_IMMUTABLE", status_code=409)
+
+
+class CollectionStateError(MediaLakeError):
+    """The collection is not in the state the operation needs (for example, recovering one that is active)."""
+
+    def __init__(self, message: str, error_code: str = "COLLECTION_STATE_CONFLICT") -> None:
+        super().__init__(message, error_code=error_code, status_code=409)
+
+
+class ItemWriteConflictError(MediaLakeError):
+    """An item row kept changing under the write until its retries ran out. Safe to retry."""
+
+    def __init__(self, message: str = "Item was modified by concurrent requests") -> None:
+        super().__init__(message, error_code="ITEM_WRITE_CONFLICT", status_code=409)
+
+
+class RuleConflictError(MediaLakeError):
+    """A rule with this id already exists on the collection."""
+
+    def __init__(self, message: str = "Rule already exists") -> None:
+        super().__init__(message, error_code="RULE_CONFLICT", status_code=409)
+
+
+class CollectionTypeConflictError(MediaLakeError):
+    """A type with this id already exists."""
+
+    def __init__(self, message: str = "Collection type already exists") -> None:
+        super().__init__(message, error_code="COLLECTION_TYPE_CONFLICT", status_code=409)
+
+
+class InvalidPageTokenError(MediaLakeError):
+    """A page token is malformed or belongs to another query or tenant."""
+
+    def __init__(self, message: str = "Invalid page token") -> None:
+        super().__init__(message, error_code="INVALID_PAGE_TOKEN", status_code=400)
+
+
+class GrantNotFoundError(MediaLakeError):
+    """The grantee holds no grant on the collection."""
+
+    def __init__(self, message: str = "Grant not found") -> None:
+        super().__init__(message, error_code="GRANT_NOT_FOUND", status_code=404)
+
+
+class GrantLimitExceededError(MediaLakeError):
+    """A collection holds at most ``MAX_GRANTS_PER_COLLECTION`` grants."""
+
+    def __init__(self, message: str = "Collection grant limit reached") -> None:
+        super().__init__(message, error_code="GRANT_LIMIT_EXCEEDED", status_code=400)
+
+
+class ActionNotFoundError(MediaLakeError):
+    """The collection's type has no action with this id."""
+
+    def __init__(self, message: str = "Action not found") -> None:
+        super().__init__(message, error_code="ACTION_NOT_FOUND", status_code=404)

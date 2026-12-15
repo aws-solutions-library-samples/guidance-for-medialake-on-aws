@@ -379,6 +379,12 @@ export interface Execution extends BaseEntity {
   executionId: string;
   pipelineId: string;
   pipelineName: string;
+  /**
+   * What the run's pipeline is across re-installs: the template for an installed
+   * pipeline, the pipeline id otherwise. The Executions pipeline filter lists and
+   * sends these, so a default pipeline that was installed again stays one option.
+   */
+  pipelineLineageId?: string;
   status: ExecutionStatus;
   /** As-ran pipeline version (SFN version published at deploy time). */
   pipelineVersion?: number;
@@ -396,6 +402,12 @@ export interface Execution extends BaseEntity {
   failedStateName?: string;
   /** Asset IDs this run consumed/produced — for the Assets column. */
   involvedAssets?: string[];
+  /**
+   * Name of the file the run worked on (the ingested object's file name). Stamped
+   * when the run starts, so it is absent on runs recorded before it was kept and
+   * on runs nothing file-shaped started.
+   */
+  subjectName?: string;
   /** Subject asset refs the run consumed. Identity only. */
   inputSubjects?: Array<{ assetId: string; representationId?: string; componentId?: string }>;
   /**

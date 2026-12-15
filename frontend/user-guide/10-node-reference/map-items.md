@@ -45,7 +45,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `max_iterations` | Max Chunks | `number (integer)` | config | `1000` |  | Chunk cap. Above 1,000 the compiler validates the Step Functions history budget (absolute ceiling 5,000). |
 | `min_items` | Minimum Items | `number (integer)` | config |  |  | Optional backstop: fail when the resolved item count is below this. |
 | `initial_jitter_ms` | Initial Jitter (ms) | `number (integer)` | config | `0` |  | Start decorrelation. Not a global rate limiter. |
-| `execution_mode` | Execution Mode | `select` | config | `inline` |  | Phase 1 runs the Map inline inside this workflow. Distributed Map is a later phase and is rejected today. |
+| `execution_mode` | Execution Mode | `select` | config | `inline` |  | Runs the Map inline inside this workflow. Distributed Map is a later phase and is rejected today. |
 
 ## Versions
 

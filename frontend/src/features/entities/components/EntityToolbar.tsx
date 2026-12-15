@@ -75,7 +75,7 @@ export function EntityToolbar({
           className="flex min-w-0 flex-1 items-center gap-2 max-[801px]:w-full"
           data-testid="entity-toolbar-query-row"
         >
-          <div className="relative w-full max-w-xs flex-1 max-[801px]:max-w-none">
+          <div className="relative w-full max-w-md flex-1 max-[801px]:max-w-none">
             <TextField
               aria-label={t('common:PLACEHOLDERS.SEARCH_ENTITIES')}
               value={filters.search}
@@ -91,7 +91,7 @@ export function EntityToolbar({
                   type="text"
                   placeholder={t('common:PLACEHOLDERS.SEARCH_ENTITIES')}
                   className={clsx(
-                    'h-8 min-h-8 w-full py-0 pl-8 pr-8',
+                    'h-8 min-h-8 w-full text-ellipsis py-0 pl-8 pr-8',
                     'surface-backdrop rounded-lg border',
                     'border-[var(--surface-border)] bg-[var(--surface-bg)]',
                     'hover:bg-[var(--surface-bg-hover)] focus:border-primary',

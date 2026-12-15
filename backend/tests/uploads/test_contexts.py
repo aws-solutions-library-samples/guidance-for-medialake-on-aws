@@ -43,10 +43,10 @@ class TestContextRegistry:
 
     def test_asset_spec_policy(self):
         spec: ContextSpec = get_context_spec("asset")
-        assert spec.key_prefix == "assets"
+        assert spec.key_prefix == "user"
         assert spec.mints_asset is True
-        assert spec.registrant == "core"
-        # Tenant-scoped: the managed:media-assets root admits only a tenant's own keys.
+        # The connector watching the uploads bucket registers it; Uploads never does.
+        assert spec.registrant == "connector"
         assert spec.tenant_scoped_key is True
         assert spec.retention_ttl == UPLOAD_SESSION_TTL
         assert spec.allowed_type_prefixes  # non-empty media allow-list
@@ -64,11 +64,10 @@ class TestDestinationResolver:
     def test_asset_key_is_tenant_then_user_scoped(self):
         spec = get_context_spec("asset")
         dest = resolve_destination(spec, user_id="u-123", tenant_id="t-abc", file_name="clip.mp4")
-        # {prefix}/{tenant}/{user}/… — the managed:media-assets root reads the tenant
-        # from the second segment.
-        assert dest.s3_key.startswith("assets/t-abc/u-123/")
+        # user/{tenant}/{user}/…, the person's own root in the uploads bucket.
+        assert dest.s3_key.startswith("user/t-abc/u-123/")
         assert dest.mints_asset is True
-        assert dest.registrant == "core"
+        assert dest.registrant == "connector"
         assert dest.s3_key.endswith("clip.mp4")
 
     def test_scratch_key_is_tenant_scoped(self):
@@ -154,13 +153,14 @@ class TestGeneratedMediaContexts:
         dest = resolve_destination(spec, user_id="u-123", tenant_id="t-abc", file_name="clip.mp4")
         assert dest.s3_key.startswith("user/t-abc/u-123/")
 
-    def test_both_mint_an_asset_through_the_core(self):
+    def test_both_mint_an_asset_through_the_connector(self):
         # Saving means it stops being a working artifact: indexed, searchable and
-        # pipeline-processed like any upload.
+        # pipeline-processed like any upload. The connector watching the uploads
+        # bucket is the one registrant; a core call as well would register twice.
         for name in ("shared_media", "user_media"):
             spec = get_context_spec(name)
             assert spec.mints_asset is True
-            assert spec.registrant == "core"
+            assert spec.registrant == "connector"
 
     def test_neither_is_directly_selectable(self):
         # Reached through the models save route, which resolves the destination.
@@ -169,7 +169,7 @@ class TestGeneratedMediaContexts:
         for name in ("shared_media", "user_media"):
             assert get_context_spec(name).direct_selectable is False
 
-    def test_the_asset_context_is_tenant_scoped_like_the_rest(self):
+    def test_the_asset_context_lands_in_the_users_own_root(self):
         spec = get_context_spec("asset")
         dest = resolve_destination(spec, user_id="u-123", tenant_id="t-abc", file_name="clip.mp4")
-        assert dest.s3_key.split("/")[:3] == ["assets", "t-abc", "u-123"]
+        assert dest.s3_key.split("/")[:3] == ["user", "t-abc", "u-123"]

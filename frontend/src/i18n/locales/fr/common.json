@@ -352,6 +352,8 @@
     "SORT_ORDER": "Ordre de tri",
     "SORT_ASCENDING": "Croissant (A-Z, 0-9)",
     "SORT_DESCENDING": "Décroissant (Z-A, 9-0)",
+    "SORT_NEWEST_FIRST": "Plus récents d'abord",
+    "SORT_OLDEST_FIRST": "Plus anciens d'abord",
     "APPEARANCE": "Apparence",
     "FIELDS": "Champs",
     "QUICK_ACTIONS": "Actions rapides",
@@ -832,5 +834,61 @@
   },
   "LIVE": {
     "NOT_IN_STORE_BADGE": "Absent du store"
+  },
+  "SCHEMA_FORM": {
+    "ITEM_LABEL": "{{label}} {{index}}",
+    "ADD_ITEM": "Ajouter à {{label}}",
+    "REMOVE_ITEM": "Retirer {{label}} {{index}}",
+    "UNSUPPORTED": "{{label}} ne peut pas être modifié ici.",
+    "ERRORS": {
+      "REQUIRED": "Ce champ est obligatoire.",
+      "ENUM": "Choisissez l'une des valeurs proposées.",
+      "TYPE_STRING": "Saisissez du texte.",
+      "TYPE_NUMBER": "Saisissez un nombre.",
+      "TYPE_INTEGER": "Saisissez un nombre entier.",
+      "MIN_LENGTH": "Saisissez au moins {{count}} caractères.",
+      "MAX_LENGTH": "Saisissez {{count}} caractères au plus.",
+      "PATTERN": "La valeur ne respecte pas le format attendu.",
+      "MINIMUM": "La valeur doit être d'au moins {{value}}.",
+      "MAXIMUM": "La valeur doit être au plus {{value}}.",
+      "MIN_ITEMS": "Ajoutez au moins {{count}} éléments.",
+      "MAX_ITEMS": "Ajoutez {{count}} éléments au plus."
+    }
+  },
+  "STRUCTURED": {
+    "COPY_FAILED": "Impossible de copier dans le presse-papiers",
+    "LOG": {
+      "LIST_LABEL": "Lignes de journal",
+      "TIMESTAMPS": "Horodatages",
+      "ZONE_TOGGLE": "Basculer entre l’heure locale et UTC",
+      "ZONE_LOCAL": "Heure locale",
+      "ZONE_UTC": "UTC",
+      "WRAP": "Retour à la ligne",
+      "LEVEL_FILTER": "Filtrer les lignes chargées par niveau",
+      "LEVELS": {
+        "ERROR": "Erreur",
+        "WARNING": "Avertissement",
+        "INFO": "Info",
+        "DEBUG": "Débogage",
+        "OTHER": "Autre"
+      },
+      "LEVEL_TAGS": {
+        "ERROR": "erreur",
+        "WARNING": "avert.",
+        "INFO": "info",
+        "DEBUG": "débog.",
+        "OTHER": "journal"
+      },
+      "METRICS": "Métriques",
+      "RUNTIME": "exécution",
+      "SHOWING": "{{shown}} lignes affichées sur {{total}} chargées",
+      "NO_LEVEL_MATCH": "Aucune ligne chargée ne correspond à ces niveaux. Désactivez un niveau pour en voir plus.",
+      "SHOW_DETAILS": "Afficher les détails de la ligne",
+      "HIDE_DETAILS": "Masquer les détails de la ligne",
+      "STACK": "Trace de la pile",
+      "FIELDS": "Champs",
+      "IDENTITY": "Identité de l’exécution",
+      "COPY_LINE": "Copier la ligne"
+    }
   }
 }

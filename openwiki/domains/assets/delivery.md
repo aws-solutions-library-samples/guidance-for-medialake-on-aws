@@ -88,7 +88,17 @@ asset page, pipelines and assistants. Downloads use the same ranking but have th
   sign; the caller reads the parts that have arrived with S3 GetPart. Source Media Info is such a
   caller.
 - `POST /assets/resolve` resolves several asset references in one call and always answers
-  `207`, with one result per reference.
+  `207`, with one result per reference. The `refs` body form takes up to 100 references (asset
+  or asset segment) and is the batch read a surface uses to show items it holds by reference.
+  Each result carries `result`: `found`, `not_found` or `no_access`. A `found` result with
+  `include: ["display"]` carries `asset` with `id`, `kind` (`asset` or `asset_segment`), `title`,
+  `type` (the media type), `status`, `trashed`, `thumbnailPath`, `proxyPath` and
+  `durationSeconds`. `trashed` is true for a trashed asset, which is still found so the surface
+  can say so. A purging asset is `not_found`. A caller without `assets:read` gets `no_access`
+  for every reference, whether or not the asset exists. An entity reference has no `result`; its
+  `decision` is `unsupported`, because entities are read through
+  [`POST /entities/batch-get`](../entities/browse.md#batch-read-by-id). Collections hydrate in
+  chunks of 100.
 - `POST /assets/{assetId}/resolve/frame` resolves one frame of a frame-sequence or sprite
   representation, by frame number or timecode, without listing storage.
 

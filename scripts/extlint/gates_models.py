@@ -253,41 +253,92 @@ def import_entry_problems(entry: Any, snapshots: Path) -> list[str]:
     selects, with the snapshot's sizes and hashes, and every rule must pass. A gated
     repository is vetted as if the deployment holds the import token: whether it does is a
     per-deployment fact the preflight checks, not a property of the catalog.
+
+    An entry's ``companions`` are vetted the same way, each against its own snapshot and the
+    companion rules for its mount; their weights count towards the base's fit.
     """
     hv = hub_vetting()
-    snap_path = snapshots / f"{entry.repo}@{entry.revision}.json"
+    companions = list(getattr(entry, "companions", None) or [])
+    extra = sum(
+        f.size for c in companions for f in c.files if f.file.endswith(hv.WEIGHT_SUFFIXES)
+    )
+    problems = _repo_problems(
+        hv,
+        snapshots,
+        repo=entry.repo,
+        revision=entry.revision,
+        license_id=entry.license,
+        license_override=entry.license_override,
+        scan_review=entry.scan_review,
+        files=entry.files,
+        vet=lambda **kw: hv.vet_hub_model(
+            profile=entry.profile,
+            extra_weight_bytes=extra,
+            only_files=[f.file for f in entry.files],
+            **kw,
+        ),
+    )
+    for c in companions:
+        problems += [
+            f"companion {c.repo}: {p}"
+            for p in _repo_problems(
+                hv,
+                snapshots,
+                repo=c.repo,
+                revision=c.revision,
+                license_id=c.license,
+                license_override=c.license_override,
+                scan_review=c.scan_review,
+                files=c.files,
+                vet=lambda c=c, **kw: hv.vet_companion(mount=c.mount, **kw),
+            )
+        ]
+    return problems
+
+
+def _repo_problems(
+    hv: Any,
+    snapshots: Path,
+    *,
+    repo: str,
+    revision: str,
+    license_id: str,
+    license_override: Any,
+    scan_review: Any,
+    files: Any,
+    vet: Any,
+) -> list[str]:
+    """One repository of an entry against its snapshot (see :func:`import_entry_problems`)."""
+    snap_path = snapshots / f"{repo}@{revision}.json"
     if not snap_path.is_file():
-        return [f"no snapshot hub-snapshots/{entry.repo}@{entry.revision}.json"]
+        return [f"no snapshot hub-snapshots/{repo}@{revision}.json"]
     snap = json.loads(snap_path.read_text(encoding="utf-8"))
     recorded = snap.get("files") or {}
     contents = {k: v["content"].encode() for k, v in recorded.items() if "content" in v}
     override = None
-    if entry.license_override is not None:
-        o = entry.license_override
+    if license_override is not None:
+        o = license_override
         override = hv.LicenseOverride(
-            o.license_name, entry.license, o.decision, o.reviewer, o.mr
+            o.license_name, license_id, o.decision, o.reviewer, o.mr
         )
-    scan_review = None
-    if entry.scan_review is not None:
-        r = entry.scan_review
-        scan_review = hv.ScanReview(r.decision, r.reviewer, r.mr)
-    vetting = hv.vet_hub_model(
-        repo=entry.repo,
-        revision=entry.revision,
-        profile=entry.profile,
+    review = None
+    if scan_review is not None:
+        r = scan_review
+        review = hv.ScanReview(r.decision, r.reviewer, r.mr)
+    vetting = vet(
+        repo=repo,
+        revision=revision,
         api=snap["api"],
         contents=contents,
         has_import_token=True,
         license_override=override,
-        scan_review=scan_review,
+        scan_review=review,
     )
     problems = [f"{r.rule} {r.code}: {r.message}" for r in vetting.refusals]
-    if vetting.license and vetting.license != entry.license:
-        problems.append(
-            f"license {entry.license} but the Hub card maps to {vetting.license}"
-        )
+    if vetting.license and vetting.license != license_id:
+        problems.append(f"license {license_id} but the Hub card maps to {vetting.license}")
     selected = {f.path: f for f in vetting.selected}
-    listed = {f.file: f for f in entry.files}
+    listed = {f.file: f for f in files}
     for name in sorted(selected.keys() - listed.keys()):
         problems.append(f"the profile selects {name}, which the entry does not list")
     for name in sorted(listed.keys() - selected.keys()):

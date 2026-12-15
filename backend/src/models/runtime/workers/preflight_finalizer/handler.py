@@ -175,16 +175,22 @@ class PreflightFinalizer:
                 "PREFLIGHT_MISMATCH",
                 f"{b.repo}#{b.variant} at {b.revision} is no longer in the catalog",
             )
-        want = {f.file: (f.sha256, f.size) for f in entry.files}
-        got = {f["file"]: (f.get("sha256"), f.get("size")) for f in result.get("files") or []}
-        if want != got:
-            differ = sorted(set(want) ^ set(got)) or sorted(
-                k for k in want if want[k] != got.get(k)
-            )
+        _same_files(entry.files, result.get("files") or [], "")
+        # Each companion the entry reviews must be in the result at its pinned commit, with
+        # the pinned files, and nothing else may be: a result cannot add a repository.
+        got_companions = {
+            (c.get("repo"), c.get("revision"), c.get("mount")): c
+            for c in result.get("companions") or []
+        }
+        want_companions = {(c.repo, c.revision, c.mount): c for c in entry.companions}
+        if set(got_companions) != set(want_companions):
             raise _Rejected(
-                ErrorCode.HASH_MISMATCH.value,
-                f"the vetted files differ from the reviewed catalog entry: {differ[:5]}",
+                "PREFLIGHT_MISMATCH",
+                "the vetted companions differ from the reviewed catalog entry: "
+                f"{sorted(map(str, set(got_companions) ^ set(want_companions)))[:3]}",
             )
+        for key, c in want_companions.items():
+            _same_files(c.files, got_companions[key].get("files") or [], f"{c.repo}: ")
 
     def _finish_vet(
         self,
@@ -257,6 +263,17 @@ class PreflightFinalizer:
         return self._finish_vet(preflight, PreflightStatus.FAILED, {}, code, message[:1000])
 
 
+def _same_files(want_files: Any, got_files: Any, label: str) -> None:
+    want = {f.file: (f.sha256, f.size) for f in want_files}
+    got = {f["file"]: (f.get("sha256"), f.get("size")) for f in got_files}
+    if want != got:
+        differ = sorted(set(want) ^ set(got)) or sorted(k for k in want if want[k] != got.get(k))
+        raise _Rejected(
+            ErrorCode.HASH_MISMATCH.value,
+            f"the vetted files differ from the reviewed catalog entry: {label}{differ[:5]}",
+        )
+
+
 _RESULT_KEYS = (
     "repo",
     "revision",
@@ -282,6 +299,17 @@ def _redact(result: Mapping[str, Any]) -> dict[str, Any]:
     out["refusals"] = [
         {k: r[k] for k in _REFUSAL_KEYS if k in r} for r in result.get("refusals") or []
     ]
+    # A companion repository vetted with the model (a ControlNet beside its base).
+    companions = [
+        {
+            **{k: c[k] for k in ("repo", "revision", "mount", "license", "weightBytes") if k in c},
+            "files": [{k: f[k] for k in _FILE_KEYS if k in f} for f in c.get("files") or []],
+        }
+        for c in result.get("companions") or []
+        if isinstance(c, dict)
+    ]
+    if companions:
+        out["companions"] = companions
     # An embedding profile's vector width (tei-async): an integer or nothing.
     dim = result.get("embeddingDim")
     if isinstance(dim, int) and not isinstance(dim, bool) and 0 < dim <= 65_536:
@@ -307,6 +335,10 @@ def _redact(result: Mapping[str, Any]) -> dict[str, Any]:
     seg = result.get("segmentation")
     if isinstance(seg, dict) and seg.get("family") in ("sam2", "sam3"):
         out["segmentation"] = {"family": seg["family"]}
+    # An upscaling profile's family (seedvr-async): seedvr2, nothing else.
+    up = result.get("upscale")
+    if isinstance(up, dict) and up.get("family") == "seedvr2":
+        out["upscale"] = {"family": "seedvr2"}
     return out
 
 

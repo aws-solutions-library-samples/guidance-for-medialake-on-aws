@@ -431,6 +431,9 @@ class InstallationPlanner:
                     published=published,
                     entry_releases=entry_releases,
                     job_id=job_id,
+                    # Only the hydration installer is the deploy, and only the deploy
+                    # may move a platform-scope resource (the SYSTEM-partition views).
+                    platform_deploy=actor.system_installer,
                 )
             )
 

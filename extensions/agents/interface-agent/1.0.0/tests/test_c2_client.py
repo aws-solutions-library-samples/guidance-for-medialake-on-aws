@@ -205,12 +205,12 @@ def test_pause_flush_one_interrupt_BR10_1():
 def test_64kb_and_1mb_limits_BR16():
     stored: list[bytes] = []
     client, transport = _client(
-        offload=lambda body: stored.append(body) or "runs/t-1/run-1/events/7.json"
+        offload=lambda body: stored.append(body) or "agent-runs/t-1/run-1/events/7.json"
     )
     client.fetch_context("token-value")
     big = {"blob": "x" * (INLINE_PAYLOAD_MAX_BYTES + 10)}
     event = client.add_event("ToolInvocationCompleted", big)
-    assert event["payload"] == {} and event["payloadRef"].startswith("runs/t-1/run-1/")
+    assert event["payload"] == {} and event["payloadRef"].startswith("agent-runs/t-1/run-1/")
     assert event["payloadDigest"].startswith("sha256:") and len(stored) == 1
 
     # Many medium payloads split into batches that each stay under 1 MB.
@@ -230,7 +230,7 @@ def test_64kb_and_1mb_limits_BR16():
 
 def test_registered_values_never_leave_the_runtime_T23():
     redactor = RunRedactor()
-    client, transport = _client(redactor=redactor, offload=lambda _body: "runs/t/r/x.json")
+    client, transport = _client(redactor=redactor, offload=lambda _body: "agent-runs/t/r/x.json")
     client.fetch_context("secret-user-token")
     client.add_event("ToolInvocationCompleted", {"echo": "header was secret-user-token"})
     client.flush()

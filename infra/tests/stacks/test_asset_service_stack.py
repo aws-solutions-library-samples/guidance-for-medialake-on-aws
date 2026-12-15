@@ -285,7 +285,8 @@ class TestEventBridgeRules:
     def test_functions_know_the_managed_root_buckets(self, template):
         env = _function_env(template, "Projects connector lifecycle events")
         assert "derived" in str(env["MANAGED_DERIVED_BUCKET"])
-        assert "media-assets" in str(env["MANAGED_MEDIA_ASSETS_BUCKET"])
+        assert "uploads" in str(env["MANAGED_UPLOADS_BUCKET"])
+        assert "MANAGED_MEDIA_ASSETS_BUCKET" not in env
 
     def test_asset_events_index_rule_lists_detail_types(self, template):
         """The index rule names its detail-types instead of matching the whole source,
@@ -486,21 +487,26 @@ class TestIAMPermissions:
             "(GetItem without PutItem) for the indexing worker"
         )
 
-    def test_index_worker_may_allocate_the_search_sequence(self, template):
-        """The asset indexer's one write: UpdateItem on the SEQ row (next_doc_seq).
+    def test_index_worker_may_allocate_and_discard_the_search_sequence(self, template):
+        """The asset indexer's writes: UpdateItem on the SEQ row (next_doc_seq) and DeleteItem
+        of it (discard_doc_seq), on the assets table only, on that role only.
 
-        Without it every asset event failed with AccessDenied in a deployed stack and
-        no asset reached the search index, so none showed in the UI.
+        Without UpdateItem every asset event failed with AccessDenied in a deployed stack;
+        without DeleteItem the late row of an erased asset was re-created on every redelivery.
         """
-        policies = template.find_resources("AWS::IAM::Policy")
-        update_only = [
-            stmt
-            for pres in policies.values()
-            for stmt in pres.get("Properties", {}).get("PolicyDocument", {}).get("Statement", [])
-            if stmt.get("Effect") == "Allow"
-            and stmt.get("Action") in ("dynamodb:UpdateItem", ["dynamodb:UpdateItem"])
-        ]
-        assert update_only, "Expected a statement granting the indexer dynamodb:UpdateItem alone"
+        wanted = ["dynamodb:DeleteItem", "dynamodb:UpdateItem"]
+        holders = []
+        for pres in template.find_resources("AWS::IAM::Policy").values():
+            props = pres.get("Properties", {})
+            for stmt in props.get("PolicyDocument", {}).get("Statement", []):
+                actions = stmt.get("Action")
+                actions = [actions] if isinstance(actions, str) else list(actions or [])
+                if stmt.get("Effect") == "Allow" and sorted(actions) == wanted:
+                    assert stmt.get("Resource") != "*", "scope the grant to the table ARN"
+                    holders.extend(str(r) for r in props.get("Roles", []))
+        assert holders, "Expected a statement granting the indexer UpdateItem and DeleteItem"
+        # One role only (the search-domain role the indexer runs under), never the API.
+        assert len(holders) == 1, holders
 
 
 # ---------------------------------------------------------------------------
@@ -743,6 +749,27 @@ class TestTrashPurgeDerivedFileDeletion:
         assert any("events:PutEvents" in _json.dumps(s.get("Action")) for s in statements)
 
 
+class TestIndexAssetsAnnouncesDocuments:
+    """DocumentIndexed / DocumentDeleted are published by the asset indexer itself."""
+
+    def test_the_indexer_may_put_events_on_the_app_bus(self, template):
+        import json as _json
+
+        (indexer,) = [
+            res
+            for res in template.find_resources("AWS::Lambda::Function").values()
+            if "indexassetsfn" in str(res.get("Properties", {}).get("FunctionName", ""))
+        ]
+        # The worker runs as an imported role, so its grants land on that role's policy.
+        role = _json.dumps(indexer["Properties"]["Role"])
+        statements = []
+        for res in template.find_resources("AWS::IAM::Policy").values():
+            roles = res["Properties"].get("Roles", [])
+            if roles and all(_json.dumps(r) in role or str(r.get("Ref")) in role for r in roles):
+                statements += res["Properties"]["PolicyDocument"]["Statement"]
+        assert any("events:PutEvents" in _json.dumps(s.get("Action")) for s in statements)
+
+
 # ---------------------------------------------------------------------------
 # Transactional outbox (assets redesign Unit A)
 # ---------------------------------------------------------------------------
@@ -893,4 +920,4 @@ def test_the_assets_api_can_presign_intake_and_managed_bytes(template):
         [p for name, p in policies.items() if name.startswith("LambdaFactoryAssetsApiFn")]
     )
     assert "-uploads-" in text
-    assert "-media-assets-" in text
+    assert "-media-assets-" not in text

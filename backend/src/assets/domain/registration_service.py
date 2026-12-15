@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from domain.asset_identifiers import registration_identifiers
 from domain.base_metadata import BASE_NAMESPACE
 from domain.generation_origin import (
     generated_by_from_object_tags,
@@ -30,6 +31,7 @@ from domain.roles import (
     location_id_for,
 )
 from domain.source_location import source_ref_of
+from domain.upload_origin import original_name_from_object_tags
 from domain.versions import (
     first_version,
     record_history_version,
@@ -176,6 +178,7 @@ def register_new_asset(
     user_id: str,
     claim_content: bool = True,
     connector_type: str | None = None,
+    source_facts: dict | None = None,
 ) -> dict:
     asset_id = new_sortable_id()
     rep_id = f"rep-{new_id()[:8]}"
@@ -222,7 +225,13 @@ def register_new_asset(
     # sends no title, so the record falls back to the object's filename; the event
     # used to re-derive from ``req.title`` alone and carried "" — every consumer
     # (the graph's Asset vertex name) then rendered connector assets as "Untitled".
-    title = req.title or req.storage_location.uri.rsplit("/", 1)[-1]
+    # A browser upload's key is a sanitized copy of its name; the uploader's own
+    # name rides as the ``medialake-original-name`` tag and wins over the key.
+    title = (
+        req.title
+        or original_name_from_object_tags(req.object_tags)
+        or req.storage_location.uri.rsplit("/", 1)[-1]
+    )
 
     # Minted from the first part of an in-progress multipart upload: the object does
     # not exist yet, so the Location is ``receiving`` (unfetchable — resolve skips it)
@@ -236,7 +245,6 @@ def register_new_asset(
         "title": title,
         "status": "active",
         "connector_id": req.connector_id,
-        "collections": req.collections,
         "projects": req.projects,
         # Producer-stamped S3 object tags (key->value) are the asset's source_tags;
         # editorial label tags (list[str]) are descriptive.base metadata.
@@ -263,6 +271,10 @@ def register_new_asset(
         # purge or a live-source node can tell which kind of connector owns it.
         if connector_type:
             core["connector_type"] = connector_type
+    if source_facts:
+        # Where the bytes were copied from (``domain.source_facts``): the one connector
+        # that may later report facts about this asset.
+        core["source_facts"] = dict(source_facts)
     if req.tags:
         # The first descriptive.base value, as a flat mirror value: its first edit
         # materializes it as version 1 (metadata_service._materialize_flat_namespace).
@@ -371,6 +383,9 @@ def register_new_asset(
         uri=req.storage_location.uri,
         claim_content=claim_content,
         version_row=version,
+        # How an EDL, a camera report or an NLE names the original: its
+        # basename and its clip name, committed with the asset.
+        identifiers=registration_identifiers(req.storage_location.uri),
     )
     if declared:
         consume_declaration(repo, tenant_id=tenant_id, req=req)

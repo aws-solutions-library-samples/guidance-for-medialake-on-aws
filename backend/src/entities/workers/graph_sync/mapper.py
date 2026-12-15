@@ -32,8 +32,6 @@ GRAPH_SYNC_EVENT_TYPES: list[str] = [
     "AssetRelationshipDeleted",
     "AssetRelationshipAdded",
     "AssetRelationshipRemoved",
-    "CollectionMemberAdded",
-    "CollectionMemberRemoved",
     "ComponentCreated",
     "ComponentDeleted",
 ]
@@ -59,8 +57,6 @@ EVENT_TYPE_TO_HANDLER: dict[str, str] = {
     # asset -> ENTITY from the entities service.
     "AssetRelationshipAdded": "_handle_asset_to_asset_relationship_added",
     "AssetRelationshipRemoved": "_handle_asset_to_asset_relationship_removed",
-    "CollectionMemberAdded": "_handle_collection_member_added",
-    "CollectionMemberRemoved": "_handle_collection_member_removed",
     "ComponentCreated": "_handle_component_created",
     "ComponentDeleted": "_handle_component_deleted",
 }
@@ -70,7 +66,6 @@ VALID_EVENT_SOURCES: frozenset[str] = frozenset(
     {
         "media-lake.entities",
         "media-lake.assets",
-        "media-lake.collections",
     }
 )
 

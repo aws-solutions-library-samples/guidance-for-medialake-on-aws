@@ -544,7 +544,7 @@ def test_a_rotation_is_refused_while_one_or_its_grace_is_running(hooked, clock):
     key = hooked.key()
 
     assert hooks.rotate(reconcile_minutes=5) == {"skipped": "WEBHOOK_ROTATION_IN_PROGRESS"}
-    # Phase 2 done, but the grace still runs: still refused.
+    # Second step done, but the grace still runs: still refused.
     clock.now = NOW + timedelta(seconds=120)
     _check(hooked)
     assert hooked.row().rotation is None

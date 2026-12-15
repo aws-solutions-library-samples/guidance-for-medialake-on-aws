@@ -64,8 +64,8 @@ MODEL_DETAIL_TYPES = (
 STATUS_SOURCE = "media-lake.modelctl"
 IO_PREFIX = "models-io/"
 #: Where location code lives in the satellite's shared artifact bucket (and in home's
-#: ``layer-artifacts`` bucket it is copied from), beside the connector and layer artifacts.
-CODE_PREFIX = "modelctl/location-code/"
+#: ``artifacts`` bucket it is copied from), under ``layers/`` beside the layer packages.
+CODE_PREFIX = "layers/modelctl/location-code/"
 TTL_TAG = {"Key": "medialake:ttl", "Value": "7d"}
 GATEWAY_RESERVED_CONCURRENCY = 20
 AGENT_RESERVED_CONCURRENCY = 5
@@ -90,11 +90,11 @@ _EVENT_BUS_ARN = re.compile(r"^arn:aws:events:[a-z0-9-]+:\d{12}:event-bus/[\w.-]
 def satellite_artifact_bucket(prefix: str, environment: str, account: str, region: str) -> str:
     """The satellite's shared artifact bucket (``satellite_manager.provision``), per account+region.
 
-    Every satellite already has it; the satellite manager fills it from home's ``layer-artifacts``
+    Every satellite already has it; the satellite manager fills it from home's ``artifacts``
     bucket for layers and connectors, and the model foundation uses it the same way rather than
     creating a bucket of its own.
     """
-    return f"{prefix}-{environment}-connector-artifacts-{account}-{region}"
+    return f"{prefix}-{environment}-artifacts-{account}-{region}"
 
 
 @dataclass(frozen=True)

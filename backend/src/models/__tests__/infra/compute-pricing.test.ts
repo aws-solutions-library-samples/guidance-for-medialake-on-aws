@@ -3,7 +3,9 @@
  * AWS Price List — the gap that left every such job PRICING_UNAVAILABLE.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DescribeEndpointCommand, SageMakerClient } from '@aws-sdk/client-sagemaker';
+import { mockClient } from 'aws-sdk-client-mock';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@aws-sdk/credential-provider-node', () => ({
     defaultProvider: () => async () => ({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' }),
@@ -19,7 +21,8 @@ import {
     pickPrice,
 } from '../../infra/compute-pricing.js';
 import { parseBilledReport } from '../../infra/internal-lambda.js';
-import { fixtureView } from './runtime-fixture.js';
+import { resetServingInstanceCache } from '../../infra/serving-instance.js';
+import { fixtureView, singleTypeFixtureView } from './runtime-fixture.js';
 
 /** A Price List product in the shape GetProducts returns (each a JSON string). */
 function product(usagetype: string, usd: string, unit: string, extra: Record<string, unknown> = {}) {
@@ -116,7 +119,7 @@ describe('fetchInternalModelRates', () => {
 
 describe('pricing from the Deployment', () => {
     it('takes instanceType AND region from the Deployment target descriptor', () => {
-        const target = fixtureView().deployments[0]!.targetDescriptor!;
+        const target = singleTypeFixtureView().deployments[0]!.targetDescriptor!;
         expect(billingFromTarget(target)).toEqual({
             runtime: 'sagemaker-async',
             instanceType: 'ml.g5.xlarge',
@@ -133,7 +136,7 @@ describe('pricing from the Deployment', () => {
                     ? [product('EU-Host:ml.g5.xlarge', '1.58', 'Hrs')]
                     : [product('USE1-Host:ml.g5.xlarge', '1.408', 'Hrs')],
         });
-        const target = fixtureView().deployments[0]!.targetDescriptor!;
+        const target = singleTypeFixtureView().deployments[0]!.targetDescriptor!;
         const rates = await fetchInternalModelRates('us-east-1', [
             { modelId: 'moss', billing: billingFromTarget(target) },
             { modelId: 'other', billing: { runtime: 'sagemaker-async', instanceType: 'ml.g5.xlarge' } },
@@ -172,5 +175,70 @@ describe('parseBilledReport', () => {
     it('reports nothing measured when there is no REPORT line', () => {
         expect(parseBilledReport(tail('truncated output only'))).toEqual({});
         expect(parseBilledReport(undefined)).toEqual({});
+    });
+});
+
+describe('pricing a pooled SageMaker model', () => {
+    const sagemaker = mockClient(SageMakerClient);
+    beforeEach(() => {
+        sagemaker.reset();
+        resetServingInstanceCache();
+    });
+
+    const pooled = {
+        runtime: 'sagemaker-async' as const,
+        instanceType: 'ml.p5.4xlarge',
+        instanceTypes: ['ml.p5.4xlarge', 'ml.p4de.24xlarge'],
+        endpointName: 'ep',
+        region: 'us-east-1',
+    };
+    const stub = () =>
+        stubPriceList({
+            AmazonSageMaker: (f) => [
+                product(
+                    `USE1-Host:${f.instanceName}`,
+                    f.instanceName === 'ml.p5.4xlarge' ? '7.2' : '36',
+                    'Hrs',
+                ),
+            ],
+        });
+
+    it('lists every pool type and leaves the base to the cheapest when scaled to zero', async () => {
+        stub();
+        sagemaker.on(DescribeEndpointCommand).resolves({
+            ProductionVariants: [{ InstancePools: [{ InstanceType: 'ml.p5.4xlarge', CurrentInstanceCount: 0 }] }],
+        });
+        const rates = await fetchInternalModelRates('us-east-1', [{ modelId: 'm', billing: pooled }]);
+        expect(rates.m.rates).toEqual({});
+        expect(rates.m.tiers?.['ml.p5.4xlarge']?.perComputeSecond).toBeCloseTo(7.2 / 3600, 12);
+        expect(rates.m.tiers?.['ml.p4de.24xlarge']?.perComputeSecond).toBeCloseTo(36 / 3600, 12);
+    });
+
+    it('uses the type that is serving when the endpoint is running', async () => {
+        stub();
+        sagemaker.on(DescribeEndpointCommand).resolves({
+            ProductionVariants: [{ InstancePools: [{ InstanceType: 'ml.p4de.24xlarge', CurrentInstanceCount: 1 }] }],
+        });
+        const rates = await fetchInternalModelRates('us-east-1', [{ modelId: 'm', billing: pooled }]);
+        expect(rates.m.rates.perComputeSecond).toBeCloseTo(36 / 3600, 12);
+        expect(Object.keys(rates.m.tiers ?? {})).toHaveLength(2);
+    });
+
+    it('shows the pool when the endpoint cannot be described', async () => {
+        stub();
+        sagemaker.on(DescribeEndpointCommand).rejects(new Error('ValidationException'));
+        const rates = await fetchInternalModelRates('us-east-1', [{ modelId: 'm', billing: pooled }]);
+        expect(rates.m.rates).toEqual({});
+        expect(Object.keys(rates.m.tiers ?? {})).toHaveLength(2);
+    });
+
+    it('carries the pool and endpoint from the target descriptor', () => {
+        const target = fixtureView().deployments[0]!.targetDescriptor!;
+        const billing = billingFromTarget({
+            ...target,
+            endpointName: 'ep',
+            billing: { ...target.billing, instanceTypes: 'ml.g5.xlarge,ml.g6e.xlarge' },
+        });
+        expect(billing).toMatchObject({ instanceTypes: ['ml.g5.xlarge', 'ml.g6e.xlarge'], endpointName: 'ep' });
     });
 });

@@ -1,6 +1,6 @@
 """live-hour-interviews-incremental 1.1.0: hour speakers and stored voiceprints (shadow).
 
-Rollout phase 2. The body contract: the
+The body contract: the
 speaker steps run between ``prepare`` and the frames, every step that reads the tail reads
 the speaker step's relabelled tail, the voiceprint steps run only on the plan step's
 ``voice`` route, cross-hour matching only on the assign step's ``match`` route, and the

@@ -1,7 +1,7 @@
 /**
  * assetSearchReady — the asset rail's request must not run before its inputs exist.
  *
- * Found live (test deployment, `/search?q=phase2`): the results query ran once unscoped while
+ * Found live (test deployment, `/search?q=harbour`): the results query ran once unscoped while
  * capabilities were loading, then again scoped to the asset rail's kinds once they arrived
  * (then a `content.documentKind` pin; now the request's `types`). The
  * first `POST /search` — the most expensive read in the product — was abandoned
@@ -31,7 +31,7 @@ describe('assetSearchReady', () => {
       assetSearchReady({
         capabilitiesSettled: false,
         resolved: scopeFor(undefined),
-        query: 'phase2',
+        query: 'harbour',
         entityCatalogSettled: true,
       })
     ).toBe(false);
@@ -42,7 +42,7 @@ describe('assetSearchReady', () => {
       assetSearchReady({
         capabilitiesSettled: true,
         resolved: scopeFor(withEntities),
-        query: 'phase2',
+        query: 'harbour',
         entityCatalogSettled: false,
       })
     ).toBe(true);
@@ -53,7 +53,7 @@ describe('assetSearchReady', () => {
       assetSearchReady({
         capabilitiesSettled: true,
         resolved: scopeFor(undefined),
-        query: 'phase2',
+        query: 'harbour',
         entityCatalogSettled: false,
       })
     ).toBe(true);

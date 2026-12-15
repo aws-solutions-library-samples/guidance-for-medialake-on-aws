@@ -242,7 +242,7 @@ The system vector indexes and routes come from the declarations in
 | The web application | The Indexes administration pages. |
 | [Audit](../audit/overview.md) | Recording the service's events, and waiting for the `indexes` erasure acknowledgement. |
 | [Tenants](../tenants/overview.md) | Activating a tenant from `ContentIndexReconciled`. |
-| [Search](../search/overview.md) | Reading the tenants' content indexes and deriving field bindings from `ContentIndexReconciled`. |
+| [Search](../search/overview.md) | Reading the tenants' content indexes and deriving field bindings from `ContentIndexReconciled`, rebuilding every saved match of a tenant in its percolator index after an active `assets` or `entities` run, and evaluating the `DocumentIndexed` events that a mapping backfill publishes. |
 
 ## Security and tenancy
 

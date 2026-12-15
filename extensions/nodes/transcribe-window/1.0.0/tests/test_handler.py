@@ -354,7 +354,7 @@ class TestEveryWindowIsQueuedBeforeAnyIsAwaited:
         )
 
     def test_a_budget_refusal_on_a_later_window_prevents_no_earlier_submit(self) -> None:
-        """Phase 1 refuses before phase 2, so a bad window is caught before any waiting.
+        """The first pass refuses before the second, so a bad window is caught before any waiting.
 
         The earlier windows' jobs ARE already queued and will run to completion unused —
         which is the honest cost of validating during submission, and cheaper than waiting

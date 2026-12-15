@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import {
+  type UseMutationOptions,
   useInfiniteQuery,
   useMutation,
   useQueries,
@@ -21,6 +22,8 @@ import {
   type ApiItemsResponse,
 } from '@/shared/api';
 import {
+  DEFAULT_RECONCILE_DELAY_MS,
+  insertEntityIntoLists,
   patchEntityInLists,
   restoreLists,
   scheduleListReconcile,
@@ -61,6 +64,7 @@ import type {
 import type { AvailableBucket } from '../types';
 import type { AggregateConnectorMetrics, ConnectorMetrics, MetricWindow } from '../types';
 import { applyMergePatch, catalogEntryFor } from '../model/settings';
+import { newIdempotencyKey } from '../model/provisioning';
 
 // Watched sources (connectors that declare `sources`).
 export * from './sources';
@@ -215,6 +219,18 @@ export interface DeleteConnectorInput {
   connectorId: string;
   /** Asset disposition — assets are always retained; mode controls linkage/visibility. */
   mode: ConnectorDeletionMode;
+  /** Delete although the worker's clean-up failed. Needs `connectors:manage`. */
+  force?: boolean;
+}
+
+/** What a forced delete answers: what was removed and what may remain outside the platform. */
+export interface ForcedDeleteResult {
+  forced: boolean;
+  rowsRemoved: number;
+  /** True when the rest of the connector's records are removed in the background. */
+  rowsPending: boolean;
+  /** What the connector's type may have left in the connected system. */
+  mayRemain: { kind: string; message: string }[];
 }
 
 /**
@@ -230,22 +246,31 @@ export function useDeleteConnector() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ connectorId, mode }: DeleteConnectorInput) => {
-      logger.debug('[useDeleteConnector] Deleting', { connectorId, mode });
-      const response = await api.delete<ApiResponse<{ connectorId: string }>>(
+    mutationFn: async ({ connectorId, mode, force }: DeleteConnectorInput) => {
+      logger.debug('[useDeleteConnector] Deleting', { connectorId, mode, force });
+      const response = await api.delete<ApiResponse<Partial<ForcedDeleteResult>>>(
         `connectors/${connectorId}`,
-        { confirm: true, mode }
+        { confirm: true, mode, ...(force ? { force: true } : {}) }
       );
       return response.data;
     },
-    onSuccess: (_data, { connectorId }) => {
+    onSuccess: (_data, { connectorId, force }) => {
       queryClient.invalidateQueries({ queryKey: connectorKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
+      // A forced delete shows what may remain before the page is left: the connector's own
+      // read is refreshed when the dialog closes (`useRefreshConnector`).
+      if (!force) queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
     },
     onError: (error) => {
       logger.error('[useDeleteConnector] Failed', { error });
     },
   });
+}
+
+/** Read a connector again: for after a forced delete's result has been read. */
+export function useRefreshConnector() {
+  const queryClient = useQueryClient();
+  return (connectorId: string) =>
+    queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
 }
 
 /**
@@ -260,7 +285,140 @@ export function useDeleteConnector() {
  * the earlier "direct useMutation to avoid React Compiler closure issues"
  * workaround is no longer needed.)
  */
-export const useCreateConnector = hooks.useCreate;
+/** How far back a connector may have been created and still be this wizard's create. */
+const CREATED_WINDOW_MS = 10 * 60 * 1000;
+
+/** A failure after which the create may still have gone through on the server. */
+function isUncertainCreate(error: ApiError): boolean {
+  return error.status === 0 || error.status === 408 || error.status >= 500;
+}
+
+/**
+ * The connector a create that went unanswered may have made: the one with this name and
+ * type, created since the request was sent. `undefined` when there is none or the read
+ * itself fails.
+ */
+async function findCreatedConnector(
+  input: Pick<CreateConnectorInput, 'name' | 'connectorType'>,
+  sentAt: number
+): Promise<Connector | undefined> {
+  try {
+    const response = await api.get<ApiResponse<{ items: Connector[] } | Connector[]>>(
+      'connectors',
+      { suppressGlobalError: true }
+    );
+    const data = response.data;
+    const items = Array.isArray(data) ? data : (data?.items ?? []);
+    return items.find(
+      (connector) =>
+        connector.name === input.name &&
+        connector.connectorType === input.connectorType &&
+        new Date(connector.createdAt).getTime() >= sentAt - CREATED_WINDOW_MS
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Create a connector. The API answers **202** at once with the connector in
+ * `provisioning`; a worker builds it (see `model/provisioning`).
+ *
+ * The request always carries an `Idempotency-Key` (the wizard's, or a fresh one), so a
+ * send of the same create is answered with the first answer instead of making a second
+ * connector. A create is never re-sent on its own. After a timeout, a network failure or
+ * a 5xx the hook reads the list instead: if the connector exists, that is the answer.
+ *
+ * Like the factory's `useCreate`, it inserts the returned connector into the list caches
+ * at once and reconciles with the server after the projection SLA.
+ */
+export function useCreateConnector(
+  options?: UseMutationOptions<Connector, ApiError, CreateConnectorInput>
+) {
+  const queryClient = useQueryClient();
+  const { onSuccess: consumerOnSuccess, ...rest } = options ?? {};
+
+  return useMutation<Connector, ApiError, CreateConnectorInput>({
+    ...rest,
+    mutationFn: async ({ idempotencyKey, ...body }) => {
+      const sentAt = Date.now();
+      try {
+        const response = await api.post<ApiResponse<Connector>>('connectors', body, {
+          headers: { 'Idempotency-Key': idempotencyKey ?? newIdempotencyKey() },
+        });
+        return response.data;
+      } catch (error) {
+        const apiError = ApiError.fromUnknown(error);
+        if (isUncertainCreate(apiError)) {
+          const existing = await findCreatedConnector(body, sentAt);
+          if (existing) return existing;
+        }
+        throw apiError;
+      }
+    },
+    onSuccess: async (...args) => {
+      const [created] = args;
+      queryClient.setQueryData(connectorKeys.detail(created.connectorId), created);
+      await queryClient.cancelQueries({ queryKey: connectorKeys.lists() });
+      insertEntityIntoLists<Connector, ConnectorFilters>(
+        queryClient,
+        connectorKeys.lists(),
+        created,
+        { keyField: 'connectorId' }
+      );
+      scheduleListReconcile(queryClient, connectorKeys.lists(), DEFAULT_RECONCILE_DELAY_MS);
+      logger.info('[Connector] Created', { id: created.connectorId });
+      consumerOnSuccess?.(...args);
+    },
+    onError: (error, variables, onMutateResult, context) => {
+      logger.error('[Connector] Create failed', {
+        code: error.code,
+        message: error.message,
+        correlationId: error.correlationId,
+      });
+      options?.onError?.(error, variables, onMutateResult, context);
+    },
+  });
+}
+
+/**
+ * Retry a connector whose creation failed (`POST /connectors/{id}/provision`, 202). The
+ * connector goes back to `provisioning`: the answer replaces the cached detail.
+ */
+export function useProvisionConnector() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Connector, ApiError, string>({
+    mutationFn: async (connectorId) => {
+      try {
+        const response = await api.post<ApiResponse<Connector>>(
+          `connectors/${connectorId}/provision`
+        );
+        return response.data;
+      } catch (error) {
+        throw ApiError.fromUnknown(error);
+      }
+    },
+    onSuccess: (connector, connectorId) => {
+      if (connector?.connectorId) {
+        queryClient.setQueryData(connectorKeys.detail(connectorId), connector);
+        patchEntityInLists<Connector>(
+          queryClient,
+          connectorKeys.lists(),
+          connectorId,
+          (cached) => ({ ...cached, ...connector }),
+          'connectorId'
+        );
+      } else {
+        void queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
+      }
+      void queryClient.invalidateQueries({ queryKey: connectorKeys.lists() });
+    },
+    onError: (error) => {
+      logger.error('[useProvisionConnector] Failed', { error });
+    },
+  });
+}
 
 /** Every connector type this deployment can create — the wizard's provider tiles. */
 export function useConnectorCatalog() {
@@ -681,6 +839,12 @@ export function useCancelSync() {
 
 // Connector Health
 
+export interface ConnectorQueueDepth {
+  queueName: string;
+  kind: 'hooks_dlq' | 'function_dlq';
+  depth: number | null;
+}
+
 interface ConnectorHealth {
   connectorId: string;
   band: HealthBand;
@@ -689,6 +853,12 @@ interface ConnectorHealth {
   connectorStatus: string;
   metrics: Record<string, number>;
   issues: Array<{ type: string; message: string; band?: string }>;
+  /**
+   * Each dead-letter queue the connector has beyond the platform's own (its hooks queue's and
+   * each worker function's). `depth` is `null` when the queue could not be read. Absent from
+   * an older answer.
+   */
+  queues?: ConnectorQueueDepth[];
   /** Asset Service circuit-breaker state. */
   breaker?: BreakerState;
   lastHealthCheck?: string;

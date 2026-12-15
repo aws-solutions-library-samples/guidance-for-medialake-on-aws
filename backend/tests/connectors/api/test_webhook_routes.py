@@ -126,18 +126,16 @@ class TestCreate:
         assert _error(response)["code"] == "WEBHOOKS_UNAVAILABLE"
         tams.repository.create_connector.assert_not_called()
 
-    def test_a_webhook_connector_is_created_polling_and_its_activation_requested(
+    def test_a_webhook_connector_is_created_provisioning_and_activated_by_the_worker(
         self, tams
     ) -> None:
         _send(tams, self.BODY)
         response = tams.module.create_connector()
-        assert response.status_code == 201, response.body
-        tams.provision.assert_called_once()
-        (item,) = tams.flow.request_activation.call_args.args
-        assert item["connector_id"] == "connector-1"
-        assert tams.flow.request_activation.call_args.kwargs["now"] == NOW
-        (detailed,) = tams.handler._to_detail.call_args.args
-        assert detailed["webhook"]["state"] == "activating"
+        assert response.status_code == 202, response.body
+        tams.dispatch.assert_called_once()
+        # The store webhook is requested once the worker has provisioned the connector
+        # (``provisioning_flow.request_webhook_activation``), not on the request.
+        tams.flow.request_activation.assert_not_called()
 
     def test_the_webhook_check_runs_on_the_write_integration(self, tams) -> None:
         _send(tams, self.BODY)
@@ -159,7 +157,7 @@ class TestCreate:
 
     def test_a_poll_connector_requests_no_activation(self, tams) -> None:
         _send(tams, {**self.BODY, "config": {**CONFIG, "ingestMode": "poll"}})
-        assert tams.module.create_connector().status_code == 201
+        assert tams.module.create_connector().status_code == 202
         tams.flow.request_activation.assert_not_called()
 
 
@@ -463,7 +461,9 @@ class TestActivateAndRotate:
         response = tams.webhook.activate_webhook("connector-1")
         assert response.status_code == 202, response.body
         tams.flow.request_activation.assert_called_once()
-        assert tams.webhook._failed_integration_check.call_args.kwargs == {"purposes": {"webhook"}}
+        assert tams.webhook._failed_integration_check.call_args.kwargs == {
+            "purposes": {"webhook", "webhook_signing"}
+        }
 
     def test_a_timed_out_activation_is_retried(self, webhook_routes) -> None:
         tams = webhook_routes
@@ -495,6 +495,21 @@ class TestActivateAndRotate:
         assert args[1] == "webhook_rotate"
         assert args[2]["requestId"]
         assert kwargs == {"asynchronous": True}
+
+    def test_a_type_whose_keys_are_on_its_integration_has_no_key_to_rotate(
+        self, webhook_routes
+    ) -> None:
+        from connectors.domain.declaration import declaration_of
+        from tests._support.connector_templates import template
+
+        tams = webhook_routes
+        declared = declaration_of(template("box", "1.0.0"), strict=True)
+        tams.webhook.declaration_for = lambda item: declared
+        tams.repository.get_connector.return_value = _item("active")
+        response = tams.webhook.rotate_webhook_key("connector-1")
+        assert response.status_code == 409
+        assert _error(response)["code"] == "WEBHOOK_KEY_ON_INTEGRATION"
+        tams.invoke.assert_not_called()
 
     @pytest.mark.parametrize(
         ("state", "minutes", "code"),

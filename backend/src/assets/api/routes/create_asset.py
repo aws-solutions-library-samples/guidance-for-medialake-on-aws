@@ -72,6 +72,9 @@ from domain.registration_service import (
 from domain.relationship_service import new_relationship
 from domain.representation_request import location_fields
 from domain.representation_service import register_representation
+from domain.source_facts import CORE_KEY as SOURCE_FACTS_KEY
+from domain.source_facts import REVISION_KEY as SOURCE_FACTS_REV_KEY
+from domain.source_facts import merge_registered, registered_source_facts
 from domain.source_location import (
     SOURCE_ADOPT,
     SOURCE_TAKEN,
@@ -98,11 +101,13 @@ from domain.versions import (
     version_matching_hash,
 )
 from handler import app, tracer
+from infra import connector_roots
 from infra.repositories import (
     AssetRepository,
     DerivedClaimHeld,
     HashclaimConflict,
     LocptrConflict,
+    SourceFactsRaced,
     SourceLocationAttachRefused,
     UploadAlreadyFinalized,
 )
@@ -118,7 +123,7 @@ from shared_utilities import (
     parse_request_body,
 )
 from shared_utilities.events import publish_event
-from shared_utilities.exceptions import ForbiddenError, MediaLakeError
+from shared_utilities.exceptions import DependencyUnavailableError, ForbiddenError, MediaLakeError
 from shared_utilities.time_utils import utc_iso
 
 logger = Logger(child=True)
@@ -216,6 +221,79 @@ def _attributed_user(ctx, req: RegisterAssetRequest) -> str:
     return ctx.user_id
 
 
+def _registered_source_facts(ctx, req: RegisterAssetRequest) -> dict | None:
+    """The source identity the copy tags carry, for a connector Worker's registration.
+
+    Only a connector Worker's tags count: a person or API key supplying the tags could
+    otherwise hand an asset to a connector, which would then be allowed to report on it.
+    And only for a key under the path the named connector copies into on the registering
+    connector (``GET /connectors/{id}/copy-targets``): anyone able to tag an object in
+    the bucket could otherwise name a copier. When that cannot be read the registration
+    answers 503, so the Worker retries rather than recording the asset without its
+    source for good.
+    """
+    registering = caller_connector_id(ctx)
+    if registering is None:
+        return None
+    registered = registered_source_facts(req.object_tags)
+    if registered is None:
+        return None
+    try:
+        copiers = connector_roots.get_copiers(ctx.tenant_id, registering)
+    except connector_roots.ConnectorsUnavailable as exc:
+        logger.warning(
+            "Copy targets unreadable; registration refused for a retry",
+            extra={"connector_id": registering, "error": str(exc)},
+        )
+        raise DependencyUnavailableError("connectors") from exc
+    prefix = copiers.get(registered["connector_id"])
+    key = req.storage_location.key or ""
+    if not prefix or not key.startswith(prefix):
+        logger.warning(
+            "Copy tags name a connector that does not copy to this key; source not recorded",
+            extra={"connector_id": registering, "named": registered["connector_id"]},
+        )
+        return None
+    return registered
+
+
+def _record_source_version(ctx, req: RegisterAssetRequest, asset_id: str) -> None:
+    """A later copy of the same source file moves the recorded source version.
+
+    Only an asset that already records its source is touched, and only for the same
+    connector and file (``merge_registered``). Advisory: a failure is logged, never
+    fails the registration of the bytes.
+    """
+    try:
+        registered = _registered_source_facts(ctx, req)
+    except DependencyUnavailableError:
+        return  # Advisory here: the next copy of the file moves the version.
+    if not registered:
+        return
+    try:
+        for _ in range(3):
+            core = _repository.find_meta_core(ctx.tenant_id, asset_id)
+            stored = (core or {}).get(SOURCE_FACTS_KEY)
+            if not stored:
+                return
+            merged = merge_registered(stored, registered)
+            if merged == stored:
+                return
+            revision = core.get(SOURCE_FACTS_REV_KEY)
+            try:
+                _repository.put_source_facts(
+                    ctx.tenant_id,
+                    asset_id,
+                    merged,
+                    expected_revision=None if revision is None else int(revision),
+                )
+                return
+            except SourceFactsRaced:
+                continue
+    except Exception:  # noqa: BLE001 - the version is advisory; the bytes are registered
+        logger.warning("Could not record the source version", extra={"asset_id": asset_id})
+
+
 def _mint_and_emit(ctx, req: RegisterAssetRequest, *, claim_content: bool = True) -> dict:
     """Mint a new four-axis asset and emit AssetCreated + RepresentationRegistered.
 
@@ -232,6 +310,7 @@ def _mint_and_emit(ctx, req: RegisterAssetRequest, *, claim_content: bool = True
         user_id=attributed_user,
         claim_content=claim_content,
         connector_type=(caller_connector_type(ctx) if req.storage_location.is_source else None),
+        source_facts=_registered_source_facts(ctx, req),
     )
     # KEY ingest-latency probe: if this line appears, the DynamoDB writes for the new
     # asset committed, so any remaining latency/timeout on a POST /assets is downstream
@@ -1113,6 +1192,7 @@ def _apply_new_version(
         checksum_algorithm=req.checksum.algorithm if req.checksum else None,
         connector_id=location.get("connector_id"),
     )
+    _record_source_version(ctx, req, versioned_asset_id)
     # The new version's row names its own bytes now that the live rows describe them.
     refresh_current_version_content(
         _repository, tenant_id=ctx.tenant_id, asset_id=versioned_asset_id, rep_id=rep_id
@@ -1841,7 +1921,6 @@ def _mint_derived(ctx, req: RegisterAssetRequest, source: dict, derivation: Deri
         "tags": req.tags,
         "connector_id": source.get("connector_id"),
         "connector_type": source.get("connector_type"),
-        "collections": req.collections,
         "projects": req.projects,
         "source_tags": {},
         "compliance_status": "unvalidated",

@@ -318,7 +318,7 @@ class RecordCostFactsRequest(BaseRequest):
 
 
 # =============================================================================
-# phase-1 request models. camelCase on the wire via BaseRequest.
+# Request models. camelCase on the wire via BaseRequest.
 # =============================================================================
 
 

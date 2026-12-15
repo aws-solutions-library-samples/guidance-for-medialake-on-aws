@@ -12,7 +12,7 @@ Object layout::
     playback-event-manifests/
       tenant_id={tenant}/event_date=YYYY-MM-DD/manifest-{ulid}.json
 
-Why a DEDICATED bucket: the pipeline-data bucket carries a bucket-wide 90-day
+Why a DEDICATED bucket: the runtime-data bucket carries a bucket-wide 90-day
 object expiry (executions are ephemeral there). The journal outlives both the
 DynamoDB hot window and the OpenSearch event-stream ISM lifecycle — sharing
 that bucket would silently expire the authoritative archive. This bucket has

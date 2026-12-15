@@ -118,7 +118,7 @@ spec:
     # MOSS emits segment times only.
     word_timestamps: false
     diarization: native
-    # Phase 1 scores English; the model itself supports 50+ languages.
+    # The first release scores English; the model itself supports 50+ languages.
     languages: [en]
     # 30 minutes, not the advertised 90: one 46-minute pass ended generation early;
     # longer assets are windowed at this length.

@@ -3,7 +3,7 @@
 Reads the ``{prefix}-{env}-agents-run-archiver`` queue (fed by the stream
 dispatcher's TTL REMOVE of a terminal run row), and runs the two idempotent
 steps per record: write the tombstone and
-delete ``runs/{tenant}/{run}/``. SQS batch 25, max concurrency 2, partial batch
+delete ``agent-runs/{tenant}/{run}/``. SQS batch 25, max concurrency 2, partial batch
 response: a record that fails is reported by its ``messageId`` so the queue
 redelivers it, then dead-letters.
 """
@@ -78,13 +78,13 @@ class _TombstoneAdapter:
 
 
 class _StoreAdapter:
-    """Adapts ``RunStore`` to the decision's prefix-delete port (``runs/{t}/{r}/``)."""
+    """Adapts ``RunStore`` to the decision's prefix-delete port (``agent-runs/{t}/{r}/``)."""
 
     def delete_prefix(self, tenant_id: str, run_id: str) -> int:
         store = _store()
         s3 = store.s3
         bucket = store._bucket  # noqa: SLF001
-        prefix = f"runs/{tenant_id}/{run_id}/"
+        prefix = f"agent-runs/{tenant_id}/{run_id}/"
         deleted = 0
         continuation: str | None = None
         while True:

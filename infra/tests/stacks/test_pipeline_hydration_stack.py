@@ -359,20 +359,24 @@ class TestEntityViewSeedsAreHydrated:
         }
         assert resources  # a set comparison over two empty sets passes forever
 
-    def test_only_the_two_seeded_types_are_pinned(self, app, env):
+    def test_only_the_seeded_types_are_pinned(self, app, env):
         """``POST /entity-views`` refuses a definition whose ``entityTypeId`` is not
         in the entities type-catalog projection (ENTITYVIEW-002), and the projection's
         SYSTEM rows come from the Schema service's system type seeder — which seeds
-        exactly ``person`` and ``location``. Pinning a view for an importable-only
-        type (organization / topic / story) would fail the deploy on every account
-        that has not imported that type."""
+        exactly ``person``, ``location``, ``narrative-location``, ``character`` and
+        ``production-location``.
+        Pinning a view for an importable-only type (organization / topic / story) would
+        fail the deploy on every account that has not imported that type."""
         # Asserted on the ENTRY IDS, which is what this row is about. Pinning the
         # versions here too made a routine release-bump look like a policy change:
-        # person-entity-view moved to 1.0.1 to correct a binding, and this test was
-        # the only thing that failed. The version pin has its own row below.
+        # a person-entity-view release bump was the only thing that failed this row.
+        # The version pin has its own row below.
         assert {entry_id for entry_id, _version in TemplatesService.HYDRATED_ENTITY_VIEWS} == {
             "person-entity-view",
             "location-entity-view",
+            "narrative-location-entity-view",
+            "character-entity-view",
+            "production-location-entity-view",
         }
 
     def test_the_pinned_versions_are_the_ones_the_catalog_ships(self, app, env):

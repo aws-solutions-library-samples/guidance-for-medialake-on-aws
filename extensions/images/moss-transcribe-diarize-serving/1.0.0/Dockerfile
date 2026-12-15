@@ -1,4 +1,4 @@
-# MOSS-Transcribe-Diarize 0.9B serving container — self-hosted speech models, phase 1.
+# MOSS-Transcribe-Diarize 0.9B serving container — self-hosted speech models.
 #
 # SageMaker Async, x86 GPU (ml.g5.xlarge, A10G 24 GB). Not Graviton and not serverless, and
 # all three are forced rather than chosen (the same chain as demucs-serving):

@@ -18,6 +18,64 @@ export interface ViewCompositionContext {
   entityId: string;
   entityType: string | null;
   version: number | null;
+  /**
+   * The relationship types this tenant's catalog was READ and found to publish, as
+   * normalised slugs — or `undefined` when nothing has been read (a catalog still in
+   * flight or failed, or the view builder, which shows an author everything).
+   *
+   * The reader passes it so a section whose only source is a contract the tenant never
+   * installed is left out of the page instead of drawing an empty list whose link action
+   * the Entity Service would refuse. A platform page binds optional, package-shipped
+   * contracts (the character page's "Appears in scenes" is `omc-narrative-package`'s
+   * `features-character`); this is what makes that safe for every other tenant.
+   */
+  publishedRelationshipTypes?: ReadonlySet<string> | undefined;
+}
+
+/** The components whose rows are a relationship read and nothing else. */
+const RELATIONSHIP_ONLY_COMPONENTS: ReadonlySet<string> = new Set([
+  'relationship-list',
+  'relationship-table',
+  'sequence-strip',
+  'hierarchy-cards',
+]);
+
+/** The components that plot a relationship OR the page's own fields (dual sources). */
+const DUAL_SOURCE_COMPONENTS: ReadonlySet<string> = new Set(['map', 'timeline']);
+
+function slugOf(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+/**
+ * The relationship types a section cannot draw without, or `[]` when it has another
+ * source.
+ *
+ * A map or a timeline that also binds the page's own fields still has something to draw
+ * when its relationship is missing, so it depends on nothing here.
+ */
+export function requiredRelationshipTypesOf(section: ViewSectionDefinition): string[] {
+  const profile = section.relationshipProfile;
+  const hop = slugOf(profile?.relationshipType);
+  if (hop === '') return [];
+  const component = String(section.component);
+  if (DUAL_SOURCE_COMPONENTS.has(component)) {
+    const own = section.bindings?.fields;
+    if (Array.isArray(own) && own.length > 0) return [];
+  } else if (!RELATIONSHIP_ONLY_COMPONENTS.has(component)) {
+    return [];
+  }
+  const via = slugOf(profile?.via?.relationshipType);
+  return via === '' ? [hop] : [hop, via];
+}
+
+/** Whether a section reads only relationship types the tenant publishes. */
+export function isSectionPublished(
+  section: ViewSectionDefinition,
+  published: ReadonlySet<string> | undefined
+): boolean {
+  if (published === undefined) return true;
+  return requiredRelationshipTypesOf(section).every((type) => published.has(type));
 }
 
 /** The three derived facts the composition draws from. */
@@ -41,7 +99,11 @@ export function visibleSectionsOf(
   body: ViewDefinitionBody | null | undefined,
   context: ViewCompositionContext
 ): ViewSectionDefinition[] {
-  const visible = (body?.sections ?? []).filter((section) => section.visible !== false);
+  const { publishedRelationshipTypes, ...logContext } = context;
+  const visible = (body?.sections ?? []).filter(
+    (section) =>
+      section.visible !== false && isSectionPublished(section, publishedRelationshipTypes)
+  );
   const seen = new Set<string>();
   const deduped: ViewSectionDefinition[] = [];
   const collisions: string[] = [];
@@ -55,7 +117,7 @@ export function visibleSectionsOf(
   }
   if (collisions.length > 0) {
     logger.warn('[EntityView] duplicate section ids in the resolved definition', {
-      ...context,
+      ...logContext,
       duplicateIds: collisions,
     });
   }
@@ -75,10 +137,10 @@ export function useViewComposition(
   body: ViewDefinitionBody | null | undefined,
   context: ViewCompositionContext
 ): ViewCompositionShape {
-  const { entityId, entityType, version } = context;
+  const { entityId, entityType, version, publishedRelationshipTypes } = context;
   const sections = useMemo(
-    () => visibleSectionsOf(body, { entityId, entityType, version }),
-    [body, entityId, entityType, version]
+    () => visibleSectionsOf(body, { entityId, entityType, version, publishedRelationshipTypes }),
+    [body, entityId, entityType, version, publishedRelationshipTypes]
   );
   const arrangement = resolveArrangement(body);
   const partition = useMemo(

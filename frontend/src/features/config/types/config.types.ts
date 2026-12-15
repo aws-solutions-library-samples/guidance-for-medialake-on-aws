@@ -83,23 +83,8 @@ export interface UpdateTenantBrandingInput {
   appName?: string | null;
 }
 
-export interface CollectionType {
-  id: string;
-  tenantId: string;
-  name: string;
-  description?: string;
-  color: string;
-  icon: string;
-  isActive: boolean;
-  isSystem: boolean;
-  allowedItemTypes: string[];
-  createdAt?: string | null;
-  updatedAt?: string | null;
-}
-
 export interface SystemSettings {
   buckets?: {
-    mediaAssets?: string;
     thumbnails?: string;
     processing?: string;
   };

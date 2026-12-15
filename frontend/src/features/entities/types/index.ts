@@ -45,11 +45,12 @@ export type RelationshipTypeId = string;
  * - `unknown_recurring_identity` — a recurring face with no name yet. What the
  *   face pipeline mints. Always a draft.
  * - `human_person` — a real person.
- * - `fictional_character` — a character, distinct from whoever portrays them.
- * - `animated_character` — drawn or CG, with no physical portrayer.
+ *
+ * Both are REAL identities. A character is the `character` entity type, linked to
+ * the person who plays it by a `depicts` edge — nothing promotes a role into a
+ * person, so the reason kind is a field never applied to it.
  */
-export type IdentityKind =
-  'unknown_recurring_identity' | 'human_person' | 'fictional_character' | 'animated_character';
+export type IdentityKind = 'unknown_recurring_identity' | 'human_person';
 
 /**
  * `draft` → `active` → `merged` | `archived`.
@@ -71,8 +72,6 @@ export type IdentityVerificationState =
 export const IDENTITY_KINDS: readonly IdentityKind[] = [
   'unknown_recurring_identity',
   'human_person',
-  'fictional_character',
-  'animated_character',
 ];
 
 export const IDENTITY_LIFECYCLE_STATES: readonly IdentityLifecycleState[] = [

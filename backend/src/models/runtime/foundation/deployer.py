@@ -182,8 +182,8 @@ def deployer_policy(
                 "Effect": "Allow",
                 "Action": ["s3:GetObject", "s3:GetObjectVersion"],
                 "Resource": (
-                    f"arn:aws:s3:::{prefix}-{environment}-connector-artifacts-{account}-*"
-                    "/modelctl/location-code/*"
+                    f"arn:aws:s3:::{prefix}-{environment}-artifacts-{account}-*"
+                    "/layers/modelctl/location-code/*"
                 ),
             },
             {

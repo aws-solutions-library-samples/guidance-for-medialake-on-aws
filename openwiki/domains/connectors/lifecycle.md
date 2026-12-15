@@ -6,6 +6,12 @@ status: draft
 owners:
 - media-platform
 sources:
+- id: delete-cleanup
+  title: backend/src/connectors/infra/delete_cleanup.py
+  resource: ../../../backend/src/connectors/infra/delete_cleanup.py
+- id: force-delete
+  title: backend/src/connectors/domain/force_delete.py
+  resource: ../../../backend/src/connectors/domain/force_delete.py
 - id: manage-connectors
   title: backend/src/connectors/api/routes/manage_connectors.py
   resource: ../../../backend/src/connectors/api/routes/manage_connectors.py
@@ -108,13 +114,15 @@ Worker runs, writes the record and provisions the infrastructure.
   account before the record exists, and settles the detected Region in `bucketRegion`. A
   cross-account bucket that matches no satellite answers `400 UNSUPPORTED_REGION`.
 - A request that carries `X-Idempotency-Key` reserves `IDEMPOTENCY#{tenantId}#{key}` in the
-  connectors table. A repeat with a completed response returns that response with `201`. A
+  connectors table. A repeat with a completed response returns that response with `202`. A
   repeat while the first request is running answers `409`. A reservation whose request failed
   stays in progress, so a repeat with that key also answers `409`.
 - The connector's storage must not overlap another connector of the tenant.
-- The record starts at `config_rev` 1 with status `active`, and `ConnectorCreated` is recorded
-  in the same transaction. Provisioning then runs, and the connectivity gate sets the final
-  status. A managed intake connector is stored `inactive` until provisioning completes.
+- The record starts at `config_rev` 1 with status `provisioning` and a `provisioning` block (step
+  1, `record`), and `ConnectorCreated` is recorded in the same transaction with `ingest_state`
+  `paused`. The route answers `202`; the provisioning worker runs and the connectivity gate sets
+  the final status (see [provisioning](provisioning.md#provisioning-progress)). A managed intake
+  connector is stored `inactive` until provisioning completes.
 
 ### Update
 
@@ -179,12 +187,74 @@ detail with a `trigger` object that carries `esmStatus` and `esmUuid`.
 1. A managed-bucket connector is refused with `400`, and so is a connector that is syncing.
 2. Without `confirm: true` the response is a summary: object count, size, status,
    `requiresConfirmation`, and a description of what happens to the connector's assets.
-3. With `confirm: true`, one transaction marks the record `deleted`, stores `deleted_at` and the
+3. With `confirm: true`, a type that declares the `cleanup` capability first prepares
+   (see [Cleanup before delete](#cleanup-before-delete)); then one transaction marks the record `deleted`, stores `deleted_at` and the
    `mode`, removes the connector from its bucket's storage registry, and records
    `ConnectorDeleted`.
 4. The route deprovisions the connector's resources, removes its sync schedule, and publishes
    `ConnectorDeleted` after deprovisioning, so the Assets service acts on a connector whose
    intake has stopped.
+
+#### Cleanup before delete
+
+A type that declares `cleanup` answers a bounded `{"action": "cleanup", "budgetSeconds"}`. The
+route calls it, synchronously, before anything else is changed (after the confirmation, the
+targeted-connector guard and the webhook transition check), and again within the same request
+until the worker answers `done: true` or about 22 seconds are spent
+(`infra/delete_cleanup.py`). The worker stops its work, aborts the uploads it has open and
+removes its own state rows, a slice at a time; every step is its own write, so a later call
+continues where the last stopped. A worker that keeps webhooks in the remote system (Box) deletes
+them in this step, before the rows that name them, and answers not `done` while one cannot be
+removed ([Box connector](box.md#deleting-the-connector)).
+
+| Outcome | Answer |
+|---|---|
+| `done` | The delete goes on as described above. |
+| The worker has more to do | `409 CLEANUP_IN_PROGRESS`; nothing else changed. Send the delete again. A connector with 100,000 files takes a few requests. |
+| The worker failed or could not be reached | The worker's status and code, with "Nothing was deleted; try again." |
+| The worker is gone (`CONNECTOR_NOT_PROVISIONED`), or the connector never had one | The delete goes on without cleanup. |
+
+#### Cleanup during tenant erasure
+
+The tenant erasure worker runs the same `cleanup` for each connector of the tenant before its
+teardown and before its rows go, while the connector's credential still exists
+(`cleanup_for_erasure` in `routes/manage_connectors.py`). It calls the worker until it answers
+`done`; when the invocation runs short of time the erasure continues on a fresh message and the
+cleanup resumes where it stopped.
+
+A cleanup that cannot be done never blocks an erasure:
+
+| Outcome | What the erasure does |
+|---|---|
+| `done`, or the type declares no `cleanup`, or the connector never had a worker | Goes on. |
+| Throttled, timed out or a 5xx (transient) | Tries up to three times with a doubling pause, then as below. |
+| Any other failure (a revoked credential, the remote side already gone) | Logs a WARNING with the connector id, the worker's code and the attempts, and goes on. The remote state of that connector (a Box webhook) may remain in the customer's account; a revoked credential cannot remove it. |
+| The worker is gone (`CONNECTOR_NOT_PROVISIONED`) | Goes on without a warning. |
+
+#### Delete anyway (`force`)
+
+When the worker keeps failing, `{"confirm": true, "force": true}` deletes the connector without
+its cleanup (`domain/force_delete.py`). It needs `connectors:manage` on top of the route's
+`connectors:delete`, checked in the route (a `403 FORBIDDEN` without it); no system permission set
+but tenant administrators (`*:*`) holds it. Every other refusal still applies: provisioning,
+managed, syncing, `CONNECTOR_TARGETED` and the webhook transition. The route skips the worker's
+`cleanup`, then deletes as above; after the sync schedule it removes every row of the connector's
+partition except `INFO`, `COPY_TARGETS` and `SYNC#…` (`delete_partition_rows`, 500 keys a page).
+It spends at most 8 seconds on the rows; what is left goes to the provisioning worker's
+`{"action": "purge-rows"}`, which acts only on a deleted record and sends itself again before
+its own timeout. What the teardown
+could not delete is registered again in the runtime registry, so the sweeper finds it even when
+the build never recorded it. The route logs `Connector force-deleted` with `forced_by`. The answer
+adds `forced`, `forcedBy`, `rowsRemoved`, `rowsPending`, `retained` (`[{resourceType, physicalId}]`) and
+`mayRemain`: from the declaration, `source_state` (it declares `cleanup`), `source_webhooks`
+(`notify`) and `open_uploads` (a `copy_target`), each with a message. The forced preview (no
+`confirm`) adds `forced` and `mayRemain` and changes nothing.
+
+The preview (no `confirm`) asks nothing. A type without the capability is deleted as before. A
+delete that is started and then abandoned leaves the connector with fewer state rows than it
+had: the worker's runs resume half an hour after the last call, and a sync rebuilds the rows.
+The user interface treats any non-2xx answer as an error, so a large Box connector's first
+delete shows "Failed" with the `CLEANUP_IN_PROGRESS` message until it is sent again.
 
 A deleted connector is not rejected by the other routes. Delete answers `404` for it, but
 sync trigger and `PATCH` (which also pauses and resumes) do not check for `deleted` and act on
@@ -199,7 +269,11 @@ them. No mode deletes an asset or a customer's source object. `acknowledgeDlqMes
 
 ```mermaid
 stateDiagram-v2
-    [*] --> active: create
+    [*] --> provisioning: create
+    provisioning --> active: provisioned, gate passes
+    provisioning --> inactive: provisioned, gate fails
+    provisioning --> error: provisioning fails or stalls
+    error --> provisioning: retry provisioning
     [*] --> inactive: create managed intake
     active --> inactive: pause or connectivity gate fails
     inactive --> active: resume or gate passes
@@ -221,7 +295,8 @@ requested while the connector is `syncing` is refused.
 |---|---|---|
 | `active` | Provisioned and accepting objects. | `enabled` |
 | `syncing` | A sync holds the connector's lock; intake continues. | `enabled` |
-| `error` | Provisioning failed or the Worker's error alarm fired. | `enabled` |
+| `provisioning` | Infrastructure is being built; commands answer `409 CONNECTOR_PROVISIONING`. | `paused` |
+| `error` | Provisioning failed (no Worker: `paused`) or the Worker's error alarm fired (`enabled`). | `enabled` / `paused` |
 | `inactive` | Paused, awaiting provisioning, or not connected. | `paused` |
 | `deleted` | Removed; the record remains as a tombstone. | `deleted` |
 

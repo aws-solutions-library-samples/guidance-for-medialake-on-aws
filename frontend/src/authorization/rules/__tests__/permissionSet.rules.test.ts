@@ -123,8 +123,8 @@ describe('Platform carve-out in definePermissionSetRules', () => {
   //   (b) the NON-platform hierarchy-wildcard expansion in `subjectsForResource`
   //       (only `platform.*` expansion was covered before);
   //   (c) a PARTIAL platform re-grant (`*:*` + a single `platform.<domain>`),
-  //       proving phase-3 re-grants exactly one plane subject and the phase-2
-  //       carve-out still holds for its siblings.
+  //       proving the re-grant step re-grants exactly one plane subject and the
+  //       carve-out step still holds for its siblings.
 
   it('`platform.console:read` grants ONLY Platform — not sibling PlatformTenant/PlatformMember (sibling isolation)', () => {
     const ability = abilityFromScopes(['platform.console:read']);
@@ -159,10 +159,10 @@ describe('Platform carve-out in definePermissionSetRules', () => {
     // Tenant plane still fully managed by the `*:*` grant.
     expect(ability.can(Actions.MANAGE, Subjects.ASSET)).toBe(true);
     expect(ability.can(Actions.MANAGE, Subjects.TENANT)).toBe(true);
-    // The explicit platform re-grant wins over the phase-2 carve-out — but for
+    // The explicit platform re-grant wins over the carve-out — but for
     // that sub-resource and action ONLY.
     expect(ability.can(Actions.READ, Subjects.PLATFORM_TENANT)).toBe(true);
-    // Everything else on the platform plane remains carved out by phase 2:
+    // Everything else on the platform plane remains carved out:
     expect(ability.can(Actions.MANAGE, Subjects.PLATFORM_TENANT)).toBe(false);
     expect(ability.can(Actions.MANAGE, Subjects.PLATFORM)).toBe(false);
     expect(ability.can(Actions.READ, Subjects.PLATFORM)).toBe(false);

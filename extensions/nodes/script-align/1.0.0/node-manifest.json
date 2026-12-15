@@ -1,0 +1,251 @@
+{
+  "node_id": "script-align",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Align Script to Cut",
+  "description": "Places a screenplay's scenes on a cut from their dialogue — and, with a picture pass, the scenes dialogue cannot — snaps to shot cuts, and stages structure.scenes rows naming each narrative scene.",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "screenplay",
+        "kinds": [
+          "data"
+        ],
+        "label": "Screenplay",
+        "description": "Parse Screenplay's output — its screenplay.uri is the staged dialogue this step aligns.",
+        "required": true
+      },
+      {
+        "name": "vision",
+        "kinds": [
+          "data"
+        ],
+        "label": "Picture Pass",
+        "description": "Analyze Video's collected output for the screenplay-scene-segments prompt. Wire it so this step runs after the picture pass; the segments themselves are read from vision_segments.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "scenes",
+        "kinds": [
+          "data"
+        ],
+        "label": "Scene Lane (artifact)",
+        "description": "output.scenes is the {uri, total_items, sha256} artifact reference to the structure.scenes rows, for Update Asset Metadata's itemsSourceUri. output.report lists where each scene landed, how (dialogue or vision), and why any did not.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The cut the scenes were placed on."
+          },
+          {
+            "path": "scenes",
+            "type": "object",
+            "description": "A STAGED artifact reference to the structure.scenes rows."
+          },
+          {
+            "path": "scenes.uri",
+            "type": "string",
+            "description": "S3 URI of the staged lane artifact."
+          },
+          {
+            "path": "scenes.total_items",
+            "type": "number",
+            "description": "Rows in the artifact."
+          },
+          {
+            "path": "scenes.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest."
+          },
+          {
+            "path": "report",
+            "type": "object",
+            "description": "Where each scene landed, and why any did not."
+          },
+          {
+            "path": "report.placed",
+            "type": "array",
+            "description": "Placed scenes, in timeline order."
+          },
+          {
+            "path": "report.unplaced",
+            "type": "array",
+            "description": "Scenes left off the timeline, each with its reason."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "The run's headline numbers."
+          },
+          {
+            "path": "summary.scene_count",
+            "type": "number",
+            "description": "Scenes in the screenplay."
+          },
+          {
+            "path": "summary.placed_count",
+            "type": "number",
+            "description": "Scenes placed on the cut."
+          },
+          {
+            "path": "summary.unplaced_count",
+            "type": "number",
+            "description": "Scenes left unplaced."
+          },
+          {
+            "path": "summary.transcript_rows",
+            "type": "number",
+            "description": "Transcript rows aligned against."
+          },
+          {
+            "path": "summary.cuts",
+            "type": "number",
+            "description": "Shot cuts available for snapping."
+          },
+          {
+            "path": "summary.snapped",
+            "type": "boolean",
+            "description": "Whether boundaries were snapped to cuts."
+          },
+          {
+            "path": "summary.vision_pass",
+            "type": "boolean",
+            "description": "Whether a picture pass was wired."
+          },
+          {
+            "path": "summary.vision_segments",
+            "type": "number",
+            "description": "Scenes the picture pass saw (0 without one)."
+          },
+          {
+            "path": "summary.vision_placed_count",
+            "type": "number",
+            "description": "Placed scenes the picture placed rather than the dialogue."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "No screenplay, no transcript, or the alignment could not be staged.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Cut Asset ID",
+      "description": "The video to place the scenes on. Defaults to the run's single subject — never to the upstream payload's asset id, which is the script.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "screenplay_uri",
+      "type": "text",
+      "label": "Screenplay URI",
+      "description": "Optional explicit s3:// URI of a staged screenplay. Leave blank to read the wired Parse Screenplay output (output.screenplay.uri).",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "transcript_namespace",
+      "type": "text",
+      "label": "Transcript Lane",
+      "description": "The lane of timed speech to align against.",
+      "default": "audio.transcript",
+      "face": false
+    },
+    {
+      "name": "shots_namespace",
+      "type": "text",
+      "label": "Shots Lane",
+      "description": "The lane whose shot starts the scene boundaries snap to. Clear it to place boundaries on speech alone.",
+      "default": "video.shots",
+      "face": false
+    },
+    {
+      "name": "vision_segments",
+      "type": "array",
+      "label": "Picture Pass Segments",
+      "description": "Analyze Video's collected segments for the screenplay-scene-segments prompt, as a whole-value reference such as {{nodes.analyze_collect.output.segments}}. When set, scenes the dialogue cannot place are placed from the picture inside the gaps their placed neighbours bound, as placementMethod vision with a confidence of at most 0.5. Leave blank for dialogue only. An unresolved reference is refused, never read as 'the picture placed nothing'.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "snap_tolerance_ms",
+      "type": "number",
+      "label": "Snap Tolerance (ms)",
+      "description": "How far a boundary may move to land on a cut.",
+      "default": 1500,
+      "integer": true,
+      "min": 0,
+      "face": true
+    },
+    {
+      "name": "ngram",
+      "type": "number",
+      "label": "Anchor Length (words)",
+      "description": "Words in a distinctive phrase. Longer is stricter; shorter places more scenes with weaker evidence. A three-word pass always follows for scenes the first could not place.",
+      "default": 4,
+      "integer": true,
+      "min": 3,
+      "max": 8,
+      "face": false
+    },
+    {
+      "name": "min_anchors",
+      "type": "number",
+      "label": "Minimum Anchors",
+      "description": "Distinctive phrases a scene needs, in one stretch of the cut, to be placed.",
+      "default": 2,
+      "integer": true,
+      "min": 1,
+      "face": false
+    },
+    {
+      "name": "max_gap_ms",
+      "type": "number",
+      "label": "Maximum Gap (ms)",
+      "description": "Anchors further apart than this are treated as different places in the cut; the scene takes the densest one.",
+      "default": 120000,
+      "integer": true,
+      "min": 1000,
+      "face": false
+    }
+  ],
+  "tags": [
+    "screenplay",
+    "script",
+    "alignment",
+    "transcript",
+    "scenes",
+    "timeline",
+    "omc",
+    "structure",
+    "vision",
+    "pegasus"
+  ]
+}

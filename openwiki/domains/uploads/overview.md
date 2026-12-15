@@ -42,9 +42,9 @@ sources:
 - id: uploads-worker
   title: backend/src/uploads/workers/asset_registered/handler.py
   resource: ../../../backend/src/uploads/workers/asset_registered/handler.py
-- id: media-assets-bucket
-  title: infra/constructs/domain/mediaconvert_infra.py
-  resource: ../../../infra/constructs/domain/mediaconvert_infra.py
+- id: uploads-bucket
+  title: infra/constructs/data/uploads_bucket.py
+  resource: ../../../infra/constructs/data/uploads_bucket.py
 ---
 
 # Uploads
@@ -54,7 +54,7 @@ sources:
 The Uploads service is how bytes enter Media Lake from a browser or a client. It issues presigned
 S3 URLs, so file content never passes through the API, and records each transfer as an upload
 session. It decides which bucket and key an object lands at, checks that what landed matches what
-was declared, hands a completed upload to the Assets service for registration, and later links
+was declared, leaves registration to the connector that watches the bucket, and later links
 the resulting asset back to the session.
 
 ## Responsibilities
@@ -86,7 +86,7 @@ It does not own:
 |---|---|
 | Upload session | One record of one transfer, keyed by tenant and upload identifier, with a status and an expiry. |
 | Upload context | A server-side policy named `asset`, `scratch`, `shared_media`, `user_media`, `connector` or `alias`. It fixes where the bytes land, which types are accepted, how large the file may be, how long the session lives and who registers the asset. |
-| Registrant | The party that turns a landed object into an asset: the Assets service called by Uploads (`core`), the connector that watches the bucket (`connector`), or nobody (`none`). |
+| Registrant | The party that turns a landed object into an asset: the connector that watches the bucket (`connector`, the only one that registers uploads), or nobody (`none`). |
 | Target | A connector or an alias that an upload is addressed to. |
 | Alias | A named destination that resolves on the server to one connector and one folder, with optional type and size limits. A user granted an alias needs no connector permission. |
 | Prefix jail | The connector's own prefix. A destination folder must lie inside it. |
@@ -180,12 +180,12 @@ an access row holds the same principals as the grants it mirrors.
 | Access row (`ALLOWLIST`) | `upload-aliases` | Kept until its alias is deleted; a connector's row has no deletion path in this service. |
 | Recent and favorite locations | `upload-aliases` | Kept; no expiry. |
 
-Uploaded objects live in S3: in the media-assets bucket for the managed contexts, and in the
+Uploaded objects live in S3: in the uploads bucket for the managed contexts, and in the
 connector's own bucket for connector and alias targets. The service stores no object bytes.
 
 The API authorizer reads the access rows to decide on the two targeted presign routes. The
-Assets service receives the object as a registration request and is the system of record for the
-asset. See [targets](targets.md) for the grant and access records and [sessions](sessions.md)
+connector that watches the bucket registers the object, and the Assets service is the system of
+record for the asset. See [targets](targets.md) for the grant and access records and [sessions](sessions.md)
 for the session attributes.
 
 ## Interfaces
@@ -219,18 +219,15 @@ deployment configuration of `infra/config/models/yaml_models.py`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `S3_BUCKET` | none, required | Bucket for the managed contexts; the stack sets it to the media-assets bucket. |
+| `S3_BUCKET` | none, required | Bucket for the managed contexts; the stack sets it to the uploads bucket. |
 | `ASSET_UPLOADS_TABLE` | none, required | The `upload-sessions` table. |
 | `UPLOAD_ALIASES_TABLE` | empty | The `upload-aliases` table. When empty, the target list and location reads return empty results and location writes answer `Location memory unavailable`. |
-| `PLATFORM_API_BASE_URL` | none | Base URL of the shared API, used for the registration call and for connector lookups. When unset, registration is skipped and connector lookups fail with `CONNECTOR_UPLOADS_UNCONFIGURED`. |
-| `SCRATCH_KEY_PREFIX` | `scratch` | Key prefix of the scratch context. |
+| `PLATFORM_API_BASE_URL` | none | Base URL of the shared API, used for connector lookups. When unset, connector lookups fail with `CONNECTOR_UPLOADS_UNCONFIGURED`. |
+| `SCRATCH_KEY_PREFIX` | `scratch` | Key prefix of the scratch context. Must match the bucket lifecycle rule and the managed intake connector's exclusion, which the stack does not derive from it. |
 | `SCRATCH_TTL` | `86400` seconds | Session retention of the scratch context. |
 | `SHARED_MEDIA_KEY_PREFIX`, `USER_MEDIA_KEY_PREFIX` | `shared`, `user` | Key prefixes of the generated-media contexts. |
-| `ASSET_SERVICE_TIMEOUT` | `10` seconds | Timeout of the registration call. |
-| `UPLOADS_SOURCE_SERVICE` | `uploads-service` | Service identity sent as `X-Source-Service` on the registration call to the Assets API. Connector lookups always send `uploads-service`. |
 
-The stack sets `SCRATCH_TTL` and `SCRATCH_KEY_PREFIX` from `UploadsServiceStackProps`, with the
-same defaults.
+The stack sets `SCRATCH_TTL` from `UploadsServiceStackProps`, with the same default.
 
 ## Dependencies
 
@@ -259,11 +256,11 @@ same defaults.
   or to sign a part with the one stored on the session.
 - Object keys carry a sanitized file name; characters outside letters, digits, dot, hyphen and
   underscore become underscores.
-- The service's Lambda role has S3 object permissions on the media-assets bucket and on every
+- The service's Lambda role has S3 object permissions on the `user/`, `shared/` and `scratch/` roots of the uploads bucket and on every
   bucket in the deployment Region, because connector buckets are created at run time. The
   decision on a connector or alias target is made at the API edge by the access mode and by the prefix jail.
   The role also has data-key permissions on the platform core KMS key.
-- The Lambda role may invoke `POST` `/assets` and `GET` `/connectors` on the shared API. The
+- The Lambda role may invoke `GET` `/connectors` on the shared API. The
   authorizer grants the `uploads-service` identity only `assets:create`, `connectors:read` and
   `connectors:list`.
 - Both tables use DynamoDB-managed encryption, and point-in-time recovery is on by default.
@@ -292,11 +289,10 @@ same defaults.
   recorded in the failed-message store. Both publish to the platform alarm topic.
 - The worker emits the `UploadsCorrelated` metric with each session it links to an asset.
 - A session that stays `completing` after an exception during completion expires only through the
-  table time-to-live. A completed session whose registration call failed keeps `registrationStatus`
-  `pending`, because the service does not retry the call, unless an `AssetCreated` event that
-  carries the session identifier arrives from another source; see [sessions](sessions.md#errors).
-- The media-assets bucket aborts incomplete multipart uploads after seven days and expires the `scratch/`
-  prefix after one day. See [sessions](sessions.md#limits).
+  table time-to-live. A completed session keeps `registrationStatus` `pending` until an `AssetCreated` event that
+  carries the session identifier arrives from the connector; see [sessions](sessions.md#errors).
+- The uploads bucket aborts incomplete multipart uploads after one day, expires the `scratch/`
+  prefix (and its noncurrent versions) after one day, and keeps registered originals permanently. See [sessions](sessions.md#limits).
 - The platform runbooks are in `openwiki/runbooks/runbook-operations.md`.
 
 ## Related

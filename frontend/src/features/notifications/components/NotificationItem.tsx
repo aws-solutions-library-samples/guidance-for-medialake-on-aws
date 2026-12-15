@@ -17,6 +17,8 @@ import {
   Loader2,
   X,
   Archive,
+  FolderOpen,
+  KeyRound,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { formatDate } from '@/shared/utils';
@@ -41,6 +43,8 @@ const NOTIFICATION_ICONS: Record<NotificationType, React.ElementType> = {
   system_announcement: Megaphone,
   entity_view_superseded: Layers,
   download_restore_started: Archive,
+  collection_granted: FolderOpen,
+  integration_authorization_lost: KeyRound,
 };
 
 /**
@@ -60,6 +64,8 @@ const NOTIFICATION_COLORS: Record<NotificationType, string> = {
   system_announcement: 'text-primary',
   entity_view_superseded: 'text-status-warning-text',
   download_restore_started: 'text-status-warning-text',
+  collection_granted: 'text-accent',
+  integration_authorization_lost: 'text-status-warning-text',
 };
 
 /**

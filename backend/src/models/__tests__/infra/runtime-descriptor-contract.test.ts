@@ -96,7 +96,13 @@ describe('sync-internal-audio: the descriptor carries every AUDIO_MODEL_CATALOG 
 
     it('adds only what the env could not carry (displayName, the Deployment region)', () => {
         const extra = leafPaths(fromDescriptor).filter((p) => !leafPaths(fromEnv).includes(p));
-        expect(extra.sort()).toEqual(['billing.region', 'displayName']);
+        // The pool and its endpoint ride along so the catalog can price a pooled install.
+        expect(extra.sort()).toEqual([
+            'billing.endpointName',
+            'billing.instanceTypes',
+            'billing.region',
+            'displayName',
+        ]);
     });
 });
 

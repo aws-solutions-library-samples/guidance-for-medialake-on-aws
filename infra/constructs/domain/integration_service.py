@@ -1,14 +1,15 @@
 """Integration Service domain construct.
 
 Creates the Integrations DynamoDB table, API Lambda, Token Refresh Worker Lambda,
-Rotation Reminder Worker Lambda, and IAM permissions for the centralized
+Rotation Reminder Worker Lambda, Token Refresh Scheduler Lambda, and IAM permissions for the centralized
 credential management system.
 
 Resources:
-- DynamoDB TableV2 (PK/SK, GSI1, GSI2, GSI3, TTL, PITR, Streams, on-demand)
+- DynamoDB TableV2 (PK/SK, GSI1, GSI2, GSI3, GSI4, TTL, PITR, Streams, on-demand)
 - Integration API Lambda (CRUD, rotation, testing, internal resolution)
 - Token Refresh Worker Lambda (SQS-triggered)
 - Rotation Reminder Worker Lambda (EventBridge scheduled)
+- Token Refresh Scheduler Lambda (EventBridge scheduled; queues tokens that are due)
 - SSM parameters for cross-stack references
 
 """
@@ -57,6 +58,9 @@ class IntegrationServiceProps:
         cmk_arn: Optional operator-supplied KMS key for integration secrets. When
             empty, Secrets Manager uses the AWS-managed key. When set, every
             component that reads a credential is granted use of the key.
+        allow_localhost_oauth_redirect: Development flag. The OAuth sign-in only
+            accepts a redirect URI on this deployment's web app origin (the
+            CloudFront domain); when True it also accepts http on localhost.
         removal_policy: CDK removal policy for resources.
     """
 
@@ -68,6 +72,7 @@ class IntegrationServiceProps:
     integrations_domain_layer: lambda_.ILayerVersion
     secret_resource_tags: dict[str, str] = field(default_factory=dict)
     cmk_arn: str = ""
+    allow_localhost_oauth_redirect: bool = False
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
 
 
@@ -81,6 +86,8 @@ class IntegrationService(Construct):
     GSI1 (GSI1PK + GSI1SK): list integrations by tenant + type
     GSI2 (GSI2PK + GSI2SK): resolve integration by name
     GSI3 (GSI3PK + GSI3SK): query audit logs by tenant
+    GSI4 (GSI4PK + GSI4SK): sparse; signed-in OAuth integrations by token expiry
+    (the refresh schedule, see ``domain/oauth_providers.py``)
 
     """
 
@@ -119,10 +126,13 @@ class IntegrationService(Construct):
         # 6. Rotation Reminder Worker Lambda
         self._rotation_reminder_worker = self._create_rotation_reminder_worker(factory)
 
-        # 7. IAM permissions
+        # 7. Token Refresh Scheduler Lambda
+        self._token_refresh_scheduler = self._create_token_refresh_scheduler(factory)
+
+        # 8. IAM permissions
         self._grant_permissions()
 
-        # 8. SSM parameters
+        # 9. SSM parameters
         self._create_ssm_parameters()
 
     # ------------------------------------------------------------------
@@ -189,6 +199,11 @@ class IntegrationService(Construct):
                         index_name="GSI3",
                         partition_key_name="GSI3PK",
                         sort_key_name="GSI3SK",
+                    ),
+                    GSIConfig(
+                        index_name="GSI4",
+                        partition_key_name="GSI4PK",
+                        sort_key_name="GSI4SK",
                     ),
                 ],
                 time_to_live_attribute="ttl",
@@ -257,6 +272,14 @@ class IntegrationService(Construct):
                     self._props.secret_resource_tags, sort_keys=True
                 ),
                 "INTEGRATIONS_CMK_ARN": self._props.cmk_arn,
+                # The OAuth redirect URI is pinned to the web app's origin: the SSM
+                # parameter that holds its CloudFront domain, read by the function.
+                "WEB_APP_ORIGIN_SSM_PARAM": SSMPaths.cloudfront_domain(
+                    self._props.resource_prefix, self._props.environment
+                ),
+                "OAUTH_ALLOW_LOCALHOST_REDIRECT": (
+                    "true" if self._props.allow_localhost_oauth_redirect else "false"
+                ),
             },
         )
 
@@ -327,6 +350,35 @@ class IntegrationService(Construct):
 
         return worker
 
+    def _create_token_refresh_scheduler(self, factory: LambdaFactory) -> PythonLambdaConstruct:
+        """Create the Token Refresh Scheduler Lambda, run every 5 minutes.
+
+        It queues each integration whose token expires within the refresh lead (10
+        minutes), so every token gets at least one run inside its window.
+        """
+        worker = factory.worker_function(
+            "TokenRefreshSchedulerFn",
+            entry="backend/src/integrations/workers/token_refresh_scheduler",
+            function_name="integration-token-refresh-scheduler",
+            profile=LambdaProfiles.BACKGROUND,
+            description="Token Refresh Scheduler — queues OAuth tokens that are due for renewal",
+            domain_layer=self._props.integrations_domain_layer,
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+            environment_variables={
+                "INTEGRATIONS_TABLE_NAME": self._table_construct.table.table_name,
+                "TOKEN_REFRESH_QUEUE_URL": self._token_refresh_queue.queue_url,
+            },
+        )
+
+        events.Rule(
+            self,
+            "TokenRefreshSchedule",
+            schedule=events.Schedule.rate(Duration.minutes(5)),
+            targets=[events_targets.LambdaFunction(worker.function)],
+        )
+
+        return worker
+
     def _grant_permissions(self) -> None:
         """Grant least-privilege IAM permissions to all Lambdas."""
         table = self._table_construct.table
@@ -374,6 +426,22 @@ class IntegrationService(Construct):
                 actions=["events:PutEvents"],
                 resources=[
                     f"arn:aws:events:{cdk.Aws.REGION}:{cdk.Aws.ACCOUNT_ID}:event-bus/{self._props.event_bus_name}"
+                ],
+            )
+        )
+
+        # The sign-in pins its redirect URI to the web app's origin: read that one parameter.
+        from constants import SSMPaths as _SSMPaths
+
+        self._api_fn.lambda_construct.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ReadWebAppOrigin",
+                actions=["ssm:GetParameter"],
+                resources=[
+                    f"arn:aws:ssm:{cdk.Aws.REGION}:{cdk.Aws.ACCOUNT_ID}:parameter"
+                    + _SSMPaths.cloudfront_domain(
+                        self._props.resource_prefix, self._props.environment
+                    )
                 ],
             )
         )
@@ -523,6 +591,16 @@ class IntegrationService(Construct):
                 ],
             )
         )
+
+        # --- Token Refresh Scheduler permissions ---
+        # Reads only the refresh schedule index; sends only to the refresh queue.
+        self._token_refresh_scheduler.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["dynamodb:Query"],
+                resources=[f"{table_arn}/index/GSI4"],
+            )
+        )
+        self._token_refresh_queue.grant_send_messages(self._token_refresh_scheduler.function)
 
         # --- Rotation Reminder Worker permissions ---
         table.grant_read_data(self._rotation_reminder_worker.function)

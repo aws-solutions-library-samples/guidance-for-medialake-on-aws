@@ -118,14 +118,17 @@ def route(monkeypatch):
 
         return record_events, entries
 
-    def create_connector(tenant_id, data, user_id, *, record_events=None, **_kwargs):
+    def create_connector(
+        tenant_id, data, user_id, *, record_events=None, extra_fields=None, **_kwargs
+    ):
         item = {
             "connector_id": "connector-1",
             "tenant_id": tenant_id,
             "name": data["name"],
             "connector_type": data["connector_type"],
-            "status": "active",
+            "status": data.get("status", "active"),
             "config": data["config"],
+            **(extra_fields or {}),
         }
         if record_events:
             record_events(item)
@@ -141,6 +144,8 @@ def route(monkeypatch):
     repository = MagicMock()
     repository.get_latest_version.return_value = version_entry("s3")
     repository.list_connectors.return_value = ([], None)
+    # No connector copies into the one a test deletes.
+    repository.copy_targets_registered.return_value = ({}, 0)
     repository.create_connector.side_effect = create_connector
     repository.apply_change.side_effect = apply_change
     handler = ModuleType("handler")
@@ -189,8 +194,8 @@ def route(monkeypatch):
     handler.provisioner.account_id = "1"
     # The S3 provisioning flow is exercised in test_async_provisioning; here it is the
     # call the route makes once the settings are stored.
-    provision = MagicMock()
-    monkeypatch.setattr(module, "provision_connector_infrastructure", provision)
+    dispatch = MagicMock(side_effect=lambda item, user_id: item)
+    monkeypatch.setattr(module, "dispatch_run", dispatch)
     # The integrations service's answer about an integration a setting names
     # (``integration_lookup.lookup_integration``): by default one that fits the TAMS
     # TAMS 1.0.0 declaration, so a poll-connector create goes through.
@@ -213,7 +218,7 @@ def route(monkeypatch):
         repository=repository,
         handler=handler,
         worker_config=worker_config,
-        provision=provision,
+        dispatch=dispatch,
         lookup=lookup,
         tester=tester,
         published=published,
@@ -237,28 +242,41 @@ def _error(response) -> dict:
 def test_a_create_stores_the_declared_settings_with_their_defaults(route) -> None:
     response = _create(route, S3_BODY)
 
-    assert response.status_code == 201, response.body
+    assert response.status_code == 202, response.body
     _tenant, stored, _user = route.repository.create_connector.call_args.args
     assert stored == {
         "name": "Media",
         "description": None,
         "connector_type": "s3",
         "config": {**S3_BODY["config"], **S3_DEFAULTS},
+        "status": "provisioning",
     }
 
 
-def test_a_created_connector_is_provisioned_and_announced(route) -> None:
+def test_a_created_connector_is_answered_provisioning_and_handed_to_the_worker(route) -> None:
     response = _create(route, S3_BODY)
 
-    assert response.status_code == 201, response.body
-    kwargs = route.provision.call_args.kwargs
-    assert kwargs["connector_id"] == "connector-1"
-    assert kwargs["item"]["config"] == {**S3_BODY["config"], **S3_DEFAULTS}
+    assert response.status_code == 202, response.body
+    (item, user_id) = route.dispatch.call_args.args
+    assert user_id == "user-test"
+    assert item["connector_id"] == "connector-1"
+    assert item["config"] == {**S3_BODY["config"], **S3_DEFAULTS}
+    # The record is born ``provisioning``, on step 1 of its run: the settings are saved.
+    _tenant, stored, _user = route.repository.create_connector.call_args.args
+    assert stored["status"] == "provisioning"
+    run = route.repository.create_connector.call_args.kwargs["extra_fields"]["provisioning"]
+    assert (run["state"], run["step"], run["step_key"]) == ("running", 1, "record")
+    # S3's plan: eleven building steps, plus ``record`` and the three after the plan.
+    assert run["total_steps"] == 14
+    assert run["run_id"]
     ((detail_type, detail),) = route.published
     assert detail_type == "ConnectorCreated"
     assert detail["connectorId"] == "connector-1"
     assert detail["name"] == "Media"
     assert detail["connectorType"] == "s3"
+    # Nothing is taken in until a worker exists.
+    assert detail["status"] == "provisioning"
+    assert detail["ingest_state"] == "paused"
 
 
 def test_invalid_settings_are_refused_by_path_before_anything_exists(route) -> None:
@@ -303,33 +321,6 @@ def test_a_type_whose_newest_version_declares_nothing_cannot_be_created(route) -
     assert response.status_code == 400
     assert _error(response)["code"] == "UNDECLARED_CONNECTOR_TYPE"
     route.repository.create_connector.assert_not_called()
-
-
-def test_a_failed_provisioning_answers_with_its_classified_shape(route) -> None:
-    flow = sys.modules["provisioning_flow"]
-
-    def fail_after_the_announcement(**_kwargs):
-        # The record (and its ConnectorCreated) committed before provisioning ran.
-        assert [detail_type for detail_type, _ in route.published] == ["ConnectorCreated"]
-        raise flow.ProvisioningFailedError("rolled back")
-
-    route.provision.side_effect = fail_after_the_announcement
-
-    response = _create(route, S3_BODY)
-
-    assert response.status_code == 500
-    assert _error(response)["code"] == "PROVISIONING_FAILED"
-    route.provision.assert_called_once()
-    # ConnectorCreated is recorded in the write that stored the record (the
-    # transactional outbox), so it is published before provisioning runs; the failure
-    # announces nothing further.
-    assert [detail_type for detail_type, _ in route.published] == ["ConnectorCreated"]
-    # The only direct publish is the retention evaluated at create (main's asset
-    # versions, before provisioning runs); the failure itself announces nothing.
-    assert [c.args[0] for c in route.handler._publish_event.call_args_list] in (
-        [],
-        ["ConnectorVersionRetentionChanged"],
-    )
 
 
 def test_an_s3_connector_cannot_overlap_another_on_its_bucket(route) -> None:
@@ -659,7 +650,7 @@ def test_a_missing_checked_integration_is_refused_and_nothing_exists(checked) ->
     ]
     checked.tester.assert_not_called()
     checked.repository.create_connector.assert_not_called()
-    checked.provision.assert_not_called()
+    checked.dispatch.assert_not_called()
 
 
 def test_a_failing_connection_test_refuses_the_create_with_its_reason(checked) -> None:
@@ -684,9 +675,9 @@ def test_a_failing_connection_test_refuses_the_create_with_its_reason(checked) -
 def test_a_passing_connection_test_creates(checked) -> None:
     response = _create(checked, TAMS_WRITE_BODY)
 
-    assert response.status_code == 201, response.body
+    assert response.status_code == 202, response.body
     checked.tester.assert_called_once()
-    checked.provision.assert_called_once()
+    checked.dispatch.assert_called_once()
 
 
 def test_an_unanswered_connection_test_refuses_the_create(checked) -> None:
@@ -700,5 +691,5 @@ def test_an_unanswered_connection_test_refuses_the_create(checked) -> None:
 
 
 def test_a_type_without_checks_makes_no_connection_test(route) -> None:
-    assert _create(route, S3_BODY).status_code == 201
+    assert _create(route, S3_BODY).status_code == 202
     route.tester.assert_not_called()

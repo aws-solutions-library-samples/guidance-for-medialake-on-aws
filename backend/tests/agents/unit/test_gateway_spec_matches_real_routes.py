@@ -45,9 +45,11 @@ _SPEC = _REPO / "extensions/agents/interface-agent/gateway/medialake-openapi.jso
 _BACKEND_SRC = _REPO / "backend/src"
 
 #: ``@app.get("/entities")`` / ``@app.post('/search')``, indented or not (some are nested
-#: inside a registrar function, e.g. pipelines' auth wrapper).
+#: inside a registrar function, e.g. pipelines' auth wrapper). Collections declares its item
+#: routes on a ``Router`` (``@router.post("/collections/<id>/items")``), which the handler
+#: includes, so both spellings are routes.
 _ROUTE = re.compile(
-    r"@app\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']",
+    r"@(?:app|router)\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']",
     re.MULTILINE,
 )
 
@@ -412,3 +414,69 @@ def test_plugin_manifests_and_skills_are_well_formed():
         fields = dict(line.split(":", 1) for line in m.group(1).splitlines() if ":" in line)
         assert fields["name"].strip() == skill.parent.name
         assert len(fields["description"].strip()) > 40, skill.parent.name
+
+
+# --- the Collections tools (collections redesign, T4.1) -----------------------------------
+
+
+_COLLECTION_TOOLS = {
+    "list_collections": ("get", "/collections"),
+    "create_collection": ("post", "/collections"),
+    "get_collection": ("get", "/collections/{collection_id}"),
+    "list_collection_items": ("get", "/collections/{collection_id}/items"),
+    "add_to_collection": ("post", "/collections/{collection_id}/items"),
+    "remove_from_collection": ("post", "/collections/{collection_id}/items/remove"),
+    "search_collection": ("post", "/search/collections/{collection_id}"),
+}
+
+
+def _collection_tool_paths() -> dict[str, tuple[str, str]]:
+    doc = json.loads(_SPEC.read_text(encoding="utf-8"))
+    return {
+        op["operationId"]: (method, path)
+        for path, methods in doc["paths"].items()
+        for method, op in methods.items()
+        if isinstance(op, dict) and op.get("operationId") in _COLLECTION_TOOLS
+    }
+
+
+def test_the_collection_tools_call_the_redesigned_routes() -> None:
+    assert _collection_tool_paths() == _COLLECTION_TOOLS
+
+
+def test_the_agent_cannot_reach_sharing_rules_or_types() -> None:
+    """Assistants keep to the six tools and search; grants, rules, types and moves stay in the app."""
+    doc = json.loads(_SPEC.read_text(encoding="utf-8"))
+    collection_paths = [
+        path for path in doc["paths"] if path.startswith(("/collections", "/collection-types"))
+    ]
+    assert sorted(collection_paths) == sorted(
+        path
+        for path in {p for _, p in _COLLECTION_TOOLS.values()}
+        if path.startswith("/collections")
+    )
+    for path in collection_paths:
+        assert not any(
+            part in path for part in ("grants", "rules", "inheritance", "owner", "members", "types")
+        ), path
+
+
+def test_the_collection_write_tools_match_the_routes_request_models() -> None:
+    """The bodies the spec advertises are the ones the item routes parse (and their limits)."""
+    ops = _operations()
+    add = ops["add_to_collection"]["requestBody"]["content"]["application/json"]["schema"]
+    assert add["required"] == ["items"]
+    assert add["properties"]["items"]["maxItems"] == 250
+    remove = ops["remove_from_collection"]["requestBody"]["content"]["application/json"]["schema"]
+    assert remove["required"] == ["refKeys"]
+    assert remove["properties"]["refKeys"]["maxItems"] == 250
+    source = (_BACKEND_SRC / "collections/api/routes/manage_items.py").read_text(encoding="utf-8")
+    assert "items: list[Any]" in source and "ref_keys: list[Any]" in source
+
+
+def test_search_collection_takes_its_collection_from_the_path() -> None:
+    op = _operations()["search_collection"]
+    props = op["requestBody"]["content"]["application/json"]["schema"]["properties"]
+    assert "collectionId" not in json.dumps(props)
+    assert {"q", "types", "filters", "pageSize", "cursor"} <= set(props)
+    assert op["x-medialake-tool"]["readOnly"] is True

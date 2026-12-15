@@ -1,5 +1,5 @@
 /**
- * Tests for the speech-capability gate (self-hosted speech models, phase 1).
+ * Tests for the speech-capability gate (self-hosted speech models).
  *
  * `assertSpeechCapability` refuses a transcription request that asks for a capability
  * the resolved model's declared `speech` descriptor says it does not have. The one

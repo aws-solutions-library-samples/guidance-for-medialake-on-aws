@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/document-deleted.schema.json",
+  "title": "DocumentDeleted",
+  "description": "Emitted by Assets and Entities after a search document is deleted, from every deleting writer including purge. Search clears the document's saved-match state. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "DocumentDeleted"
+    },
+    "source": {
+      "enum": [
+        "media-lake.assets",
+        "media-lake.entities"
+      ]
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "kind",
+        "id",
+        "docSeq"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The document family: asset or entity."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The document's id."
+        },
+        "docSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The document's sequence (the external version of its index write)."
+        }
+      }
+    }
+  }
+}

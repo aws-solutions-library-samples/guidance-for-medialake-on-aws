@@ -457,6 +457,13 @@ const FEATURE_TOKEN_SEEDS = {
     pinRing: '#ffffff',
     flagSuperseded: '#c2410c',
     accentPositive: '#047857',
+    // The five-step categorical ramp (`--ev-cat-1..5`) —
+    // sky, amber, emerald, rose, violet, in SLOT order. Slot order is meaningful: a
+    // known closed edge vocabulary takes its slots in declared order, so
+    // `depictionScope` reads exterior=sky, interior=amber, full=violet, matching the
+    // mockups. The light seeds are one shade darker than the dark ones because the
+    // marker ground they sit on is a light slab.
+    categories: ['#0284c7', '#b45309', '#047857', '#e11d48', '#7c3aed'],
   },
   dark: {
     selection: '#5b8dfd',
@@ -468,8 +475,15 @@ const FEATURE_TOKEN_SEEDS = {
     pinRing: '#dbeafe',
     flagSuperseded: '#fdba74',
     accentPositive: '#6ee7b7',
+    categories: ['#38bdf8', '#fbbf24', '#34d399', '#fb7185', '#a78bfa'],
   },
 } as const;
+
+/**
+ * How many steps the categorical ramp has — the slot count `linking/linkedRows.ts`
+ * wraps category values into. Exported so the two cannot disagree about it.
+ */
+export const EV_CATEGORY_COUNT = FEATURE_TOKEN_SEEDS.dark.categories.length;
 
 /**
  * Graph stroke alphas, from the design-system spec's Graph Modal section.
@@ -522,6 +536,11 @@ const MUTED_TIER_ALPHA = 0.75;
  *   clamped to 4.5:1 against the surface tier, because the platform's
  *   `--color-text-tertiary` fails AA over glass in 16 of 28 theme × mode
  *   combos and micro sizes get no large-text exemption.
+ * - `cat-1..5` are the categorical ramp a map pin's outer ring and a timeline
+ *   bar's border paint. Non-text marks ON the
+ *   marker ground, so — exactly like `pin-ring` — each clears 3:1 against the
+ *   UNCLAMPED ground. A category is never colour-alone: the legend and the bar
+ *   label carry its text.
  */
 export function deriveFeatureTokens(
   colors: SemanticColors,
@@ -551,6 +570,16 @@ export function deriveFeatureTokens(
   });
   const flag = chip(seeds.flagSuperseded, seeds.flagSuperseded);
   const accent = chip(seeds.accentPositive, ACCENT_POSITIVE_TINT_HUE);
+  // One `--ev-cat-N` per ramp step, 1-based to match the Tailwind names
+  // (`ring-ev-cat-1`), each clamped like `--ev-pin-ring` against the same ground.
+  const categories: Record<string, string> = {};
+  seeds.categories.forEach((seed, index) => {
+    categories[`--ev-cat-${index + 1}`] = ensureSurfaceContrast(
+      seed,
+      markerGround,
+      NON_TEXT_MIN_CONTRAST
+    );
+  });
 
   return {
     '--ev-selection': ensureContrastAgainstAll(
@@ -589,6 +618,7 @@ export function deriveFeatureTokens(
       blendOver(colors.textSecondary, glass, MUTED_TIER_ALPHA),
       glass
     ),
+    ...categories,
   };
 }
 

@@ -33,6 +33,8 @@ _INGEST_STATE = {
     "active": "enabled",
     "syncing": "enabled",
     "error": "enabled",
+    # Being built: no worker exists yet, so nothing may be taken in.
+    "provisioning": "paused",
     "inactive": "paused",
     "deleted": "deleted",
 }
@@ -41,6 +43,19 @@ _INGEST_STATE = {
 def ingest_state_of(status: str | None) -> str:
     """``enabled``, ``paused`` or ``deleted``: the intake state a status means."""
     return _INGEST_STATE.get(str(status or ""), "paused")
+
+
+def ingest_state_of_record(record: Mapping[str, Any]) -> str:
+    """The intake state the record means.
+
+    The same as :func:`ingest_state_of`, except that a connector in ``error`` that has no
+    worker (its provisioning failed) accepts nothing: ``error`` stays ``enabled`` for a
+    running connector whose health alarmed, because its worker still ingests.
+    """
+    status = record.get("status")
+    if status == "error" and not record.get("lambda_function_name"):
+        return "paused"
+    return ingest_state_of(status)
 
 
 def _setting(record: Mapping[str, Any], declared: str, legacy: str) -> Any:
@@ -97,7 +112,7 @@ def connector_event_detail(
         "connector_type": record.get("connector_type", "s3"),
         "name": record.get("name") or "",
         "status": record.get("status") or "",
-        "ingest_state": ingest_state_of(record.get("status")),
+        "ingest_state": ingest_state_of_record(record),
         "storage": _storage(record),
         "upload_permission": _setting(record, "uploadPermission", "upload_permission")
         or "read_only",

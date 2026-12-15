@@ -2,6 +2,20 @@
 
 Media Lake S3 Connector for processing S3 events forwarded via SQS queue.
 
+## Versions
+
+- **1.1.0** reorganises the worker and changes nothing it does. `src/handler.py` keeps the
+  Lambda entry point and the SQS record loop; each job has its own module behind the dispatch
+  table in `src/event_routing.py` (`object_ingest`, `multipart_intake`, `delete_events`,
+  `restore_events`, `storage_class_events`, `tag_events`, `annotation_events`,
+  `restore_version_command`, `tier_commands`). Shared pieces are `worker_runtime` (settings,
+  clients, per-record context), `asset_client`, `event_publisher`, `checksum_gate`, `s3_access`
+  and `s3_event_models`. The settings, capabilities, resource names, environment variables,
+  event shapes and log fields are those of 1.0.0, so a connector upgrades in place and can roll
+  back. `tests/test_characterisation.py` runs the same recorded events through both versions and
+  requires the same results, calls, logs and metrics.
+- **1.0.0** is the single-file worker. It is not changed.
+
 ## Declared settings
 
 - **Declared settings.** The template declares the connector's settings

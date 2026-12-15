@@ -527,3 +527,66 @@ class TestAttributeAndDecisionCaching:
         # Backward-compatible: the base key is unchanged when no attributes vary it.
         assert key_no_attr.endswith("pipelines:read:pipelines:p-1")
         assert ":attr:" in key_owner_a
+
+
+# ===========================================================================
+# Collections — the level comes from Auth's projection, not the Collections table
+# ===========================================================================
+
+_COLLECTION_ARN = "arn:aws:execute-api:us-east-1:123456789012:abc123/prod/GET/collections/c-1"
+
+
+class TestCollectionRoutesUseTheProjection:
+    def _outcome(self, **kw):
+        from resource_attributes import FetchStatus, ResourceAttributeOutcome
+
+        return ResourceAttributeOutcome(status=FetchStatus.RESOLVED, tenant_id="tenant-1", **kw)
+
+    def test_the_level_and_fingerprint_reach_avp_and_nothing_else(self, lambda_ctx):
+        principal = _user_principal(permissions=["collections:read"])
+        outcome = self._outcome(access_level="editor", access_fingerprint="0123456789abcdef")
+        allow = AVPDecision(decision=Decision.ALLOW, reasons=["permit"], errors=[])
+        avp_mock = AsyncMock(return_value=allow)
+        fetch_patch, fetch_mock = _patch_fetch(return_value={"tenant_id": "tenant-1"})
+        with (
+            _patch_jwt_principal(principal),
+            fetch_patch,
+            patch.object(
+                _authorizer_handler, "resolve_collection_access", return_value=outcome
+            ) as resolve,
+            patch.object(_authorizer_handler.AVP_CLIENT, "is_authorized", new=avp_mock),
+        ):
+            response = _authorizer_handler.handler(
+                _jwt_event(method_arn=_COLLECTION_ARN), lambda_ctx
+            )
+
+        assert _effects(response) == ["Allow"]
+        assert resolve.call_args.args[1] == "c-1"
+        assert not fetch_mock.called  # the generic resolver (and so its table) is not used
+        assert avp_mock.call_args.kwargs["resource_attributes"] == {
+            "tenant_id": "tenant-1",
+            "access_level": "editor",
+            "access_fingerprint": "0123456789abcdef",
+        }
+
+    @pytest.mark.parametrize(
+        "status_name",
+        ["DENY_NOT_FOUND", "DENY_TIMEOUT", "DENY_BREAKER_OPEN", "DENY_FETCH_ERROR"],
+    )
+    def test_a_failed_read_denies_before_avp(self, lambda_ctx, status_name):
+        from resource_attributes import FetchStatus, ResourceAttributeOutcome
+
+        principal = _user_principal(permissions=["collections:read"])
+        outcome = ResourceAttributeOutcome(status=FetchStatus[status_name], reason="x")
+        avp_mock = AsyncMock()
+        with (
+            _patch_jwt_principal(principal),
+            patch.object(_authorizer_handler, "resolve_collection_access", return_value=outcome),
+            patch.object(_authorizer_handler.AVP_CLIENT, "is_authorized", new=avp_mock),
+        ):
+            response = _authorizer_handler.handler(
+                _jwt_event(method_arn=_COLLECTION_ARN), lambda_ctx
+            )
+
+        assert _effects(response) == ["Deny"]
+        assert not avp_mock.called

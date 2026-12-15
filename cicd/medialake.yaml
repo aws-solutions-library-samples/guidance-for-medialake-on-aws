@@ -878,7 +878,7 @@ Resources:
                         if [ -z "$SOURCE_TAG" ]; then
                           echo "No ${SOURCE_VERSION} tag (v${SOURCE_MAJOR}.*) found in ${REPO_URL}" >&2; exit 1
                         fi
-                      elif printf '%s\n' "$TAGS" | grep -qxF -- "$SOURCE_VERSION"; then
+                      elif printf '%s\n' "$TAGS" | grep -xF -- "$SOURCE_VERSION" >/dev/null; then
                         SOURCE_TAG="$SOURCE_VERSION"
                       else
                         echo "Tag ${SOURCE_VERSION} not found in ${REPO_URL}" >&2; exit 1

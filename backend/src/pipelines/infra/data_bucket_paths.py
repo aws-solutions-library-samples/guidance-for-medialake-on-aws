@@ -1,4 +1,4 @@
-"""Pure helpers for pipeline data bucket S3 key construction.
+"""Pure helpers for runtime-data bucket S3 key construction.
 
 This module defines the canonical S3 key layout for per-execution payloads,
 artifacts, and metadata produced during pipeline execution. Keys are

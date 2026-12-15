@@ -74,6 +74,7 @@ from domain.events import (
     BlockVersionPublished,
 )
 from domain.field_budget import check_budget
+from domain.field_summary import SUMMARISED_SCOPES, summarise_resolved
 from domain.granularity_policy import (
     GranularityPolicy,
     GranularityPolicyInvalid,
@@ -226,6 +227,10 @@ def _relationship_wire(spec: RelationshipSpec | None) -> dict[str, Any] | None:
             endpoint: {"fields": {k: list(v) for k, v in constraint.fields.items()}}
             for endpoint, constraint in (spec.endpoint_constraints or {}).items()
         },
+        "endpointPairs": [
+            {"source": pair.source, "target": pair.target, "edgeValues": dict(pair.edge_values)}
+            for pair in (spec.endpoint_pairs or [])
+        ],
     }
 
 
@@ -529,6 +534,11 @@ def create_block_version(block_id: str):
         else None
     )
     _assert_scope_relationship_pairing(block, relationship)
+    if relationship is not None:
+        # The draft half of the contract rules (cardinality, constraint block, pair shape and
+        # agreement with the endpoint lists); completeness waits for publish, so a contract
+        # can still be filled in over several saves.
+        validate_relationship_spec(relationship, require_complete=False)
 
     key_policy = list(body.key_policy or [])
     _assert_key_policy(block, key_policy, {reference.name for reference in body.fields})
@@ -714,6 +724,40 @@ def _mapping_for_publish(
     )
 
 
+def _field_summaries_for_publish(
+    block: Block, version: BlockVersion
+) -> list[dict[str, Any]] | None:
+    """The type-catalog field summary for an entity or relationship major.
+
+    Resolved from the SAME snapshot the content hash covers, through the resolver the
+    artifact route uses, so the summary describes exactly the fields a validator of this
+    major would see, tightened vocabularies and mount-level ``required`` included. ``None``
+    for a scope no type catalog projects, and for a summary past its byte budget (logged):
+    consumers read ``None`` as unknown. A major that resolves to no fields cannot have been
+    published (SCHEMA-015), so that failure is logged rather than raised: emission must never
+    fail a publish that has already committed.
+    """
+    scope = str(block.scope)
+    try:
+        resolved = resolve_block_major(block, version)
+    except ZeroResolvedFieldsError:
+        logger.exception(
+            "Cannot summarise the fields of %s@%s for the type catalog",
+            block.block_id,
+            version.major,
+        )
+        return None
+    summary = summarise_resolved(scope, resolved)
+    if summary is None and scope in SUMMARISED_SCOPES:
+        logger.warning(
+            "Field summary of %s@%s exceeds its event budget; the type catalog will treat "
+            "the type's fields as unknown",
+            block.block_id,
+            version.major,
+        )
+    return summary
+
+
 def _path_signature(field: Field) -> str:
     """A path's type as the search mapping sees it: the type, and an array's item type."""
     if field.type == "array":
@@ -863,6 +907,7 @@ def _published_event(
         presentation=block.presentation.model_dump(mode="json"),
         relationship=(version.relationship.model_dump(mode="json") if version.relationship else {}),
         key_policy=list(version.key_policy),
+        fields=_field_summaries_for_publish(block, version),
         content_hash=version.content_hash,
         # The ordering fact for the type-catalog upsert. The version's OWN
         # `published_at`, not a fresh clock read at emission, and the difference
@@ -959,10 +1004,18 @@ def publish_block_version(block_id: str, major: str):
     # HERE, before the event that projects it into the entity type catalog. An
     # unchecked pointer is inert: the card slot renders blank, the header falls
     # back, and nothing anywhere says why.
+    field_types_by_id = {field.field_id: str(getattr(field, "type", "")) for field in resolved}
     assert_type_presentation_pointers(
         block.presentation,
         str(block.scope),
         {reference.name for reference in version.fields},
+        # Publish resolved every field record above, so the geo role can be checked
+        # for its TYPE here rather than only for its existence.
+        {
+            reference.name: field_types_by_id[reference.field_id]
+            for reference in version.fields
+            if field_types_by_id.get(reference.field_id)
+        },
     )
 
     _assert_path_types_stable(context.tenant_id, block, major_number, version.fields, resolved)
@@ -1165,7 +1218,7 @@ __all__ = [
 ]
 
 # ---------------------------------------------------------------------------
-# Reframe crop lanes (social reframe phase 2)
+# Reframe crop lanes (social reframe)
 # ---------------------------------------------------------------------------
 #
 # ``POST /v1/schemas/reframe-crop-lanes`` — make sure a ratio has a crop lane.

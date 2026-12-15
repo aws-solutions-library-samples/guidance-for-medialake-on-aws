@@ -722,8 +722,21 @@ def _output_for(node_type: str, node: dict[str, Any]) -> dict[str, Any]:
             for field in (node.get("configuration") or {}).get("trigger_form") or []
             if "default" in field
         }
+        # `scriptAssetId` / `productionEntityId` are the screenplay pipelines' run-form
+        # fields and `edlAssetId` / `frameRate` / `recordStart` the EDL import's. A blank
+        # optional one reaches its node as the literal template, which screenplay-parse
+        # and edl-parse read as "not set".
+        run_form = {
+            "scriptAssetId": "x",
+            "productionEntityId": "x",
+            "edlAssetId": "x",
+            "frameRate": "24",
+            "recordStart": "01:00:00:00",
+        }
         return _worker_output(
-            _manual_route_event({"assetId": ASSET, "instructions": "x", **form_defaults})
+            _manual_route_event(
+                {"assetId": ASSET, "instructions": "x", **run_form, **form_defaults}
+            )
         )
     if node_type == "connector-ingest-trigger":
         return _worker_output(_connector_event(_ENVELOPE_CONNECTORS[-1]))

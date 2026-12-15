@@ -166,10 +166,16 @@ Permissions after the route check. The policy store validates in `STRICT` mode.
   `platform.*:*`). The principal's teams are its parent `MediaLake::Group` entities, each with the
   tenant.
 - **Resource.** Attributes `tenant_id` (the resolved tenant, else the principal's), and when
-  resolved `owner`, `owner_team`, `shared_with_users`, `shared_with_teams`, `upload_access`,
-  `upload_allowed_users` and `upload_allowed_teams`. A `UserProfile` also carries `user_id`.
-- **Policies.** The store holds eight policies: `TenantIsolationPolicyV2` (the only forbid: the
-  principal and resource tenants differ), `OwnerFullAccessPolicyV2`, `OwnerTeamFullAccessPolicy`,
+  resolved `owner`, `access_level` (a collection's computed level), `upload_access`,
+  `upload_allowed_users` and `upload_allowed_teams`. A `UserProfile` also carries `user_id`. The
+  `Collection` entity declares `access_level` as an optional string. Its `owner`, `owner_team` and
+  `shared_with_*` attributes stay declared for the generic owner and share policies, and the
+  authorizer does not send them for collections.
+- **Policies.** The store holds nine policies. Two are forbids: `TenantIsolationPolicyV2` (the
+  principal and resource tenants differ) and `CollectionNoAccessForbidPolicy` (a `Collection`
+  instance on which `access_level` is `none` or absent; see
+  [Collections](#collection-access)). The other seven are permits:
+  `OwnerFullAccessPolicyV2`, `OwnerTeamFullAccessPolicy`,
   `SharedResourceAccessPolicy`, `SelfAccessPolicyV2`, `PlatformOperatorFullAccessPolicy`,
   `TenantMemberGeneralAccessPolicy` (same-tenant members, except for `upload`) and
   `UploadTargetAccessPolicy` (the `upload` action by the target's `open`, `restricted` or
@@ -183,12 +189,18 @@ Permissions after the route check. The policy store validates in `STRICT` mode.
 Before Cedar, a resolver reads the real tenant and owner of the resource from its table.
 
 - **Types.** `assets` and `asset` (`ASSETS_TABLE_NAME`, key `TENANT#{t}#ASSET#{id}` / `META#CORE`,
-  no owner), `pipelines` and `pipeline` (key `TENANT#{t}` / `PIPELINE#{id}`, owner `owner_id`) and
-  `collections` and `collection` (key `TENANT#{t}#COLLECTION#{id}` / `META#CORE`, owner `owner_id`,
-  team owner and the two sharing lists). Declared upload entities read the `ALLOWLIST` row of the
-  target (`TENANT#{t}#UPLOAD_TARGET#{CONNECTOR|ALIAS}#{id}`). A target with no row is `open`.
+  no owner) and `pipelines` and `pipeline` (key `TENANT#{t}` / `PIPELINE#{id}`, owner `owner_id`).
+  Declared upload entities read the `ALLOWLIST` row of the target
+  (`TENANT#{t}#UPLOAD_TARGET#{CONNECTOR|ALIAS}#{id}`). A target with no row is `open`. Collections
+  are not read from their table: see [Collection access](#collection-access).
 - **No fetch.** A route with no id (`*`), a route noun without a spec, or a first segment that
   is a literal sub-collection such as `executions` or `resolve`, skips the read and goes to Cedar.
+- **Literal sub-paths.** A route whose first segment after the noun is a literal, such as
+  `POST` `/assets/identifiers/lookup`, must have that literal listed as a collection literal of the
+  `assets` and `asset` specs in `resource_attributes.py`. Otherwise the resolver reads the row named
+  `identifiers` and denies every caller. `tests/test_resource_attr_collection_literals.py` walks
+  `ROUTE_PERMISSIONS` and fails on any literal sub-path under a fetched noun that would still be
+  fetched. The test exempts by name the routes that no handler serves.
 - **Fail closed.** A timeout, an open circuit breaker, a missing row, any other read error, a row
   without a tenant, an unset table variable or an unknown upload mode denies the request with HTTP
   403 and a reason. The resolver never falls back to the claim tenant.
@@ -198,15 +210,115 @@ Before Cedar, a resolver reads the real tenant and owner of the resource from it
 - **Cache.** A successful result is cached in memory (1,000 entries, 300 seconds) and in the `auth`
   table under `RATTR#…` (3,600 seconds). A changed owner takes up to an hour to show when the row
   is cached in DynamoDB, and the Cedar decision cache key includes the resolved tenant and owner.
+  A collection is never cached here: its rows are read on every request.
+
+### Collection access
+
+For the route nouns `collections` and `collection` (`collection_authz.py`) the authorizer computes
+the caller's level from Auth's own projection and gives Cedar that one attribute. The one time it
+reads the Collections table is the [fallback](#collection-access-fallback) for a collection that was
+created a moment ago, or whose parent was.
+
+1. **Read.** `projection_reader.py` does one consistent `GetItem` for the row
+   `RESOURCE#{tenant}#Collection#{id}` / `ROW`, then one `BatchGetItem` over the row's `path`
+   (chunks of 100 keys, consistent, unprocessed keys retried up to four times). The tenant is the
+   token's, so a key can never name another tenant's row. The reader is a byte-identical copy of
+   `layers/shared-utilities/python/shared_utilities/authz_projection_reader.py`, which the WebSocket service imports; a guardrail
+   test fails on drift. The read uses the 0.3-second connect and 0.8-second read timeouts, no SDK
+   retries, and its own circuit breaker with the same profile as the resource-row read.
+2. **Decide.** `collection_access.effective_access` (the byte-identical copy of the shared module)
+   evaluates the rows. The caller is the principal's id, tenant and teams (every team is a
+   `member`; see below) and a tenant-admin flag (the permissions grant `collections:admin`, by the same
+   `permission_granted` grammar the Collections service uses, so `*:*`, `collections:*` and
+   `*:admin` all make a caller an admin at the edge exactly when they do in the service). The tenant-wide grant
+   counts only while the tenant setting `collections.tenant_wide_grants_enabled` is on (see
+   [Tenant-wide grants](#tenant-wide-grants)).
+3. **Attribute.** The outcome carries `access_level` (`none`, `viewer`, `contributor`, `editor`,
+   `admin` or `owner`), which is sent to Cedar, and a fingerprint of the rows used, which is not.
+4. **Fail closed.** A collection with no row, or whose path has an ancestor with no row, is
+   denied (`resource-not-found`). A timeout, an open breaker, any storage error, a row of another
+   tenant, a cyclic path and an unset `AUTHZ_PROJECTION_TABLE_NAME` deny too.
+
+<a id="collection-access-fallback"></a>
+
+**Fallback for a new collection and its new ancestors.** A create returns before Auth's projection has the collection's
+row (about a second, 12.7 seconds at worst), so the creator's first calls would get 403 without a fallback. A parent created
+just before its child lacks a row too. When any row on the path (the collection or an ancestor) is
+missing from the projection and `COLLECTIONS_TABLE_NAME` is set, the same reader
+(`read_collection_path(..., collections_table=...)`):
+
+- reads the tenant's erasure marker (`TENANT_ERASED#{tenant}` in the projection). A marker means
+  deny, with no read of the Collections table.
+- makes one strongly consistent `GetItem` on the core row
+  (`TENANT#{tenant}#COLLECTION#{id}` / `META#CORE`) of each missing row (`GetItem` only, never a
+  batch, query or scan) and maps it to the projection's row shape (owner, grants, inherit, status,
+  version, path version, path). The rows the projection has are still read from it.
+- reads at most 5 missing rows per decision (the collection and its ancestors together); a path
+  with more missing rows is denied like a missing row, before any ancestor is read from the
+  Collections table.
+- runs the same `effective_access` decision over all the rows.
+- denies exactly as a missing projection row does (`resource-not-found`, same status and body)
+  when any of those rows is missing in the Collections table too or belongs to no active
+  collection (deleted), and on a storage error it fails closed like any other read.
+
+The outcome is marked `access_uncacheable`: the handler passes that to `avp_client`, which neither
+reads nor writes the decision cache for it, so the next request decides again (from the projection
+once the row has arrived). Each use prints one `CollectionAccessProjectionFallback` EMF metric
+(namespace `MediaLake/Authorizer`, no dimensions). The alarm
+`{prefix}-{env}-collection-access-projection-fallback` fires when it sums above 5 in a minute in
+2 of 3 minutes, and notifies the platform alarm topic; it means the projection is behind or
+failing. IAM: `dynamodb:GetItem` on the Collections table only (no Query, Scan, index or write),
+plus `kms:Decrypt` on the core key. The WebSocket subscribe check uses the same reader, the same
+env var and the same metric.
+
+A route whose first segment is a literal (`favorites`, `shareable-principals`, `art-credits`,
+`health`) or a route with no id skips the read.
+
+<a id="tenant-wide-grants"></a>
+**Tenant-wide grants.** The setting `collections.tenant_wide_grants_enabled` is the feature flag
+`collections_tenant_wide_grants_enabled` in the `feature_flags` map of the tenant's config row
+(`PK = TENANT#{tenant}`, `SK = CONFIG`). The authorizer reads the row directly: an owner-approved
+exception to the rule that a domain does not read another's table, because a Tenants API round
+trip cannot sit inside an authorizer decision (the WebSocket subscribe check and revocation worker
+read it the same way; the Collections service does not, it asks the Tenants API). The Tenants API sets it (`PATCH /tenants/{id}/features`,
+field `collectionsTenantWideGrantsEnabled`); a tenant with no stored value gets the default, on.
+`tenant_settings.py` reads it with one `GetItem` on the table in `TENANTS_TABLE_NAME` and keeps the
+answer for 60 seconds per tenant in the process, so a change shows within about a minute. When the
+read fails, or the stored value is not a boolean, the setting counts as off (for 5 seconds, then it
+reads again), so the level Cedar sees is never higher than the true one; grants to a user or a team
+are unaffected. `tenant_settings.py` is a byte-identical copy of
+`layers/shared-utilities/python/shared_utilities/tenant_settings.py`, which the WebSocket service
+imports; the same guardrail test fails on drift. The Collections service does not use it: it reads
+the setting through the Tenants API.
+
+**Team roles.** The claim `custom:team_roles` is never emitted and the Teams store keeps a team
+admin on a separate `ADMIN#` row, so the authorizer cannot know a role. It derives roles as the
+REST path does, so every team in `custom:teams` is a `member`: a member of an owning team is an
+`editor`, and delete or share through team ownership (owner or admin) is not recognised.
+
+**The no-access forbid.** `CollectionNoAccessForbidPolicy` denies every action on a `Collection`
+resource whose `access_level` is `none` or absent, so record-level access does not depend on each
+service remembering to check (the Collections service still decides on its own and is the
+authority on what a level may do). A route that names no collection instance (the list and create
+routes and the literal sub-paths) has no level to compute, so the authorizer marks it with the
+`route_scoped` attribute (declared on `Collection`, sent only on those routes) and the forbid
+leaves it to the route's coarse permission. A caller with no access to an existing collection is
+denied at the edge with a 403 where the service answers 404; both reveal nothing about whether the
+collection exists, because a collection with no projected row is denied the same way.
 
 ### Decision cache
 
 The Cedar client keeps an in-memory cache of 1,000 decisions for 300 seconds. The key is
 `auth:v2:{tenant}:{principalType}:{principalId}:{action}:{resourceType}:{resourceId}`, plus a
-fingerprint of the resolved tenant and owner only. A change to `owner_team`, `shared_with_*` or the
-upload allow-lists does not change the key, so a cached decision can stay stale for up to 300
-seconds after the attribute cache holds the new values. A decision with errors is not cached. The DynamoDB
-decision cache is off unless `ENABLE_L4_DECISION_CACHE` is `true`.
+fingerprint of the resolved tenant and owner. A collection decision adds
+`:acc:{fingerprint}:{level}`, where the fingerprint is the first 16 hex characters of the SHA-1 of
+`{id}@{version}.{pathVersion};` for the collection and each ancestor. A grant, owner, parent or
+status change bumps a version and a move bumps the path version, so a revoke is visible on the first
+request after the new version is projected; the level is in the key as well, because a team change
+or an expiring grant changes it without changing a row. A change to the upload allow-lists does not
+change the key, so a cached decision can stay stale for up to 300 seconds after the attribute cache
+holds the new values. A decision with errors is not cached. The DynamoDB decision cache is off
+unless `ENABLE_L4_DECISION_CACHE` is `true`.
 
 ### Member role and metadata grants
 

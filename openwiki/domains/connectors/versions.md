@@ -57,7 +57,7 @@ A published version is immutable: the write is conditional on the sort key not e
 
 The connector build stack builds each version directory under `extensions/connectors/{type}/`
 in CodeBuild. It zips the Worker source, uploads the zip to
-`connectors/{type}/{version}/{hash}/handler.zip` in the connector artifact bucket, and writes the
+`connectors/{type}/{version}/{hash}/handler.zip` in the `artifacts` bucket, and writes the
 catalog item. The release date, notes, change kind and `breaking` flag come from the version's
 `release.yaml`, and the build fails without that file. The directory name must equal the
 `version` in `template.yaml`. See `extensions/connectors/AUTHORING.md`.
@@ -111,6 +111,12 @@ The route then:
    deployment count;
 5. publishes `ConnectorVersionUpgraded` and answers with the previous and new version.
 
+S3 `1.1.0` is published beside `1.0.0` and reorganises the Worker into modules with the same
+settings, capabilities and resource names; see [Connector ingest](ingest.md). An upgrade from
+`1.0.0` therefore changes only the function's code and the `DEPLOYED_VERSION` marker. It creates,
+renames and deletes no resource, and it leaves the stored settings as they are. A rollback to
+`1.0.0` is the same in reverse.
+
 A failure in step 2 or 3 answers `500 LAMBDA_UPDATE_FAILED` and records nothing. When the
 validated settings differ from the stored ones, for example because the target declares a
 new default, the route also records them.
@@ -121,6 +127,32 @@ deprecated-version refusal. It answers `400` when there is no previous version
 and `404` when that version is missing from the catalog. The version being left is appended to
 `previous_versions`, so a second rollback returns to it. The route publishes
 `ConnectorVersionRolledBack`. Upgrade and rollback need `connectors:update`.
+
+### TAMS 1.1.0
+
+TAMS 1.1.0 (`extensions/connectors/tams/1.1.0`) is a refactor of 1.0.0. It has the same
+settings, capabilities, immutable settings, environment and resource names, so a connector moves
+with the upgrade and rollback routes above and nothing is created, renamed or deleted. What
+changed inside the Worker:
+
+- The Worker's actions (`tick`, `reconcile`, `observe`, `republish`, `list_available_sources`,
+  `read_range`, `release`, `check_watchable`, `webhook_activate`, `webhook_deactivate`,
+  `webhook_rotate`, `webhook_pause`, `webhook_resume`) run from one table, `ACTION_TABLE` in
+  `extensions/connectors/tams/1.1.0/src/handler.py`. An entry says whether the action reads the settings first. An action not in
+  the table answers `400 UNKNOWN_ACTION`.
+- The Worker is built from one `WorkerInput` (`extensions/connectors/tams/1.1.0/src/worker_input.py`): the connectors table and
+  partition, `CONNECTOR_CONFIG`, the platform API, the deployment name, the function, the three
+  webhook variables and `EVENT_BUS_NAME`. The environment is read there and nowhere else.
+- The template declares `published_events`, the eleven TAMS detail types the role may publish.
+  1.0.0 takes the same eleven from the per-type table in `published_events.py`, so the role
+  grant is the same on both versions.
+
+The 1.1.0 suite is the 1.0.0 suite with the same tests, plus `extensions/connectors/tams/1.1.0/tests/test_characterisation.py`.
+It runs one scripted scenario (observe, tick, reconcile, republish, read, release, the webhook
+actions and a hooks batch, with errors) against each version in its own interpreter, with the
+store, the platform API, the event bus, Lambda and SQS stubbed, and requires the answers, the
+calls and the stored rows to be equal. Backend test `test_tams_version_upgrade.py` moves a
+connector from 1.0.0 to 1.1.0 and back through the upgrade and rollback routes.
 
 ### Version retention
 

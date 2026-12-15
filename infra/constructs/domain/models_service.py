@@ -30,12 +30,14 @@ from aws_cdk import aws_sqs as sqs
 from aws_cdk import aws_ssm as ssm
 
 from constants import (
+    ArtifactsBucket,
     CloudWatch,
     EnvVars,
     Lambda,
     ModelRuntime,
     ModelsServiceConstants,
     NodeLambdaBuild,
+    PlatformBuckets,
     ResourceNames,
     SSMPaths,
 )
@@ -134,7 +136,7 @@ class ModelsServiceProps:
     #: string (not an ``IKey``) to match ``integrations_cmk_arn`` and to keep the
     #: import by SSM name inside this construct.
     pipeline_cmk_arn: str = ""
-    #: Name of the pipeline-data bucket, supplied independently of ``pipeline_bucket``.
+    #: Name of the runtime-data bucket, supplied independently of ``pipeline_bucket``.
     #: The AudioShake provider stages its inputs and streams its outputs under
     #: ``audio-models/audioshake/`` on this bucket. An operator onboards it
     #: at runtime, so nothing at synth says whether it will be used, and every deployment
@@ -179,7 +181,7 @@ class ModelsService(Construct):
         # Construct paths of the functions that already hold the pipeline-CMK grant.
         # Several paths grant it to the same function; see _grant_pipeline_cmk.
         self._pipeline_cmk_granted: set[str] = set()
-        # The pipeline-data bucket NAME. The AudioShake I/O path needs it in every
+        # The runtime-data bucket NAME. The AudioShake I/O path needs it in every
         # deployment (see ModelsServiceProps.pipeline_bucket_name).
         self._pipeline_bucket_name: str = props.pipeline_bucket_name or (
             props.pipeline_bucket.bucket_name if props.pipeline_bucket is not None else ""
@@ -193,10 +195,6 @@ class ModelsService(Construct):
 
         # Create SQS queue with DLQ for async jobs
         self._create_sqs_queue()
-
-        # Create the S3 bucket Bedrock writes async invocation output to.
-        # Must exist before the Lambdas so its name can be injected as env.
-        self._create_async_output_bucket()
 
         # Create Node.js Lambdas (API, catalog updater, async job worker)
         self._create_node_lambdas()
@@ -297,9 +295,9 @@ class ModelsService(Construct):
             resource_prefix=props.resource_prefix,
         )
 
-        # Node.js artifact bucket — use deterministic naming matching NodeBuildStack
-        node_artifact_bucket_name = ResourceNames.bucket_name(
-            "node-lambda-artifacts",
+        # Node.js artifact bucket — the shared artifacts bucket (CoreStack); NodeBuildStack
+        # writes the bundles under node-lambdas/
+        node_artifact_bucket_name = ArtifactsBucket.bucket_name_for(
             props.environment,
             props.resource_prefix,
             account_id=cdk.Stack.of(self._stack).account,
@@ -716,91 +714,62 @@ class ModelsService(Construct):
         )
 
     # ------------------------------------------------------------------
-    # Async invocation output bucket
+    # Async invocation output (runtime-data bucket, ``models/`` prefix)
     # ------------------------------------------------------------------
 
-    def _create_async_output_bucket(self) -> None:
-        """Create the S3 bucket Bedrock writes asynchronous invocation output to.
+    def _async_output_env(self) -> dict[str, str]:
+        """Where Bedrock writes asynchronous invocation output, and where job payloads go.
 
-        This bucket is part of the **invocation protocol**, not a storage choice.
-        TwelveLabs Marengo Embed 2.7 / 3.0 — the only multimodal embedding models
-        on Bedrock, and the only way to embed video or audio — expose no
-        synchronous entry point. `StartAsyncInvoke` requires an
-        `outputDataConfig.s3OutputDataConfig.s3Uri`, and the embedding is
-        delivered there rather than in a response. Without this bucket the whole
-        media-embedding path fails inside Bedrock at request time.
+        This is part of the **invocation protocol**, not a storage choice. TwelveLabs
+        Marengo Embed (the only multimodal embedding models on Bedrock) expose no
+        synchronous entry point: ``StartAsyncInvoke`` requires an
+        ``outputDataConfig.s3OutputDataConfig.s3Uri`` and the embedding is delivered
+        there. Without a bucket the whole media-embedding path fails inside Bedrock.
 
-        Objects are short-lived: the async job worker reads the output as soon as
-        the invocation completes and persists the normalized vectors on the job
-        record, so the raw provider output is only needed for the minutes between
-        completion and collection. A 7-day expiry keeps a window for debugging a
-        failed collection without accumulating embedding-sized JSON indefinitely.
+        The bucket is the shared runtime-data bucket, under ``models/{tenantId}/``
+        (``outputPrefixFor`` in ``infra/bedrock-async-invoke.ts``; job payloads and
+        generated media sit beside it). Objects expire with the bucket's working-artifact
+        rule. The prefix is deliberately not under ``tenants/``: per-pipeline roles hold
+        a grant on ``tenants/{tenant}/*`` in this bucket and must not reach model output.
 
-        Keys are laid out ``tenants/{tenantId}/embed/{jobId}/...`` (see
-        ``outputPrefixFor`` in ``infra/bedrock-async-invoke.ts``) so the prefix is
-        confinable by an ``aws:PrincipalTag/TenantId`` policy in the same shape the
-        pipeline-data bucket already uses.
+        The bucket default is the platform CMK, and Bedrock writes the output with the
+        caller's credentials, so the key is also named in ``s3OutputDataConfig.kmsKeyId``
+        (``MODELS_ASYNC_OUTPUT_KMS_KEY_ARN``) rather than left to the bucket default.
         """
-        props = self._props
-        stack = self._stack
+        env = {"MODELS_ASYNC_OUTPUT_BUCKET": self._pipeline_bucket_name}
+        if self._props.pipeline_cmk_arn:
+            env["MODELS_ASYNC_OUTPUT_KMS_KEY_ARN"] = self._props.pipeline_cmk_arn
+        return env
 
-        self._async_output_bucket = s3.Bucket(
-            self,
-            "AsyncOutputBucket",
-            bucket_name=ResourceNames.bucket_name(
-                "models-async-output",
-                props.environment,
-                props.resource_prefix,
-                account_id=stack.account,
-                region=stack.region,
-            ),
-            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
-            encryption=s3.BucketEncryption.S3_MANAGED,
-            enforce_ssl=True,
-            versioned=False,
-            removal_policy=RemovalPolicy.DESTROY,
-            auto_delete_objects=True,
-            lifecycle_rules=[
-                s3.LifecycleRule(
-                    id="expire-async-output",
-                    enabled=True,
-                    expiration=Duration.days(props.working_artifact_expiration_days or 90),
-                    abort_incomplete_multipart_upload_after=Duration.days(1),
-                ),
-            ],
-            # Generated media is played in the browser, and the player fetches it
-            # with XHR rather than handing the URL to an <audio>/<video> element —
-            # it needs the byte length before it can issue range requests. Without
-            # CORS S3 answers 206 and the BROWSER discards it, so the console shows
-            # a successful response and a failed player.
-            #
-            # `*` rather than the UI origin: CORS is not the access control here.
-            # Reading an object requires a presigned signature that expires in 15
-            # minutes, and the object itself is gone in 7 days; the header only
-            # decides whether a page may read a response it already had a valid URL
-            # for. Naming a single origin would also break local development, which
-            # runs the UI on localhost — the same reason the REST API allows
-            # localhost origins outside prod.
-            cors=[
-                s3.CorsRule(
-                    allowed_methods=[s3.HttpMethods.GET, s3.HttpMethods.HEAD],
-                    allowed_origins=["*"],
-                    # `Range` has to be allowed for seeking to work at all.
-                    allowed_headers=["*"],
-                    # A player cannot seek without reading these back: it derives
-                    # duration from Content-Range/Content-Length and only issues
-                    # range requests when Accept-Ranges says it may.
-                    exposed_headers=[
-                        "Content-Range",
-                        "Content-Length",
-                        "Accept-Ranges",
-                        "Content-Type",
-                        "ETag",
-                    ],
-                    max_age=3000,
-                ),
-            ],
+    def _grant_async_output(self, fn: lambda_.IFunction, *, write: bool) -> None:
+        """Object access on ``models/*`` of the runtime-data bucket, and nothing else.
+
+        ``write`` is for the async worker (Bedrock writes as the caller's identity, so
+        read-only produces an AccessDenied raised inside Bedrock, attributed to the
+        invocation rather than to this role) and for the API's payload offload. ListBucket
+        is limited to the same prefix: it is what makes a missing key a 404 rather than a 403.
+        """
+        bucket = f"arn:aws:s3:::{self._pipeline_bucket_name}"
+        root = ModelsServiceConstants.ASYNC_OUTPUT_ROOT
+        actions = ["s3:GetObject"]
+        if write:
+            actions += ["s3:PutObject", "s3:AbortMultipartUpload"]
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ModelsAsyncOutputObjects",
+                actions=actions,
+                resources=[f"{bucket}/{root}/*"],
+            )
         )
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ModelsAsyncOutputList",
+                actions=["s3:ListBucket"],
+                resources=[bucket],
+                conditions={"StringLike": {"s3:prefix": [f"{root}/*"]}},
+            )
+        )
+        self._grant_pipeline_cmk(fn)
 
     # ------------------------------------------------------------------
     # Node.js Lambdas
@@ -969,6 +938,27 @@ class ModelsService(Construct):
                     conditions={"StringLike": {"s3:prefix": [*input_keys, *result_keys]}},
                 ),
             ]
+        # A Deployment installed on a list of instance types is served by whichever
+        # pool SageMaker found capacity in; the worker asks which, so the job result
+        # and its cost name the hardware that ran. Describe only, on the same
+        # endpoint namespace, for the worker alone. The Price List read prices that
+        # type (the API supports only "*"; catalog sync holds the same grant).
+        self._async_worker_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="DescribeRuntimeModelEndpoints",
+                actions=["sagemaker:DescribeEndpoint"],
+                resources=[
+                    f"arn:aws:sagemaker:{stack.region}:{stack.account}:endpoint/{runtime_prefix}*"
+                ],
+            )
+        )
+        self._async_worker_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ReadSageMakerHostingPrices",
+                actions=["pricing:GetProducts"],
+                resources=["*"],
+            )
+        )
         for fn in (self._api_fn.function, self._async_worker_fn.function):
             fn.add_to_role_policy(invoke_endpoint)
             fn.add_to_role_policy(invoke_function)
@@ -1135,6 +1125,33 @@ class ModelsService(Construct):
             )
         )
 
+    def _media_read_resources(self) -> list[str]:
+        """Where media a model reads can live in this deployment, by bucket and prefix.
+
+        Bedrock (Marengo, Pegasus) and Transcribe read ``s3Location`` media with the
+        caller's credentials, and the API presigns managed representations with its own.
+        Those inputs are managed derived media (``tenant/``), originals uploaded through
+        the managed intake bucket (``shared/``, ``user/``), and pipeline working copies
+        and artifacts in the runtime-data bucket (``executions/``, ``tenants/``; the
+        prefixes /decide and /vision accept). Every other platform bucket (agents,
+        webhooks, reports, code, logs) is out of reach. A ``{prefix}-{env}-*`` wildcard
+        used to cover all fourteen.
+        """
+        props = self._props
+        account = self._stack.account
+        roots = {
+            "derived": ("tenant/",),
+            "uploads": ("shared/", "user/"),
+            "runtime-data": ("executions/", "tenants/"),
+        }
+        return [
+            PlatformBuckets.object_pattern(
+                name, f"{prefix}*", props.resource_prefix, props.environment, account
+            )
+            for name, prefixes in roots.items()
+            for prefix in prefixes
+        ]
+
     def _grant_media_embedding_spill(self) -> None:
         """``s3:PutObject`` on the tenant embeddings prefix only, for the API Lambda.
 
@@ -1220,9 +1237,8 @@ class ModelsService(Construct):
                     # AudioShake fetches a region WAV through a URL that THIS role
                     # presigns, and a presigned URL works only if the signer has
                     # s3:GetObject. Also allows HEAD and ranged reads of objects the
-                    # worker wrote. ReadMediaForAsyncEmbedding overlaps this on
-                    # purpose: if that broad grant is narrowed later, this path
-                    # keeps working.
+                    # worker wrote. ReadMediaForAsyncEmbedding does not cover this
+                    # prefix, so this grant is the only read here.
                     "s3:GetObject",
                     # When a stem copy fails or runs out of the pickup's time budget,
                     # the worker aborts the upload. Otherwise the uploaded parts stay
@@ -1291,7 +1307,7 @@ class ModelsService(Construct):
             # allowed size", retried identically three times because the failure is
             # deterministic in the input. The async worker already had this; only the
             # result path was ever exercised.
-            "MODELS_ASYNC_OUTPUT_BUCKET": self._async_output_bucket.bucket_name,
+            **self._async_output_env(),
             # Bedrock requires `s3Location.bucketOwner` on every media reference, and
             # the API runs SYNCHRONOUS Bedrock Pegasus calls (general analysis of a
             # short clip, the model test) as well as the worker's queued ones. All
@@ -1381,7 +1397,7 @@ class ModelsService(Construct):
                 # Where Bedrock writes async invocation output, and where the
                 # worker reads embeddings back from. Part of the invocation
                 # protocol for Marengo, which has no synchronous entry point.
-                "MODELS_ASYNC_OUTPUT_BUCKET": self._async_output_bucket.bucket_name,
+                **self._async_output_env(),
                 # Queued provider requests carry the same pseudonymous end-user id.
                 "END_USER_ID_SALT_ARN": self._end_user_salt.secret_arn,
                 # Marengo 3.0 REQUIRES s3Location.bucketOwner (confused-deputy
@@ -1771,16 +1787,11 @@ class ModelsService(Construct):
         props.catalog_table.table.grant_read_write_data(self._api_fn.lambda_construct.function)
         props.invocations_table.table.grant_read_write_data(self._api_fn.lambda_construct.function)
         # Saving a generated artifact is a server-side copy: read the working
-        # object, write it into intake with provenance tags. Read-only on the source
-        # because a save must never mutate the artifact it is preserving.
-        self._async_output_bucket.grant_read(self._api_fn.lambda_construct.function)
-        # Offloading an oversized job payload is a WRITE, and it is a different use
-        # case from the save above — hence a separate, narrower grant rather than
-        # widening that one to read/write: the save must still be unable to mutate
-        # the artifact it preserves. Confined to the key layout `storePayload` uses
-        # (`tenants/{tenantId}/jobs/{jobId}/{kind}.json`), which is also the prefix
-        # the bucket policy confines by `aws:PrincipalTag/TenantId`.
-        self._async_output_bucket.grant_put(self._api_fn.lambda_construct.function, "tenants/*")
+        # object, write it into intake with provenance tags. Offloading an oversized job
+        # payload is a WRITE under the same prefix (`models/{tenantId}/jobs/{jobId}/...`
+        # as `storePayload` lays it out), which is also the prefix the runtime-data bucket
+        # policy deliberately leaves out of its tenant-tag carve-outs.
+        self._grant_async_output(self._api_fn.lambda_construct.function, write=True)
         if props.uploads_bucket_name:
             self._api_fn.lambda_construct.function.add_to_role_policy(
                 iam.PolicyStatement(
@@ -1922,12 +1933,12 @@ class ModelsService(Construct):
             )
         )
 
-        # ── Async invocation output bucket ─────────────────────────────
+        # ── Async invocation output (runtime-data bucket, models/) ──────
         # Bedrock writes as the *caller's* identity, so the worker's role needs
         # write access even though it only reads the result back. Granting read
         # alone produces an AccessDenied raised inside Bedrock, attributed to the
         # invocation rather than to this role.
-        self._async_output_bucket.grant_read_write(self._async_worker_fn.function)
+        self._grant_async_output(self._async_worker_fn.function, write=True)
 
         # ── Media read for asynchronous embedding inputs ───────────────
         # Marengo receives media by `mediaSource.s3Location` and Bedrock performs
@@ -1948,9 +1959,7 @@ class ModelsService(Construct):
             iam.PolicyStatement(
                 sid="ReadMediaForAssetRefResolution",
                 actions=["s3:GetObject"],
-                resources=[
-                    f"arn:aws:s3:::{props.resource_prefix}-{props.environment}-*/*",
-                ],
+                resources=self._media_read_resources(),
                 conditions={
                     "StringEquals": {"aws:ResourceAccount": self._stack.account},
                 },
@@ -1961,9 +1970,7 @@ class ModelsService(Construct):
             iam.PolicyStatement(
                 sid="ReadMediaForAsyncEmbedding",
                 actions=["s3:GetObject"],
-                resources=[
-                    f"arn:aws:s3:::{props.resource_prefix}-{props.environment}-*/*",
-                ],
+                resources=self._media_read_resources(),
                 # S3 bucket ARNs carry NO account id, so the wildcard above would
                 # otherwise match a same-named bucket in any account — and bucket
                 # names are globally unique with a predictable prefix here. The
@@ -2014,27 +2021,10 @@ class ModelsService(Construct):
             )
         )
 
-        # Reading the media is done by Transcribe using the CALLER's credentials
-        # (no DataAccessRoleArn is passed), so without this the job is accepted
-        # and then fails inside the service with an S3 access error attributed to
-        # the job rather than to a missing grant — the same failure mode the
-        # async-embedding grant above exists to prevent. The caller is now the
-        # worker, for the same reason as the grant above.
-        self._async_worker_fn.function.add_to_role_policy(
-            iam.PolicyStatement(
-                sid="ReadMediaForTranscription",
-                actions=["s3:GetObject"],
-                resources=[
-                    f"arn:aws:s3:::{props.resource_prefix}-{props.environment}-*/*",
-                ],
-                # S3 bucket ARNs carry no account id, so pin the wildcard to this
-                # account — bucket names are globally unique with a predictable
-                # prefix here.
-                conditions={
-                    "StringEquals": {"aws:ResourceAccount": self._stack.account},
-                },
-            )
-        )
+        # Transcribe reads the media with the CALLER's credentials too (no
+        # DataAccessRoleArn is passed), so without a read grant the job is accepted and
+        # then fails inside the service. ReadMediaForAsyncEmbedding above is that grant:
+        # the same action on the same buckets and prefixes, so it is not repeated here.
 
         # ── AWS Price List grants (catalog sync fetches every AWS rate) ──
         # Covers BOTH the Bedrock model rates (service codes AmazonBedrock and

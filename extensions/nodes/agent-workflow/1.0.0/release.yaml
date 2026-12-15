@@ -4,5 +4,5 @@ date_source: authored
 change_kind: feature
 breaking: false
 notes: |
-  Initial release. Run a multi-step AI agent workflow (Phase 3 — placeholder only). Reserved
+  Initial release. Run a multi-step AI agent workflow (placeholder only). Reserved
   shell for the Agents Service integration; not placeable until the agent runtime ships.

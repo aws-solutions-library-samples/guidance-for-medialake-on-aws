@@ -93,8 +93,7 @@ export function entityRailFilterValues(
  * The entity rail's `POST /search` body. Pure and exported so the request contract is
  * testable without a router, a query client or a profile fetch.
  *
- * The free text is sent as typed; the entity channel's own grammar (implicit OR, search plan
- * 2.2) does the OR-ing server-side, so quoted phrases and explicit operators keep their meaning.
+ * The free text is sent as typed; the entity channel's own grammar (implicit OR) does the OR-ing server-side, so quoted phrases and explicit operators keep their meaning.
  */
 export function buildEntityRailBody({
   query,

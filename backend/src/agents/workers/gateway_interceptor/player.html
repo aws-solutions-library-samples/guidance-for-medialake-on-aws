@@ -577,8 +577,8 @@
     sel.replaceChildren(); sel.disabled = true; $("collectAdd").disabled = true;
     panel.hidden = false; reportSize();
     callTool("list_collections", { limit: 50 }).then((d) => {
-      const items = (Array.isArray(d.items) ? d.items : []).filter((c) => c && typeof c.collectionId === "string");
-      for (const c of items) { const o = el("option", null, c.name || c.collectionId); o.value = c.collectionId; sel.appendChild(o); }
+      const items = (Array.isArray(d.items) ? d.items : []).filter((c) => c && typeof c.id === "string");
+      for (const c of items) { const o = el("option", null, c.name || c.id); o.value = c.id; sel.appendChild(o); }
       const o = el("option", null, "New collection..."); o.value = NEW; sel.appendChild(o);
       sel.disabled = false; $("collectAdd").disabled = false;
       $("collectNote").textContent = "";
@@ -596,16 +596,17 @@
       name = $("collectNew").value.trim();
       if (!name) { $("collectNote").textContent = "Name the new collection."; return; }
       first = callTool("create_collection", { name }).then((c) => {
-        if (!c || typeof c.collectionId !== "string") throw new Error("The collection was not created.");
-        return c.collectionId;
+        if (!c || typeof c.id !== "string") throw new Error("The collection was not created.");
+        return c.id;
       });
     }
     $("collectAdd").disabled = true; $("collectNote").textContent = "Adding...";
-    first.then((id) => callTool("add_to_collection", { collection_id: id, items: t.refs.map((ref) => ({ ref })) }))
+    first.then((id) => callTool("add_to_collection", { collection_id: id, items: t.refs }))
       .then((r) => {
         $("collectPanel").hidden = true;
-        const added = r && r.added && typeof r.added.count === "number" ? r.added.count : null;
-        const failed = r && r.failed && typeof r.failed.count === "number" ? r.failed.count : 0;
+        const sum = r && r.summary ? r.summary : {};
+        const added = typeof sum.added === "number" ? sum.added : null;
+        const failed = typeof sum.failed === "number" ? sum.failed : 0;
         const head = added === 0 ? "Already in " + name + "." : (added == null ? "Added to " : "Added " + added + " to ") + name + ".";
         say(t.status, head + (failed ? " " + failed + " could not be added." : ""), failed > 0);
       })

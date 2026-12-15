@@ -83,6 +83,7 @@ describe('parsing the stored items', () => {
                 vision: null,
                 text: null,
                 segmentation: null,
+                upscale: null,
                 trust: 'tested',
                 // A shipped package: no test-set evidence and no Hub source.
                 trustEvidence: null,
@@ -131,6 +132,10 @@ describe('parsing the stored items', () => {
             billing: {
                 basis: 'instance_hour',
                 instanceType: 'ml.g5.xlarge',
+                // A pooled install: the full ordered list rides along.
+                instanceTypes: 'ml.g5.xlarge,ml.g6.xlarge',
+                instancePoolFacts:
+                    '{"ml.g5.xlarge":{"gpuCount":1,"vramBytes":24000000000,"hostMemoryBytes":0},"ml.g6.xlarge":{"gpuCount":1,"vramBytes":24000000000,"hostMemoryBytes":0}}',
                 region: 'eu-west-1',
                 accountId: '123456789012',
             },

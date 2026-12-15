@@ -29,17 +29,20 @@ from typing import Any
 
 #: The managed proxy/thumbnail bucket. Keys are ``tenant/{tenant}/…`` (``derived_bucket.py``).
 MANAGED_DERIVED = "managed:derived"
-#: The platform upload bucket. Keys are ``{context}/{tenant}/…`` (``uploads/destination.py``).
-MANAGED_MEDIA_ASSETS = "managed:media-assets"
+#: The platform intake bucket, for records no connector registered (onboarding sample data,
+#: manual records). Keys are ``{root}/{tenant}/…`` (``shared/…``, ``user/…``). An object that
+#: lands in the bucket is registered once, by the connector that watches it, under that
+#: connector's own root; never name this root for a real upload.
+MANAGED_UPLOADS = "managed:uploads"
 #: The pipeline working bucket. Keys are ``{area}/{tenant}/…`` (``executions/{t}/…``,
 #: ``test/{t}/…``), where transcodes land before they are copied to Derived.
 MANAGED_PIPELINE_DATA = "managed:pipeline-data"
-MANAGED_ROOT_IDS = (MANAGED_DERIVED, MANAGED_MEDIA_ASSETS, MANAGED_PIPELINE_DATA)
+MANAGED_ROOT_IDS = (MANAGED_DERIVED, MANAGED_UPLOADS, MANAGED_PIPELINE_DATA)
 
 #: Environment variables naming the managed buckets (set by the assets stack).
 MANAGED_BUCKET_ENV = {
     MANAGED_DERIVED: "MANAGED_DERIVED_BUCKET",
-    MANAGED_MEDIA_ASSETS: "MANAGED_MEDIA_ASSETS_BUCKET",
+    MANAGED_UPLOADS: "MANAGED_UPLOADS_BUCKET",
     MANAGED_PIPELINE_DATA: "MANAGED_PIPELINE_DATA_BUCKET",
 }
 
@@ -166,7 +169,7 @@ class StorageRoot:
             return False
         if self.root_id == MANAGED_DERIVED:
             return key.startswith(f"tenant/{self.tenant_id}/")
-        if self.root_id in (MANAGED_MEDIA_ASSETS, MANAGED_PIPELINE_DATA):
+        if self.root_id in (MANAGED_UPLOADS, MANAGED_PIPELINE_DATA):
             parts = key.split("/")
             return len(parts) >= 3 and parts[1] == self.tenant_id and all(parts[:2])
         return True

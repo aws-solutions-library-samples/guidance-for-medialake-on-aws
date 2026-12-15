@@ -180,7 +180,7 @@ phases:
 
           # A matching hash is necessary but NOT sufficient to skip: the stored
           # hash lives in SSM, which survives a `cdk destroy`, while the artifact
-          # lives in the pipeline-data S3 bucket, which does not. After a
+          # lives in the runtime-data S3 bucket, which does not. After a
           # destroy/rebuild every unchanged node therefore looked "already built"
           # and was skipped, leaving SSM pointing at a handler.zip that no longer
           # existed — pipeline provisioning then failed in tier2_preflight with a

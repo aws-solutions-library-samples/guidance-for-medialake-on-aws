@@ -240,7 +240,13 @@ def _worker(monkeypatch, cognito):
     monkeypatch.setattr(worker, "COGNITO_USER_POOL_ID", "pool-1")
     monkeypatch.setattr(worker, "_member_repo", _repo())
     monkeypatch.setattr(worker, "_cognito", cognito)
-    monkeypatch.setattr(worker, "publish_event", published.append)
+
+    def _publish(event):
+        # The bus accepted it: an event id, as `publish_event` returns.
+        published.append(event)
+        return f"evt-{len(published)}"
+
+    monkeypatch.setattr(worker, "publish_event", _publish)
     return worker, published
 
 

@@ -84,6 +84,7 @@ import {
   setSectionHelpText,
   setSectionInlineEditing,
   setSectionLabel,
+  setSectionLinking,
   setSectionRail,
   setSectionSpan,
   setSectionStyle,
@@ -628,6 +629,9 @@ function Builder({
             onSetStyle={(sectionId, patch) => commit(setSectionStyle(body, sectionId, patch))}
             onSetInlineEditing={(sectionId, enabled) =>
               commit(setSectionInlineEditing(body, sectionId, enabled))
+            }
+            onSetLinking={(sectionId, enabled) =>
+              commit(setSectionLinking(body, sectionId, enabled))
             }
             onSetHelpText={(sectionId, patch) => commit(setSectionHelpText(body, sectionId, patch))}
             onSetHeaderBinding={(key, field) => commit(setHeaderBinding(body, key, field))}

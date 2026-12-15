@@ -17,7 +17,11 @@ from dataclasses import dataclass
 # Domains that MUST erase + ack for a tenant deletion to be complete. These are
 # the domains carrying tenant-scoped data with an erasure subscriber:
 #   tenants (the deletion orchestrator's own data) · users · teams ·
-#   resources (collections/personal-assets when their backends land) ·
+#   (``resources`` was expected here while nothing acknowledged it, so no erasure could ever
+#   verify. Resource data is acked by its owning domain: ``collections`` below.) ·
+#   collections (the tenant's collections, items, rules, grants, types and favorites
+#   and its documents in the collections and collection-items indexes; the Collections
+#   erasure sweeper acks domain="collections") ·
 #   audit (this domain) · entities (the tenant's
 #   Rekognition face indexes — account-level biometric resources a partition
 #   delete cannot reach, so they need their own subscriber and their own ack) ·
@@ -33,9 +37,24 @@ from dataclasses import dataclass
 #   every pipeline the tenant ever had, deleted ones included, and the overflow
 #   objects under pipeline-state/{tenant}/; pipeline. It folds into
 #   a "pipelines" domain ack when the pipelines domain's own tenant erasure lands) ·
+#   assets (the assets, duplicate-review and download-jobs rows, and the derived and
+#   download files Media Lake keeps for the tenant; never a connector bucket) ·
+#   connectors (every connector's runtime resources torn down, then its rows) ·
+#   notifications (the notification rows: NOTIF, CLAIM, preferences, subscriptions) ·
 #   indexes (the tenant's per-tenant content indexes, assets_/entities_/vectors_{t}:
 #   the content-index reconciler deletes them on TenantDeletionRequested and acks
-#   once per family with domain="indexes").
+#   once per family with domain="indexes") ·
+#   authz-projection (Auth's projection of other domains' access facts; the Auth
+#   tenant-erasure worker pages the tenant's rows through the table's tenant index and
+#   acks with domain="authz-projection") ·
+#   search-saved-matches (Search's saved-match rows and per-document match state, and the
+#   tenant's percolator index saved-matches_{tenant}; the Search tenant-erasure worker acks
+#   domain="search-saved-matches"; since it also erases the tenant's rows in the search-config
+#   table, that ack covers them) ·
+#   permissions (the permission sets, role and team assignments and resolved permissions in
+#   the permissions table; the Permissions tenant-erasure worker acks domain="permissions") ·
+#   config (the tenant's rows in the config table: settings, policies, search profiles and
+#   binding projections; the Config tenant-erasure worker acks domain="config").
 # Adding a new tenant-scoped domain with an erasure subscriber → add it here so
 # verification waits for its ack too.
 EXPECTED_ERASURE_DOMAINS: frozenset[str] = frozenset(
@@ -43,7 +62,7 @@ EXPECTED_ERASURE_DOMAINS: frozenset[str] = frozenset(
         "tenants",
         "users",
         "teams",
-        "resources",
+        "collections",
         "audit",
         "entities",
         "agents",
@@ -51,6 +70,13 @@ EXPECTED_ERASURE_DOMAINS: frozenset[str] = frozenset(
         "me",
         "pipeline-state",
         "indexes",
+        "authz-projection",
+        "search-saved-matches",
+        "assets",
+        "connectors",
+        "notifications",
+        "permissions",
+        "config",
     }
 )
 

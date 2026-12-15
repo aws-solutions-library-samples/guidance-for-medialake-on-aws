@@ -11,7 +11,6 @@ paths.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -92,35 +91,6 @@ def test_seeded_new_tenant_hydrates_into_tenant_model():
     assert tenant is not None
     assert tenant.name  # required, non-empty
     assert tenant.is_default is False
-
-
-@mock_aws
-def test_config_repository_initialize_defaults_matches_registry():
-    """The config repository's runtime seed path uses the same provider data."""
-    os.environ["CONFIG_TABLE_NAME"] = CONFIG_TABLE
-    table = _create_config_table()
-
-    from shared_utilities.system_config_seeds import (
-        SYSTEM_COLLECTION_TYPES,
-        CollectionTypesSeedProvider,
-    )
-    from shared_utilities.system_seed_registry import SeedContext
-
-    CollectionTypesSeedProvider().seed(
-        SeedContext(
-            tenant_id="default",
-            is_default=True,
-            force=False,
-            tables={"CONFIG_TABLE_NAME": table},
-        )
-    )
-
-    for ct in SYSTEM_COLLECTION_TYPES:
-        item = table.get_item(
-            Key={"PK": "TENANT#default#SYSTEM", "SK": f"COLLTYPE#{ct['id']}"}
-        ).get("Item")
-        assert item is not None, f"{ct['id']} not seeded"
-        assert item["is_system"] is True
 
 
 def test_seed_feature_flag_catalog_matches_domain_model():

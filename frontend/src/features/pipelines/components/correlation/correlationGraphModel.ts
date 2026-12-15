@@ -15,14 +15,16 @@
  *   views cannot disagree about what is in the run chain.
  */
 
-import { formatDateTime } from '@/shared/utils';
+import { formatRunTimestamp } from '../runStepModel';
 import type { CorrelationEdge, CorrelationGraph, CorrelationNode } from '../../api/correlations';
 
 /** xyflow stays readable up to about this many nodes; above it, fold by pipeline. */
 export const COLLAPSE_THRESHOLD = 40;
 
 /** Layout grid, in canvas pixels. */
-export const NODE_WIDTH = 240;
+// 288, not 240: at 240 a name of ordinary length ("Default-Video-Pipeline") was
+// cut to "Default-Video-Pi…" beside its status badge.
+export const NODE_WIDTH = 288;
 export const NODE_HEIGHT = 84;
 export const COLUMN_GAP = 96;
 export const ROW_GAP = 24;
@@ -300,6 +302,6 @@ export function describeExecution(
   return t('PIPELINES.CORRELATIONS.NODE_LABEL', {
     pipeline: node.pipelineName ?? node.pipelineId ?? node.executionId,
     status: t(`PIPELINES.EXECUTIONS.STATUS.${node.status.toUpperCase()}`),
-    started: node.startTime ? formatDateTime(node.startTime) : '—',
+    started: node.startTime ? formatRunTimestamp(node.startTime) : '—',
   });
 }

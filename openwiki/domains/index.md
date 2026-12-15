@@ -23,6 +23,7 @@
 * [Assets delivery](assets/delivery.md) - How a caller turns an asset into bytes it can use, through resolution, previews, thumbnails, share links and player links.
 * [Assets downloads](assets/downloads.md) - How a selection of assets, files and segments becomes a download, including restores from archive storage, zip assembly, clips and notifications.
 * [Assets events](assets/events.md) - The events the Assets service publishes and consumes, how they are delivered, and generated examples.
+* [Assets identifiers and producer-owned relationship sets](assets/identifiers.md) - How the Assets service stores the names other systems use for an asset, looks assets up by them, and lets a producer own a set of an asset's relationship edges.
 * [Assets ingest and registration](assets/ingest.md) - How an object becomes an asset, how a repeat or a duplicate is decided, and how storage roots bound what a registration may name.
 * [Assets lifecycle](assets/lifecycle.md) - The four lifecycle states of an asset, the commands that move it between them, holds, purge, and which writes each state allows.
 * [Assets metadata](assets/metadata.md) - How an asset's metadata is stored in versioned namespaces, who may write it, how a write reaches production, and the limits that apply.
@@ -42,29 +43,32 @@
 * [Auth](auth/overview.md) - The Auth service signs users in, authenticates and authorizes every API request, and issues and revokes API keys.
 * [Auth sign-in and password reset](auth/sign-in.md) - How the Cognito user pool, its triggers and its clients sign people in and put tenant, team and permission claims into tokens, and how signed-out users reset a password.
 * [Auth authentication strategies](auth/strategies.md) - How the custom authorizer identifies a caller as a gateway client, a user, a service or an API key.
+* [Collections actions](collections/actions.md) - How a collection type configures actions in the toolbar, item menu and bulk bar, and how running an action checks the caller before it starts a pipeline or returns an in-app route.
 * [Collections API](collections/api.md) - Every HTTP route of the Collections service, with its inputs, response and a request example, generated from the route handlers.
-* [Collections architecture](collections/architecture.md) - The components of the Collections service, what triggers each worker, the stores it uses, and code-derived structural facts.
-* [Collections cover art](collections/cover-art.md) - How a collection gets curated cover images in the poster, banner and square slots, how attribution is checked, how replaced images are released, and how the credits list works.
-* [Collections data model](collections/data-model.md) - The records the Collections service stores, their keys and fields, the single index that serves two lookups, and the search document projected from each collection.
-* [Collections events](collections/events.md) - The events the Collections service publishes and consumes, the realtime messages it pushes, and how each is delivered.
-* [Collections hierarchy, deletion and recovery](collections/lifecycle.md) - How collections nest, move, are soft-deleted, recovered and purged, and how the purge sweep removes expired collections and releases their cover art.
-* [Collections listing and search](collections/listing.md) - How the collection list is answered from the OpenSearch projection, how the indexer keeps it current, which filters and sorts exist, and how the list falls back to a table scan.
-* [Collections items and ordering](collections/membership.md) - How assets and asset segments become items of a collection, how their play order is kept, how removal by hand differs from removal by a rule, and how a purged asset leaves every collection.
-* [Collections](collections/overview.md) - The Collections service groups assets and asset segments into named, nestable, shareable sets, either by hand or by rules.
-* [Collections dynamic rules](collections/rules.md) - How rules select assets for a dynamic or hybrid collection, how a preview and an evaluation run, and how the rule evaluator reconciles membership.
-* [Collections sharing and access](collections/sharing.md) - How a collection is owned, shared with users and teams, and checked per caller, including team roles, permission levels, expiry, ownership transfer, the people picker and favorites.
-* [Collections types](collections/types.md) - What a collection type is, how the default type is created, how custom types are managed, and which type fields the service stores without applying them.
+* [Collections architecture](collections/architecture.md) - The components of the Collections service, what triggers each worker, the stores it uses, how its functions are isolated, and code-derived structural facts.
+* [Collections cover art](collections/cover-art.md) - How a collection's poster, banner and square covers are set from an asset, an upload or the automatic choice, how the caller is authorized before any byte is stored, and how replaced images are released.
+* [Collections data model](collections/data-model.md) - The rows the Collections service stores, their keys and indexes, the fields of each row, how versions guard writes, and the two search indexes projected from the table.
+* [Collections events](collections/events.md) - The events the Collections service publishes through its relay, the events it consumes, the realtime messages it pushes, and how each is delivered and kept idempotent.
+* [Collections hierarchy](collections/hierarchy.md) - How collections nest, how a collection is created under a parent, how a move is checked and written, how descendants' paths are rewritten, and how children and ancestors are read.
+* [Collections lifecycle](collections/lifecycle.md) - How a collection is soft-deleted, recovered and purged after 30 days, how deletions and membership changes elsewhere clean up items, owners and grants, and how a deleted tenant's data is erased.
+* [Collections listing and favorites](collections/listing.md) - How the collection list is answered from the collections index and filtered by access on table rows, which filters and sorts exist, how favorites work, and how the indexer keeps the index current.
+* [Collections items and ordering](collections/membership.md) - How assets, asset segments and entities become items of a collection, how inclusions and exclusions decide presence, how play order is kept, and how items are listed and looked up.
+* [Collections](collections/overview.md) - The Collections service groups assets, asset segments and entities into named, nestable, shareable sets that people fill by hand or that rules fill automatically.
+* [Collections rules](collections/rules.md) - How a collection rule is stored and registered as a saved match in Search, how hits, misses and backfills become item inclusions, and how a rule is synced, changed and deleted.
+* [Collections sharing and access](collections/sharing.md) - How the Collections service decides what a caller may do on a collection, how grants, inherited access, tenant-wide grants and ownership transfer work, and how a move changes who can read.
+* [Collections types](collections/types.md) - What a collection type holds, how the default type is created, how a type binds a Schema block that validates collection metadata, which item rules it enforces, and how types are managed.
 * [Config API](config/api.md) - Every HTTP route of the Config service, with its inputs, response and a request example, generated from the route handlers.
 * [Config architecture](config/architecture.md) - The components of the Config service, what triggers each function, the stores it uses, and code-derived structural facts.
 * [Config events](config/events.md) - The events the Config service publishes and consumes, their payload fields, who publishes each, and how delivery behaves.
 * [Config](config/overview.md) - The Config service stores platform and tenant settings, manages satellite regions, and authors the search profiles that the Search service executes.
-* [Config platform settings](config/platform-settings.md) - The system settings, collection types, onboarding state and policy, and tenant theme policy that the Config service stores, with who may read and write each.
+* [Config platform settings](config/platform-settings.md) - The system settings, onboarding state and policy, and tenant theme policy that the Config service stores, with who may read and write each.
 * [Config satellite provisioning](config/satellite-provisioning.md) - How the satellite manager provisions, synchronizes and decommissions a satellite region, the IAM limits it runs under, and the satellite-side workers.
 * [Config satellite regions](config/satellites.md) - How the Config API registers, lists, updates, syncs, onboards and decommissions satellite regions, the records it stores for them, and their lifecycle states.
 * [Config search profile validation](config/search-profile-validation.md) - The publish gate that turns a search profile and the tenant's activated bindings into a status, each reason it reports, and which reasons block publication.
 * [Config search profiles](config/search-profiles.md) - How tenants author search profiles in Config, the profile model, its lifecycle and routes, the field catalog, and the binding projection that the publish gate reads.
 * [Connectors API](connectors/api.md) - Every HTTP route of the Connectors service, with its inputs, response and a request example, generated from the route handlers.
 * [Connectors architecture](connectors/architecture.md) - The components of the Connectors service, what triggers each function, the stores and queues it uses, and code-derived structural facts.
+* [Box connector](connectors/box.md) - How a Box connector copies the files of chosen Box folders (or the whole account) into an S3 connector's bucket, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
 * [Connectors events](connectors/events.md) - The events the Connectors service and its Workers publish, the events and triggers it consumes, and how each is delivered.
 * [Connector Explorer and Debug Console](connectors/explorer.md) - How operators browse a connected bucket, see whether an object registered, edit a connector's prefix lists, and trace one object's ingestion or the Worker's recent invocations.
 * [Connector health and monitoring](connectors/health.md) - How the Connectors service scores connector health, samples queue depths, verifies delivery configuration on a schedule, and turns alarms into connector status.
@@ -73,7 +77,7 @@
 * [Connectors](connectors/overview.md) - The Connectors service watches customer storage, provisions a Worker per connector, registers new objects with the Assets service, and reports connector health.
 * [Connector provisioning](connectors/provisioning.md) - How the Connectors service builds and removes the AWS resources of a connector, in this account or a satellite, and how the role boundary caps each Worker.
 * [Connector event routing](connectors/routing.md) - How a bucket's S3 events reach a connector's queue through an EventBridge rule or EventsV2 subscribers, and how routes are re-filtered when the event pattern changes.
-* [Connector sync](connectors/sync.md) - How a full sync lists a connector's bucket with S3 Batch Operations, feeds the objects through a shared queue and consumer, records failures, and reports progress.
+* [Connector sync](connectors/sync.md) - How a full sync lists a connector's bucket with S3 Batch Operations, feeds the objects through a shared queue and consumer, records failures, and reports progress; and how a poll-shape connector's own worker runs and reports its sync instead.
 * [Connector storage tiering](connectors/tiering.md) - How a connector opts into Media Lake-managed lifecycle rules, and how the Worker tags, copies, restores and retrieves objects on the Assets service's command.
 * [Connector Worker versions and version retention](connectors/versions.md) - How Worker versions are built, published, upgraded and rolled back, and how a connector decides how many source versions of each asset the catalog keeps.
 * [Dashboard API](dashboard/api.md) - Every HTTP route of the Dashboard service, with its inputs, response and a request example, generated from the route handlers.
@@ -97,6 +101,7 @@
 * [Entities person identity, faces and evidence](entities/identity.md) - How the service stores face vectors and evidence bindings, identifies a probe, mints identities from unattended runs, resolves observed people, and keeps appearance rollups.
 * [Entities identity states, merge, Trash, purge and erasure](entities/lifecycle.md) - The identity state machines of an entity, merge and its redirects, the Trash and restore flow, and the purge saga that erases an entity and its projections.
 * [Entities metadata, location and key art](entities/metadata.md) - How entity metadata is validated and versioned, how the location edit, place lookup and map proxy work, and how curated key art is stored and resolved.
+* [Entities story places, characters and depictions](entities/narrative.md) - How the Entities service models story places and characters apart from the real places and people that stand in for them, links them with the depicts relationship, derives depictions from production scenes, and imports OMC-JSON.
 * [Entities](entities/overview.md) - The Entities service records the people, places and other things that media is about, how they relate to each other and to assets, and the identity evidence that ties them to what appears on screen.
 * [Entity views](entities/views.md) - The entity-views API for authoring, publishing, resolving and re-validating the view definitions that shape how an entity type's page renders.
 * [Entities writes, links and batches](entities/writes.md) - How entity writes are validated, committed and made idempotent, including create, update, typed links, the primary asset, the batch API and pipeline write authority.
@@ -113,6 +118,7 @@
 * [Integrations architecture](integrations/architecture.md) - The components of the Integrations service, what triggers each function, the stores it uses, its IAM boundary, and code-derived structural facts.
 * [Integration credentials](integrations/credentials.md) - How the Integrations service creates, validates, stores, masks, updates, deletes, resolves and reveals the credentials of an integration.
 * [Integrations events](integrations/events.md) - The events the Integrations service publishes, which code emits each one, and how they are delivered.
+* [Integration OAuth sign-in](integrations/oauth-sign-in.md) - How a user signs in to an OAuth 2.0 authorization-code provider such as Box from the web app, how state and PKCE protect the flow, and what is stored.
 * [Integrations](integrations/overview.md) - The Integrations service stores the credentials Media Lake uses to reach external systems, controls who can resolve them, and registers the external state machines a pipeline may start.
 * [Integration rotation and token refresh](integrations/rotation.md) - How credentials rotate, how the rotation schedule and reminders work, and how the token refresh worker renews OAuth access tokens.
 * [External state machine targets](integrations/sfn-targets.md) - How the Integrations service registers external Step Functions state machines, discovers the state machines of the account, and maintains the IAM role that pipelines assume to start them.
@@ -218,6 +224,7 @@
 * [Schema events](schema/events.md) - The events the Schema service publishes and consumes, how it delivers them, and which services react to them.
 * [Schema fields](schema/fields.md) - The field registry: the value types, how a field is created and edited, its capability floor, and how a field becomes a search mapping.
 * [Schema block majors and publishing](schema/lifecycle.md) - How a block major is drafted, published, deprecated and archived, and the checks and events that each step runs.
+* [Schema seeded narrative types and field summaries](schema/narrative-types.md) - The system entity types and relationship contracts the Schema service seeds for story places, characters and production locations, the endpoint pair and geo role model, the field summary on publish events and the OMC catalog fields.
 * [Schema](schema/overview.md) - The Schema service defines the shape of metadata: fields, blocks and their versions, profiles and mounts, and the contracts that other services validate, index and search against.
 * [Schema profiles, mounts and composition](schema/profiles.md) - How axes, profiles and mounts are authored, which conflicts the service refuses, and how a set of profiles compiles to one artifact.
 * [Search API](search/api.md) - Every HTTP route of the Search service, with its inputs, response and a request example, generated from the route handlers.
@@ -231,6 +238,8 @@
 * [Search requests](search/query.md) - The request members, regimes, filters, sorting, paging, response shape, plan, capabilities, suggestions and telemetry of the Search API.
 * [Search ranking](search/ranking.md) - How Search fuses channel rankings, weights channels with the intent router, caps rows per asset, reranks, orders by a field and caches the resulting ordering.
 * [Search retrieval](search/retrieval.md) - How a search profile's channels retrieve candidates: the keyword grammar, lexical queries, vector lanes, moment merging, channel outcomes and the filters every lane carries.
+* [Search rule documents](search/rules.md) - The rule document that a collection rule is written in, the rule field catalog at GET /search/rule-fields, how Search validates a rule and how a valid rule compiles to an OpenSearch query.
+* [Search saved matches](search/saved-matches.md) - How Search stores a collection rule as a saved match, the registration and backfill routes, the per-tenant percolator index and its mapping, re-registration after a content-index reconcile, the backfill job that streams existing matches, and the per-tenant limit.
 * [Teams agents service routes](teams/agents-service-routes.md) - The service-only read routes that the agents service calls instead of reading the teams table, and how they are authorized.
 * [Teams API](teams/api.md) - Every HTTP route of the Teams service, with its inputs, response and a request example, generated from the route handlers.
 * [Teams architecture](teams/architecture.md) - The components of the Teams service, what triggers each, the stores it uses, and code-derived structural facts.
@@ -244,6 +253,7 @@
 * [Templates hydration and the shipped library](templates/hydration.md) - How deploy-time hydration installs shipped content into tenants, which entries are selected, how the reconciliation sweep works, and how shipped content is kept consistent.
 * [Templates imports](templates/imports.md) - How an import is previewed, planned, executed by the state machines through the destination services, and recovered by retry, cancel, reactivation and rollback.
 * [Templates installations](templates/installations.md) - How installations and shared installed resources record what a tenant runs, how an install resolves against them, how upgrade and uninstall reconcile with tenant edits, and how lineage and tenant erasure work.
+* [Templates OMC Narrative Package and platform view upgrades](templates/omc-narrative-package.md) - What the OMC Narrative Package installs, the screenplay, script alignment and EDL pipelines it instantiates, the platform entity pages that ship beside it, and how a deploy upgrades platform-scope resources.
 * [Templates](templates/overview.md) - The Templates service holds the catalog of shipped and authored templates and installs them into tenants through the owning services.
 * [Templates publishing and authoring](templates/publishing.md) - How packages and standalone resources are published as immutable releases, and how internal templates are authored, versioned and retired.
 * [Tenants API](tenants/api.md) - Every HTTP route of the Tenants service, with its inputs, response and a request example, generated from the route handlers.

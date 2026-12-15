@@ -11,7 +11,7 @@ import type {
   Role,
   AssetStatusType,
   WorkflowStatusType,
-  CollectionVisibilityType,
+  CollectionAccessLevelType,
 } from './constants';
 
 /**
@@ -23,7 +23,10 @@ export interface BaseConditions {
   ownerId?: string;
   userId?: string;
   status?: AssetStatusType | WorkflowStatusType;
-  visibility?: CollectionVisibilityType;
+  /** The caller's level on a collection (`myPermission.level`); matched by restriction rules. */
+  myLevel?: { $in?: string[]; $nin?: string[] };
+  /** `myPermission.canDelete`: owner, owning-team admin or tenant admin. */
+  canDelete?: { $ne: boolean };
   isTemplate?: boolean;
   isPublished?: boolean;
   roles?: { $elemMatch: { $eq: Role } };
@@ -85,12 +88,10 @@ export interface AssetInstance extends SubjectInstance {
  */
 export interface CollectionInstance extends SubjectInstance {
   __typename: 'Collection';
-  /** Owner user ID */
-  ownerId: string;
-  /** Collection visibility */
-  visibility: CollectionVisibilityType;
-  /** Member user IDs for shared collections */
-  memberIds?: string[];
+  /** The caller's effective level, from the API's `myPermission.level`. */
+  myLevel: CollectionAccessLevelType;
+  /** From `myPermission.canDelete`: never derived from a grant. */
+  canDelete: boolean;
 }
 
 /**
@@ -121,11 +122,7 @@ export interface UserInstance extends SubjectInstance {
  * Generic subject instance type union
  */
 export type AnySubjectInstance =
-  | AssetInstance
-  | CollectionInstance
-  | WorkflowInstance
-  | UserInstance
-  | SubjectInstance;
+  AssetInstance | CollectionInstance | WorkflowInstance | UserInstance | SubjectInstance;
 
 /**
  * Abilities array type for CASL
@@ -216,14 +213,22 @@ export interface UseAssetPermissionsReturn extends UseDomainPermissionsReturn<As
  * Collection-specific permission return type
  */
 export interface UseCollectionPermissionsReturn extends UseDomainPermissionsReturn<CollectionInstance> {
-  /** Can add members to collections */
-  canAddMember: boolean;
-  /** Can remove members from collections */
-  canRemoveMember: boolean;
-  /** Can add assets to collections */
-  canAddAsset: boolean;
-  /** Check if can manage members of specific collection */
-  canManageMembersOf: (collection: CollectionInstance) => boolean;
+  /** Can add grants (share) on collections, by permission set */
+  canAddGrant: boolean;
+  /** Can remove grants on collections, by permission set */
+  canRemoveGrant: boolean;
+  /** Can add items to collections, by permission set */
+  canAddItem: boolean;
+  /** Can write rules on collections, by permission set */
+  canWriteRules: boolean;
+  /** Can open the tenant admin views (orphaned collections) */
+  canAdmin: boolean;
+  /** Check if can manage grants on a specific collection (permission set AND level) */
+  canManageGrantsOf: (collection: CollectionInstance) => boolean;
+  /** Check if can add or remove items of a specific collection */
+  canChangeItemsOf: (collection: CollectionInstance) => boolean;
+  /** Check if can write rules of a specific collection */
+  canWriteRulesOf: (collection: CollectionInstance) => boolean;
 }
 
 /**

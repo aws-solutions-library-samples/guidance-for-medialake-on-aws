@@ -18,8 +18,21 @@
 #
 #   --all          Run every consumer suite regardless of what changed.
 #   --base <ref>   Diff against <ref> to decide whether contracts changed
-#                  (default: origin/main, falling back to HEAD~1).
+#                  (default: origin/main; see WHICH BASE IN CI below).
 #   --print-watch  Print the git pathspecs change detection uses, and exit.
+#
+# WHICH BASE IN CI. With no --all, --base or CONTRACTS_BASE_REF, a GitLab job
+# (CI=true) picks the base itself, so every pipeline that gates a promotion
+# runs the same suites the promotion will:
+#   - merge request pipeline: the MR's diff base (CI_MERGE_REQUEST_DIFF_BASE_SHA),
+#     so the whole MR counts, not only its last commit;
+#   - any other pipeline (main, beta, release/*): every consumer (--all).
+# It used to diff origin/main...HEAD everywhere, swallow git errors, and fall
+# back to HEAD~1. On main that range is empty, so main never ran a consumer.
+# In a shallow MR clone the range came out empty too: an MR that changed
+# contracts/webhooks/** ran no consumer. The copy drift it left first failed
+# on the main -> beta promotion MR, whose HEAD~1 is a whole merge.
+# A base this clone cannot resolve (shallow history) runs every consumer.
 #
 # WHAT IS WATCHED comes from consumers.json's "watch" list and nowhere else.
 # It used to be two hand-copied pathspec lists in this script (one for the
@@ -44,11 +57,13 @@ MANIFEST="${CONTRACTS_DIR}/consumers.json"
 RUN_ALL=false
 PRINT_WATCH=false
 BASE_REF="${CONTRACTS_BASE_REF:-origin/main}"
+BASE_CHOSEN=false
+[[ -n "${CONTRACTS_BASE_REF:-}" ]] && BASE_CHOSEN=true
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --all) RUN_ALL=true; shift ;;
-    --base) BASE_REF="$2"; shift 2 ;;
+    --all) RUN_ALL=true; BASE_CHOSEN=true; shift ;;
+    --base) BASE_REF="$2"; BASE_CHOSEN=true; shift 2 ;;
     --print-watch) PRINT_WATCH=true; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -79,18 +94,30 @@ fi
 
 # --- 1. Did any watched contract file change? -------------------------------
 
-contracts_changed() {
-  local diff_base="${BASE_REF}"
-  if ! git -C "${REPO_ROOT}" rev-parse --verify --quiet "${diff_base}" >/dev/null; then
-    diff_base="HEAD~1"
+if [[ "${BASE_CHOSEN}" != "true" && "${CI:-}" == "true" ]]; then
+  if [[ "${CI_PIPELINE_SOURCE:-}" == "merge_request_event" && -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]]; then
+    BASE_REF="${CI_MERGE_REQUEST_DIFF_BASE_SHA}"
+    echo "CI merge request pipeline: diffing against the MR's diff base ${BASE_REF}."
+  else
+    RUN_ALL=true
+    echo "CI ${CI_PIPELINE_SOURCE:-unknown} pipeline on ${CI_COMMIT_REF_NAME:-unknown ref}: running every consumer."
   fi
-  if ! git -C "${REPO_ROOT}" rev-parse --verify --quiet "${diff_base}" >/dev/null; then
-    # No usable base (shallow clone, first commit): fail safe — run everything.
+fi
+
+contracts_changed() {
+  # No usable base or no common history in this clone (shallow, first commit):
+  # fail safe — run everything. Never fall back to HEAD~1: that sees one commit.
+  local merge_base
+  if ! merge_base="$(git -C "${REPO_ROOT}" merge-base "${BASE_REF}^{commit}" HEAD 2>/dev/null)"; then
+    echo "Cannot resolve ${BASE_REF} against HEAD in this clone — running every consumer."
     return 0
   fi
 
   local changed
-  changed="$(git -C "${REPO_ROOT}" diff --name-only "${diff_base}"...HEAD -- "${WATCH[@]}" || true)"
+  if ! changed="$(git -C "${REPO_ROOT}" diff --name-only "${merge_base}" HEAD -- "${WATCH[@]}")"; then
+    echo "git diff against ${BASE_REF} failed — running every consumer."
+    return 0
+  fi
   # Uncommitted work counts too (untracked files included).
   changed+="$(git -C "${REPO_ROOT}" status --porcelain --untracked-files=all -- "${WATCH[@]}" || true)"
   [[ -n "${changed// /}" ]]

@@ -8,6 +8,7 @@ from unittest.mock import ANY, MagicMock, call, patch
 import pytest
 
 from tests._support.activity import committing, ctx_for
+from tests._support.document_events import as_published
 
 _ROUTE = "routes.delete_entity"
 
@@ -95,6 +96,21 @@ class TestSingleDelete:
                 "tenant-1",
                 "user-1",
             )
+
+    def test_the_committed_entity_deleted_matches_its_contract(
+        self, delete_harness, lambda_context
+    ):
+        _repository, _release_art, publish, _current_context = delete_harness
+
+        _invoke("DELETE", "/entities/e-1", lambda_context)
+
+        [deleted] = [
+            c.args[0] for c in publish.call_args_list if c.args[0].detail_type == "EntityDeleted"
+        ]
+        envelope = as_published(deleted, tenant_id="tenant-1")
+        assert envelope["source"] == "media-lake.entities"
+        assert envelope["detail"]["entity_id"] == "e-1"
+        assert envelope["detail"]["performed_by"] == "user-1"
 
     def test_not_found_does_not_release_art_or_publish(self, delete_harness, lambda_context):
         _repository, release_art, publish, _current_context = delete_harness

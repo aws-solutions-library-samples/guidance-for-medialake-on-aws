@@ -41,6 +41,11 @@ const TUNABLE_TYPES: { type: NotificationType; labelKey: string }[] = [
     type: 'download_restore_started',
     labelKey: 'PREFERENCES.CARD.TYPE_DOWNLOAD_RESTORE_STARTED',
   },
+  { type: 'collection_granted', labelKey: 'PREFERENCES.CARD.TYPE_COLLECTION_GRANTED' },
+  {
+    type: 'integration_authorization_lost',
+    labelKey: 'PREFERENCES.CARD.TYPE_INTEGRATION_AUTHORIZATION_LOST',
+  },
   { type: 'system_announcement', labelKey: 'PREFERENCES.CARD.TYPE_SYSTEM_ANNOUNCEMENT' },
 ];
 

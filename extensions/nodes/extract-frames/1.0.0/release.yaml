@@ -7,3 +7,9 @@ notes: |
   Initial release. Extracts a uniform frame grid from a video at a SUB-SECOND interval using
   ffmpeg, which the managed path cannot do: 'mediaconvert-submit.frame_interval_seconds' is an
   integer with a minimum of 1, so…
+  As the processor of a 'frame-extract-plan' fan-out, each window's planned rate, start,
+  duration, first frame index and output prefix win over the node config. Deploy writes the
+  manifest defaults (fps 4, start 0, first frame index 0) into that config, so a plan at any
+  other rate was extracted at 4 fps and its consumers timed the frames at the plan's
+  interval, placing appearances past the end of the asset; on assets longer than one window
+  every window also re-extracted from 0 over the same ordinals.

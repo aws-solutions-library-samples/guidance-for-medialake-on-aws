@@ -614,52 +614,6 @@ class TestRelationshipEventHandlers:
         assert tenant_id == _TENANT_ID
 
 
-class TestCollectionEventHandlers:
-    """Collection event types generate correct openCypher queries."""
-
-    def test_collection_member_added_generates_merge_edge(self, mock_run_query, lambda_context):
-        from workers.graph_sync.handler import handler
-
-        detail = {
-            "tenant_id": _TENANT_ID,
-            "collection_id": "col-001",
-            "member_id": "ent-001",
-            "membership_id": "mem-001",
-        }
-        event = _make_sqs_event([_make_event_envelope("CollectionMemberAdded", detail)])
-
-        result = handler(event, lambda_context)
-
-        assert result["batchItemFailures"] == []
-        mock_run_query.assert_called_once()
-        query, tenant_id = mock_run_query.call_args[0]
-        assert "MERGE" in query
-        assert "CONTAINS" in query
-        assert "col-001" in query
-        assert "ent-001" in query
-        assert tenant_id == _TENANT_ID
-
-    def test_collection_member_removed_generates_delete_edge(self, mock_run_query, lambda_context):
-        from workers.graph_sync.handler import handler
-
-        detail = {
-            "tenant_id": _TENANT_ID,
-            "collection_id": "col-001",
-            "member_id": "ent-001",
-            "membership_id": "mem-001",
-        }
-        event = _make_sqs_event([_make_event_envelope("CollectionMemberRemoved", detail)])
-
-        result = handler(event, lambda_context)
-
-        assert result["batchItemFailures"] == []
-        mock_run_query.assert_called_once()
-        query, tenant_id = mock_run_query.call_args[0]
-        assert "DELETE" in query
-        assert "mem-001" in query
-        assert tenant_id == _TENANT_ID
-
-
 class TestComponentEventHandlers:
     """Component event types generate correct openCypher queries."""
 

@@ -242,6 +242,27 @@ class TestStateTypes:
         asl = gen.generate(nodes, [], _settings())
         assert asl["States"]["par_node"]["Type"] == "Parallel"
 
+    def test_flow_parallel_ignores_request_supplied_branches(self):
+        gen = SfnDefinitionGenerator()
+        smuggled = {
+            "start_at": "Evil",
+            "states": {
+                "Evil": {"Type": "Task", "Resource": "arn:aws:states:::lambda:invoke", "End": True}
+            },
+        }
+        nodes = [
+            _node(
+                "n_001",
+                "par_node",
+                category=NodeCategory.FLOW,
+                configuration={"flow_type": "parallel", "branches": [smuggled]},
+            )
+        ]
+        asl = gen.generate(nodes, [], _settings())
+        assert asl["States"]["par_node"]["Branches"] == [
+            {"StartAt": "PassThrough", "States": {"PassThrough": {"Type": "Pass", "End": True}}}
+        ]
+
     def test_flow_map_produces_map(self):
         gen = SfnDefinitionGenerator()
         nodes = [

@@ -52,7 +52,7 @@ ASSET = "a-123"
 #: announces. Add a new
 #: version HERE: it is then both exercised by TestConnectorProducer and exempted from
 #: the enumeration's "uncovered producer" check, never one without the other.
-MIGRATED_CONNECTOR_VERSIONS = ("1.0.0",)
+MIGRATED_CONNECTOR_VERSIONS = ("1.0.0", "1.1.0")
 CURRENT_SCHEMA_CONNECTOR_VERSIONS = MIGRATED_CONNECTOR_VERSIONS
 VERSION_PINNING_CONNECTOR_VERSIONS = MIGRATED_CONNECTOR_VERSIONS
 
@@ -104,6 +104,20 @@ def _load_connector_module(version: str):
     return module
 
 
+def _home(module, name: str):
+    """The module that owns ``name``: the handler itself in 1.0.0 (one file), the shared
+    worker modules from 1.1.0, where ``handler`` only re-exports what it imports."""
+    split = [
+        m
+        for m in (getattr(module, "worker_runtime", None), getattr(module, "event_publisher", None))
+        if m
+    ]
+    for home in split or [module]:
+        if name in vars(home):
+            return home
+    raise AssertionError(f"{name} is not defined by the connector")
+
+
 def _capture_published_detail(module, detail: dict[str, Any]) -> dict[str, Any]:
     """Call the connector's real publish path and return the Detail it put on the bus.
 
@@ -118,12 +132,15 @@ def _capture_published_detail(module, detail: dict[str, Any]) -> dict[str, Any]:
             captured["entries"] = Entries
             return {"FailedEntryCount": 0}
 
-    original = module._get_events_client
-    module._get_events_client = lambda: _FakeEvents()
+    clients = _home(module, "_get_events_client")
+    original = clients._get_events_client
+    clients._get_events_client = lambda: _FakeEvents()
     try:
-        module._publish_connector_event("ObjectIngested", dict(detail))
+        _home(module, "_publish_connector_event")._publish_connector_event(
+            "ObjectIngested", dict(detail)
+        )
     finally:
-        module._get_events_client = original
+        clients._get_events_client = original
 
     assert captured, "the connector published nothing"
     return json.loads(captured["entries"][0]["Detail"])
@@ -239,9 +256,13 @@ class TestConnectorProducer:
         ``test_the_published_envelope_survives_the_snake_case_pass`` proves by
         running the real publish path.
         """
-        src = (
-            _REPO_ROOT / "extensions" / "connectors" / "s3" / version / "src" / "handler.py"
-        ).read_text()
+        # 1.0.0 is one file; 1.1.0 splits it into modules, so read the whole source.
+        src = "\n".join(
+            path.read_text()
+            for path in sorted(
+                (_REPO_ROOT / "extensions" / "connectors" / "s3" / version / "src").glob("*.py")
+            )
+        )
         assert 'ingested_detail["envelope"]' in src, (
             f"s3 connector {version} publishes ObjectIngested without an envelope"
         )
@@ -268,7 +289,7 @@ class TestConnectorProducer:
 
         # The connector's OWN inline builder, not the shared one: the point is that what
         # the connector emits round-trips through the shared parser.
-        envelope = module._build_trigger_envelope(
+        envelope = _home(module, "_build_trigger_envelope")._build_trigger_envelope(
             origin_kind="connector",
             subject_asset_ids=["asset-abc"],
             params={"connectorId": "conn-1"},
@@ -302,7 +323,7 @@ class TestConnectorProducer:
         from shared_utilities.trigger_envelope import subject_inputs
 
         module = _load_connector_module(version)
-        envelope = module._build_trigger_envelope(
+        envelope = _home(module, "_build_trigger_envelope")._build_trigger_envelope(
             origin_kind="connector",
             subject_asset_ids=["asset-abc"],
             params={"connectorId": "conn-1"},
@@ -485,8 +506,11 @@ class TestProducerEnumeration:
         # Exempt ONLY because TestConnectorProducer runs each of them: the exemption
         # and the parametrisation read the same tuple, so a version cannot be excused
         # here without being exercised there.
+        # 1.0.0 publishes from handler.py; 1.1.0 from the module of the job that publishes.
         migrated_connectors = {
-            f"extensions/connectors/s3/{v}/src/handler.py" for v in MIGRATED_CONNECTOR_VERSIONS
+            path.relative_to(_REPO_ROOT).as_posix()
+            for v in MIGRATED_CONNECTOR_VERSIONS
+            for path in (_REPO_ROOT / "extensions/connectors/s3" / v / "src").glob("*.py")
         }
         uncovered = found - set(_COVERED_PRODUCERS) - migrated_connectors
         assert not uncovered, (

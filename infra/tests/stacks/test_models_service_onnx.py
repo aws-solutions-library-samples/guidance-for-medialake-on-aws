@@ -168,6 +168,10 @@ class TestTheGrantsAreNarrow:
         for stmt in api_pipeline_statements:
             actions = str(stmt.get("Action"))
             assert "s3:*" not in actions
+            if stmt.get("Sid") == "ModelsAsyncOutputObjects":
+                # The API's own prefix: model output and offloaded job payloads, never frames.
+                assert str(stmt["Resource"]).endswith("/models/*")
+                continue
             if "s3:GetObject" not in actions:
                 continue
             resources = stmt.get("Resource")

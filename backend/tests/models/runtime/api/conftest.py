@@ -238,9 +238,14 @@ class FakeOffering:
 
     def __init__(self) -> None:
         self.unavailable: set[str] = set()
+        #: endpoint-quota headroom per type; types not listed are unknown (None)
+        self.free: dict[str, int] = {}
 
     def offered(self, instance_types: list[str]) -> dict[str, bool | None]:
         return {t: t not in self.unavailable for t in instance_types}
+
+    def headroom(self, instance_types: list[str]) -> dict[str, int | None]:
+        return {t: self.free.get(t) for t in instance_types}
 
 
 class FakePricing:

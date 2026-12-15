@@ -161,7 +161,155 @@ import:
       - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 120822, lfs: false, sha256: 783f857a5872f069e75daf4a5abe5efd6ff9ec2f37d71159767910cebfe048a6, git_sha1: bf1b236a5e90a3e5ffc62c916914d3696ad276e7}
       - {file: vae/config.json, size: 774, lfs: false, sha256: bc1e208f414a315365fbecf426838f43b87c9d5c051219e0968a56e2644b2998, git_sha1: b43183d0f5f0274bccd8054cd0069fc1d5f64586}
       - {file: vae/diffusion_pytorch_model.safetensors, size: 167666902, lfs: true, sha256: f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3}
+  # FLUX.2 [klein] 4B (Apache-2.0): step-distilled, text-to-image and image editing from one pipeline; 16 GB of weights fit ml.g6.2xlarge.
+  - repo: black-forest-labs/FLUX.2-klein-4B
+    revision: e7b7dc27f91deacad38e78976d1f2b499d76a294
+    task: text-to-image
+    profile: diffusers-async
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-08
+    files:
+      - {file: model_index.json, size: 446, lfs: false, sha256: 51a76cb1cf3ed37423a1128c79c22faee8e6fbe7f5aaeb737f0a258930dbaac0, git_sha1: 554a39bf1019138dd0b28809b745df8ef33657c8}
+      - {file: scheduler/scheduler_config.json, size: 486, lfs: false, sha256: 067afb012cef64553a763447d1efd93daeffcc0123ca7e25b09f8de20b90762e, git_sha1: 7e53605e2643440b310fa554f087641893883c5f}
+      - {file: text_encoder/config.json, size: 1536, lfs: false, sha256: 214b4c29a0d975e9fddf9994a5673f22cb2c4c5750352f9227c2c3251ebeab40, git_sha1: 86f951d170cfd1fdc1c8a57a041e05c27b7b789b}
+      - {file: text_encoder/generation_config.json, size: 214, lfs: false, sha256: 4347b1aeed2b2b78bc059920a0b7f5fec71482e1344952b76d7665d638d71f13, git_sha1: f5af93d0c7764fa38e3b1cd3aaba1b6307246d3b}
+      - {file: text_encoder/model-00001-of-00002.safetensors, size: 4967215360, lfs: true, sha256: 8c0506e7f4936fa7e26183a4fd8da4e2bdbc5990ba64ae441f965d51228f36ea}
+      - {file: text_encoder/model-00002-of-00002.safetensors, size: 3077766632, lfs: true, sha256: 82f2bd839378541b0557bfabaf37c7d3d637071fdcb73302dedd7cf61162ce07}
+      - {file: text_encoder/model.safetensors.index.json, size: 32855, lfs: false, sha256: 06b3d5319b6d76d1a4a2433419180016cfd54ed62d086a5e6567a809f8c82634, git_sha1: b65d8063815c8679d85bb919337b36fae8de75cf}
+      - {file: tokenizer/added_tokens.json, size: 707, lfs: false, sha256: c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680, git_sha1: b54f9135e44c1e81047e8d05cb027af8bc039eed}
+      - {file: tokenizer/chat_template.jinja, size: 4168, lfs: false, sha256: a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8, git_sha1: 01be9b307daa2d425f7c168c9fb145a286e0afb4}
+      - {file: tokenizer/merges.txt, size: 1671853, lfs: false, sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5, git_sha1: 31349551d90c7606f325fe0f11bbb8bd5fa0d7c7}
+      - {file: tokenizer/special_tokens_map.json, size: 613, lfs: false, sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd, git_sha1: ac23c0aaa2434523c494330aeb79c58395378103}
+      - {file: tokenizer/tokenizer.json, size: 11422654, lfs: true, sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4}
+      - {file: tokenizer/tokenizer_config.json, size: 5404, lfs: false, sha256: 443bfa629eb16387a12edbf92a76f6a6f10b2af3b53d87ba1550adfcf45f7fa0, git_sha1: ddaf69808214a44fdd26d3785b66c1367c78277a}
+      - {file: tokenizer/vocab.json, size: 2776833, lfs: false, sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910, git_sha1: 4783fe10ac3adce15ac8f358ef5462739852c569}
+      - {file: transformer/config.json, size: 541, lfs: false, sha256: 09733c74a3da6d17dd0a0472a091a8950c7c6935889c32c16cc800ede05029de, git_sha1: f21592ae2bc9f43052e78785bde7414f219ae369}
+      - {file: transformer/diffusion_pytorch_model.safetensors, size: 7751109744, lfs: true, sha256: 9f29f9edcfdae452a653ffb51a534ca4decd389952c225724ff3b94042612a6e}
+      - {file: vae/config.json, size: 821, lfs: false, sha256: 0d6dfb69ae95a5e2ac9836284bbb63d8b38ce67b25ba2dff380752b2a10ab948, git_sha1: c3f38eb4c188a96a462519159356bd0fcc28cd14}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 168120878, lfs: true, sha256: ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04}
+  # Z-Image-Turbo (Apache-2.0): distilled text-to-image, 32.8 GB of weights.
+  - repo: Tongyi-MAI/Z-Image-Turbo
+    revision: f332072aa78be7aecdf3ee76d5c247082da564a6
+    task: text-to-image
+    profile: diffusers-async
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-08
+    files:
+      - {file: model_index.json, size: 467, lfs: false, sha256: 18a90e1bc117a29a8b7961bb200c86ff0b9704609e87c7171511dc724fcdc9d3, git_sha1: 570c63a7c5580f63d0a8ed622324f50015dcf914}
+      - {file: scheduler/scheduler_config.json, size: 173, lfs: false, sha256: 3b979ab0956e4f5e8d02ec409ac6a4ece1555191d15bd10788fdc85fea5d13fc, git_sha1: 2349bc43351afa730341d07dd44fce4ace1c4257}
+      - {file: text_encoder/config.json, size: 726, lfs: false, sha256: 8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a, git_sha1: e49eccdc32f36da9c09cfa0e737084f9e0105e5e}
+      - {file: text_encoder/generation_config.json, size: 239, lfs: false, sha256: 2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2, git_sha1: 20a8a9156fc8c3f25295ca067f61fdf120d517c5}
+      - {file: text_encoder/model-00001-of-00003.safetensors, size: 3957900840, lfs: true, sha256: 328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223}
+      - {file: text_encoder/model-00002-of-00003.safetensors, size: 3987450520, lfs: true, sha256: 6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5}
+      - {file: text_encoder/model-00003-of-00003.safetensors, size: 99630640, lfs: true, sha256: 7ca841ee75b9c61267c0c6148fd8d096d3d21b6d3e161256a9b878154f91fc52}
+      - {file: text_encoder/model.safetensors.index.json, size: 32819, lfs: false, sha256: 6dc0981b8829fead746441f68f38f24c5ca4a3a66351f652c26c6df0efc43ab2, git_sha1: 95c0a0059df040d75dc6c396b174382cf61d2f91}
+      - {file: tokenizer/merges.txt, size: 1671853, lfs: false, sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5, git_sha1: 31349551d90c7606f325fe0f11bbb8bd5fa0d7c7}
+      - {file: tokenizer/tokenizer.json, size: 11422654, lfs: true, sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4}
+      - {file: tokenizer/tokenizer_config.json, size: 9732, lfs: false, sha256: d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101, git_sha1: 417d038a63fa3de29cfde265caedae14d1a58d92}
+      - {file: tokenizer/vocab.json, size: 2776833, lfs: false, sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910, git_sha1: 4783fe10ac3adce15ac8f358ef5462739852c569}
+      - {file: transformer/config.json, size: 473, lfs: false, sha256: 06d49d1ae533f825c4704cc616fc8bc7826e9d449dde292cc7a95163c69af24a, git_sha1: c579190a5e03d602a2fd9647221c9d0d9441f150}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00003.safetensors, size: 9973693184, lfs: true, sha256: 95facd593e2549e8252acb571c653d57f7ddb7f1060d4e81712f152555a88804}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00003.safetensors, size: 9973714824, lfs: true, sha256: a4bbe43ee184a1fb5af4b412d27555f532893bdc3165b1149e304ed82b5d7015}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00003.safetensors, size: 4672282880, lfs: true, sha256: aba4e37a590e63210878160a718d916d80398f4e1f78ab6c9b2b2a00d92769fa}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 48969, lfs: false, sha256: 182a119d8018bfc61c9a62685a384af3b7d4a2f8aabbe766e07c9e1eda5b97ab, git_sha1: a3cadc1ed28e334ef58d4e6bbda107e25168ef47}
+      - {file: vae/config.json, size: 805, lfs: false, sha256: e80af1e64a71883a9d10c3159d2e493e5934508da57852f6a180ae6ae63b14bd, git_sha1: 894fa30ac1950cef422189d2d4cef11043c62875}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 167666902, lfs: true, sha256: f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3}
   # tei-async: the first text-embedding import, a 384-wide English encoder on CPU.
+  # Qwen-Image (Apache-2.0): text-to-image, 57.7 GB of weights. Fits no single GPU: served on
+  # ml.p4d.24xlarge (8 x A100 40 GB) split across the GPUs, ml.g5.12xlarge (4 x A10G) as fallback.
+  - repo: Qwen/Qwen-Image
+    revision: 75e0b4be04f60ec59a75f475837eced720f823b6
+    task: text-to-image
+    profile: diffusers-async
+    license: Apache-2.0
+    # The Hub scan of this revision is incomplete (scansDone: false) with no file flagged.
+    scan_review:
+      decision: >-
+        Official Qwen organisation checkpoint. The Hub scan is incomplete with no file flagged;
+        only safetensors weights and JSON, text and tokenizer chat-template files are staged, no
+        Python and no pickle.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-08
+    files:
+      - {file: model_index.json, size: 443, lfs: false, sha256: 9fb9557c1e5bafb3a582af8407b5a7ad8a8bcbdb20dde4d248bbb4718e1654bd, git_sha1: 602665a351bf4afe6aa02a8a7f52f26fd99b88f8}
+      - {file: scheduler/scheduler_config.json, size: 485, lfs: false, sha256: 069f27554bc5155c1d60672e606dc072bc8b65f9afdd17f3be3b38c38c07c25a, git_sha1: 637ac12d395c92a8dd54c87441e352c93c609dfc}
+      - {file: text_encoder/config.json, size: 3217, lfs: false, sha256: 081d41bae4c75815afde340b5cee39d9c71febe3fc3146e0366a75a45da0c04b, git_sha1: 27d57dbd1b133179a359b6969f5d28d78e633910}
+      - {file: text_encoder/generation_config.json, size: 244, lfs: false, sha256: 45b75d70ff5862fddbedd7d32e3d0965a894eceb67a2b9fe53192555124f965e, git_sha1: fb9a91993c52bd7a752938452eaee2e73b23df4d}
+      - {file: text_encoder/model-00001-of-00004.safetensors, size: 4968243304, lfs: true, sha256: d725335e4ea2399be706469e4b8807716a8fa64bd03468252e9f7acf2415fee4}
+      - {file: text_encoder/model-00002-of-00004.safetensors, size: 4991495816, lfs: true, sha256: b1830db6908dcc76df3a71492acbcf2b8cac130114cf1f3c2d9edae8de8c6de3}
+      - {file: text_encoder/model-00003-of-00004.safetensors, size: 4932751040, lfs: true, sha256: 09c1807c6d00d7cab94f7db39d4c02ebb8537225ccde383861ac48db97945aa6}
+      - {file: text_encoder/model-00004-of-00004.safetensors, size: 1691924384, lfs: true, sha256: 5dd068336d14d45ffb43cef374d286cc6ba9d8741b028f90a7d040d847961f4a}
+      - {file: text_encoder/model.safetensors.index.json, size: 57655, lfs: false, sha256: 4be35310ddc165e46e88de4c3fec8c1210014b0b8717f4544d82cc740814ae0c, git_sha1: 92b467639266f4aa72a9b5ab73dbdf5a1f936ee4}
+      - {file: tokenizer/added_tokens.json, size: 605, lfs: false, sha256: 58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b, git_sha1: 482ced4679301bf287ebb310bdd1790eb4514232}
+      - {file: tokenizer/chat_template.jinja, size: 2427, lfs: false, sha256: 44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5, git_sha1: 28028c056af412405debd878cdda0171e35fa5d1}
+      - {file: tokenizer/merges.txt, size: 1671853, lfs: false, sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5, git_sha1: 31349551d90c7606f325fe0f11bbb8bd5fa0d7c7}
+      - {file: tokenizer/special_tokens_map.json, size: 613, lfs: false, sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd, git_sha1: ac23c0aaa2434523c494330aeb79c58395378103}
+      - {file: tokenizer/tokenizer_config.json, size: 4686, lfs: false, sha256: 0a04a9d7d4a62b28482bdfe726c122756de85714fb64166ace92ae75b8f57614, git_sha1: eaed590d62aaf0ba31e284b66ddcb18222f066c2}
+      - {file: tokenizer/vocab.json, size: 3383407, lfs: false, sha256: 87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d, git_sha1: 6bce3a0a3866c4791a74d83d78f6824c3af64ec3}
+      - {file: transformer/config.json, size: 371, lfs: false, sha256: 1bd1ef23f159b4eb3c894eaecc2ac2b9ab5ad31ca1bf8ecc0b0f71081f0730b5, git_sha1: 4bff1e57a145b5b55dbca14d39af45c9c1b7dab7}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00009.safetensors, size: 4989364312, lfs: true, sha256: 9f33a59093af3abcc2836d4cf4b7bd122c238ca70a26c70f34fdde64646b3bcd}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00009.safetensors, size: 4984214160, lfs: true, sha256: 49d580e85b932e15c226e68a9d5549629878d3a128da7662d28401956cee0238}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00009.safetensors, size: 4946470000, lfs: true, sha256: 0d72f0cbd0d6c2bdc2e1e73e41ac143452fc9e4570d1362203498832302de69f}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00009.safetensors, size: 4984213736, lfs: true, sha256: ee87991bfa1bc8e7553034b07099151532524101ca1581c4f3a86292814e9f0d}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00009.safetensors, size: 4946471896, lfs: true, sha256: 83291a65be26fe688db4cf81383749831b623a6fcb1a71c851bafb55ddc0058d}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00009.safetensors, size: 4946451560, lfs: true, sha256: 61e936a995e7f4ce08d44b9d6ffb56dc65dd61200288876ee2fda72da322583d}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00009.safetensors, size: 4908690520, lfs: true, sha256: 854bc9e4a65c11c256f2fef31606a6407e9a425e8bde394db8be71416c515ead}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00009.safetensors, size: 4984232856, lfs: true, sha256: caedc7cc2914ab113cfbb3684cf072350201182ae8de1a7308e419385987ae40}
+      - {file: transformer/diffusion_pytorch_model-00009-of-00009.safetensors, size: 1170918840, lfs: true, sha256: ae0fef149890f61d54572baa1e806de97156c7ec5b7bbbbbbf27a2d87f33af61}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 198887, lfs: false, sha256: adeb4aa7230a3940cdfb4f6d7be4131a13cd5275d612fb9f8be90ede8d965b29, git_sha1: 056fddcb79864327ada8808ab3b584b6f484355d}
+      - {file: vae/config.json, size: 730, lfs: false, sha256: e4e61b7553f930e9eabf8935f0a77e6d004cc3ee67a601a56ef03cc41ccada68, git_sha1: 91a8e175d85b57be6e0d8cdef1bec11e63836c57}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 253806966, lfs: true, sha256: 0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344}
+  # Qwen-Image-Edit (Apache-2.0): image-to-image editing, 57.7 GB of weights; same instances as
+  # Qwen-Image (ml.p4d.24xlarge multi-GPU, ml.g5.12xlarge fallback).
+  - repo: Qwen/Qwen-Image-Edit
+    revision: ac7f9318f633fc4b5778c59367c8128225f1e3de
+    task: image-to-image
+    profile: diffusers-async
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-08
+    files:
+      - {file: model_index.json, size: 512, lfs: false, sha256: d41bd16f816a0b78c773bf2dce6feeff08aa1438065fa83fc3ccc4f6087c86c0, git_sha1: cd01879ca0486fc4cb10eb9f52d3eee3f693ad1b}
+      - {file: processor/added_tokens.json, size: 605, lfs: false, sha256: 58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b, git_sha1: 482ced4679301bf287ebb310bdd1790eb4514232}
+      - {file: processor/chat_template.jinja, size: 1017, lfs: false, sha256: a0bc6f6fc7a29a80017a433e8f03a1cc1236e838a944a2d034295a60c4f2fddb, git_sha1: 6c226632394ae7474b0d4b13e15793eac2e21ee9}
+      - {file: processor/merges.txt, size: 1671853, lfs: false, sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5, git_sha1: 31349551d90c7606f325fe0f11bbb8bd5fa0d7c7}
+      - {file: processor/preprocessor_config.json, size: 788, lfs: false, sha256: 9ff8a240516e4ef986717597bb2c5fff3e4d4c0951d02b7dee949ceb369b5b03, git_sha1: 14a710470a1f4f12724cd5ab906671939e28d1b7}
+      - {file: processor/special_tokens_map.json, size: 613, lfs: false, sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd, git_sha1: ac23c0aaa2434523c494330aeb79c58395378103}
+      - {file: processor/tokenizer.json, size: 11421896, lfs: true, sha256: 9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa}
+      - {file: processor/tokenizer_config.json, size: 4727, lfs: false, sha256: 1b20115c83f30580a8c0fc330f47fad9222dccd4f739fe2d48e62ee93d28ac19, git_sha1: 203eb2267a9b927c93a97b67990818164bf3c692}
+      - {file: processor/video_preprocessor_config.json, size: 904, lfs: false, sha256: d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb, git_sha1: 5258b252856504563ff501bbeaf5204ad5d4bc4d}
+      - {file: processor/vocab.json, size: 2776833, lfs: false, sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910, git_sha1: 4783fe10ac3adce15ac8f358ef5462739852c569}
+      - {file: scheduler/scheduler_config.json, size: 485, lfs: false, sha256: 42e69429b12cb418527feba57b8d8458aeeb35098f55d247d4c44dc4e4e7bf39, git_sha1: f4cc4fffa2878626fc807836f4eb5b0c03434e9a}
+      - {file: text_encoder/config.json, size: 3217, lfs: false, sha256: f807e3d717d5455f8f4a1f66bcf05f32fa7d0511fef2e7e7c63e7ed4163bf147, git_sha1: ea9e555296603c10d7252174f6b86032de4b73c9}
+      - {file: text_encoder/generation_config.json, size: 244, lfs: false, sha256: ab516dcf219b00258020a368515f66e04c5f512af93c0d8077f3c6b1021d1c71, git_sha1: 42f92ad18683e0865060d227914ecfc77c57a5bf}
+      - {file: text_encoder/model-00001-of-00004.safetensors, size: 4968243304, lfs: true, sha256: d725335e4ea2399be706469e4b8807716a8fa64bd03468252e9f7acf2415fee4}
+      - {file: text_encoder/model-00002-of-00004.safetensors, size: 4991495816, lfs: true, sha256: b1830db6908dcc76df3a71492acbcf2b8cac130114cf1f3c2d9edae8de8c6de3}
+      - {file: text_encoder/model-00003-of-00004.safetensors, size: 4932751040, lfs: true, sha256: 09c1807c6d00d7cab94f7db39d4c02ebb8537225ccde383861ac48db97945aa6}
+      - {file: text_encoder/model-00004-of-00004.safetensors, size: 1691924384, lfs: true, sha256: 5dd068336d14d45ffb43cef374d286cc6ba9d8741b028f90a7d040d847961f4a}
+      - {file: text_encoder/model.safetensors.index.json, size: 57655, lfs: false, sha256: 4be35310ddc165e46e88de4c3fec8c1210014b0b8717f4544d82cc740814ae0c, git_sha1: 92b467639266f4aa72a9b5ab73dbdf5a1f936ee4}
+      - {file: tokenizer/added_tokens.json, size: 605, lfs: false, sha256: 58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b, git_sha1: 482ced4679301bf287ebb310bdd1790eb4514232}
+      - {file: tokenizer/chat_template.jinja, size: 2427, lfs: false, sha256: 44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5, git_sha1: 28028c056af412405debd878cdda0171e35fa5d1}
+      - {file: tokenizer/merges.txt, size: 1671853, lfs: false, sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5, git_sha1: 31349551d90c7606f325fe0f11bbb8bd5fa0d7c7}
+      - {file: tokenizer/special_tokens_map.json, size: 613, lfs: false, sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd, git_sha1: ac23c0aaa2434523c494330aeb79c58395378103}
+      - {file: tokenizer/tokenizer_config.json, size: 4686, lfs: false, sha256: 0a04a9d7d4a62b28482bdfe726c122756de85714fb64166ace92ae75b8f57614, git_sha1: eaed590d62aaf0ba31e284b66ddcb18222f066c2}
+      - {file: tokenizer/vocab.json, size: 3383407, lfs: false, sha256: 87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d, git_sha1: 6bce3a0a3866c4791a74d83d78f6824c3af64ec3}
+      - {file: transformer/config.json, size: 339, lfs: false, sha256: 249d908c3ec1ecef0998c6aca3571224ebeb5f504236e2752e1c3d651e4f0a09, git_sha1: 9aa7e5ceb2ca987927ccc5224e687e07063cc09e}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00009.safetensors, size: 4989364312, lfs: true, sha256: 2003cdd961d3a94897f70a49c4cda975e9f92dd938adfeeba4f335f695570310}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00009.safetensors, size: 4984214160, lfs: true, sha256: d20abf545941bbffe26e201276226332e6ad6a2d3d7a7a18fb45ec7006fcdc8a}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00009.safetensors, size: 4946470000, lfs: true, sha256: 1e4d15c80d388b630a97347694914cbc58ea9dc40e472305add52981ca02e856}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00009.safetensors, size: 4984213736, lfs: true, sha256: e5baa4c61fbce2011ea179122a8dc4bfaefb5387feeee5eff765fb237977cbd1}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00009.safetensors, size: 4946471896, lfs: true, sha256: c08a2489c7e11f09c9fd4aae929085a31199699f1fa4a2dd95fc65d1ab5c223c}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00009.safetensors, size: 4946451560, lfs: true, sha256: 901dfafc0de496f358e27b81af4155b889080aebd4417909303c70a260885fff}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00009.safetensors, size: 4908690520, lfs: true, sha256: e8d9a14e343d841e425bb4f68c4be44b96d94730d328a175f4549bdde9114c96}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00009.safetensors, size: 4984232856, lfs: true, sha256: f57b82e08f23a33af5a2a6dbf586180b4f5c9e69487d49112544ca5e8fe0d94e}
+      - {file: transformer/diffusion_pytorch_model-00009-of-00009.safetensors, size: 1170918840, lfs: true, sha256: b068de3d8644da55bc75f156ba50cd374f397f2fc49c8e8e00c0392db7cd3a70}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 198887, lfs: false, sha256: adeb4aa7230a3940cdfb4f6d7be4131a13cd5275d612fb9f8be90ede8d965b29, git_sha1: 056fddcb79864327ada8808ab3b584b6f484355d}
+      - {file: vae/config.json, size: 730, lfs: false, sha256: 4bcfd1c616b09ff99fbb2d759646d904d47e596ace2a0fa3bb9d258b321485e5, git_sha1: 7107dc5ba335acf886f86541d4ea462a1e097f8a}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 253806966, lfs: true, sha256: 0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344}
   - repo: BAAI/bge-small-en-v1.5
     revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
     task: feature-extraction
@@ -294,3 +442,788 @@ import:
       - {file: tokenizer.json, size: 3642073, lfs: false, sha256: 6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35, git_sha1: bd1e367764006ad6a2249b1dcc0b20879c7c211f}
       - {file: tokenizer_config.json, size: 799, lfs: false, sha256: 39670ad98457fe8f14ca59f6bb74591e9fc850974380a63993e5b8ffc865baa2, git_sha1: 1f20c0274c5d4581b5ccdcbdddd7a22729b5c57b}
       - {file: vocab.json, size: 862328, lfs: false, sha256: 5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363, git_sha1: 182766ce89b439768edadda342519f33802f5364}
+
+  # diffusers-video-async: Wan 2.2 TI2V-5B: text-to-video and image-to-video in one 5B model (WanPipeline), 704x1280 at 24 fps. Fits one 48 GB GPU.
+  - repo: Wan-AI/Wan2.2-TI2V-5B-Diffusers
+    revision: b8fff7315c768468a5333511427288870b2e9635
+    task: text-to-video
+    profile: diffusers-video-async
+    license: Apache-2.0
+    # The Hub scan of this revision is incomplete (scansDone: false) with no file flagged.
+    scan_review:
+      decision: >-
+        Official Wan-AI organisation checkpoint. The Hub scan is incomplete with no file
+        flagged; only safetensors weights and JSON configs and tokenizer files are staged,
+        no Python and no pickle.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 499, lfs: false, sha256: 6a72faeb564b0e894aea8fc4ef27241106eb739e8584e869b61589a65473add7, git_sha1: fe52bfbdc8e5bbc8a6a607dd301f6e1ab0889cd1}
+      - {file: scheduler/scheduler_config.json, size: 820, lfs: false, sha256: 571a3eed68bcd943a61b9fea8efa9e141472216ada59f928c8b5128ce24b32e0, git_sha1: 950d26faea717c8902ee197982026cb9c1b6463e}
+      - {file: text_encoder/config.json, size: 855, lfs: false, sha256: a2bcb24699f6c009a2427432bdd483ef8b2b42a712abc9503759cdc77d171f07, git_sha1: ab4a73bce055c6e32e66133032dcb3adfb26ee8d}
+      - {file: text_encoder/model-00001-of-00003.safetensors, size: 4935812536, lfs: true, sha256: a8e861969c7433e707cc5a74065d795d36cca07ec96eb6763eb4083df7248f58}
+      - {file: text_encoder/model-00002-of-00003.safetensors, size: 4983103192, lfs: true, sha256: d57d948ece4837d850b7a859a4415121d57cacf8b9ee1d4db200c67f592902d7}
+      - {file: text_encoder/model-00003-of-00003.safetensors, size: 1442935480, lfs: true, sha256: 0da9ee284e21d1406df708788db1d502d95d75f69faa25cd26151bf8829b7c5f}
+      - {file: text_encoder/model.safetensors.index.json, size: 22476, lfs: false, sha256: 31c4c7bcce679eaa0dd4667462394ddb013dc2f748e0bffc893dc9146a320dab, git_sha1: f3d3d4da90eb33e14c92d88ea346370fa3c0b5b2}
+      - {file: tokenizer/special_tokens_map.json, size: 7079, lfs: false, sha256: 456b58fd240a06c743a7c2cf8008bec501240d68ebd1fc4018ea569505fea270, git_sha1: 2ed25bf989a28d20b5d4b5822fbc24666d12a6f7}
+      - {file: tokenizer/tokenizer.json, size: 16837459, lfs: true, sha256: 20a46ac256746594ed7e1e3ef733b83fbc5a6f0922aa7480eda961743de080ef}
+      - {file: tokenizer/tokenizer_config.json, size: 61758, lfs: false, sha256: 1d8d2a216bf8e70ac15b7ddcea566c4dd0433c024b39a58ca5e4c66bd78defbd, git_sha1: 09d434f9457238f697f4c208aab47f58caa15bfe}
+      - {file: transformer/config.json, size: 495, lfs: false, sha256: dc00d9866e72cf77db6b531aaa33be4dc7148fef9338442bd0ae9181f7075e9b, git_sha1: 8180887e8ed86e4fd842824fb15fcabf43d19512}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00005.safetensors, size: 4978254344, lfs: true, sha256: 511bec832a201caa410d09c5ce7dbbf8ad2708c345d82038f684fc74cce982be}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00005.safetensors, size: 4846784976, lfs: true, sha256: 7c42724912b1911429125dc50c0e9a49ccbada5a601b657d4ed2e15e7597c193}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00005.safetensors, size: 4972658392, lfs: true, sha256: e9c3d0c76de786566382f8258101fea973ae37681c6e9fe0e5fe1fb93b806424}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00005.safetensors, size: 4846785080, lfs: true, sha256: a331121771790939678db6f585553fd5184609f7d02593c699a4d241b0d834c5}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00005.safetensors, size: 354751840, lfs: true, sha256: 78b655685c47efdb2349f36826bb101264e9f212a16325d584aeb5f53c88e719}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 73297, lfs: false, sha256: d6c1f72d86fbddef8fb5ef1c03f5b56b2bfdb6ae58032db98c6019fd1dae9021, git_sha1: 4ced518ff3eb023a0477eeab55f2a4d45d6fd43a}
+      - {file: vae/config.json, size: 1701, lfs: false, sha256: d996c340fe9a7df5d7371f76a7d8d6956f6c98256080074d8434fa5eeac11360, git_sha1: 29f65bc63e9daadb95e4c1a8344d162be4b7d533}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 2818777808, lfs: true, sha256: 62cd18f19438e35b32ac63020e2852f566e9b02f46b6cdbd87972a356e3c6f4b}
+  # diffusers-video-async: Wan 2.2 T2V-A14B: text-to-video, two 14B experts (WanPipeline). Needs a multi-GPU instance.
+  - repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+    revision: 5be7df9619b54f4e2667b2755bc6a756675b5cd7
+    task: text-to-video
+    profile: diffusers-video-async
+    license: Apache-2.0
+    # The Hub scan of this revision is incomplete (scansDone: false) with no file flagged.
+    scan_review:
+      decision: >-
+        Official Wan-AI organisation checkpoint. The Hub scan is incomplete with no file
+        flagged; only safetensors weights and JSON configs and tokenizer files are staged,
+        no Python and no pickle.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 498, lfs: false, sha256: 9787428872b458feb75008857091964da11cd37a606dbd89eb0c8a4939c7c798, git_sha1: f622781c91d39ea85a7a2c4e9f3e3652e6a467d8}
+      - {file: scheduler/scheduler_config.json, size: 820, lfs: false, sha256: 40624e058848feddf4bc2da5e8a232668b9a6f4a4939365810bebd9ce0166578, git_sha1: b5c4eaa781a10db1471bba005afeb90ce0391df5}
+      - {file: text_encoder/config.json, size: 855, lfs: false, sha256: a2bcb24699f6c009a2427432bdd483ef8b2b42a712abc9503759cdc77d171f07, git_sha1: ab4a73bce055c6e32e66133032dcb3adfb26ee8d}
+      - {file: text_encoder/model-00001-of-00003.safetensors, size: 4935812536, lfs: true, sha256: a8e861969c7433e707cc5a74065d795d36cca07ec96eb6763eb4083df7248f58}
+      - {file: text_encoder/model-00002-of-00003.safetensors, size: 4983103192, lfs: true, sha256: d57d948ece4837d850b7a859a4415121d57cacf8b9ee1d4db200c67f592902d7}
+      - {file: text_encoder/model-00003-of-00003.safetensors, size: 1442935480, lfs: true, sha256: 0da9ee284e21d1406df708788db1d502d95d75f69faa25cd26151bf8829b7c5f}
+      - {file: text_encoder/model.safetensors.index.json, size: 22476, lfs: false, sha256: 31c4c7bcce679eaa0dd4667462394ddb013dc2f748e0bffc893dc9146a320dab, git_sha1: f3d3d4da90eb33e14c92d88ea346370fa3c0b5b2}
+      - {file: tokenizer/special_tokens_map.json, size: 7079, lfs: false, sha256: 456b58fd240a06c743a7c2cf8008bec501240d68ebd1fc4018ea569505fea270, git_sha1: 2ed25bf989a28d20b5d4b5822fbc24666d12a6f7}
+      - {file: tokenizer/tokenizer.json, size: 16837459, lfs: true, sha256: 20a46ac256746594ed7e1e3ef733b83fbc5a6f0922aa7480eda961743de080ef}
+      - {file: tokenizer/tokenizer_config.json, size: 61758, lfs: false, sha256: 1d8d2a216bf8e70ac15b7ddcea566c4dd0433c024b39a58ca5e4c66bd78defbd, git_sha1: 09d434f9457238f697f4c208aab47f58caa15bfe}
+      - {file: transformer/config.json, size: 495, lfs: false, sha256: 5a3b02fb0d9b5893a0e608b8d83d189a5794125b1ddf758d539899ffb2af34cf, git_sha1: 7f44f6167861ec54586f0b9fd7a336de2c4726af}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00012.safetensors, size: 4863171808, lfs: true, sha256: 299e6304544f2783896372fa919e755a8bb9ab8caf898ce08a678dae391e1179}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00012.safetensors, size: 4919594456, lfs: true, sha256: 4eab1c97044607b5cd4c7647dc84d2274214b361018bbfb37f54206521d16440}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00012.safetensors, size: 4919465128, lfs: true, sha256: 2404f3bbd9a23e19d831ac7f3c115806f46251e2d2d175080b0ad8cdbe95abf9}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00012.safetensors, size: 4919594536, lfs: true, sha256: b18cf5d61c46273ba8d347279694b58a6bdc9e29d4e517724c358430c5daa71a}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 928c0d327b1f2634be2efc2d577cd3570a229ac5af28bcd49a7687ab84206765}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 0083cb21891978e4657b46491b406f008b15dfe5da82762e30b3c9810e2838de}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 53d13464c39397bea88a5e1ee4c5cee522c9f3e094e4e49b4f4d2f88ef20ccd5}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 55bb416621d2ab08ac17542f854b98775040bd46937d8a4358e5d975f9c54a55}
+      - {file: transformer/diffusion_pytorch_model-00009-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 147369a6e7ec0344214b6cbca628461ca67d1a5933798dbb5be8af75f64647b5}
+      - {file: transformer/diffusion_pytorch_model-00010-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 88dd8a815f6458daaea0554dea7a0693c74d22bd38f116a0b489754ce6743b35}
+      - {file: transformer/diffusion_pytorch_model-00011-of-00012.safetensors, size: 4919465224, lfs: true, sha256: e9f0719271fa6363a1eae653e8922b4f5083be18f7db650f0c112ca4a39bc3d4}
+      - {file: transformer/diffusion_pytorch_model-00012-of-00012.safetensors, size: 3095607280, lfs: true, sha256: 79b5fe7a2de29c3fc2a8eb0833f9d8465b3a070a7ac32bb3cc4a2577b20509cd}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 97307, lfs: false, sha256: 2cf9df7a3544a8b1f78cf1b7a32d5644ce33c215b4a91af3cf5da0ac17e9b2f4, git_sha1: b29530a9c245dbd4efd4b75d65fd34111690151b}
+      - {file: transformer_2/config.json, size: 495, lfs: false, sha256: 5a3b02fb0d9b5893a0e608b8d83d189a5794125b1ddf758d539899ffb2af34cf, git_sha1: 7f44f6167861ec54586f0b9fd7a336de2c4726af}
+      - {file: transformer_2/diffusion_pytorch_model-00001-of-00012.safetensors, size: 4863171808, lfs: true, sha256: a9278e6e9c82d174e6c67b3c97d8b97fef30af51dcf59160f2fc241f6819f5dc}
+      - {file: transformer_2/diffusion_pytorch_model-00002-of-00012.safetensors, size: 4919594456, lfs: true, sha256: db9212d47d0c3ce8b0e96e2f4def48e16a55b6f044067e6eff2647098c16eaa8}
+      - {file: transformer_2/diffusion_pytorch_model-00003-of-00012.safetensors, size: 4919465128, lfs: true, sha256: 4764464b6d2023e7f24f135d9703fca28cc437793879292cecf229e0f2dcd564}
+      - {file: transformer_2/diffusion_pytorch_model-00004-of-00012.safetensors, size: 4919594536, lfs: true, sha256: dad95c9d4a568a8222b42cee5d391df2fd0f7c22cea03d8f5f28c71a2070f348}
+      - {file: transformer_2/diffusion_pytorch_model-00005-of-00012.safetensors, size: 4919465224, lfs: true, sha256: f11242f8014d046bb65736a64a20bbb6f8efe566373628307bfd687c811fecc3}
+      - {file: transformer_2/diffusion_pytorch_model-00006-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 8581b91ab7ecab2bae7f607176119bd8b8ec65ce9f67915ba7a6d9e9a36d2571}
+      - {file: transformer_2/diffusion_pytorch_model-00007-of-00012.safetensors, size: 4919465224, lfs: true, sha256: fc658a5689cd15edfc24bf1396bcd9644237ebfa18c2309ece986c99d0c9b054}
+      - {file: transformer_2/diffusion_pytorch_model-00008-of-00012.safetensors, size: 4919594552, lfs: true, sha256: c1e13c829853f10bd31725b62dc6cfc632de5a168d2520022fa3958edad63334}
+      - {file: transformer_2/diffusion_pytorch_model-00009-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 60cf08760beac7129e9194ecba8ecf394e484b882987704e5b54a1170837f3ba}
+      - {file: transformer_2/diffusion_pytorch_model-00010-of-00012.safetensors, size: 4919594552, lfs: true, sha256: f63297e6ecbe7f67654b87f9a1abdd93f6b369c07c91fd8e2fc9df42bd01d6f2}
+      - {file: transformer_2/diffusion_pytorch_model-00011-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 11fdb612135d52ac770304261f5e1a846882b72a5e81be15970c051edf20b518}
+      - {file: transformer_2/diffusion_pytorch_model-00012-of-00012.safetensors, size: 3095607280, lfs: true, sha256: 23dbf3244e8dd60ef4fb1867d75407f627c771e3d248e87fba57164b4cd91593}
+      - {file: transformer_2/diffusion_pytorch_model.safetensors.index.json, size: 97307, lfs: false, sha256: 2cf9df7a3544a8b1f78cf1b7a32d5644ce33c215b4a91af3cf5da0ac17e9b2f4, git_sha1: b29530a9c245dbd4efd4b75d65fd34111690151b}
+      - {file: vae/config.json, size: 724, lfs: false, sha256: 47e8bcf55e93e9c182e1962a8c7a0650faeb34ea0f66826d6f8aaa9f73e08ec9, git_sha1: c190b2929391232ec2f6e493dfe93542927e74ea}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 507591892, lfs: true, sha256: d6e524b3fffede1787a74e81b30976dce5400c4439ba64222168e607ed19e793}
+  # diffusers-video-async: Wan 2.2 I2V-A14B: image-to-video, two 14B experts (WanImageToVideoPipeline). Needs a multi-GPU instance.
+  - repo: Wan-AI/Wan2.2-I2V-A14B-Diffusers
+    revision: 596658fd9ca6b7b71d5057529bbf319ecbc61d74
+    task: image-to-video
+    profile: diffusers-video-async
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 600, lfs: false, sha256: 50ba96f2b36888eab6b33afb4a74254652fb4f43be4767cea633f4bcda67f5d8, git_sha1: c99946583be7c48275201d474ad6a3be91dad941}
+      - {file: scheduler/scheduler_config.json, size: 820, lfs: false, sha256: 40624e058848feddf4bc2da5e8a232668b9a6f4a4939365810bebd9ce0166578, git_sha1: b5c4eaa781a10db1471bba005afeb90ce0391df5}
+      - {file: text_encoder/config.json, size: 855, lfs: false, sha256: a2bcb24699f6c009a2427432bdd483ef8b2b42a712abc9503759cdc77d171f07, git_sha1: ab4a73bce055c6e32e66133032dcb3adfb26ee8d}
+      - {file: text_encoder/model-00001-of-00003.safetensors, size: 4935812536, lfs: true, sha256: a8e861969c7433e707cc5a74065d795d36cca07ec96eb6763eb4083df7248f58}
+      - {file: text_encoder/model-00002-of-00003.safetensors, size: 4983103192, lfs: true, sha256: d57d948ece4837d850b7a859a4415121d57cacf8b9ee1d4db200c67f592902d7}
+      - {file: text_encoder/model-00003-of-00003.safetensors, size: 1442935480, lfs: true, sha256: 0da9ee284e21d1406df708788db1d502d95d75f69faa25cd26151bf8829b7c5f}
+      - {file: text_encoder/model.safetensors.index.json, size: 22476, lfs: false, sha256: 31c4c7bcce679eaa0dd4667462394ddb013dc2f748e0bffc893dc9146a320dab, git_sha1: f3d3d4da90eb33e14c92d88ea346370fa3c0b5b2}
+      - {file: tokenizer/special_tokens_map.json, size: 7079, lfs: false, sha256: 456b58fd240a06c743a7c2cf8008bec501240d68ebd1fc4018ea569505fea270, git_sha1: 2ed25bf989a28d20b5d4b5822fbc24666d12a6f7}
+      - {file: tokenizer/tokenizer.json, size: 16837459, lfs: true, sha256: 20a46ac256746594ed7e1e3ef733b83fbc5a6f0922aa7480eda961743de080ef}
+      - {file: tokenizer/tokenizer_config.json, size: 61758, lfs: false, sha256: 1d8d2a216bf8e70ac15b7ddcea566c4dd0433c024b39a58ca5e4c66bd78defbd, git_sha1: 09d434f9457238f697f4c208aab47f58caa15bfe}
+      - {file: transformer/config.json, size: 495, lfs: false, sha256: 6809423c4a92f886feded9f85f55c667d73a2332d5e011fab4172f3448dd5666, git_sha1: 58cfe341409e2fc54fd74fc51a0483586319087e}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00012.safetensors, size: 4864810208, lfs: true, sha256: 0400c403bd7cfe6c1c29b47ff9cb575495dc590c9be2511a3b44ae5795add106}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00012.safetensors, size: 4919594456, lfs: true, sha256: 0da8ce107f7ccbe323be7b35c5e81ce90504995b9cf0a0c06e4132f836474ba4}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00012.safetensors, size: 4919465128, lfs: true, sha256: 4bee4dbbb916f167ce96d3f795ae316cd221713302ee427b7df457ea4dafe034}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00012.safetensors, size: 4919594536, lfs: true, sha256: e6fec68a39ce49cfde2e6464061df64b853f0354151ca17931f8dd028dd47ff6}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00012.safetensors, size: 4919465224, lfs: true, sha256: cf66f3fcf66788d2e939d0e60da015fa0953c48da92ae67f04ff085c4e826104}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00012.safetensors, size: 4919594552, lfs: true, sha256: cdc4bb9e21d17e8577c915215429827ad5d58bee2021ed0d63c6854596b06c90}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00012.safetensors, size: 4919465224, lfs: true, sha256: c9c48dfd22c8546e20a805a5e5d698f6fbebc7b1426db92d693b75ccd10e574c}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 1bed82c03707de72ef06f624f2bbc9d43370cc208d657989dd07b08b1ff998ab}
+      - {file: transformer/diffusion_pytorch_model-00009-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 779d7d8901239b5deef86597f74a4eccaf91fee674f05854dfc3d808e556805b}
+      - {file: transformer/diffusion_pytorch_model-00010-of-00012.safetensors, size: 4919594552, lfs: true, sha256: ea1ebb7975f001bda912c56bf8095865605e6a019b0c180e1de74129cfbfef98}
+      - {file: transformer/diffusion_pytorch_model-00011-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 38d9349f1c29a99c1f78ef53d228c1f51dde301bd3e33296db1a7e7f8c25f6fe}
+      - {file: transformer/diffusion_pytorch_model-00012-of-00012.safetensors, size: 3095607280, lfs: true, sha256: 978ff94fe927dab5dc2a60030297043abff35a7d93524ce286b07c49025edfe1}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 97307, lfs: false, sha256: fb80e949700c1a9a1d761d7bf56e78e6c5592d819bb600d76092e65497b9dfa5, git_sha1: bb6f70836ab1706721e8ed7434f5fe5fa75f64a6}
+      - {file: transformer_2/config.json, size: 495, lfs: false, sha256: 6809423c4a92f886feded9f85f55c667d73a2332d5e011fab4172f3448dd5666, git_sha1: 58cfe341409e2fc54fd74fc51a0483586319087e}
+      - {file: transformer_2/diffusion_pytorch_model-00001-of-00012.safetensors, size: 4864810208, lfs: true, sha256: 95256668a2f7f60fd80db7b0ef2edd0700d18bfd44365a546c4eb75150b43518}
+      - {file: transformer_2/diffusion_pytorch_model-00002-of-00012.safetensors, size: 4919594456, lfs: true, sha256: 3af2c8d8990a9a214fa13d2206dabc6ddd7148260ceffa570a93ff3a077d0ea0}
+      - {file: transformer_2/diffusion_pytorch_model-00003-of-00012.safetensors, size: 4919465128, lfs: true, sha256: 47895d51e50eb833cfb729a55c0a88d69801171c3da64b895b44a2128315894f}
+      - {file: transformer_2/diffusion_pytorch_model-00004-of-00012.safetensors, size: 4919594536, lfs: true, sha256: c60f290bf6173bcd451ce4bb69054de077e6bc68609dc575033123996feebe70}
+      - {file: transformer_2/diffusion_pytorch_model-00005-of-00012.safetensors, size: 4919465224, lfs: true, sha256: fa53bebbb015efcf3de972a3029a34d4a8535a8d098f8f6e6210ea92d392b8f3}
+      - {file: transformer_2/diffusion_pytorch_model-00006-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 11afdf78c0219e950484e72e046ee0aa2a583052d048f57c339ce4eee3737130}
+      - {file: transformer_2/diffusion_pytorch_model-00007-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 8dc3fc3f8398854f6e1a521ef79d7e2199da7d039caa38625929acf83ab0f41c}
+      - {file: transformer_2/diffusion_pytorch_model-00008-of-00012.safetensors, size: 4919594552, lfs: true, sha256: fcf286f8a4745b6e7dd557d50f2e8126ac20037c1f4c3d75493b2a32861b29a4}
+      - {file: transformer_2/diffusion_pytorch_model-00009-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 2571fe8aefce8557b97809e9879e7d2650b9033944cf28e77007977cb1b6d7b7}
+      - {file: transformer_2/diffusion_pytorch_model-00010-of-00012.safetensors, size: 4919594552, lfs: true, sha256: 8496ff20bb26d39484c940bc27047f0a7ca107f8ee23ef4ba7b2bd2f36c1dbfd}
+      - {file: transformer_2/diffusion_pytorch_model-00011-of-00012.safetensors, size: 4919465224, lfs: true, sha256: 2bb74907c0cfffcdae0be5efe462a05179f199eee21be79b5ad20ea296a45869}
+      - {file: transformer_2/diffusion_pytorch_model-00012-of-00012.safetensors, size: 3095607280, lfs: true, sha256: 2d3f1aca89bc664f029efd5a9cf848b47fa671d781681ce05dfeb4671a5bd77d}
+      - {file: transformer_2/diffusion_pytorch_model.safetensors.index.json, size: 97307, lfs: false, sha256: fb80e949700c1a9a1d761d7bf56e78e6c5592d819bb600d76092e65497b9dfa5, git_sha1: bb6f70836ab1706721e8ed7434f5fe5fa75f64a6}
+      - {file: vae/config.json, size: 724, lfs: false, sha256: 47e8bcf55e93e9c182e1962a8c7a0650faeb34ea0f66826d6f8aaa9f73e08ec9, git_sha1: c190b2929391232ec2f6e493dfe93542927e74ea}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 507591892, lfs: true, sha256: d6e524b3fffede1787a74e81b30976dce5400c4439ba64222168e607ed19e793}
+  # diffusers-video-async: LTX-2 19B: text-to-video and image-to-video with audio (LTX2Pipeline).
+  - repo: Lightricks/LTX-2
+    revision: 64f65d09e0b76c96202b5bc09997673184cf9b5d
+    task: text-to-video
+    profile: diffusers-video-async
+    license: LicenseRef-LTX-2-Community
+    license_override:
+      license_name: ltx-2-community-license-agreement
+      decision: >-
+        The LTX-2 Community License Agreement (the repository's LICENSE file) is approved for
+        Lightricks/LTX-2 on 2026-12-10. It is not an open licence: LicenseRef-LTX-2-Community
+        is allowed for this repository only.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: audio_vae/config.json, size: 505, lfs: false, sha256: 58c10a50ceafcbd19b61c99761b2b676d58186a4c2b1284833a41637ccaeeda0, git_sha1: 08f6cdf9b9e01512d6a997d85ad11a4b47673744}
+      - {file: audio_vae/diffusion_pytorch_model.safetensors, size: 106507972, lfs: true, sha256: b36ce4066065ce0aa5ff4d7cf96a3e3bc0859c6fefcf864663e3fe686c5c181c}
+      - {file: connectors/config.json, size: 649, lfs: false, sha256: f74c5e4b3d2488d0f85308e3892e2e07e74e7249eb5e4ead647aa52f64a92258, git_sha1: 1904e4a851be5e512b99d439fe87aefe22e48a24}
+      - {file: connectors/diffusion_pytorch_model.safetensors, size: 2862957976, lfs: true, sha256: c7c0ad36c2d0706fb229193d5c698f0ef50c9b33678140b4ee84723a047b4032}
+      - {file: latent_upsampler/config.json, size: 266, lfs: false, sha256: 78ff1cbf9c541a357b4b905e0fed17f4dca0c53a16877f28b12acacc49e84863, git_sha1: b61f80459ec4ac3f3bc5b4653eb748415568aeeb}
+      - {file: model_index.json, size: 616, lfs: false, sha256: 5cd61e88b2db9f205cd803b2c4bdca96520a1e94f26cf0574c245f99d9697d4a, git_sha1: ef9de5d07c04e190373c91ad15a44c81a2d72890}
+      - {file: scheduler/scheduler_config.json, size: 487, lfs: false, sha256: d0ea66125ca4e0f5bcd6bd26ee6797217abca76f7270d2bf1a64d33c6364d195, git_sha1: 94c2b79134b8dd3ce2193de7529a436961d42245}
+      - {file: text_encoder/config.json, size: 2960, lfs: false, sha256: fb4508a46270e0af2778cd72c191f290984e6a5fa8f155895544507d3803dbe9, git_sha1: 67136eafb0f7beb6219b410959c26e2e98e1126f}
+      - {file: text_encoder/generation_config.json, size: 168, lfs: false, sha256: 1b77c4610a27b5aa38b72be8a757da4e14849bc4e3dc641ccbe923a0e226ed9a, git_sha1: 089bbddcd841f136687dd17281cfe0be2aa8ac03}
+      - {file: text_encoder/model-00001-of-00011.safetensors, size: 1685223128, lfs: true, sha256: cbc6e8132e4998652d4c8c219f0ca8da10a143606c806c8728a7513d49bbcdb3}
+      - {file: text_encoder/model-00002-of-00011.safetensors, size: 4987027384, lfs: true, sha256: b95e7ab472b88860e53c71ef078fe8ba4c85e3727b8f0a0bcc130c1f4a2b9ab9}
+      - {file: text_encoder/model-00003-of-00011.safetensors, size: 4844749824, lfs: true, sha256: 3731e7c18280d0e9dcbcfadaecaeb8b81fa7f7f15e702ea3d1b4f8eb1b5919f7}
+      - {file: text_encoder/model-00004-of-00011.safetensors, size: 4954909736, lfs: true, sha256: e9d1ce8b472f2cc6d70c7885388f50fb3a5f233cf1d4784f6a4be1732547a74c}
+      - {file: text_encoder/model-00005-of-00011.safetensors, size: 4907664584, lfs: true, sha256: cb478659a67b2e34a920f237387a1d7a8208325aa2fc285198a97603f15af1e6}
+      - {file: text_encoder/model-00006-of-00011.safetensors, size: 4954909792, lfs: true, sha256: a190581d871980f9309f40d5c2b4db99d76737d7ed743d531bac95443f6b7145}
+      - {file: text_encoder/model-00007-of-00011.safetensors, size: 4907664584, lfs: true, sha256: c347de789ff34be642e4fe7ab8e142ca5e3d833d70cb9ec5127a86af0e2ecfed}
+      - {file: text_encoder/model-00008-of-00011.safetensors, size: 4954909792, lfs: true, sha256: 2ec7525b89b083d774f4abbdd1f2d7ee190f0475658875cf700530a2faa84a4f}
+      - {file: text_encoder/model-00009-of-00011.safetensors, size: 4907664584, lfs: true, sha256: 2b0117ecf1d83691bb875c66a9f2b47e450a87fdfe90915bc7b9e9946c37a650}
+      - {file: text_encoder/model-00010-of-00011.safetensors, size: 4954909792, lfs: true, sha256: d9f665a743589231adb812c61c9d8e295c9a68c31d3e87976ae032f1de4e46b6}
+      - {file: text_encoder/model-00011-of-00011.safetensors, size: 2689808472, lfs: true, sha256: 999bf4706d4f616e558eec486667fc2b66f8d0f9c106e1d1f802458fb349b0db}
+      - {file: text_encoder/model.safetensors.index.json, size: 108642, lfs: false, sha256: 9c85ee65d0de363846bebbe921f43a641c8e0979471560ba8a76f6eec35693c8, git_sha1: 44d2c2e24f7ff034a21b545ace60900fd3bfb7f6}
+      - {file: tokenizer/added_tokens.json, size: 35, lfs: false, sha256: 50b2f405ba56a26d4913fd772089992252d7f942123cc0a034d96424221ba946, git_sha1: e17bde03d42feda32d1abfca6d3b598b9a020df7}
+      - {file: tokenizer/chat_template.jinja, size: 1532, lfs: false, sha256: 7de1c58e208eda46e9c7f86397df37ec49883aeece39fb961e0a6b24088dd3c4, git_sha1: 1117055ab8e8c90e1b200be00cddb78943616d9e}
+      - {file: tokenizer/special_tokens_map.json, size: 662, lfs: false, sha256: 2f7b0adf4fb469770bb1490e3e35df87b1dc578246c5e7e6fc76ecf33213a397, git_sha1: 1a6193244714d3d78be48666cb02cdbfac62ad86}
+      - {file: tokenizer/tokenizer.json, size: 33384568, lfs: true, sha256: 4667f2089529e8e7657cfb6d1c19910ae71ff5f28aa7ab2ff2763330affad795}
+      - {file: tokenizer/tokenizer_config.json, size: 1155387, lfs: false, sha256: 983c80895e7b188911f5ccfbb4f780a4e73fb3131ed2080a3e847ef8623cfdca, git_sha1: ba114d514c9f82c551d8c98b7185da62e8a263f8}
+      - {file: transformer/config.json, size: 1149, lfs: false, sha256: 66f708e87e9bbd93ee48051562241e76d47b4891f66484f9863b259b9780669f, git_sha1: 3e718f86e6320566913bdb383de05b66c3ac8d39}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00008.safetensors, size: 4985794256, lfs: true, sha256: c4cebec5231d80a692887f97f55f8da2577b302a7a6d4e4cd8a2551f5595ccdf}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00008.safetensors, size: 4969652656, lfs: true, sha256: fbbcbd973b513a3e9f39e893b04572166dd6d529a985e4a837ea2ce9a7cf0e45}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00008.safetensors, size: 4994621704, lfs: true, sha256: 2767c94f485ee8c9a0220e666688f3a38e3f7e93bd72c3b1119015597b2b3003}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00008.safetensors, size: 4977771856, lfs: true, sha256: 54598964c1338061be7e9d889a9bc413a4ec2c1cc19357d546060d692e4b46b6}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00008.safetensors, size: 4969712888, lfs: true, sha256: 2eb2b5aa625a4dbf8557cef24940dfca67e1aab3e747106e8c2630e119e0d7be}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00008.safetensors, size: 4935871736, lfs: true, sha256: 068c360cde8b297bb7bf87805e7ef7162f816e088ebee721591577b2aa9a89e8}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00008.safetensors, size: 4994840928, lfs: true, sha256: a55908e7fde1ced5cb55e0e47a124635018358e045ab3da3345162d769ab8fec}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00008.safetensors, size: 2931020072, lfs: true, sha256: 8a7e2d0941dc53938ab3f8849c4a7e1c3b2026579171e7098f500aa582564242}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 377744, lfs: false, sha256: f719058d15b7c00fb84d355ec4950f8bda736a8c09af2328ce34b54145c47c99, git_sha1: 6b8bfe2ba2c3c9d93774414daffe7ed36e5d9062}
+      - {file: vae/config.json, size: 1324, lfs: false, sha256: 1d402aa299d7c58bf6a30232ee1dcbb0aa41f61237fcb569ef27c2135bfba1cc, git_sha1: 867ab279843f0b0f298221ac011a375e6a62676a}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 2444982370, lfs: true, sha256: 107cc359e3c4bce18c53d98686f4b3fe10c4207b6665d89b38b0741270514bfb}
+      - {file: vocoder/config.json, size: 544, lfs: false, sha256: d5449cbd5101e6a633ed78ec9aa01a436b04defc08f2a7e1c74529a36525be8c, git_sha1: 9af35215876efb50ea6e2ff06884d4ee91ff1418}
+      - {file: vocoder/diffusion_pytorch_model.safetensors, size: 111204124, lfs: true, sha256: 15855fc59233b9cac50bdd1f0d2ccea4a5eaedbd7fd7549b16d5ebd6cc47d92a}
+
+  # sam-async: SAM 3.1 detector (Meta, Sam3Model format) as repacked by Unsloth. Meta's own
+  # facebook/sam3.1 is manually gated and ships only a pickle (sam3.1_multiplex.pt), so it is not
+  # importable. This copy is the image concept detector only: transformers has no Sam3.1 class
+  # (it loads as Sam3Model, model_type sam3) and the multiplex video tracker is not included.
+  - repo: unsloth/sam3.1
+    revision: cd3538905f98152ba184d2791fc5aa5d06e2ae45
+    task: mask-generation
+    profile: sam-async
+    license: LicenseRef-SAM
+    license_override:
+      license_name: SAM License
+      decision: >-
+        The repository's LICENSE file is byte-identical to facebook/sam3's (same Git blob id),
+        i.e. Meta's SAM License, which is the licence already approved for SAM 3 on 2026-11-19.
+        LicenseRef-SAM is extended to this repository only: a third-party copy of the SAM
+        Materials distributed under the same agreement. It is not an open licence. Provenance
+        was cross-checked on 2026-12-10 against Comfy-Org/sam3.1, an independent fp16 repack of
+        the same official checkpoint: 12 of 12 sampled tensors agree within bf16 rounding.
+        A hash match with Meta's gated .pt pickle is not possible.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: config.json, size: 6517, lfs: false, sha256: 8c543c43a0767a6f2c79036fb846b24d1356c6d4c950c6b713072b462858b671, git_sha1: 2ad7b5fdec09a72697ee3950dce365af8ac2a739}
+      - {file: merges.txt, size: 524619, lfs: false, sha256: 9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a, git_sha1: 76e821f1b6f0a9709293c3b6b51ed90980b3166b}
+      - {file: model.safetensors, size: 1680935372, lfs: true, sha256: 28cd71c60e3034fc05ab67aa6b960d5340087fc72e456f2989b50294dd6b4dc9}
+      - {file: processor_config.json, size: 613, lfs: false, sha256: 2dd00f49eee27c1df598273cc184acc897ff11c97d37dee0ac0ad529f6a7ac42, git_sha1: 6b0892020813caa6e08aa82e16273030847d278e}
+      - {file: special_tokens_map.json, size: 588, lfs: false, sha256: 2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e, git_sha1: cf0682d6de72c1547f41b4f6d7c59f62deffef94}
+      - {file: tokenizer.json, size: 3642073, lfs: false, sha256: 6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35, git_sha1: bd1e367764006ad6a2249b1dcc0b20879c7c211f}
+      - {file: tokenizer_config.json, size: 799, lfs: false, sha256: 39670ad98457fe8f14ca59f6bb74591e9fc850974380a63993e5b8ffc865baa2, git_sha1: 1f20c0274c5d4581b5ccdcbdddd7a22729b5c57b}
+      - {file: vocab.json, size: 862328, lfs: false, sha256: 5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363, git_sha1: 182766ce89b439768edadda342519f33802f5364}
+  # diffusers-video-async: MiniMax-H3 (FL2VA partition): text-to-video and first-frame-to-video with synchronized stereo
+  # audio, a diffusers modular pipeline (MiniMaxH3ModularPipeline, no remote code). 144 GB: needs 8 x 80 GB (p4de or p5.48xlarge).
+  # Only transformer/ is staged; transformer_ref/ (reference-to-video) and the original FL2VA/ and Ref2VA/ checkpoints are not.
+  - repo: MiniMaxAI/MiniMax-H3
+    revision: 12253298adb81e36757eabebb81d2ba1c0cc70cc
+    task: text-to-video
+    profile: diffusers-video-async
+    license: LicenseRef-MiniMax-H3-Community
+    license_override:
+      license_name: minimax-h3-community-license-agreement
+      decision: >-
+        The MiniMax H3 Community License Agreement (the repository's LICENSE file) is approved for
+        MiniMaxAI/MiniMax-H3 only. Its Applicable Territory excludes the European Union, the United
+        Kingdom, the Republic of Korea and the United States of America. Explicit permission from MiniMax
+        for this deployment's use, confirmed by the platform owner 2026-12-10. The licence's other terms
+        still bind the operator: the "MiniMax H3" display requirement, a moderation system, the
+        use restrictions on end users, and no use of outputs to train other models.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: audio_scheduler/scheduler_config.json, size: 96, lfs: false, sha256: 804780f7133477067bd6bbfbc02dc8b3cf9feeb400f97c08f5b1d5f6cbab3840, git_sha1: 28a3d4ed602d925031c7e5d6eeb07df8958ff0f1}
+      - {file: audio_vae/config.json, size: 2271, lfs: false, sha256: 9a3c645ff892b376c6f5f4c8685964cd75474731af594ff058492a0000caabb6, git_sha1: 15df6fe0b288b260dca0f2aebf1cd81334d77e96}
+      - {file: audio_vae/diffusion_pytorch_model.safetensors, size: 605429340, lfs: true, sha256: 52c59e67ba8de5477c81bfbced0327aabf500f1bfdeefd5ee754529241cb26cb}
+      - {file: model_index.json, size: 2936, lfs: false, sha256: 5a587fe13b2371427415ac892463142683aefcd8d322e274a3a095eac37ac7d2, git_sha1: 454be19164878173a962c39c81633e4377880fca}
+      - {file: processor/chat_template.json, size: 5499, lfs: false, sha256: 5c72a170d2a4a1a3bc5adad2e689ae28138a9700e5b8c96c0266331e86c0acce, git_sha1: 1081bacf1af7c7c6de4a585ce02cd0fd34e382da}
+      - {file: processor/preprocessor_config.json, size: 390, lfs: false, sha256: 27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516, git_sha1: 2ea84a437d448ff71b08df68fdd949d5cc4ebb64}
+      - {file: processor/tokenizer.json, size: 7032403, lfs: false, sha256: a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7, git_sha1: c6cc1014128b19d1fc46b1d30a23e3b1d35db421}
+      - {file: processor/tokenizer_config.json, size: 11003, lfs: false, sha256: a07e942ac874baa13758de8d1fbdb186683cc03416b5589e1b6671c6b3057c68, git_sha1: 204d76f78dac6dedc820418c30bf01145de78a21}
+      - {file: processor/video_preprocessor_config.json, size: 385, lfs: false, sha256: 7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13, git_sha1: 3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe}
+      - {file: scheduler/scheduler_config.json, size: 97, lfs: false, sha256: 8fa6c3aa70dc9e691e1a6df899fd1b6f75f70481a27cee6e18a303817075c304, git_sha1: 1d44f95b955a648ad4fab455e4fe11053888c30b}
+      - {file: text_encoder/config.json, size: 1474, lfs: false, sha256: d2dd0c60d01b9e195d9447c52da61c7302d28828524914c044d9c6e1b81d0427, git_sha1: 29e925092dee9f14278c53e7e7d876cea8a997bc}
+      - {file: text_encoder/model-00001-of-00014.safetensors, size: 4932328944, lfs: true, sha256: 6b9dfbc930e505402ae9d7e5091a9d7d656cda5f34614f01cfe70bfb0cca27cb}
+      - {file: text_encoder/model-00002-of-00014.safetensors, size: 4875990528, lfs: true, sha256: d8bb44b4ff303fe76fe9e894022fb3dc71b15a2e716592790fe0e3c3e60478fa}
+      - {file: text_encoder/model-00003-of-00014.safetensors, size: 4875990552, lfs: true, sha256: 54f22e8b3168f8dc962fac0d313607ebf52a12b433d4cf3098a0d82d9f042940}
+      - {file: text_encoder/model-00004-of-00014.safetensors, size: 4875990584, lfs: true, sha256: ad09c74d3c13ee29b5d0d84548fd8a3424a651564eaccd519946c296e59c557f}
+      - {file: text_encoder/model-00005-of-00014.safetensors, size: 4875990584, lfs: true, sha256: fc993c8a0e2a5b0570f383e1a95dc3a1281d1b224b6f3ee908f4827941e1dfc2}
+      - {file: text_encoder/model-00006-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 82f05620d1f718a90c362b221d6a184ff1a0f53301d706882d3df49695fa1974}
+      - {file: text_encoder/model-00007-of-00014.safetensors, size: 4875990584, lfs: true, sha256: fb91da8cb01ff4de3eef0eab1c3e769a734b3a1aafc61734068638a0d6c86934}
+      - {file: text_encoder/model-00008-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 431ca56535c8781944ce3801f5eb61c45531e853ecc5846d936ebaf4761b764f}
+      - {file: text_encoder/model-00009-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 3825e3f4302f4d2f7d76aa7430d2ce0864fde6b9e540a5806bf0d8e38e4d9f47}
+      - {file: text_encoder/model-00010-of-00014.safetensors, size: 4875990584, lfs: true, sha256: aded5a4d1d5e22dbd8b6f79266b6eb88c840411b09527c53917a1419ace22e2f}
+      - {file: text_encoder/model-00011-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 3820ffe8d8d6477f6fe8d614ef3c87abb264ee39accebf43a1507b970d80946f}
+      - {file: text_encoder/model-00012-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 05ad2d08ce71963121c9b03f1d9ec5d7641052f4b23c6c12b80d71065eb8e98e}
+      - {file: text_encoder/model-00013-of-00014.safetensors, size: 4875990584, lfs: true, sha256: b64f2289871261fdd1abbd3b78bcd66011b341de3dc8eeb2ed1a473ee7c8d95c}
+      - {file: text_encoder/model-00014-of-00014.safetensors, size: 3270697008, lfs: true, sha256: e45b6c9998c77ee5a6577f9f47bc76416c1d4d387169e50c4c9d3134ea51b13b}
+      - {file: text_encoder/model.safetensors.index.json, size: 97831, lfs: false, sha256: 06c952c569285870b811989b794b9766493e280fb77fbcb957fc4e5fcf25403a, git_sha1: b7f68f12031a25c81d72d46a284fe9e1daa448b8}
+      - {file: tokenizer/tokenizer.json, size: 7032403, lfs: false, sha256: a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7, git_sha1: c6cc1014128b19d1fc46b1d30a23e3b1d35db421}
+      - {file: tokenizer/tokenizer_config.json, size: 11003, lfs: false, sha256: a07e942ac874baa13758de8d1fbdb186683cc03416b5589e1b6671c6b3057c68, git_sha1: 204d76f78dac6dedc820418c30bf01145de78a21}
+      - {file: transformer/config.json, size: 546, lfs: false, sha256: 74c11bff524336576096993cbfcdcdc2ef4fa2fa4409df693bdcbc6c666282ae, git_sha1: c251a4133c81852a150c6668a570e142dc776b6e}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00014.safetensors, size: 4825958704, lfs: true, sha256: 2d847200c45c09dd7f973c1b096663068408ef851ee0b3711d059b6dc5dcd028}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00014.safetensors, size: 4702158032, lfs: true, sha256: 2c4d362eddd2802180ac9c744849eb9ba8d9c8b984bdf9822cb02ed004b29184}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00014.safetensors, size: 4933368192, lfs: true, sha256: 949c5aafbbfa5654da730a6a7fafd75adb164d0857b095a30e8bb6d390887d69}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00014.safetensors, size: 4567069608, lfs: true, sha256: eef7616790105ee839766bb2027203bf2c0d87c6aa038dca84145a8675f5ce28}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00014.safetensors, size: 4702158080, lfs: true, sha256: 43fdf42d638e8bc6745f713fae80c93bb301807a1a5ae7249344ce28e202a494}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00014.safetensors, size: 4933368232, lfs: true, sha256: 6442510b34d173653f0cce5c964b935395a8f7accf0b9cc0aa31aec59805239d}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00014.safetensors, size: 4567069608, lfs: true, sha256: 29f48f535c91dac76496ca821eeb16ca24bc4caf3f0cae8b920a89b1f966da6d}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00014.safetensors, size: 4702158080, lfs: true, sha256: c711b096c764bd60f0b8b6ad49518bfab6d614fb788c725add8741c0674a4cd8}
+      - {file: transformer/diffusion_pytorch_model-00009-of-00014.safetensors, size: 4933368232, lfs: true, sha256: 44428defe3976cbb87635ad200b958199e739986697cd29fdf27aeb7294b5944}
+      - {file: transformer/diffusion_pytorch_model-00010-of-00014.safetensors, size: 4567069608, lfs: true, sha256: 3d44939c374c9da382e9c6877e1946adf7b84e08c7a881c068f228d6849411c9}
+      - {file: transformer/diffusion_pytorch_model-00011-of-00014.safetensors, size: 4702158080, lfs: true, sha256: 224d24430b58127a5577721084e0e704a0e74ec96dd7c35bc6fc0994ebd87c33}
+      - {file: transformer/diffusion_pytorch_model-00012-of-00014.safetensors, size: 4933368232, lfs: true, sha256: 48fa2bd8fe134eef565ab2464f1c2589a6657cba0d14283dfc06b532f8961f3c}
+      - {file: transformer/diffusion_pytorch_model-00013-of-00014.safetensors, size: 4567069608, lfs: true, sha256: be5b4b1809f9d546ffd4b3fcf41e5c1e02b819125caa6bc105c109b04c051bd3}
+      - {file: transformer/diffusion_pytorch_model-00014-of-00014.safetensors, size: 4644161920, lfs: true, sha256: 8fbd5e6c1fb1df7ce988ca90f3d59e7610e465c7517e4b344eda4a214ba4b97d}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 64488, lfs: false, sha256: ac30a3b58963f2e735d493475fbb81853a5735ec947619648b3e045acda6783e, git_sha1: da038def25abb5a5e4be509816ee55a0b7105e09}
+      - {file: vae/config.json, size: 2011, lfs: false, sha256: 78f67deec3d63aae807f2bfe7154bc1e26f6372cb20b63265fcbae1b62bb5745, git_sha1: ed4874a5886972f4029fcd99cbbe72de0177b2c9}
+      - {file: vae/diffusion_pytorch_model-00001-of-00003.safetensors, size: 5061033024, lfs: true, sha256: 72f4c6be84ac0674f27398cde991dd9d719762f3952c4921aa66b2ce542f6374}
+      - {file: vae/diffusion_pytorch_model-00002-of-00003.safetensors, size: 4955986528, lfs: true, sha256: 2e05e8bc23fa4071043e17fd242be8acd0685e781a43987432b2eae925be4198}
+      - {file: vae/diffusion_pytorch_model-00003-of-00003.safetensors, size: 398539336, lfs: true, sha256: c05d6ac4b1a33de372799d708531da6320f6a3ce6d1ce6d895e770988e004a39}
+      - {file: vae/diffusion_pytorch_model.safetensors.index.json, size: 74228, lfs: false, sha256: 15f6d44553c3c616b0dc999920aa784f92ecee7e4201f1f99ac405cfbf3061ca, git_sha1: 05dfb255c44daa4f1ac487f57f18210fa5c19439}
+
+  # diffusers-video-async: MiniMax-H3 Turbo: the MiniMax-H3 FL2VA base plus the lightx2v Turbo LoRA (8 steps, v1.2, 768p, diffusers key format),
+  # loaded with diffusers' native LoRA loader (peft) from lora/: 8 steps instead of 50. Same hardware as the base (8 x 80 GB), 145.5 GB.
+  - repo: MiniMaxAI/MiniMax-H3
+    revision: 12253298adb81e36757eabebb81d2ba1c0cc70cc
+    task: text-to-video
+    profile: diffusers-video-async
+    variant: turbo
+    license: LicenseRef-MiniMax-H3-Community
+    license_override:
+      license_name: minimax-h3-community-license-agreement
+      decision: >-
+        The MiniMax H3 Community License Agreement (the repository's LICENSE file) is approved for
+        MiniMaxAI/MiniMax-H3 and lightx2v/Minimax-h3-Turbo only. Its Applicable Territory excludes the European Union, the United
+        Kingdom, the Republic of Korea and the United States of America. Explicit permission from MiniMax
+        for this deployment's use, confirmed by the platform owner 2026-12-10. The licence's other terms
+        still bind the operator: the "MiniMax H3" display requirement, a moderation system, the
+        use restrictions on end users, and no use of outputs to train other models.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: audio_scheduler/scheduler_config.json, size: 96, lfs: false, sha256: 804780f7133477067bd6bbfbc02dc8b3cf9feeb400f97c08f5b1d5f6cbab3840, git_sha1: 28a3d4ed602d925031c7e5d6eeb07df8958ff0f1}
+      - {file: audio_vae/config.json, size: 2271, lfs: false, sha256: 9a3c645ff892b376c6f5f4c8685964cd75474731af594ff058492a0000caabb6, git_sha1: 15df6fe0b288b260dca0f2aebf1cd81334d77e96}
+      - {file: audio_vae/diffusion_pytorch_model.safetensors, size: 605429340, lfs: true, sha256: 52c59e67ba8de5477c81bfbced0327aabf500f1bfdeefd5ee754529241cb26cb}
+      - {file: model_index.json, size: 2936, lfs: false, sha256: 5a587fe13b2371427415ac892463142683aefcd8d322e274a3a095eac37ac7d2, git_sha1: 454be19164878173a962c39c81633e4377880fca}
+      - {file: processor/chat_template.json, size: 5499, lfs: false, sha256: 5c72a170d2a4a1a3bc5adad2e689ae28138a9700e5b8c96c0266331e86c0acce, git_sha1: 1081bacf1af7c7c6de4a585ce02cd0fd34e382da}
+      - {file: processor/preprocessor_config.json, size: 390, lfs: false, sha256: 27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516, git_sha1: 2ea84a437d448ff71b08df68fdd949d5cc4ebb64}
+      - {file: processor/tokenizer.json, size: 7032403, lfs: false, sha256: a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7, git_sha1: c6cc1014128b19d1fc46b1d30a23e3b1d35db421}
+      - {file: processor/tokenizer_config.json, size: 11003, lfs: false, sha256: a07e942ac874baa13758de8d1fbdb186683cc03416b5589e1b6671c6b3057c68, git_sha1: 204d76f78dac6dedc820418c30bf01145de78a21}
+      - {file: processor/video_preprocessor_config.json, size: 385, lfs: false, sha256: 7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13, git_sha1: 3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe}
+      - {file: scheduler/scheduler_config.json, size: 97, lfs: false, sha256: 8fa6c3aa70dc9e691e1a6df899fd1b6f75f70481a27cee6e18a303817075c304, git_sha1: 1d44f95b955a648ad4fab455e4fe11053888c30b}
+      - {file: text_encoder/config.json, size: 1474, lfs: false, sha256: d2dd0c60d01b9e195d9447c52da61c7302d28828524914c044d9c6e1b81d0427, git_sha1: 29e925092dee9f14278c53e7e7d876cea8a997bc}
+      - {file: text_encoder/model-00001-of-00014.safetensors, size: 4932328944, lfs: true, sha256: 6b9dfbc930e505402ae9d7e5091a9d7d656cda5f34614f01cfe70bfb0cca27cb}
+      - {file: text_encoder/model-00002-of-00014.safetensors, size: 4875990528, lfs: true, sha256: d8bb44b4ff303fe76fe9e894022fb3dc71b15a2e716592790fe0e3c3e60478fa}
+      - {file: text_encoder/model-00003-of-00014.safetensors, size: 4875990552, lfs: true, sha256: 54f22e8b3168f8dc962fac0d313607ebf52a12b433d4cf3098a0d82d9f042940}
+      - {file: text_encoder/model-00004-of-00014.safetensors, size: 4875990584, lfs: true, sha256: ad09c74d3c13ee29b5d0d84548fd8a3424a651564eaccd519946c296e59c557f}
+      - {file: text_encoder/model-00005-of-00014.safetensors, size: 4875990584, lfs: true, sha256: fc993c8a0e2a5b0570f383e1a95dc3a1281d1b224b6f3ee908f4827941e1dfc2}
+      - {file: text_encoder/model-00006-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 82f05620d1f718a90c362b221d6a184ff1a0f53301d706882d3df49695fa1974}
+      - {file: text_encoder/model-00007-of-00014.safetensors, size: 4875990584, lfs: true, sha256: fb91da8cb01ff4de3eef0eab1c3e769a734b3a1aafc61734068638a0d6c86934}
+      - {file: text_encoder/model-00008-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 431ca56535c8781944ce3801f5eb61c45531e853ecc5846d936ebaf4761b764f}
+      - {file: text_encoder/model-00009-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 3825e3f4302f4d2f7d76aa7430d2ce0864fde6b9e540a5806bf0d8e38e4d9f47}
+      - {file: text_encoder/model-00010-of-00014.safetensors, size: 4875990584, lfs: true, sha256: aded5a4d1d5e22dbd8b6f79266b6eb88c840411b09527c53917a1419ace22e2f}
+      - {file: text_encoder/model-00011-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 3820ffe8d8d6477f6fe8d614ef3c87abb264ee39accebf43a1507b970d80946f}
+      - {file: text_encoder/model-00012-of-00014.safetensors, size: 4875990584, lfs: true, sha256: 05ad2d08ce71963121c9b03f1d9ec5d7641052f4b23c6c12b80d71065eb8e98e}
+      - {file: text_encoder/model-00013-of-00014.safetensors, size: 4875990584, lfs: true, sha256: b64f2289871261fdd1abbd3b78bcd66011b341de3dc8eeb2ed1a473ee7c8d95c}
+      - {file: text_encoder/model-00014-of-00014.safetensors, size: 3270697008, lfs: true, sha256: e45b6c9998c77ee5a6577f9f47bc76416c1d4d387169e50c4c9d3134ea51b13b}
+      - {file: text_encoder/model.safetensors.index.json, size: 97831, lfs: false, sha256: 06c952c569285870b811989b794b9766493e280fb77fbcb957fc4e5fcf25403a, git_sha1: b7f68f12031a25c81d72d46a284fe9e1daa448b8}
+      - {file: tokenizer/tokenizer.json, size: 7032403, lfs: false, sha256: a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7, git_sha1: c6cc1014128b19d1fc46b1d30a23e3b1d35db421}
+      - {file: tokenizer/tokenizer_config.json, size: 11003, lfs: false, sha256: a07e942ac874baa13758de8d1fbdb186683cc03416b5589e1b6671c6b3057c68, git_sha1: 204d76f78dac6dedc820418c30bf01145de78a21}
+      - {file: transformer/config.json, size: 546, lfs: false, sha256: 74c11bff524336576096993cbfcdcdc2ef4fa2fa4409df693bdcbc6c666282ae, git_sha1: c251a4133c81852a150c6668a570e142dc776b6e}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00014.safetensors, size: 4825958704, lfs: true, sha256: 2d847200c45c09dd7f973c1b096663068408ef851ee0b3711d059b6dc5dcd028}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00014.safetensors, size: 4702158032, lfs: true, sha256: 2c4d362eddd2802180ac9c744849eb9ba8d9c8b984bdf9822cb02ed004b29184}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00014.safetensors, size: 4933368192, lfs: true, sha256: 949c5aafbbfa5654da730a6a7fafd75adb164d0857b095a30e8bb6d390887d69}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00014.safetensors, size: 4567069608, lfs: true, sha256: eef7616790105ee839766bb2027203bf2c0d87c6aa038dca84145a8675f5ce28}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00014.safetensors, size: 4702158080, lfs: true, sha256: 43fdf42d638e8bc6745f713fae80c93bb301807a1a5ae7249344ce28e202a494}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00014.safetensors, size: 4933368232, lfs: true, sha256: 6442510b34d173653f0cce5c964b935395a8f7accf0b9cc0aa31aec59805239d}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00014.safetensors, size: 4567069608, lfs: true, sha256: 29f48f535c91dac76496ca821eeb16ca24bc4caf3f0cae8b920a89b1f966da6d}
+      - {file: transformer/diffusion_pytorch_model-00008-of-00014.safetensors, size: 4702158080, lfs: true, sha256: c711b096c764bd60f0b8b6ad49518bfab6d614fb788c725add8741c0674a4cd8}
+      - {file: transformer/diffusion_pytorch_model-00009-of-00014.safetensors, size: 4933368232, lfs: true, sha256: 44428defe3976cbb87635ad200b958199e739986697cd29fdf27aeb7294b5944}
+      - {file: transformer/diffusion_pytorch_model-00010-of-00014.safetensors, size: 4567069608, lfs: true, sha256: 3d44939c374c9da382e9c6877e1946adf7b84e08c7a881c068f228d6849411c9}
+      - {file: transformer/diffusion_pytorch_model-00011-of-00014.safetensors, size: 4702158080, lfs: true, sha256: 224d24430b58127a5577721084e0e704a0e74ec96dd7c35bc6fc0994ebd87c33}
+      - {file: transformer/diffusion_pytorch_model-00012-of-00014.safetensors, size: 4933368232, lfs: true, sha256: 48fa2bd8fe134eef565ab2464f1c2589a6657cba0d14283dfc06b532f8961f3c}
+      - {file: transformer/diffusion_pytorch_model-00013-of-00014.safetensors, size: 4567069608, lfs: true, sha256: be5b4b1809f9d546ffd4b3fcf41e5c1e02b819125caa6bc105c109b04c051bd3}
+      - {file: transformer/diffusion_pytorch_model-00014-of-00014.safetensors, size: 4644161920, lfs: true, sha256: 8fbd5e6c1fb1df7ce988ca90f3d59e7610e465c7517e4b344eda4a214ba4b97d}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 64488, lfs: false, sha256: ac30a3b58963f2e735d493475fbb81853a5735ec947619648b3e045acda6783e, git_sha1: da038def25abb5a5e4be509816ee55a0b7105e09}
+      - {file: vae/config.json, size: 2011, lfs: false, sha256: 78f67deec3d63aae807f2bfe7154bc1e26f6372cb20b63265fcbae1b62bb5745, git_sha1: ed4874a5886972f4029fcd99cbbe72de0177b2c9}
+      - {file: vae/diffusion_pytorch_model-00001-of-00003.safetensors, size: 5061033024, lfs: true, sha256: 72f4c6be84ac0674f27398cde991dd9d719762f3952c4921aa66b2ce542f6374}
+      - {file: vae/diffusion_pytorch_model-00002-of-00003.safetensors, size: 4955986528, lfs: true, sha256: 2e05e8bc23fa4071043e17fd242be8acd0685e781a43987432b2eae925be4198}
+      - {file: vae/diffusion_pytorch_model-00003-of-00003.safetensors, size: 398539336, lfs: true, sha256: c05d6ac4b1a33de372799d708531da6320f6a3ce6d1ce6d895e770988e004a39}
+      - {file: vae/diffusion_pytorch_model.safetensors.index.json, size: 74228, lfs: false, sha256: 15f6d44553c3c616b0dc999920aa784f92ecee7e4201f1f99ac405cfbf3061ca, git_sha1: 05dfb255c44daa4f1ac487f57f18210fa5c19439}
+    companions:
+      - repo: lightx2v/Minimax-h3-Turbo
+        revision: ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e
+        mount: lora
+        license: LicenseRef-MiniMax-H3-Community
+        license_override:
+          license_name: minimax-h3-community-license-agreement
+          decision: >-
+            The same MiniMax H3 Community License Agreement as the base model (this repository's
+            LICENSE file), approved for lightx2v/Minimax-h3-Turbo only, on the same terms: explicit
+            permission from MiniMax for this deployment's use, confirmed by the platform owner
+            2026-12-10, including the territory exclusion; the display, moderation, end-user use
+            and no-output-training obligations still bind the operator.
+          reviewer: medialake-maintainers
+          mr: internal-review
+        scan_review:
+          decision: >-
+            The Hub reports no security scan for this repository (no securityRepoStatus) and flags no
+            file. Approved for the Turbo adapter on 2026-12-11 on the same standing as the base
+            model's permission; lightx2v is added to the scan-review publishers for this repository.
+            Only one safetensors file is staged (a LoRA adapter of 1.5 GB: no Python, no pickle, no
+            config), so no staged file can run code. Its sha256 equals the Hub's LFS hash.
+          reviewer: medialake-maintainers
+          mr: internal-review
+        files:
+        - {file: minimax_h3_fl2v_turbo_8step_v1.2_768p_bf16.safetensors, size: 1543291302, lfs: true, sha256: 4c94278f9207209c193efd489e89c992d225e3fb3986c3658cf992c1e51f7b39}
+  # FLUX.1 [dev] (non-commercial): guidance-distilled, 28 steps at guidance 3.5; 34 GB fits ml.g6e.xlarge.
+  - repo: black-forest-labs/FLUX.1-dev
+    revision: 45d95c497444bbaebe766e1528792fc9158c0c3a
+    task: text-to-image
+    profile: diffusers-async
+    license: LicenseRef-FLUX-1-dev-Non-Commercial
+    license_override:
+      license_name: flux-1-dev-non-commercial-license
+      decision: >-
+        The FLUX.1 [dev] Non-Commercial License is approved by the owner for internal evaluation on
+        2026-12-10, for this repository only. Commercial use is not permitted; the licence and its
+        acceptable-use policy are shown with the model.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 536, lfs: false, sha256: 24946df21ff25e210486b5f6b14208983a90c9c73f8d48cfa724c0e4e03f7201, git_sha1: f2dcd899e03be059304cc980a87bb9389008ba2f}
+      - {file: scheduler/scheduler_config.json, size: 273, lfs: false, sha256: 63b6d2fa93579e383a308009bfd5ae12e61f8950017dd749302f8d54bb3520b6, git_sha1: a64d1e8763bef5828984682680673fb97829734b}
+      - {file: text_encoder/config.json, size: 613, lfs: false, sha256: d79d5c8c6ce85112a923d621a5412886ddbbb0636210fc0f72f450582e675542, git_sha1: 5ebd923ce51522c605f64ab3d26ea024672777b6}
+      - {file: text_encoder/model.safetensors, size: 246144352, lfs: true, sha256: 893d67a23f4693ed42cdab4cbad7fe3e727cf59609c40da28a46b5470f9ed082}
+      - {file: text_encoder_2/config.json, size: 782, lfs: false, sha256: 9001e5a8ae0571a362f806b87b6105dd1a15c33dca237b606d2561164109beeb, git_sha1: b00a8a6908682a2091f1194b81f220fd2b67c41c}
+      - {file: text_encoder_2/model-00001-of-00002.safetensors, size: 4994582224, lfs: true, sha256: ec87bffd1923e8b2774a6d240c922a41f6143081d52cf83b8fe39e9d838c893e}
+      - {file: text_encoder_2/model-00002-of-00002.safetensors, size: 4530066360, lfs: true, sha256: a5640855b301fcdbceddfa90ae8066cd9414aff020552a201a255ecf2059da00}
+      - {file: text_encoder_2/model.safetensors.index.json, size: 19885, lfs: false, sha256: 3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a, git_sha1: c8728bc3dca59d2616a2a594cbac3ddb9eb77d5b}
+      - {file: tokenizer/merges.txt, size: 524619, lfs: false, sha256: 9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a, git_sha1: 76e821f1b6f0a9709293c3b6b51ed90980b3166b}
+      - {file: tokenizer/special_tokens_map.json, size: 588, lfs: false, sha256: 2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e, git_sha1: cf0682d6de72c1547f41b4f6d7c59f62deffef94}
+      - {file: tokenizer/tokenizer_config.json, size: 705, lfs: false, sha256: 6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881, git_sha1: 180a4e1be2a7d0b38a44108d6f24f585f35147b1}
+      - {file: tokenizer/vocab.json, size: 1059962, lfs: false, sha256: e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349, git_sha1: 469be27c5c010538f845f518c4f5e8574c78f7c8}
+      - {file: tokenizer_2/special_tokens_map.json, size: 2543, lfs: false, sha256: 7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2, git_sha1: 17ade346a1042cbe0c1436f5bedcbd85c099d582}
+      - {file: tokenizer_2/spiece.model, size: 791656, lfs: true, sha256: d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86}
+      - {file: tokenizer_2/tokenizer.json, size: 2424235, lfs: false, sha256: f5dfec163765e18e270537fe896c49f5fad74db1525641d9b255a3008b999596, git_sha1: 21ed409afa3df5a822caa0fd5da30d13941f90b5}
+      - {file: tokenizer_2/tokenizer_config.json, size: 20817, lfs: false, sha256: 1a3d2db64215ed77854dd4208aac5f8361c1b5471cabd19c0ef1472d1a895eb0, git_sha1: b336fa236135e6c87e246485e4d69e415cc57da0}
+      - {file: transformer/config.json, size: 378, lfs: false, sha256: 4f601e115ed85ab891646f03d17dca39d61278eca4b618e8c642cad71495fee8, git_sha1: dbb93438161bb7fbfdcbd8fabf2b67654a38be38}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00003.safetensors, size: 9983040304, lfs: true, sha256: d86a3038eacaa720682cb9b1da3c49fecf8a3ded605af4def6061eaa18903eb8}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00003.safetensors, size: 9949328904, lfs: true, sha256: 5e830704a83aa938dfaf23da308100a1c44b83fa084283abf1d163ea727e5f7a}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00003.safetensors, size: 3870584832, lfs: true, sha256: 0d9c7c663217d1c3d44a6deed4e1cf1ac09fbc2c4137c47de1e3d74c959833de}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 121262, lfs: false, sha256: 780ee2abafdd8abcb64d97be0154f1481f51e3cce1899fbad98723e4fb6c15e0, git_sha1: a7b03767f2395865d98ad50c6e8234f3726af8c0}
+      - {file: vae/config.json, size: 820, lfs: false, sha256: ad6f0acb584ceb3d136d1e32b684dec65db24bffe9223df2bac0b45539d4e6b5, git_sha1: 4f7c628fc8e59fc842c9846ed74414249052ba0b}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 167666902, lfs: true, sha256: f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3}
+  # FLUX.1 [dev] with the Shakker-Labs Union Pro 2.0 ControlNet (canny, soft edge, depth, pose, gray): one install, a control image per request, no mode option.
+  - repo: black-forest-labs/FLUX.1-dev
+    revision: 45d95c497444bbaebe766e1528792fc9158c0c3a
+    task: text-to-image
+    profile: diffusers-async
+    variant: controlnet-union-pro-2
+    license: LicenseRef-FLUX-1-dev-Non-Commercial
+    license_override:
+      license_name: flux-1-dev-non-commercial-license
+      decision: >-
+        The FLUX.1 [dev] Non-Commercial License is approved by the owner for internal evaluation on
+        2026-12-10, for this repository only. Commercial use is not permitted; the licence and its
+        acceptable-use policy are shown with the model.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 536, lfs: false, sha256: 24946df21ff25e210486b5f6b14208983a90c9c73f8d48cfa724c0e4e03f7201, git_sha1: f2dcd899e03be059304cc980a87bb9389008ba2f}
+      - {file: scheduler/scheduler_config.json, size: 273, lfs: false, sha256: 63b6d2fa93579e383a308009bfd5ae12e61f8950017dd749302f8d54bb3520b6, git_sha1: a64d1e8763bef5828984682680673fb97829734b}
+      - {file: text_encoder/config.json, size: 613, lfs: false, sha256: d79d5c8c6ce85112a923d621a5412886ddbbb0636210fc0f72f450582e675542, git_sha1: 5ebd923ce51522c605f64ab3d26ea024672777b6}
+      - {file: text_encoder/model.safetensors, size: 246144352, lfs: true, sha256: 893d67a23f4693ed42cdab4cbad7fe3e727cf59609c40da28a46b5470f9ed082}
+      - {file: text_encoder_2/config.json, size: 782, lfs: false, sha256: 9001e5a8ae0571a362f806b87b6105dd1a15c33dca237b606d2561164109beeb, git_sha1: b00a8a6908682a2091f1194b81f220fd2b67c41c}
+      - {file: text_encoder_2/model-00001-of-00002.safetensors, size: 4994582224, lfs: true, sha256: ec87bffd1923e8b2774a6d240c922a41f6143081d52cf83b8fe39e9d838c893e}
+      - {file: text_encoder_2/model-00002-of-00002.safetensors, size: 4530066360, lfs: true, sha256: a5640855b301fcdbceddfa90ae8066cd9414aff020552a201a255ecf2059da00}
+      - {file: text_encoder_2/model.safetensors.index.json, size: 19885, lfs: false, sha256: 3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a, git_sha1: c8728bc3dca59d2616a2a594cbac3ddb9eb77d5b}
+      - {file: tokenizer/merges.txt, size: 524619, lfs: false, sha256: 9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a, git_sha1: 76e821f1b6f0a9709293c3b6b51ed90980b3166b}
+      - {file: tokenizer/special_tokens_map.json, size: 588, lfs: false, sha256: 2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e, git_sha1: cf0682d6de72c1547f41b4f6d7c59f62deffef94}
+      - {file: tokenizer/tokenizer_config.json, size: 705, lfs: false, sha256: 6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881, git_sha1: 180a4e1be2a7d0b38a44108d6f24f585f35147b1}
+      - {file: tokenizer/vocab.json, size: 1059962, lfs: false, sha256: e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349, git_sha1: 469be27c5c010538f845f518c4f5e8574c78f7c8}
+      - {file: tokenizer_2/special_tokens_map.json, size: 2543, lfs: false, sha256: 7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2, git_sha1: 17ade346a1042cbe0c1436f5bedcbd85c099d582}
+      - {file: tokenizer_2/spiece.model, size: 791656, lfs: true, sha256: d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86}
+      - {file: tokenizer_2/tokenizer.json, size: 2424235, lfs: false, sha256: f5dfec163765e18e270537fe896c49f5fad74db1525641d9b255a3008b999596, git_sha1: 21ed409afa3df5a822caa0fd5da30d13941f90b5}
+      - {file: tokenizer_2/tokenizer_config.json, size: 20817, lfs: false, sha256: 1a3d2db64215ed77854dd4208aac5f8361c1b5471cabd19c0ef1472d1a895eb0, git_sha1: b336fa236135e6c87e246485e4d69e415cc57da0}
+      - {file: transformer/config.json, size: 378, lfs: false, sha256: 4f601e115ed85ab891646f03d17dca39d61278eca4b618e8c642cad71495fee8, git_sha1: dbb93438161bb7fbfdcbd8fabf2b67654a38be38}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00003.safetensors, size: 9983040304, lfs: true, sha256: d86a3038eacaa720682cb9b1da3c49fecf8a3ded605af4def6061eaa18903eb8}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00003.safetensors, size: 9949328904, lfs: true, sha256: 5e830704a83aa938dfaf23da308100a1c44b83fa084283abf1d163ea727e5f7a}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00003.safetensors, size: 3870584832, lfs: true, sha256: 0d9c7c663217d1c3d44a6deed4e1cf1ac09fbc2c4137c47de1e3d74c959833de}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 121262, lfs: false, sha256: 780ee2abafdd8abcb64d97be0154f1481f51e3cce1899fbad98723e4fb6c15e0, git_sha1: a7b03767f2395865d98ad50c6e8234f3726af8c0}
+      - {file: vae/config.json, size: 820, lfs: false, sha256: ad6f0acb584ceb3d136d1e32b684dec65db24bffe9223df2bac0b45539d4e6b5, git_sha1: 4f7c628fc8e59fc842c9846ed74414249052ba0b}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 167666902, lfs: true, sha256: f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3}
+    companions:
+      - repo: Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0
+        revision: 5d700aaad96c5ddcdf8a38ef9b22a82aac2c38e5
+        mount: controlnet
+        license: LicenseRef-FLUX-1-dev-Non-Commercial
+        license_override:
+          license_name: flux-1-dev-non-commercial-license
+          decision: >-
+            The same FLUX.1 [dev] Non-Commercial License as the base model, approved by the owner
+            on 2026-12-10 for this ControlNet repository only (Shakker-Labs Union Pro 2.0).
+          reviewer: medialake-maintainers
+          mr: internal-review
+        scan_review:
+          decision: >-
+            The Hub scan of this repository is incomplete and flags no file. Approved by the owner
+            on 2026-12-10: the owner is treated like Qwen. Only config.json and one safetensors file
+            are staged, so no staged file can run code.
+          reviewer: medialake-maintainers
+          mr: internal-review
+        files:
+        - {file: config.json, size: 385, lfs: false, sha256: b59810e164665678de128a3a38642e5a8b702743b2a2a261dbe25511bd6d2097, git_sha1: 6eaa501c746ccff5c83104315826ed48f510e49c}
+        - {file: diffusion_pytorch_model.safetensors, size: 4281779224, lfs: true, sha256: 9d03f63f36206bab2f36aed5cfedc8693c2881397534e9d5f9ae9a0a41362517}
+  # FLUX.1 [dev] with the InstantX Union ControlNet (10 modes: options.controlMode); 6.6 GB of ControlNet pushes the fit past one L40S, so it runs split across GPUs.
+  - repo: black-forest-labs/FLUX.1-dev
+    revision: 45d95c497444bbaebe766e1528792fc9158c0c3a
+    task: text-to-image
+    profile: diffusers-async
+    variant: controlnet-union
+    license: LicenseRef-FLUX-1-dev-Non-Commercial
+    license_override:
+      license_name: flux-1-dev-non-commercial-license
+      decision: >-
+        The FLUX.1 [dev] Non-Commercial License is approved by the owner for internal evaluation on
+        2026-12-10, for this repository only. Commercial use is not permitted; the licence and its
+        acceptable-use policy are shown with the model.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 536, lfs: false, sha256: 24946df21ff25e210486b5f6b14208983a90c9c73f8d48cfa724c0e4e03f7201, git_sha1: f2dcd899e03be059304cc980a87bb9389008ba2f}
+      - {file: scheduler/scheduler_config.json, size: 273, lfs: false, sha256: 63b6d2fa93579e383a308009bfd5ae12e61f8950017dd749302f8d54bb3520b6, git_sha1: a64d1e8763bef5828984682680673fb97829734b}
+      - {file: text_encoder/config.json, size: 613, lfs: false, sha256: d79d5c8c6ce85112a923d621a5412886ddbbb0636210fc0f72f450582e675542, git_sha1: 5ebd923ce51522c605f64ab3d26ea024672777b6}
+      - {file: text_encoder/model.safetensors, size: 246144352, lfs: true, sha256: 893d67a23f4693ed42cdab4cbad7fe3e727cf59609c40da28a46b5470f9ed082}
+      - {file: text_encoder_2/config.json, size: 782, lfs: false, sha256: 9001e5a8ae0571a362f806b87b6105dd1a15c33dca237b606d2561164109beeb, git_sha1: b00a8a6908682a2091f1194b81f220fd2b67c41c}
+      - {file: text_encoder_2/model-00001-of-00002.safetensors, size: 4994582224, lfs: true, sha256: ec87bffd1923e8b2774a6d240c922a41f6143081d52cf83b8fe39e9d838c893e}
+      - {file: text_encoder_2/model-00002-of-00002.safetensors, size: 4530066360, lfs: true, sha256: a5640855b301fcdbceddfa90ae8066cd9414aff020552a201a255ecf2059da00}
+      - {file: text_encoder_2/model.safetensors.index.json, size: 19885, lfs: false, sha256: 3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a, git_sha1: c8728bc3dca59d2616a2a594cbac3ddb9eb77d5b}
+      - {file: tokenizer/merges.txt, size: 524619, lfs: false, sha256: 9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a, git_sha1: 76e821f1b6f0a9709293c3b6b51ed90980b3166b}
+      - {file: tokenizer/special_tokens_map.json, size: 588, lfs: false, sha256: 2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e, git_sha1: cf0682d6de72c1547f41b4f6d7c59f62deffef94}
+      - {file: tokenizer/tokenizer_config.json, size: 705, lfs: false, sha256: 6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881, git_sha1: 180a4e1be2a7d0b38a44108d6f24f585f35147b1}
+      - {file: tokenizer/vocab.json, size: 1059962, lfs: false, sha256: e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349, git_sha1: 469be27c5c010538f845f518c4f5e8574c78f7c8}
+      - {file: tokenizer_2/special_tokens_map.json, size: 2543, lfs: false, sha256: 7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2, git_sha1: 17ade346a1042cbe0c1436f5bedcbd85c099d582}
+      - {file: tokenizer_2/spiece.model, size: 791656, lfs: true, sha256: d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86}
+      - {file: tokenizer_2/tokenizer.json, size: 2424235, lfs: false, sha256: f5dfec163765e18e270537fe896c49f5fad74db1525641d9b255a3008b999596, git_sha1: 21ed409afa3df5a822caa0fd5da30d13941f90b5}
+      - {file: tokenizer_2/tokenizer_config.json, size: 20817, lfs: false, sha256: 1a3d2db64215ed77854dd4208aac5f8361c1b5471cabd19c0ef1472d1a895eb0, git_sha1: b336fa236135e6c87e246485e4d69e415cc57da0}
+      - {file: transformer/config.json, size: 378, lfs: false, sha256: 4f601e115ed85ab891646f03d17dca39d61278eca4b618e8c642cad71495fee8, git_sha1: dbb93438161bb7fbfdcbd8fabf2b67654a38be38}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00003.safetensors, size: 9983040304, lfs: true, sha256: d86a3038eacaa720682cb9b1da3c49fecf8a3ded605af4def6061eaa18903eb8}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00003.safetensors, size: 9949328904, lfs: true, sha256: 5e830704a83aa938dfaf23da308100a1c44b83fa084283abf1d163ea727e5f7a}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00003.safetensors, size: 3870584832, lfs: true, sha256: 0d9c7c663217d1c3d44a6deed4e1cf1ac09fbc2c4137c47de1e3d74c959833de}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 121262, lfs: false, sha256: 780ee2abafdd8abcb64d97be0154f1481f51e3cce1899fbad98723e4fb6c15e0, git_sha1: a7b03767f2395865d98ad50c6e8234f3726af8c0}
+      - {file: vae/config.json, size: 820, lfs: false, sha256: ad6f0acb584ceb3d136d1e32b684dec65db24bffe9223df2bac0b45539d4e6b5, git_sha1: 4f7c628fc8e59fc842c9846ed74414249052ba0b}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 167666902, lfs: true, sha256: f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3}
+    companions:
+      - repo: InstantX/FLUX.1-dev-Controlnet-Union
+        revision: 4f32d6f2b220f8873d49bb8acc073e1df180c994
+        mount: controlnet
+        license: LicenseRef-FLUX-1-dev-Non-Commercial
+        license_override:
+          license_name: flux-1-dev-non-commercial-license
+          decision: >-
+            The same FLUX.1 [dev] Non-Commercial License as the base model, approved by the owner
+            on 2026-12-10 for this ControlNet repository only (InstantX Union).
+          reviewer: medialake-maintainers
+          mr: internal-review
+        scan_review:
+          decision: >-
+            The Hub scan of this repository is incomplete and flags no file. Approved by the owner
+            on 2026-12-10: the owner is treated like Qwen. Only config.json and one safetensors file
+            are staged, so no staged file can run code.
+          reviewer: medialake-maintainers
+          mr: internal-review
+        files:
+        - {file: config.json, size: 422, lfs: false, sha256: 05cd689a748d650e9a5c2858ce5cff2230f807325ad6f92247b19565cdebce6f, git_sha1: 55c25321fdd0a9129107160b3597198ad21978b0}
+        - {file: diffusion_pytorch_model.safetensors, size: 6603953920, lfs: true, sha256: 2cd23f9da9f2f24d75ded22c0c2596782312aa0b88e05076b4b8621a0b1fa9d1}
+  # FLUX.2 [dev] (non-commercial): 32B transformer plus a Mistral3 text encoder, 113 GB; needs a multi-GPU instance (first fit ml.p4d.24xlarge). Text-to-image and reference-image editing in one pipeline.
+  - repo: black-forest-labs/FLUX.2-dev
+    revision: e8af80c9dd820ab07ee4171d024f03e5c4b3024b
+    task: text-to-image
+    profile: diffusers-async
+    license: LicenseRef-FLUX-Non-Commercial
+    license_override:
+      license_name: flux-non-commercial-license
+      decision: >-
+        The FLUX.2 [dev] Non-Commercial License (the repository's LICENSE.md) is approved by the owner for
+        internal evaluation on 2026-12-10, for this repository only. Commercial use is not permitted; the
+        licence and its acceptable-use policy are shown with the model.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    scan_review:
+      decision: >-
+        Official black-forest-labs organisation checkpoint (gated; the import token's account accepted the terms). The Hub
+        scan is incomplete with no file flagged; only safetensors weights and JSON, text and tokenizer
+        chat-template files are staged, no Python and no pickle.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 431, lfs: false, sha256: 918b83e594fe13587f7aa37a9958b76272b01a6f15951ed122c0d2246e0593f2, git_sha1: 0ef3934d54cbd07f6b97d09899bb600d6ff66797}
+      - {file: scheduler/scheduler_config.json, size: 486, lfs: false, sha256: 5430f2d5b51aac24f9f88b020253d7135d676aa0aca439017fe1f1cbb73e2a58, git_sha1: 17c0b5419f9c1923dddf7b28e2664313fffce40a}
+      - {file: text_encoder/config.json, size: 1216, lfs: false, sha256: 6abc835a7f248a5de3583c29370b953df2cb7942370c08ee433ced5a569390e2, git_sha1: 3417a053519f185fb20eeb2dafe5b8fa65177e0d}
+      - {file: text_encoder/generation_config.json, size: 155, lfs: false, sha256: 8879420fa78eba09e31124b50767a9dc1db691366b89998115b144fcec9c0d16, git_sha1: e7cbec0c3d02641108f32fb5ed557c660b2bc3b5}
+      - {file: text_encoder/model-00001-of-00010.safetensors, size: 4883550696, lfs: true, sha256: 91831c2ce219df0ce63bc33c6249e5cb01db8d93816bcebf975f1c406286520e}
+      - {file: text_encoder/model-00002-of-00010.safetensors, size: 4781593336, lfs: true, sha256: 8ffe80706a66b2f5ef1fb058806ccf09f124ec4ad38af7a377e44ab1ee2fd664}
+      - {file: text_encoder/model-00003-of-00010.safetensors, size: 4886472224, lfs: true, sha256: 99ec66e891f9563f568734eadfc5b7701e04620e8e163d4d5755277a3b50cf2f}
+      - {file: text_encoder/model-00004-of-00010.safetensors, size: 4781593376, lfs: true, sha256: e1df1527b12b1eb5cbd9a50914f9e6eb24e885ec830a3c16b5eed6ad0b53a396}
+      - {file: text_encoder/model-00005-of-00010.safetensors, size: 4781593368, lfs: true, sha256: 3556ac03f47c24eb8ad27c237e25baad639c651d9596fd72cb1523137bf56163}
+      - {file: text_encoder/model-00006-of-00010.safetensors, size: 4886472248, lfs: true, sha256: 2c41e6f80f2b5ca384ce703eac048a13daf2aff689c3acca66a8943f45338aae}
+      - {file: text_encoder/model-00007-of-00010.safetensors, size: 4781593376, lfs: true, sha256: 62a725f154f6ba942a36b5cc450db2b2df32f434e3224558c789bc04fa05fd36}
+      - {file: text_encoder/model-00008-of-00010.safetensors, size: 4781593368, lfs: true, sha256: 3a1a6ac77e6434418bb7273b68a7b3534fed5217c990061c92a8f990dd6ab20e}
+      - {file: text_encoder/model-00009-of-00010.safetensors, size: 4886472248, lfs: true, sha256: e1fffc9bb2b77d4d2382c1bd9053e9d017741d67ca00cc6f77034a294f2f5cfd}
+      - {file: text_encoder/model-00010-of-00010.safetensors, size: 4571866320, lfs: true, sha256: 116ef7ae6fa0fd46b478324e4aa6a49f448afed900ca9f71d4fbd3d02289bbd4}
+      - {file: text_encoder/model.safetensors.index.json, size: 57944, lfs: false, sha256: ddee03ee0188767bbd5b39bc64744b3441f1a8f8c503727980fe92e590917a51, git_sha1: 04c982e93122e3a5e9cfda533b8eebda1d0f398d}
+      - {file: tokenizer/chat_template.jinja, size: 2670, lfs: false, sha256: 5f42291cf1b71a8eeae031eafd5bdc669586dbbbebba344a5d641322af152aa7, git_sha1: ec73d954fdf40966f905d25f3d3f935763d4c0fd}
+      - {file: tokenizer/preprocessor_config.json, size: 700, lfs: false, sha256: d6c0213487a5dafef4461511e41fb5743d25057fe7205119761ac5dc99022b06, git_sha1: 6a1437bed5ae4f04eb0062aef0731dd1620909fe}
+      - {file: tokenizer/processor_config.json, size: 189, lfs: false, sha256: 4ceef0d0cbf062ffd522d85fcbf5248c2db8659c589afcc47b2f26810e7d9a58, git_sha1: 0092b0f4fb04cc78378859f013badda71e5262c5}
+      - {file: tokenizer/special_tokens_map.json, size: 21449, lfs: false, sha256: c98562eff7be177aafa0bf23cacb9c86549aef1c4c60e91931bded3d70fe6f8f, git_sha1: a47054b449916f808ab94e6d2375c00ead78cb8f}
+      - {file: tokenizer/tokenizer.json, size: 17078037, lfs: true, sha256: b76085f9923309d873994d444989f7eb6ec074b06f25b58f1e8d7b7741070949}
+      - {file: tokenizer/tokenizer_config.json, size: 198120, lfs: false, sha256: 85d2cc5ea2cddee01ddd36fe98a2eed62d85e78c8b049ea93ee0b2ae4c2c8e5e, git_sha1: c61ab81def9a66ae3c0789385d9587904ca2d840}
+      - {file: transformer/config.json, size: 440, lfs: false, sha256: 5e33a427c768826eac2b96d50252fb87a7454f48bd5b59fbeb5b428398da804b, git_sha1: 8b8fc5c765c24fa6601574c9e5a3730cddd26a7d}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00007.safetensors, size: 9935797200, lfs: true, sha256: 9d9b85f75f72fb17c7d29dacf7c430e924da93122d578a559a36a7635e153714}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00007.safetensors, size: 9890181048, lfs: true, sha256: 86adf6f41474b00bd57afbb29a09f008be7d6af8ae914956585ba5bc6bf97c28}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00007.safetensors, size: 9814681480, lfs: true, sha256: a14e26e8f305dd26d7881f333e6e6ce5b562cbb55282538f46d38e1ff2715179}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00007.safetensors, size: 9814681536, lfs: true, sha256: 5c4f38976fd8d7e5fb2d4cd20562d74eebba3264566987e3ef938d807c75be90}
+      - {file: transformer/diffusion_pytorch_model-00005-of-00007.safetensors, size: 9814681536, lfs: true, sha256: 4d7a74d916fc22117cde8bad76aa4b561e6dc92368cddc23bdae06dbc586ad95}
+      - {file: transformer/diffusion_pytorch_model-00006-of-00007.safetensors, size: 9814681536, lfs: true, sha256: 08f3ad03610651f9d630177ac3a4770d532fa72d788d3b36c39a0301b1595447}
+      - {file: transformer/diffusion_pytorch_model-00007-of-00007.safetensors, size: 5361898792, lfs: true, sha256: 789b9bacb607e9b97597f77c86056fa6cbb747c2a6016588e6e196814b5f9733}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 35785, lfs: false, sha256: 06176d0e1041413852eac84f8fda3538ce1399cf751daf29590579b3efa83067, git_sha1: 26fe19e847c8947f675b2feea92a021a5d8ed8ac}
+      - {file: vae/config.json, size: 770, lfs: false, sha256: 7948580b2d53da578d49b9fed61b45d94a4c037ded5057ebd3adb4040bb5aef5, git_sha1: 183bd5fa89fc62dabcd40abfad5fca243407d6e5}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 336213556, lfs: true, sha256: d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5}
+  # FLUX.2 [klein] 9B (non-commercial): step-distilled, text-to-image and image editing from one pipeline (Flux2KleinPipeline); 34.7 GB fits one 48 GB GPU (ml.g6e.xlarge).
+  - repo: black-forest-labs/FLUX.2-klein-9B
+    revision: 1498bcb8aaebb230bae82c34b02ecc4087beebac
+    task: text-to-image
+    profile: diffusers-async
+    license: LicenseRef-FLUX-Non-Commercial
+    license_override:
+      license_name: flux-non-commercial-license
+      decision: >-
+        The FLUX Non-Commercial (FLUX.2 [klein] 9B) License (the repository's LICENSE.md) is approved by the owner for
+        internal evaluation on 2026-12-10, for this repository only. Commercial use is not permitted; the
+        licence and its acceptable-use policy are shown with the model.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    scan_review:
+      decision: >-
+        Official black-forest-labs organisation checkpoint (gated; the import token's account accepted the terms). The Hub
+        scan is incomplete with no file flagged; only safetensors weights and JSON, text and tokenizer
+        chat-template files are staged, no Python and no pickle.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: model_index.json, size: 446, lfs: false, sha256: 51a76cb1cf3ed37423a1128c79c22faee8e6fbe7f5aaeb737f0a258930dbaac0, git_sha1: 554a39bf1019138dd0b28809b745df8ef33657c8}
+      - {file: scheduler/scheduler_config.json, size: 486, lfs: false, sha256: 067afb012cef64553a763447d1efd93daeffcc0123ca7e25b09f8de20b90762e, git_sha1: 7e53605e2643440b310fa554f087641893883c5f}
+      - {file: text_encoder/config.json, size: 1538, lfs: false, sha256: 57866e90a1d6328a7ed53eca732bce106f86c76ab99d7629e01f0a319fa57998, git_sha1: dd0d909c489845c5042d866f0d9f258784a90304}
+      - {file: text_encoder/generation_config.json, size: 214, lfs: false, sha256: 4347b1aeed2b2b78bc059920a0b7f5fec71482e1344952b76d7665d638d71f13, git_sha1: f5af93d0c7764fa38e3b1cd3aaba1b6307246d3b}
+      - {file: text_encoder/model-00001-of-00004.safetensors, size: 4902257696, lfs: true, sha256: c0dc64934ae0f730ddc80d99af44968d01a89e8454df07d762096ea1356446bc}
+      - {file: text_encoder/model-00002-of-00004.safetensors, size: 4915960368, lfs: true, sha256: d58533b468c31caa0222540a8aefddea1d74dc6e1fee928da8556d3d85729d6e}
+      - {file: text_encoder/model-00003-of-00004.safetensors, size: 4983068496, lfs: true, sha256: 74927fec432e050365bf757bb30348f560a44394efac89f492680b7c910b64fd}
+      - {file: text_encoder/model-00004-of-00004.safetensors, size: 1580230264, lfs: true, sha256: cb73f466fade5716702bda38d4e3b321c9358c39889e46fb9d613fb038bfcb2f}
+      - {file: text_encoder/model.safetensors.index.json, size: 32914, lfs: false, sha256: e7e4bdc58d3302c97357f27979b270987dd620cf0cd9b1c130e3a51c9d64df95, git_sha1: 991332e2a7dada9479948259f715fe1f6c69db54}
+      - {file: tokenizer/added_tokens.json, size: 707, lfs: false, sha256: c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680, git_sha1: b54f9135e44c1e81047e8d05cb027af8bc039eed}
+      - {file: tokenizer/chat_template.jinja, size: 4168, lfs: false, sha256: a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8, git_sha1: 01be9b307daa2d425f7c168c9fb145a286e0afb4}
+      - {file: tokenizer/merges.txt, size: 1671853, lfs: false, sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5, git_sha1: 31349551d90c7606f325fe0f11bbb8bd5fa0d7c7}
+      - {file: tokenizer/special_tokens_map.json, size: 613, lfs: false, sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd, git_sha1: ac23c0aaa2434523c494330aeb79c58395378103}
+      - {file: tokenizer/tokenizer.json, size: 11422654, lfs: true, sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4}
+      - {file: tokenizer/tokenizer_config.json, size: 5404, lfs: false, sha256: 443bfa629eb16387a12edbf92a76f6a6f10b2af3b53d87ba1550adfcf45f7fa0, git_sha1: ddaf69808214a44fdd26d3785b66c1367c78277a}
+      - {file: tokenizer/vocab.json, size: 2776833, lfs: false, sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910, git_sha1: 4783fe10ac3adce15ac8f358ef5462739852c569}
+      - {file: transformer/config.json, size: 542, lfs: false, sha256: e82d0d325aff03c3b3b33a1634c47a5f88867478f53071b9c9a39c99010c5d46, git_sha1: 028532655afc211b01866fc5059b61a53af736be}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00002.safetensors, size: 9801069272, lfs: true, sha256: cb942a7072865a1d06e47a3361f9ba8746e68ad207c8499083bcb735869f5102}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00002.safetensors, size: 8356121608, lfs: true, sha256: ca568a31d19c03ddbcfd8b2d4ec7dbd16dcefbaa50b7aef1b8ceefd6e6eb0970}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 24875, lfs: false, sha256: 96fe598b12bdfa266f54c2a6027dedc6e87016cce7e19cb2821a8b7deaf9deb9, git_sha1: 53b7e151560e69b6b242208b98da4eb25b0111c6}
+      - {file: vae/config.json, size: 821, lfs: false, sha256: 0d6dfb69ae95a5e2ac9836284bbb63d8b38ce67b25ba2dff380752b2a10ab948, git_sha1: c3f38eb4c188a96a462519159356bd0fcc28cd14}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 168120878, lfs: true, sha256: ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04}
+  # diffusers-video-async: LTX-2.5 22B distilled (LTX2Pipeline, Gemma 4 text encoder): text-to-video and image-to-video with audio, 80 GB, multi-GPU (first fit ml.g6e.12xlarge). transformer_full/, the LoRA and the upsamplers are not staged.
+  - repo: Lightricks/LTX-2.5-Diffusers
+    revision: 6c8059af7e66620e0c6bab3237cd591e2fdf61b7
+    task: text-to-video
+    profile: diffusers-video-async
+    license: LicenseRef-LTX-2-Community
+    license_override:
+      license_name: ltx-2.x-community-license-agreement
+      decision: >-
+        The LTX-2 Community License Agreement is approved for Lightricks/LTX-2.5-Diffusers on 2026-12-10.
+        It is not an open licence: LicenseRef-LTX-2-Community is allowed for this repository only.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    scan_review:
+      decision: >-
+        Official Lightricks organisation checkpoint (gated; the import token's account accepted the terms).
+        The Hub scan is incomplete with no file flagged; only safetensors weights and JSON, text and
+        tokenizer chat-template files are staged, no Python and no pickle.
+      reviewer: medialake-maintainers
+      mr: internal-review
+    trust: reviewed
+    reviewed_at: 2026-12-10
+    files:
+      - {file: audio_vae/config.json, size: 505, lfs: false, sha256: 9994583546bf9bc08d69dafb31f24dbaacecbb7920e5cb7189c818ef188b1372, git_sha1: 6759c3aa9ed4772ccd7c9c8dba1378f7b3ac7aba}
+      - {file: audio_vae/diffusion_pytorch_model.safetensors, size: 106507972, lfs: true, sha256: 45dcb1c3cffc8c8b7710a04dd19500e481daff31f5ea8e8529f2cf697c439d12}
+      - {file: connectors/config.json, size: 817, lfs: false, sha256: 7f4aa822c3352db1d07850da713d1943157601c8769b555cb9243f1c6dfb4e61, git_sha1: 08705b2df36d92f4cea9667706842736beb8735d}
+      - {file: connectors/diffusion_pytorch_model-00001-of-00002.safetensors, size: 4999998520, lfs: true, sha256: c5bf0768831b67def0322423f3dae012ac3a4528268f6e7c12555e7e918904fa}
+      - {file: connectors/diffusion_pytorch_model-00002-of-00002.safetensors, size: 1344490576, lfs: true, sha256: 5971a625f1a29f09ac3bfa37fae912aaddbdc93688080528503a43d2d5ac3c3a}
+      - {file: connectors/diffusion_pytorch_model.safetensors.index.json, size: 30629, lfs: false, sha256: 6c78508c56116c3357ece4b350d054bddb2b6251a08e8ab828108ac8af234bc1, git_sha1: 777aac3f995533ed007d65935e332dbef42aea71}
+      - {file: duration_head/config.json, size: 251, lfs: false, sha256: 7887ea108f162cb33adbd5c4b793ea4ec976c67e0bbe78fff2a2fa5a10307ad4, git_sha1: 18e6ccbc485d448cee416cc97e970df2e3676291}
+      - {file: duration_head/diffusion_pytorch_model.safetensors, size: 3808466, lfs: true, sha256: 282732cae8d2fdfdaa5b0818920513904eb1a443e65ac92f352b4ca0c9184c9a}
+      - {file: latent_upsampler/config.json, size: 301, lfs: false, sha256: bebde36dd20e9c7109d5fa53db85ec440941db6f978f2d38f4a1cdea4a7fab36, git_sha1: 489781cc82537871ca9d3f1b54e88f0b757e3056}
+      - {file: model_index.json, size: 971, lfs: false, sha256: 37202d586ae6a3527b9862fa299d33550676367bce6116be0221991b1f327a0c, git_sha1: 842fa93a0c00e655023608f5bd70e2b362496b3d}
+      - {file: processor/chat_template.jinja, size: 18569, lfs: false, sha256: 0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5, git_sha1: fbe3b59b625cd1b8850ea592d4203df6ec04684b}
+      - {file: processor/processor_config.json, size: 1689, lfs: false, sha256: 32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c, git_sha1: 5465974d23e1eca2c46c2809b26c997946ce0d90}
+      - {file: processor/tokenizer.json, size: 32169626, lfs: true, sha256: cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f}
+      - {file: processor/tokenizer_config.json, size: 3729, lfs: false, sha256: 3ab5c7b94dc97d65ca7064496fa69b88ff875378e1cb7ee3e43070c3a8170999, git_sha1: bd297dce3d66737f7d6f9136691db3ad05991a2f}
+      - {file: prompt_enhancer/config.json, size: 5278, lfs: false, sha256: b11ea8629c7ca6fff67a85bccc283977afb8df4bc030ca080b9a0ed31d708c33, git_sha1: 437ef0853162978033442ff90cf04e70b6a59baf}
+      - {file: prompt_enhancer/generation_config.json, size: 204, lfs: false, sha256: f980ee1dc9d6a30f92050e94eaf7511b95941ede02e9d7fcde002d8da6ef9523, git_sha1: 8895a35cb48ff933ea6ecba7e4f6cb9a89a6a044}
+      - {file: prompt_enhancer/model-00001-of-00003.safetensors, size: 1422130776, lfs: true, sha256: 9ebcea1985a201703cd702b4bb5e3cfc4efddaa4e2b4c58fce3703baa456a11e}
+      - {file: prompt_enhancer/model-00002-of-00003.safetensors, size: 4987105346, lfs: true, sha256: b07560fd5ae48bc6594433bd2c366ae2df65fd42d7d1adbd2865e169ee3ec8ea}
+      - {file: prompt_enhancer/model-00003-of-00003.safetensors, size: 3799615716, lfs: true, sha256: c09a40c769d67235595f0d8a9909f4eab6ea9f9719f17812f7285830fa951a66}
+      - {file: prompt_enhancer/model.safetensors.index.json, size: 200040, lfs: false, sha256: 64fd1b528c44e8c75a336f40404ca89295283ddfa315a89f1950ff7fcccac337, git_sha1: 7395124136aedba4f18dcaed0b38ae15ccc83213}
+      - {file: scheduler/scheduler_config.json, size: 489, lfs: false, sha256: 2c2d045e04ab0aabd32b5bc4219fe36fdf457e6d5453e02686058c57a710b1a3, git_sha1: 9a49212d7fca810c841cd8a904fd72a417598615}
+      - {file: text_encoder/config.json, size: 4594, lfs: false, sha256: 39c1f22c524988e91b2fee08226279a664e76a9e844a3795929aed0366bf7302, git_sha1: ba2bf78a30003ce2db4f66ddacf3343d99277c75}
+      - {file: text_encoder/generation_config.json, size: 255, lfs: false, sha256: 0f809910f55b332e334eebf13dc415730e316d187c38d1367dc5b4cd5e27fc25, git_sha1: 7f13545d4e30f9c4c734b6e514811fee21d83c54}
+      - {file: text_encoder/model-00001-of-00005.safetensors, size: 4961189118, lfs: true, sha256: 8d296b3a429b9656177ea977b121fd5fdc75f0e1691d762313db15a82ab64381}
+      - {file: text_encoder/model-00002-of-00005.safetensors, size: 4966688198, lfs: true, sha256: 8b76326b2a1d477901aba51e22b86647955a2697be8ddf5f5f0c7a5ff70f44ba}
+      - {file: text_encoder/model-00003-of-00005.safetensors, size: 4884113678, lfs: true, sha256: 7fab265ccfac3d0b245d996346b4cf9995163417adb34f1e838f2b6df6793122}
+      - {file: text_encoder/model-00004-of-00005.safetensors, size: 4986341908, lfs: true, sha256: cfb34499d755cb0fdd72179a320e3097f37887c94beb1257ba469bf59734b468}
+      - {file: text_encoder/model-00005-of-00005.safetensors, size: 4121215522, lfs: true, sha256: cab56a1e843ecec4eb132706ad1ba9ec8cca9baa9adb34c0943b026c18b7bb59}
+      - {file: text_encoder/model.safetensors.index.json, size: 66306, lfs: false, sha256: 4f17e017d5f0059a68ab38ee17f31d06e890aa6c87434fe635262b3a21459be7, git_sha1: 752efb73998ce28a90eb0a1ce0e9a1891e55ec79}
+      - {file: tokenizer/chat_template.jinja, size: 18683, lfs: false, sha256: ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4, git_sha1: 4741bf6e4132ba23a5537f9d6e74e9a6d613d7cd}
+      - {file: tokenizer/tokenizer.json, size: 32169626, lfs: true, sha256: cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f}
+      - {file: tokenizer/tokenizer_config.json, size: 3735, lfs: false, sha256: 437a59ae3f93ae415eed009fabba9a8bf7c2024ff359a712e766ee7f09809a5a, git_sha1: fc4e01046a064f77d52f60f0022b6716c35c7695}
+      - {file: transformer/config.json, size: 1440, lfs: false, sha256: 93a96ad2f29e403ba5fd04689a99460d156b43db164e139fcdf20331a7b1639d, git_sha1: 253d0bbc8f714bbcb292cf7888113dc13a162361}
+      - {file: transformer/diffusion_pytorch_model-00001-of-00004.safetensors, size: 9932336016, lfs: true, sha256: a2156e3b2320eab9a2d949dfba0a3f8f5a907a68a2bad9a40a8e4ec6ff04570c}
+      - {file: transformer/diffusion_pytorch_model-00002-of-00004.safetensors, size: 9919463480, lfs: true, sha256: 314170928006c629c0e015ad062fb5c1090a0f90ca48111eb3534c15a3de2456}
+      - {file: transformer/diffusion_pytorch_model-00003-of-00004.safetensors, size: 9986144288, lfs: true, sha256: 2afb34ed41945ff95fa7c33f90ac33cfc766ea6dcb0bb6bc04e228e2471c6f86}
+      - {file: transformer/diffusion_pytorch_model-00004-of-00004.safetensors, size: 8138277304, lfs: true, sha256: a6073fee2aceec165e826d7de162f4e05f19dc72ead8b6e7de9554855fce1d4e}
+      - {file: transformer/diffusion_pytorch_model.safetensors.index.json, size: 446505, lfs: false, sha256: 1e46ad848737563a2cada7512c923e2f0bbf6983a189a8e7ef3fdbcd6825da5f, git_sha1: 2333a52194b3e9c6643859589e6dac8ceba144b1}
+      - {file: vae/config.json, size: 1480, lfs: false, sha256: 89c617661a3508476b43860a618c83121a9c6d0f6f110b575830586a871cf7c2, git_sha1: fe1005547671f8ad17fc63277a9ced588bb89622}
+      - {file: vae/diffusion_pytorch_model.safetensors, size: 1452233194, lfs: true, sha256: 425f0dfa227dee5d0ff3d9720563370810409a439c302ca74f0f944057ce55c5}
+      - {file: vocoder/config.json, size: 1478, lfs: false, sha256: e9591852ba98f22ad8db9b9e2163dead5cafe1850dcdc13dcac8070ac5f31a8c, git_sha1: 3ff9ad1403bff5fe970dcb2522239be462663203}
+      - {file: vocoder/diffusion_pytorch_model.safetensors, size: 258305056, lfs: true, sha256: c99dde145a982974bc4c39608b3b929f232f0126a55d8326a47ad54f486ae23c}
+  # seedvr-async: SeedVR2 3B video and image super-resolution (ByteDance, Apache-2.0). The Comfy-Org
+  # repack is two safetensors files, the DiT (which also holds the two text embeddings as bf16
+  # tensors, so the official pos_emb.pt and neg_emb.pt pickles are never loaded) and the video VAE.
+  # Checked 2026-12-11 against ByteDance-Seed/SeedVR2-3B @ 37255ff8cccf: all 635 DiT tensors, both
+  # embeddings and all 250 VAE tensors equal the official ones after the float16 cast, and the VAE
+  # has the same SHA-256 as numz/SeedVR2_comfyUI's copy (extensions/images/seedvr-serving/PROVENANCE.md,
+  # scripts/model_runtime/verify_seedvr2_weights.py). The model code is vendored in the image.
+  # Tested on CPU only; the first GPU run is the live check, so trust stays reviewed.
+  - repo: Comfy-Org/SeedVR2
+    revision: a31b4bb015e3c4c5e0f518cfbe071c808e3929ce
+    task: video-to-video
+    profile: seedvr-async
+    variant: 3b
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-11
+    files:
+      - {file: diffusion_models/seedvr2_3b_fp16.safetensors, size: 6784268336, lfs: true, sha256: 98669fd2c06df5eca88baf68cd5c478775c8e61fc110e598c52b350145ea2660}
+      - {file: vae/ema_vae_fp16.safetensors, size: 501324814, lfs: true, sha256: 20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1}
+  # SeedVR2 7B and 7B sharp: the same repository and revision as the 3B above, one DiT file each
+  # (16.5 GB, fp16) and the shared VAE. The 7B is the larger network of the same method (36 blocks
+  # of width 3072, vendored as dit_7b); "sharp" is ByteDance's sharper fine-tune of it. The
+  # container reads the architecture from the staged DiT file name. Read from the file headers on
+  # 2026-12-11: every one of the 1,128 tensor names and shapes of both files equals the vendored 7B
+  # network's, and the byte size equals its tensors plus the two text embeddings
+  # (extensions/images/seedvr-serving/tests/test_pipeline.py). Not done: a tensor-by-tensor
+  # comparison with ByteDance-Seed/SeedVR2-7B (a 33 GB pickle; scripts/model_runtime/
+  # verify_seedvr2_weights.py records the 7B hashes). Needs a 48 GB GPU; the 1080p memory is unmeasured.
+  - repo: Comfy-Org/SeedVR2
+    revision: a31b4bb015e3c4c5e0f518cfbe071c808e3929ce
+    task: video-to-video
+    profile: seedvr-async
+    variant: 7b
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-11
+    files:
+      - {file: diffusion_models/seedvr2_7b_fp16.safetensors, size: 16480583960, lfs: true, sha256: 2742ca6fee63bc5cc1773f426dd4b07b78cad27f51c9ea5cd42b035e6b592252}
+      - {file: vae/ema_vae_fp16.safetensors, size: 501324814, lfs: true, sha256: 20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1}
+  - repo: Comfy-Org/SeedVR2
+    revision: a31b4bb015e3c4c5e0f518cfbe071c808e3929ce
+    task: video-to-video
+    profile: seedvr-async
+    variant: 7b-sharp
+    license: Apache-2.0
+    trust: reviewed
+    reviewed_at: 2026-12-11
+    files:
+      - {file: diffusion_models/seedvr2_7b_sharp_fp16.safetensors, size: 16480583960, lfs: true, sha256: 70823bca54b9c24eeb56e1c452697c7c2a430867e58db0e376c6e260f3a4489d}
+      - {file: vae/ema_vae_fp16.safetensors, size: 501324814, lfs: true, sha256: 20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1}

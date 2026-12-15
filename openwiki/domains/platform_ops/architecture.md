@@ -87,9 +87,21 @@ and the rest of its batch is not.
 | `platform-dlq-events` | Failed messages, with `GSI1`, `GSI2` and `GSI3`, and a 90 day time-to-live. | The data plane stack. |
 | `platform-health-snapshots` | Cached health payloads, with a 1 hour time-to-live. | The data plane stack. |
 | Cold-tier cost tables | Published cost facts, read through Athena. | The domains that publish them. |
+| `reports` bucket | Athena query results and connector sync manifests and reports. | The data plane stack. |
 
 The stacks that grant access to the failed-message store import it by name from SSM parameters,
 so they do not depend on the data plane at build time.
+
+### The reports bucket
+
+`DataPlaneStack` owns one `reports` bucket (`ReportsBucket`, prefix layout and expiry in
+`infra/constants/_services/reports.py`) for regenerable output: Athena query results and connector sync
+manifests and reports. Each producer owns one prefix: `athena-cold/{domain}/{purpose}/` (one
+workgroup per cold-tier domain, plus `athena-cold/conformed/`) expires at 7 days,
+`athena-cost-analytics/` at 30, and `connector-sync/` at 30. There is no bucket-wide expiry,
+because S3 applies the earlier of two rules. Domain stacks find the bucket by its deterministic
+name and grant themselves a prefix through `grant_reports_prefix`; no principal holds the whole
+bucket, which `infra/tests/stacks/test_reports_bucket_grants.py` enforces on the synthesized app.
 
 ## Alarms
 

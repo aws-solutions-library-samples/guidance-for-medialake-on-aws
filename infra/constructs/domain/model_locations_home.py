@@ -1,7 +1,7 @@
 """Home side of runtime-model locations.
 
 Built inside ``ModelRuntimeStack`` under its own scope so its roles carry their own boundary,
-``{prefix}-{env}-modelctl-location-home-boundary``, not the runtime boundary (which is at IAM's
+not the runtime boundary (which is at IAM's
 6,144-character limit and allows none of this). It creates:
 
 * the ``modelctl-status`` bus, whose policy the location worker alone writes (one statement per
@@ -29,7 +29,7 @@ from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_sns as sns
 
-from constants import ModelRuntime, ResourceNames
+from constants import ArtifactsBucket, ModelRuntime, ResourceNames
 from constructs._cdk import Construct
 from constructs.compute.lambda_profiles import LambdaProfiles
 
@@ -81,10 +81,9 @@ class ModelLocationsHome(Construct):
         self._manager_role_name = self._name(ModelRuntime.LOCATION_MANAGER_ROLE)
         self._manager_role_arn = f"arn:{part}:iam::{acct}:role/{self._manager_role_name}"
 
-        # Home's shared artifact bucket (layers, connectors): the satellite manager copies the
-        # location code from here into each satellite's artifact bucket (``sync_artifacts``).
-        self.code_artifact_bucket = ResourceNames.bucket_name(
-            "layer-artifacts",
+        # Home's shared ``artifacts`` bucket (layers, connectors): the satellite manager copies
+        # the location code from here into each satellite's artifact bucket (``stage_code``).
+        self.code_artifact_bucket = ArtifactsBucket.bucket_name_for(
             props.environment,
             props.prefix,
             account_id=Stack.of(self).account,
@@ -183,13 +182,12 @@ class ModelLocationsHome(Construct):
     def _create_boundary(self) -> iam.ManagedPolicy:
         """The ceiling of the three location-home roles: the union of their grants only."""
         p = self._p
-        name = self._name(ModelRuntime.LOCATION_HOME_BOUNDARY)
         part = Aws.PARTITION
         location_roles = f"arn:{part}:iam::*:role/{p.prefix}-{p.environment}-modelctl-*-location"
         return iam.ManagedPolicy(
             self,
             "LocationHomeBoundary",
-            managed_policy_name=name,
+            # No fixed name: a description edit replaces the policy (see policy_names).
             description="Ceiling for the home location worker, manager and verifier",
             statements=[
                 iam.PolicyStatement(

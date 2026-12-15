@@ -14,7 +14,7 @@ structurally different and :func:`evaluate` REFUSES to report a WER against a ma
 So there are two jobs here, and only one of them is currently possible:
 
 ``GROUND_TRUTH``
-    A human transcript. Gives a real WER, and is what the Phase-2 gate needs. **Nothing in
+    A human transcript. Gives a real WER, and is what the quality gate needs. **Nothing in
     this repo carries one yet** — obtaining it means licensed lyrics or paid transcription,
     which is a procurement decision rather than a coding task.
 

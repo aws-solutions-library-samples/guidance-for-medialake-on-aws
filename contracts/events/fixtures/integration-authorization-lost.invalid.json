@@ -1,0 +1,10 @@
+{
+  "detail-type": "IntegrationAuthorizationLost",
+  "source": "media-lake.integrations",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "provider": "box",
+    "reason": "invalid_grant",
+    "occurred_at": "2026-12-03T10:16:00Z"
+  }
+}

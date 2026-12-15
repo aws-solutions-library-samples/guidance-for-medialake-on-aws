@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "shoot-day",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "shootDate",
+      "productionUnit"
+    ],
+    "keyArt": false,
+    "breadcrumb": true
+  },
+  "groups": [
+    {
+      "id": "scenes",
+      "label": "Scenes scheduled",
+      "chipLabel": "Scenes"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ancestry",
+      "component": "hierarchy-cards",
+      "label": "Part of",
+      "placement": {
+        "rail": true
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production"
+      }
+    },
+    {
+      "id": "locations-map",
+      "component": "map",
+      "label": "Locations this day",
+      "placement": {
+        "rail": true
+      },
+      "style": {
+        "size": "compact"
+      },
+      "relationshipProfile": {
+        "relationshipType": "scheduled-on",
+        "via": {
+          "relationshipType": "uses-location",
+          "direction": "outgoing"
+        },
+        "pageSize": 25
+      }
+    },
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "Call sheet",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "shootDate",
+          "productionUnit",
+          "callTime",
+          "wrapTime",
+          "description"
+        ]
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "scenes",
+      "component": "relationship-list",
+      "label": "Scenes scheduled",
+      "placement": {
+        "group": "scenes"
+      },
+      "relationshipProfile": {
+        "relationshipType": "scheduled-on",
+        "renderer": "cards",
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

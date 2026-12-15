@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-deleted.schema.json",
+  "title": "EntityDeleted",
+  "description": "Emitted by Entities when an entity moves to Trash and again when it is purged. It is the projection-removal trigger for search, graph, embedding and read-plane consumers, and Collections removes the entity's items. Producer fields mirror backend/src/entities/domain/events.py::EntityDeleted. Consumers reconcile from the CORE row rather than from the event name. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "EntityDeleted"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "entity_id"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "performed_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

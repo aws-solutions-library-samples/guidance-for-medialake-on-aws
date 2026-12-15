@@ -24,13 +24,7 @@ DOMAIN_GLOB = "backend/src/*/domain/**/*.py"
 FORBIDDEN_ROOTS: frozenset[str] = frozenset({"boto3", "botocore"})
 
 #: repo-relative path -> reason the SDK import is accepted for now.
-ALLOWLIST: dict[str, str] = {
-    # Imports only the ``ClientError`` exception type to catch what the
-    # cognito/repository adapters let through. Translating those into a domain
-    # exception changes the adapter contract that routes key on
-    # (``e.response["Error"]["Code"]``) — tracked as the remainder.
-    "backend/src/users/domain/services.py": "botocore.exceptions.ClientError catch-only",
-}
+ALLOWLIST: dict[str, str] = {}
 
 
 def _domain_files() -> list[pathlib.Path]:

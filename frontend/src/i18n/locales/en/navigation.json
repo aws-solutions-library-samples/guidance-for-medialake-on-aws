@@ -3,6 +3,8 @@
   "ASSETS": "Assets",
   "VIDEO_EDITOR": "Video Editor",
   "COLLECTIONS": "Collections",
+  "COLLECTIONS_ORPHANED": "Orphaned",
+  "COLLECTIONS_TYPES": "Collection types",
   "ENTITIES": "Entities",
   "SCHEMA": "Schema",
   "WORKFLOWS": "Workflows",

@@ -40,6 +40,7 @@ from .models import (
     RotationResult,
     schedule_rotation,
 )
+from .oauth_providers import REFRESH_SCHEDULE_ATTRIBUTES
 from .probes import (
     PROBE_BUDGET_SECONDS,
     CheckName,
@@ -52,11 +53,10 @@ from .probes import (
     ProbeRegistry,
 )
 from .validation import (
+    OAUTH_TOKEN_FIELDS,
+    checked_credentials,
     normalize_allowed_hosts,
     normalize_node_types,
-    validate_credential_urls,
-    validate_credentials_schema,
-    validate_provider_credentials,
     validate_type_auth_method,
 )
 
@@ -264,13 +264,9 @@ class IntegrationService:
         """Validate, store credentials, create record, publish event."""
         # Validate auth method + credentials schema match
         validate_type_auth_method(request.type, request.auth_method)
-        validate_credentials_schema(request.auth_method, request.credentials)
-        validate_provider_credentials(
-            getattr(request, "provider", None),
-            request.auth_method,
-            request.credentials,
+        credentials = checked_credentials(
+            getattr(request, "provider", None), request.auth_method, request.credentials
         )
-        validate_credential_urls(request.credentials)
         # Before anything is written: a bad host must not leave a stored secret behind.
         node_types = normalize_node_types(getattr(request, "node_types", None))
         allowed_hosts = normalize_allowed_hosts(getattr(request, "allowed_hosts", None))
@@ -303,7 +299,7 @@ class IntegrationService:
         secret_arn = self.secrets_gateway.create_secret(
             tenant_id=ctx.tenant_id,
             integration_id=integration_id,
-            credentials=request.credentials,
+            credentials=credentials,
             integration_type=str(request.type),
             # Lets a grant that cannot name integration ids be narrowed to one
             # provider's secrets (the live-source pipeline role).
@@ -401,9 +397,7 @@ class IntegrationService:
             from .models import AuthMethod as AuthMethodEnum
 
             am = AuthMethodEnum(auth_method) if isinstance(auth_method, str) else auth_method
-            validate_credentials_schema(am, request.credentials)
-            validate_provider_credentials(record.get("provider"), am, request.credentials)
-            validate_credential_urls(request.credentials)
+            checked_credentials(record.get("provider"), am, request.credentials)
 
         # Build update dict
         updates: dict[str, Any] = {}
@@ -575,9 +569,20 @@ class IntegrationService:
         from .models import AuthMethod as AuthMethodEnum
 
         am = AuthMethodEnum(auth_method) if isinstance(auth_method, str) else auth_method
-        validate_credentials_schema(am, new_credentials)
-        validate_provider_credentials(record.get("provider"), am, new_credentials)
-        validate_credential_urls(new_credentials)
+        new_credentials = checked_credentials(record.get("provider"), am, new_credentials)
+        # Re-keying the client credentials must not sign the user out: the tokens are
+        # the sign-in flow's and the refresher's, not the person's. Another client id
+        # is another app, whose tokens these are not, so the integration starts over.
+        signed_out = False
+        if am is AuthMethodEnum.OAUTH2_AUTHORIZATION_CODE:
+            current = self.secrets_gateway.get_secret_value(secret_arn=secret_arn)
+            if current.get("clientId") == new_credentials.get("clientId"):
+                new_credentials = {
+                    **new_credentials,
+                    **{k: current[k] for k in OAUTH_TOKEN_FIELDS if k in current},
+                }
+            else:
+                signed_out = bool(record.get("oauth_state"))
 
         # Acquire rotation lock via conditional update
         try:
@@ -612,12 +617,15 @@ class IntegrationService:
                 "secret_version": new_version_id,
                 "rotation_config": schedule,
             }
+            if signed_out:
+                update_fields["oauth_state"] = None
 
             self.repository.update(
                 tenant_id=ctx.tenant_id,
                 integration_id=integration_id,
                 updates=update_fields,
                 expected_version=current_version + 1,  # Already incremented by lock
+                remove=REFRESH_SCHEDULE_ATTRIBUTES if signed_out else (),
             )
 
             # Publish event + audit

@@ -17,7 +17,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/i18n';
-import { useAuth, getRedirectUrl, AuthLoadingScreen } from '@/features/auth';
+import { useAuth, getRedirectUrl, takeOAuthRedirect, AuthLoadingScreen } from '@/features/auth';
 import { logger } from '@/utils/logger';
 
 /**
@@ -93,7 +93,7 @@ function OAuthCallbackPage() {
       try {
         await handleOAuthCallback(code, state);
         if (cancelled) return;
-        const redirectTo = getRedirectUrl({ redirect: redirectParam });
+        const redirectTo = getRedirectUrl({ redirect: redirectParam ?? takeOAuthRedirect() });
         navigate({ to: redirectTo });
       } catch (err) {
         if (cancelled) return;

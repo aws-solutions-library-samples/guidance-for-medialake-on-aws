@@ -90,5 +90,6 @@ def test_node_functions_are_given_the_v2_bus():
 
 
 def test_connector_functions_are_given_the_v2_bus():
-    src = (ROOT / "backend/src/connectors/api/provisioner.py").read_text()
-    assert '"EVENT_BUS_ARN": _v2_bus_arn()' in src
+    # The queue-shape worker's environment is built by its provisioning plan step.
+    src = (ROOT / "backend/src/connectors/infra/connector_plans.py").read_text()
+    assert '"EVENT_BUS_ARN": v2_bus_arn()' in src

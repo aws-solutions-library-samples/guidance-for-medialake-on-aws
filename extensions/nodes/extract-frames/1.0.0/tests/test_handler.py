@@ -10,6 +10,7 @@ argument order (which silently makes a windowed extraction re-decode the whole f
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from dataclasses import dataclass, field
@@ -21,9 +22,7 @@ from unittest.mock import MagicMock
 import pytest
 
 _SRC = Path(__file__).resolve().parent.parent / "src"
-_LAYER = (
-    Path(__file__).resolve().parents[4] / "layers" / "node-middleware-python" / "python"
-)
+_LAYER = Path(__file__).resolve().parents[4] / "layers" / "node-middleware-python" / "python"
 for path in (str(_LAYER), str(_SRC)):
     if path not in sys.path:
         sys.path.insert(0, path)
@@ -163,7 +162,7 @@ class TestTheExtractionRateComesFromTheAlgorithm:
         calibration drifts — if the algorithm is retuned this default follows it."""
         from node_middleware.shots import COARSE_FPS
 
-        assert DEFAULT_FPS == float(COARSE_FPS)
+        assert float(COARSE_FPS) == DEFAULT_FPS
 
     def test_the_default_is_sub_second(self):
         """The whole point: the managed path floors at 1 fps."""
@@ -296,7 +295,9 @@ class TestTheFfmpegCommand:
         args = self._args(jpeg_quality=7)
         assert args[args.index("-q:v") + 1] == "7"
 
-    @pytest.mark.parametrize(("kw", "match"), [({"fps": 0}, "fps"), ({"first_ordinal": 0}, "ordinal")])
+    @pytest.mark.parametrize(
+        ("kw", "match"), [({"fps": 0}, "fps"), ({"first_ordinal": 0}, "ordinal")]
+    )
     def test_degenerate_arguments_are_refused(self, kw, match):
         with pytest.raises(ExtractFramesError, match=match):
             self._args(**kw)
@@ -387,9 +388,7 @@ class TestSourceResolution:
 class TestTheGridItProduces:
     def test_frames_are_uploaded_and_the_prefix_is_reported(self, monkeypatch):
         _frame_writer(monkeypatch, per_window=4)
-        out, client = _run(
-            {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1}
-        )
+        out, client = _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1})
         assert out.data["frame_count"] == 4
         assert len(client.uploaded) == 4
         assert out.data["frames_prefix"].startswith(f"s3://{BUCKET}/")
@@ -399,16 +398,12 @@ class TestTheGridItProduces:
         """`shot-plan` takes this as `sourceFps` — the rate the frames REPRESENT. Handing
         it the video's rate would give a stride over frames already spaced apart."""
         _frame_writer(monkeypatch, per_window=4)
-        out, _client = _run(
-            {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1}
-        )
+        out, _client = _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1})
         assert out.data["extracted_fps"] == DEFAULT_FPS
 
     def test_the_default_grid_reports_itself_calibrated(self, monkeypatch):
         _frame_writer(monkeypatch, per_window=4)
-        out, _client = _run(
-            {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1}
-        )
+        out, _client = _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1})
         assert out.data["grid_is_calibrated"] is True
 
     def test_a_coarser_grid_reports_itself_uncalibrated_rather_than_failing(self, monkeypatch):
@@ -486,9 +481,7 @@ class TestTheGuards:
     def test_the_refusal_names_the_way_out(self):
         """An operator reading it should know to window and fan out."""
         with pytest.raises(ExtractFramesError, match="map-items"):
-            _run(
-                {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 100_000}
-            )
+            _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 100_000})
 
     def test_an_ffmpeg_failure_is_reported_with_its_stderr(self, monkeypatch):
         def run(args):
@@ -503,9 +496,7 @@ class TestTheGuards:
     def test_a_decodable_source_that_yields_nothing_is_an_error(self, monkeypatch):
         """An empty prefix reads downstream as a single-shot video, which is worse than a
         failure because it produces a plausible lane."""
-        monkeypatch.setattr(
-            ef, "_run_ffmpeg", lambda args: _completed(0, "Duration: 00:00:10.00")
-        )
+        monkeypatch.setattr(ef, "_run_ffmpeg", lambda args: _completed(0, "Duration: 00:00:10.00"))
         with pytest.raises(ExtractFramesError, match="no frames"):
             _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1})
 
@@ -523,9 +514,7 @@ class TestTheGuards:
     def test_the_probe_subtracts_the_start_offset(self, monkeypatch):
         """Extracting from 5s of a 20s video is 15s of content, not 20."""
         _frame_writer(monkeypatch, per_window=2, duration_banner="Duration: 00:00:20.00")
-        out, _client = _run(
-            {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "startSeconds": 5}
-        )
+        out, _client = _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "startSeconds": 5})
         assert out.data["duration_seconds"] == pytest.approx(15.0)
 
 
@@ -553,9 +542,7 @@ class TestItLeavesNothingBehind:
 
     def test_the_work_directory_is_removed(self, monkeypatch):
         seen = self._recording_writer(monkeypatch)
-        _out, _client = _run(
-            {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1}
-        )
+        _out, _client = _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1})
         assert seen, "no extraction ran"
         for directory in seen:
             assert not os.path.isdir(directory), f"{directory} survived"
@@ -575,9 +562,7 @@ class TestItLeavesNothingBehind:
         bytes mid-flight: the observable property is that nothing accumulates.
         """
         seen = self._recording_writer(monkeypatch)
-        out, client = _run(
-            {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1}
-        )
+        out, client = _run({"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1})
         assert out.data["frame_count"] == len(client.uploaded)
         for directory in seen:
             assert not os.path.isdir(directory)
@@ -612,9 +597,7 @@ class TestItRunsAsAMapProcessor:
         out, _client = _run({}, self._window(duration_seconds=1.0))
         assert out.data["start_seconds"] == 600.0
         assert out.data["first_frame_index"] == 2416
-        starts = [
-            int(a[a.index("-start_number") + 1]) for a in calls if "-start_number" in a
-        ]
+        starts = [int(a[a.index("-start_number") + 1]) for a in calls if "-start_number" in a]
         assert starts[0] == 2417, "the item's ordinal block was ignored"
 
     def test_the_seek_uses_the_item_start(self, monkeypatch):
@@ -635,8 +618,8 @@ class TestItRunsAsAMapProcessor:
         _out, client = _run({}, self._window(duration_seconds=1.0))
         assert client.downloaded == [("b", "proxy.mp4")]
 
-    def test_config_still_overrides_a_planned_field(self, monkeypatch):
-        """So an author can override one field without rewriting the plan."""
+    def test_config_overrides_a_window_passed_outside_a_map_chunk(self, monkeypatch):
+        """A window wired at the top level is upstream data, not a plan: config wins."""
         calls = _frame_writer(monkeypatch, per_window=1)
         _run({"firstFrameIndex": 99}, self._window(duration_seconds=1.0))
         extraction = [a for a in calls if "-start_number" in a][0]
@@ -737,9 +720,24 @@ class TestItReadsTheWindowOutOfARealMapChunk:
         assert ef._from_item({}, chunk, "first_frame_index") == 3624
         assert ef._from_item({}, chunk, "start_seconds") == 900.0
 
-    def test_config_still_overrides_a_planned_field(self):
+    def test_the_plan_wins_over_config_for_the_window_geometry(self):
+        """Deploy writes manifest defaults into config, so config cannot override a plan."""
+        chunk = self._chunk(window_index=3, start_seconds=900.0, first_frame_index=3624)
+        assert ef._planned({"fps": 2.0}, chunk, "fps") == 4.0
+        assert ef._planned({"startSeconds": 0}, chunk, "start_seconds", "startSeconds") == 900.0
+        assert (
+            ef._planned({"firstFrameIndex": 0}, chunk, "first_frame_index", "firstFrameIndex")
+            == 3624
+        )
+
+    def test_config_fills_a_field_the_plan_does_not_carry(self):
         chunk = self._chunk()
-        assert ef._from_item({"fps": 2.0}, chunk, "fps") == 2.0
+        del chunk["items"][0]["fps"]
+        assert ef._planned({"fps": 2.0}, chunk, "fps") == 2.0
+
+    def test_config_still_overrides_an_author_field(self):
+        chunk = self._chunk()
+        assert ef._from_item({"assetId": "a-9"}, chunk, "assetId", "asset_id") == "a-9"
 
     def test_a_direct_non_chunk_input_still_works(self):
         """Standalone wiring passes the window at the top level."""
@@ -806,18 +804,14 @@ class TestTheWidthCapIsACostControl:
     def test_it_only_ever_downscales(self):
         """`min(iw,W)`: a source narrower than the cap is passed through rather than
         upscaled into invented detail."""
-        chain = self._args(max_width=1024)[
-            self._args(max_width=1024).index("-vf") + 1
-        ]
+        chain = self._args(max_width=1024)[self._args(max_width=1024).index("-vf") + 1]
         assert "min(iw,1024)" in chain
 
     def test_the_aspect_ratio_is_derived_and_even(self):
         """`-2` derives the height from the aspect ratio rounded to an even number. A
         fixed height would stretch a 16:9 frame, and a stretched frame is a worse
         embedding and a worse thing to show a vision model."""
-        chain = self._args(max_width=1024)[
-            self._args(max_width=1024).index("-vf") + 1
-        ]
+        chain = self._args(max_width=1024)[self._args(max_width=1024).index("-vf") + 1]
         assert chain.endswith(":-2")
 
     def test_zero_is_the_documented_way_to_switch_it_off(self):
@@ -836,3 +830,137 @@ class TestTheWidthCapIsACostControl:
         for raw, expected in ((None, 0), ("", 0), (0, 0), ("1024", 1024), (1024, 1024)):
             config = {} if raw is None else {"maxWidth": raw}
             assert int(config.get("maxWidth") or ef.DEFAULT_MAX_WIDTH) == expected
+
+
+# ---------------------------------------------------------------------------
+# Deploy writes the manifest defaults into the config
+# ---------------------------------------------------------------------------
+
+_MANIFEST = Path(__file__).resolve().parent.parent / "node-manifest.json"
+
+
+def _deployed_config(configuration: dict) -> dict:
+    """``configuration`` as deploy hands it to the handler.
+
+    Deploy fills in the manifest default of every config-mode parameter the stored
+    settings leave out (``backend/src/pipelines/domain/parameter_defaults.py``). Read from
+    the manifest rather than copied, so a new default is covered without editing this.
+    """
+    import json  # noqa: PLC0415
+
+    declared = json.loads(_MANIFEST.read_text())["parameters"]
+    filled = dict(configuration)
+    for param in declared:
+        name = param["name"]
+        if name in filled or param.get("default") is None:
+            continue
+        if param.get("input_mode") not in (None, "config"):
+            continue
+        filled[name] = param["default"]
+    return filled
+
+
+class TestTheDeployedDefaultsDoNotOverrideThePlan:
+    """A planned window's rate, span and ordinal block come from the plan.
+
+    Deploy writes ``fps: 4``, ``startSeconds: 0`` and ``firstFrameIndex: 0`` into every
+    extract-frames processor whose settings leave them out, which is every shipped
+    template. When config won over the map item, a 1 fps plan was extracted at 4 fps while
+    face-plan, face-track and face-name timed frames at 1 s apart, so appearances were
+    stretched 4x past the end of the video; and every window of a long asset seeked to 0
+    and wrote the first window's ordinals.
+    """
+
+    #: What the templates store on the processor node.
+    _TEMPLATE_CONFIG = {"assetId": "a-1", "jpegQuality": 3}
+
+    @staticmethod
+    def _chunk(**overrides) -> dict:
+        window = {
+            "window_index": 1,
+            "start_seconds": 300.0,
+            "duration_seconds": 1.0,
+            "first_frame_index": 316,
+            "fps": 1.0,
+            "expected_frame_count": 1,
+            "source_uri": "s3://b/proxy.mp4",
+            "asset_id": "a-1",
+            "output_prefix": "exec/frames/a-1/n_extract_plan",
+        }
+        window.update(overrides)
+        return {"chunk_index": 1, "item_range": [1, 1], "items": [window]}
+
+    def _extraction(self, monkeypatch, chunk: dict) -> tuple[list[str], Any]:
+        calls = _frame_writer(monkeypatch, per_window=1)
+        out, _client = _run(_deployed_config(self._TEMPLATE_CONFIG), chunk)
+        return [a for a in calls if "-start_number" in a][0], out
+
+    def test_the_deployed_config_carries_the_defaults_this_guards(self):
+        config = _deployed_config(self._TEMPLATE_CONFIG)
+        assert config["fps"] == 4
+        assert config["startSeconds"] == 0
+        assert config["firstFrameIndex"] == 0
+
+    def test_the_plan_rate_wins_over_the_default_rate(self, monkeypatch):
+        args, out = self._extraction(monkeypatch, self._chunk())
+        assert args[args.index("-vf") + 1] == "fps=1.0"
+        assert out.data["extracted_fps"] == 1.0
+
+    def test_the_plan_start_wins_over_the_default_start(self, monkeypatch):
+        args, out = self._extraction(monkeypatch, self._chunk())
+        assert args[args.index("-ss") + 1] == "300.000"
+        assert out.data["start_seconds"] == 300.0
+
+    def test_the_plan_ordinal_block_wins_over_the_default_index(self, monkeypatch):
+        args, out = self._extraction(monkeypatch, self._chunk())
+        assert args[args.index("-start_number") + 1] == "317"
+        assert out.data["first_frame_index"] == 316
+
+    @pytest.mark.parametrize("fps", [0.5, 1.0, 2.0, 4.0, 10.0])
+    def test_every_frame_lands_inside_the_asset_at_any_planned_rate(self, monkeypatch, fps):
+        """Frames are timed downstream at 1/fps of the PLAN; the grid must match it."""
+        duration = 106.5
+        expected = math.ceil(duration * fps)
+        calls: list[list[str]] = []
+
+        def ffmpeg_at_its_filter_rate(args: list[str]):
+            """Writes what a real ffmpeg would: ceil(span * rate) frames per window."""
+            calls.append(list(args))
+            if "%0" not in args[-1]:
+                return _completed(1, "Duration: 00:01:46.50")
+            rate = float(args[args.index("-vf") + 1].split(",")[0].removeprefix("fps="))
+            span = float(args[args.index("-t") + 1])
+            start = int(args[args.index("-start_number") + 1])
+            out_dir = os.path.dirname(args[-1])
+            for offset in range(math.ceil(span * rate)):
+                Path(out_dir, f"frame_{start + offset:06d}.jpg").write_bytes(b"jpeg")
+            return _completed(0)
+
+        monkeypatch.setattr(ef, "_run_ffmpeg", ffmpeg_at_its_filter_rate)
+        out, _client = _run(
+            _deployed_config(self._TEMPLATE_CONFIG),
+            self._chunk(
+                window_index=0,
+                start_seconds=0.0,
+                duration_seconds=duration,
+                first_frame_index=0,
+                fps=fps,
+                expected_frame_count=expected,
+            ),
+        )
+        assert out.data["extracted_fps"] == fps
+        assert out.data["frame_shortfall"] == 0
+        last_frame_time = (out.data["frame_count"] - 1) * (1.0 / fps)
+        assert last_frame_time < duration
+        assert all(a[a.index("-vf") + 1] == f"fps={fps}" for a in calls if "-vf" in a)
+
+    def test_standalone_config_still_sets_the_rate(self, monkeypatch):
+        """Outside a fan-out there is no plan, and config is the only source."""
+        calls = _frame_writer(monkeypatch, per_window=2)
+        out, _client = _run(
+            _deployed_config(
+                {"assetId": "a-1", "sourceUri": "s3://b/p.mp4", "durationSeconds": 1, "fps": 2}
+            )
+        )
+        assert out.data["extracted_fps"] == 2.0
+        assert any(a[a.index("-vf") + 1] == "fps=2.0" for a in calls if "-vf" in a)

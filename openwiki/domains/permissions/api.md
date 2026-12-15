@@ -47,6 +47,7 @@ under `/permissions`. Do not edit it by hand. The permission each route requires
 | DELETE | `/permissions/<ps_id>/users/<user_id>` | Unassign a user from a permission set. | path: `ps_id`, `user_id` | defined by return path; delegated/direct |
 | GET | `/permissions/registry` | Return the full permissions registry. | none | 200; standard envelope |
 | GET | `/permissions/teams/<team_id>/sets` | List the permission-set ids currently assigned to a team (authoritative). | path: `team_id` | 200; standard envelope |
+| GET | `/permissions/tenant-admins` | List the user ids of the caller's tenant's active administrators, sorted. | none | 200; standard envelope |
 
 <details>
 <summary><code>GET /permissions</code> — request/response example</summary>
@@ -474,6 +475,35 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'teamId': team_id, 'permissionSetIds': set_ids}`.
+
+</details>
+
+<details>
+<summary><code>GET /permissions/tenant-admins</code> — request/response example</summary>
+
+Source: `backend/src/permissions/api/routes/list_tenant_admins.py`
+
+**Request**
+
+```http
+GET /permissions/tenant-admins HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'userIds': sorted(admins.holders(ctx.tenant_id))}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'userIds': sorted(admins.holders(ctx.tenant_id))}`.
 
 </details>
 

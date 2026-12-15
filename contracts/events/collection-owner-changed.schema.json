@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/collection-owner-changed.schema.json",
+  "title": "CollectionOwnerChanged",
+  "description": "Emitted when ownership moves: an explicit transfer, a removed or deleted member, a deleted team, or an admin reassigning an orphaned collection. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "CollectionOwnerChanged"
+    },
+    "source": {
+      "const": "media-lake.collections"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "collection_id",
+        "old_owner",
+        "new_owner",
+        "reason"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "collection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The core row's version."
+        },
+        "old_owner": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "The owner. kind is user, team or tenant; id is that user, team or tenant id.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "tenant"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "new_owner": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "The owner. kind is user, team or tenant; id is that user, team or tenant id.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "tenant"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "reason": {
+          "type": "string",
+          "description": "transfer, member_removed, user_deleted, team_deleted or reassign."
+        },
+        "performed_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

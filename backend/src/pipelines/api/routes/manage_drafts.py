@@ -33,12 +33,31 @@ from pydantic import Field
 
 from shared_utilities import get_current_context, json_response, parse_request_body
 from shared_utilities.api_helpers import to_snake_case_dict
-from shared_utilities.exceptions import NotFoundError
+from shared_utilities.exceptions import MediaLakeError, NotFoundError
 from shared_utilities.models import BaseRequest
 from shared_utilities.time_utils import utc_iso
 
 logger = Logger(child=True)
 tracer = Tracer()
+
+
+class TestSourceInputUnavailableError(MediaLakeError):
+    """A test asked to reuse a past run's input that cannot be read (400).
+
+    The code travels as the error's own code. It used to be JSON packed into a
+    BAD_REQUEST message, which the app showed as an unknown error.
+    """
+
+    __test__ = False  # not a pytest class, despite the name
+
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            message,
+            error_code="PIPE_TEST_SOURCE_INPUT_UNAVAILABLE",
+            status_code=400,
+            field="sourceExecutionId",
+        )
+
 
 # ---------------------------------------------------------------------------
 # Lazy singletons
@@ -244,28 +263,14 @@ def register_draft_routes(app: APIGatewayRestResolver) -> None:
             # unavailable" instead of a generic failure.
             source = exec_repo.get_execution(ctx.tenant_id, body.source_execution_id)
             if source is None:
-                raise BadRequestError(
-                    json.dumps(
-                        {
-                            "code": "PIPE_TEST_SOURCE_INPUT_UNAVAILABLE",
-                            "message": (
-                                f"Source execution {body.source_execution_id} "
-                                "not found or not readable"
-                            ),
-                        }
-                    )
+                raise TestSourceInputUnavailableError(
+                    "That run was not found, or you cannot read it. "
+                    "Choose another run, or use a custom payload."
                 )
             if source.trigger_input is None:
-                raise BadRequestError(
-                    json.dumps(
-                        {
-                            "code": "PIPE_TEST_SOURCE_INPUT_UNAVAILABLE",
-                            "message": (
-                                f"Source execution {body.source_execution_id} "
-                                "has no persisted trigger input"
-                            ),
-                        }
-                    )
+                raise TestSourceInputUnavailableError(
+                    "That run did not keep its input, so it cannot start a test. "
+                    "Choose another run, or use a custom payload."
                 )
             # trigger_input is persisted secret-free; re-masking is a
             # defense-in-depth no-op for conformant rows.

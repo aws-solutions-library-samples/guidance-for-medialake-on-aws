@@ -4,12 +4,13 @@
  * ## What the contract offers, and what is actually offered here
  *
  * `style` is a closed object — that closed shape is the no-raw-CSS enforcement, since no property
- * in it can carry a raw CSS value. It declares three:
+ * in it can carry a raw CSS value. It declares four:
  *
  * | preset | offered? | why |
  * |---|---|---|
  * | `density` | **yes, where the RENDERER draws cards** | `compact` / `comfortable`, read by `densityOf` — which this story added, because before it the enum was validated and inert. `hierarchy-cards` always draws cards; `relationship-list` only reads it in its cards branch, so on the default `list` renderer the preset is still inert and the control is not offered. |
  * | `aspect` | **yes, on asset sections** | `assetAspectClass` maps the closed enum to literal Tailwind classes. Nothing else reads it, so offering it elsewhere would author a key with no effect. |
+ * | `size` | **yes, on the map** | `compact` / `standard` / `hero`, read by `mapSizeOf`. The server reports it on any other component as inert configuration (ENTITYVIEW-012), so it is offered nowhere else. |
  * | `span` | **no — it lives in Layout** | Both `placement.span` and `style.span` exist and `layout.ts` resolves placement FIRST. The Layout group authors `placement.span`; writing both would resurrect a tiebreak that currently cannot matter. |
  *
  * ## `variant` was a fourth preset, and it is now gone from the contract
@@ -31,7 +32,10 @@
 import { useI18n } from '@/i18n';
 import {
   DEFAULT_ASSET_ASPECT,
+  DEFAULT_MAP_SIZE,
   DEFAULT_SECTION_DENSITY,
+  MAP_SIZE_PRESETS,
+  type ViewMapSize,
   type ViewSectionDefinition,
 } from '@/features/entities/view-renderer';
 import type { ViewAspect } from '../../model/composition';
@@ -40,15 +44,27 @@ import {
   ASPECT_PRESETS,
   hasStylePresets,
   readsDensity,
+  readsSize,
 } from '../../model/componentCapabilities';
 import { registryProvenance } from '../../model/provenance';
 import { Group, Hint, ProvenanceTag, SelectField } from './InspectorControls';
+
+/** The size presets' label keys — static, so a missing locale entry is a parity failure. */
+const SIZE_LABEL_KEYS: Readonly<Record<ViewMapSize, string>> = {
+  compact: 'VIEW_BUILDER.INSPECTOR.SIZE_COMPACT',
+  standard: 'VIEW_BUILDER.INSPECTOR.SIZE_STANDARD',
+  hero: 'VIEW_BUILDER.INSPECTOR.SIZE_HERO',
+};
 
 export interface StyleGroupProps {
   section: ViewSectionDefinition;
   onSetStyle: (
     sectionId: string,
-    patch: { density?: 'compact' | 'comfortable' | null; aspect?: ViewAspect | null }
+    patch: {
+      density?: 'compact' | 'comfortable' | null;
+      aspect?: ViewAspect | null;
+      size?: ViewMapSize | null;
+    }
   ) => void;
 }
 
@@ -130,6 +146,39 @@ export function StyleGroup({ section, onSetStyle }: StyleGroupProps) {
           {style?.aspect === undefined ? (
             <Hint testId="inspector-style-aspect-default">
               {t('VIEW_BUILDER.INSPECTOR.ASPECT_DEFAULT', { aspect: DEFAULT_ASSET_ASPECT })}
+            </Hint>
+          ) : null}
+        </div>
+      ) : null}
+
+      {readsSize(component) ? (
+        // The map's box preset — a CLOSED choice with
+        // localized names, never a raw height: the closed style block is FR-25's
+        // enforcement, and the renderer maps each preset to a literal class.
+        <div className="space-y-1">
+          <SelectField
+            label={t('VIEW_BUILDER.INSPECTOR.SIZE_FIELD')}
+            items={MAP_SIZE_PRESETS.map((size) => ({ id: size, label: t(SIZE_LABEL_KEYS[size]) }))}
+            value={style?.size ?? null}
+            onChange={(key) =>
+              onSetStyle(section.id, {
+                size:
+                  key === 'compact' || key === 'standard' || key === 'hero'
+                    ? (key as ViewMapSize)
+                    : null,
+              })
+            }
+            testId="inspector-style-size"
+          />
+          <ProvenanceTag
+            provenance={registryProvenance(style?.size)}
+            testId="inspector-style-size-provenance"
+          />
+          {style?.size === undefined ? (
+            <Hint testId="inspector-style-size-default">
+              {t('VIEW_BUILDER.INSPECTOR.SIZE_DEFAULT', {
+                size: t(SIZE_LABEL_KEYS[DEFAULT_MAP_SIZE]),
+              })}
             </Hint>
           ) : null}
         </div>

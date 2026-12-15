@@ -131,6 +131,10 @@ export const TOP_CHROME_HEIGHT_VAR = '--ev-top-chrome-h';
  * skipped for the block axis — true per spec, silent if wrong. So the host measures its
  * own scrollport and publishes the number, and the DEFAULT is the reader's expression, so
  * a page that says nothing behaves exactly as it did.
+ *
+ * No reader today: the identity rail now runs its full length and scrolls with the page
+ * (see `IdentityRail`), so nothing consumes this ceiling. It is still published so a rail
+ * that pins again has the measured value to read.
  */
 export const RAIL_MAX_HEIGHT_VAR = '--ev-rail-max-h';
 
@@ -232,7 +236,7 @@ export function layoutVarsStyle(
 
 /**
  * The `top` a `sticky` box inside `<main>` needs so it pins *below* the fixed top
- * chrome rather than behind it. Used by the jump bar and by the identity rail.
+ * chrome rather than behind it. Used by the jump bar.
  */
 export function stickyTopStyle(): CSSProperties {
   // The VARIABLE, not the constant. Both are 80px on a reader's page, and the difference

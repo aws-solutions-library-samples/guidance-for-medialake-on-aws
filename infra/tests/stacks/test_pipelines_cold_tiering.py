@@ -269,3 +269,47 @@ class TestSchemaSingleSource:
         # No key column may be nullable-by-omission: Athena rejects a zero-length
         # parameter, so a key that can be empty is a key that cannot be written.
         assert "row_key" in ColdTier.PIPELINE_EXECUTION_COLUMN_TYPES
+
+
+class TestTheApiCanReadArchivedExecutions:
+    """GET /pipelines/executions/{id} falls back to the cold copy after TTL expiry.
+
+    Without the environment and a read-only grant the fallback has nothing to
+    query and the route answers 404 for an execution that was archived.
+    """
+
+    def test_the_api_lambda_knows_the_cold_target(self, template: Template) -> None:
+        env = _function(template, "pipelines-api")["Environment"]["Variables"]
+        assert env["COLD_NAMESPACE"] == f"{PREFIX}_{ENVIRONMENT}_pipelines_exec"
+        assert env["COLD_TABLE"] == "executions"
+        assert env["COLD_WORKGROUP"] == f"{PREFIX}-{ENVIRONMENT}-pipelines-exec-cold"
+        assert env["COLD_CATALOG"] == f"s3tablescatalog/{PREFIX}-{ENVIRONMENT}-cold"
+
+    def test_the_read_grant_exists_and_is_scoped(self, template: Template) -> None:
+        sids = {s.get("Sid"): s for s in _policy_statements(template)}
+        select = sids["SelectFromOwnNamespaceOnlyMlakeDevPipelinesExec"]
+        assert select["Condition"] == {
+            "StringEquals": {"s3tables:namespace": f"{PREFIX}_{ENVIRONMENT}_pipelines_exec"}
+        }
+        athena = sids["RunColdTierSelectMlakeDevPipelinesExec"]
+        assert f"{PREFIX}-{ENVIRONMENT}-pipelines-exec-cold" in json.dumps(athena["Resource"])
+
+    def test_the_read_grant_cannot_write_the_table(self, template: Template) -> None:
+        read_sids = {
+            "RunColdTierSelectMlakeDevPipelinesExec",
+            "ReadColdTierCatalogOnlyMlakeDevPipelinesExec",
+            "ReadColdTierBucketMetadataOnlyMlakeDevPipelinesExec",
+            "SelectFromOwnNamespaceOnlyMlakeDevPipelinesExec",
+        }
+        actions: list[str] = []
+        for s in _policy_statements(template):
+            if s.get("Sid") in read_sids:
+                a = s["Action"]
+                actions.extend([a] if isinstance(a, str) else a)
+        assert actions
+        forbidden = {
+            "glue:UpdateTable",
+            "s3tables:PutTableData",
+            "s3tables:UpdateTableMetadataLocation",
+        }
+        assert not forbidden & set(actions)

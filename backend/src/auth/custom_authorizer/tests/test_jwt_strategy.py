@@ -312,10 +312,14 @@ class TestJWTStrategy:
 
         headers = {"authorization": "Bearer valid.jwt.token"}
 
-        with pytest.raises(InvalidTokenError) as exc:
-            await jwt_strategy.authenticate(headers)
+        with patch("strategies.jwt_strategy.logger") as log:
+            with pytest.raises(InvalidTokenError) as exc:
+                await jwt_strategy.authenticate(headers)
 
         assert "custom:tenant_id" in str(exc.value)
+        # A new tenant's first admin is refused until its claims exist: a warning, not a fault.
+        log.warning.assert_called()
+        log.error.assert_not_called()
 
     @pytest.mark.asyncio
     @patch("jwt.PyJWKClient")

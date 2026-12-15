@@ -72,6 +72,23 @@ class TenantDeletionRequested:
 
 
 @dataclass
+class TenantDataErased:
+    """Erasure-completion ack of the Tenants service itself (``domain="tenants"``).
+
+    The Tenants service erases its data (tenant record and delegation postures) in the delete
+    request, before it publishes ``TenantDeletionRequested``, so it acknowledges at once. Audit's
+    verification expects this ack; without it no tenant erasure could ever be verified.
+    """
+
+    tenant_id: str = ""
+    domain: str = "tenants"
+    postures_deleted: int = 0
+    erasure_contract_version: str = "1"
+    source: str = field(default="media-lake.tenants", init=False)
+    detail_type: str = field(default="TenantDataErased", init=False)
+
+
+@dataclass
 class TenantDeactivated:
     """Published when a tenant is deactivated."""
 

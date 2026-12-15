@@ -178,7 +178,15 @@ export function planAgentEdits({ nodes, edges, catalog, edits }: PlanInput): Edi
           if (!edit.settings && edit.label === undefined) {
             throw new EditError('nothing to change: give settings or a label');
           }
-          const fieldValues = { ...(node.data.fieldValues ?? {}) };
+          // A loaded node holds its parameters twice (`configuration` and `fieldValues`)
+          // and the serializer spreads `fieldValues` over `configuration`. Both copies get
+          // the same values, as the settings panel writes them (design E32): a setting
+          // cleared with `null` from `fieldValues` only came back from `configuration` on
+          // save.
+          const fieldValues: Record<string, unknown> = {
+            ...(node.data.configuration ?? {}),
+            ...(node.data.fieldValues ?? {}),
+          };
           for (const [key, value] of Object.entries(edit.settings ?? {})) {
             if (value === null) delete fieldValues[key];
             else fieldValues[key] = value;
@@ -198,7 +206,16 @@ export function planAgentEdits({ nodes, edges, catalog, edits }: PlanInput): Edi
             : node.data.dynamicOutputs;
           nextNodes = nextNodes.map((n) =>
             n.id === node.id
-              ? { ...n, data: { ...n.data, fieldValues, label, dynamicOutputs } as NodeData }
+              ? {
+                  ...n,
+                  data: {
+                    ...n.data,
+                    fieldValues,
+                    configuration: { ...fieldValues },
+                    label,
+                    dynamicOutputs,
+                  } as NodeData,
+                }
               : n
           );
           // A changed branch list can remove a handle an edge was using.

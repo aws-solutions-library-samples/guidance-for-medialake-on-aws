@@ -2,7 +2,7 @@
 
 Given a top-level Source and its Flows (including children via ``collected_by``
 / ``flow_collection``), this module classifies each Flow's role, validates the
-graph against ADR-34/35 limits, detects cycles, selects primary video and
+graph against the TAMS topology limits, detects cycles, selects primary video and
 default audio, and produces a deterministic ``ResolvedTopology`` or a
 controlled ``TopologyError``.
 

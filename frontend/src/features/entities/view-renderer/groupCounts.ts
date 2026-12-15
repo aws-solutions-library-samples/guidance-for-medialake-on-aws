@@ -52,6 +52,7 @@
 import type { ContextSummary, RelationshipTypeOption } from '../api';
 import type { SectionBand } from './layout';
 import {
+  counterpartTypeSlugs,
   relationshipProfileOf,
   resolveDirection,
   type EdgeDirection,
@@ -106,23 +107,41 @@ export function sectionPrimaryCount(
 
   switch (section.component) {
     case 'relationship-list':
-    case 'relationship-table':
+    case 'relationship-table': {
+      // A second hop shows a different set of entities from the one the summary counts
+      // (it counts the FIRST hop's edges), so it is countless.
+      if (section.relationshipProfile?.via?.relationshipType) return null;
+      if (!relationshipType) return null;
+      // The SAME resolver the section read uses, fed the same inputs — the page
+      // entity's type comes off the summary this function already has.
+      const direction = resolveDirection({
+        section,
+        entityTypeId: summary.entityType,
+        relationshipTypes,
+      });
       // A `counterpartTypes` filter makes the section show a SUBSET of the edges of its
       // type (e.g. `mentions` restricted to people). The summary counts the relationship
       // per (type, direction) with no counterpart-type breakdown, so the number here
       // would be larger than the rows and the footer's own total — a count/list
-      // contradiction on the very section the filter exists for. Countless instead: the
-      // section's read carries the accurate filtered total for its footer.
-      if (section.relationshipProfile?.counterpartTypes?.length) return null;
-      return relationshipType
-        ? relationshipTotal(
-            summary,
-            relationshipType,
-            // The SAME resolver the section read uses, fed the same inputs — the
-            // page entity's type comes off the summary this function already has.
-            resolveDirection({ section, entityTypeId: summary.entityType, relationshipTypes })
-          )
-        : null;
+      // contradiction on the very section the filter exists for. Countless, then —
+      // UNLESS the filter admits every type the contract can put on the far side of
+      // this page's edges (its endpoint pairs for the page's type, else the raw endpoint
+      // list). Such a filter selects every edge the summary counts, so the count is
+      // exact; treating it as a subset made "Appears in scenes" (filtered to the only
+      // type `features-object` admits) vanish from its group's badge, which then
+      // undercounted the group. A filter the catalog cannot judge — an unconstrained
+      // endpoint, or the catalog not landed yet — stays countless.
+      const filter = section.relationshipProfile?.counterpartTypes ?? [];
+      if (filter.length > 0) {
+        const possible = counterpartTypeSlugs(relationshipType, direction, relationshipTypes, {
+          pageTypeId: summary.entityType,
+        });
+        if (possible.length === 0 || !possible.every((slug) => filter.includes(slug))) {
+          return null;
+        }
+      }
+      return relationshipTotal(summary, relationshipType, direction);
+    }
 
     case 'sequence-strip': {
       // Prev / current / next: the strip renders at most two neighbours, and it

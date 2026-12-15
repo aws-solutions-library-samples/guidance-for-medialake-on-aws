@@ -23,7 +23,12 @@ from typing import Any
 from domain import write_errors as we
 from domain.activity import ActivityContext
 from domain.events import EntityMerged, entity_updated
-from domain.identity import MERGED, IdentityTransitionError, validate_lifecycle_transition
+from domain.identity import (
+    MERGED,
+    IdentityTransitionError,
+    require_identity_bearing,
+    validate_lifecycle_transition,
+)
 from domain.write_errors import EntityWriteError
 
 from shared_utilities.exceptions import ConflictError, NotFoundError, UnprocessableEntityError
@@ -159,6 +164,11 @@ def merge_entities(
     survivor = entities.get(tenant_id, survivor_id)
     if survivor is None or survivor.get("status") == "deleted":
         raise NotFoundError(f"Merge target '{survivor_id}' not found")
+    # Both ends: a role has no faces or identity history to merge away, and merging a
+    # person INTO a role would hand the person's faces and audit trail to something that
+    # cannot carry them.
+    require_identity_bearing(item)
+    require_identity_bearing(survivor)
     # Plan the survivor must be active and not purging, and the loser active. The
     # commit enforces the same conditions atomically; this answers with the named code
     # before any write is built.
@@ -191,7 +201,7 @@ def merge_entities(
         audit_kind, authorization, actor, merged_into=survivor_id, **(audit_detail or {})
     )
     performed_by = actor.user_id or getattr(actor, "principal_id", "")
-    # The write is conditioned on the SURVIVOR still being live at commit time (F-22):
+    # The write is conditioned on the SURVIVOR still being live at commit time:
     # the read-side "target is itself merged" check above cannot stop two
     # opposite-direction merges that both read before either wrote.
     try:

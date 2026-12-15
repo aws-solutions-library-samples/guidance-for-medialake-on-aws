@@ -84,10 +84,13 @@ def test_create_seeds_default_tenant_and_marker():
     assert row["is_default"] is True
     marker = table.get_item(Key={"PK": "TENANT#default#RESOURCE_SEED", "SK": "MARKER"}).get("Item")
     assert marker["applied_hash"] == "h1"
-    ct = table.get_item(
-        Key={"PK": "TENANT#default#SYSTEM", "SK": "COLLTYPE#ct-system-general"}
-    ).get("Item")
-    assert ct is not None and ct["is_system"] is True
+    # Collection types are Collections' own: nothing is seeded under the SYSTEM partition.
+    assert (
+        table.get_item(Key={"PK": "TENANT#default#SYSTEM", "SK": "COLLTYPE#ct-system-general"}).get(
+            "Item"
+        )
+        is None
+    )
 
 
 @mock_aws
@@ -97,7 +100,7 @@ def test_update_reconciles_existing_tenant_without_clobbering_name():
     handler.handler({"RequestType": "Create", "ResourceProperties": _props("h1")}, None)
 
     # A tenant provisioned before a definitions change (authoritative name, no
-    # collection types yet).
+    # default flags yet).
     table.put_item(
         Item={
             "PK": "TENANT#t-old",
@@ -113,10 +116,6 @@ def test_update_reconciles_existing_tenant_without_clobbering_name():
     old = table.get_item(Key={"PK": "TENANT#t-old", "SK": "CONFIG"}).get("Item")
     assert old["name"] == "Old Co", "reconcile clobbered the tenant's authoritative name"
     assert "feature_flags" in old, "default flags not backfilled on reconcile"
-    ct = table.get_item(Key={"PK": "TENANT#t-old#SYSTEM", "SK": "COLLTYPE#ct-system-general"}).get(
-        "Item"
-    )
-    assert ct is not None, "collection types not reconciled onto pre-existing tenant"
     marker = table.get_item(Key={"PK": "TENANT#t-old#RESOURCE_SEED", "SK": "MARKER"}).get("Item")
     assert marker["applied_hash"] == "h2"
 
@@ -145,11 +144,9 @@ def test_reconcile_is_noop_when_hash_unchanged():
     )
     handler.handler({"RequestType": "Update", "ResourceProperties": _props("h2")}, None)
 
-    # Skipped → no collection types written for t-old.
-    ct = table.get_item(Key={"PK": "TENANT#t-old#SYSTEM", "SK": "COLLTYPE#ct-system-general"}).get(
-        "Item"
-    )
-    assert ct is None
+    # Skipped → no defaults backfilled onto t-old.
+    old = table.get_item(Key={"PK": "TENANT#t-old", "SK": "CONFIG"}).get("Item")
+    assert "feature_flags" not in old
 
 
 @mock_aws

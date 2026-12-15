@@ -28,7 +28,7 @@ vi.mock('@/features/assets/api', () => ({
   assetQueryKeys: { all: ['assets'] },
   readAssetRev: () => readAssetRev(),
 }));
-vi.mock('@/features/collections/api', () => ({ collectionQueryKeys: { all: ['collections'] } }));
+vi.mock('@/features/collections/api', () => ({ collectionKeys: { all: ['collections'] } }));
 vi.mock('@/features/entities/api', () => ({ entityKeys: { all: ['entities'] } }));
 vi.mock('@/features/tenants/hooks/useTenantContext', () => ({
   useTenantContext: () => ({ currentTenantId: 't-1' }),
@@ -73,7 +73,7 @@ beforeEach(() => {
   );
   assetSeq = 0;
   post.mockImplementation(async (path: string) => {
-    if (path === 'collections') return { data: { collectionId: 'c-1' } };
+    if (path === 'collections') return { data: { id: 'c-1' } };
     if (path === 'assets') return { data: { assetId: `a-${++assetSeq}` } };
     if (path === 'entities') return { data: { entityId: `e-${assetSeq}` } };
     return { data: {} };
@@ -95,7 +95,7 @@ describe('loading sample data', () => {
 
     const filed = post.mock.calls
       .filter(([p]) => p === 'collections/c-1/items')
-      .map(([, b]) => b.ref.assetId);
+      .flatMap(([, b]) => b.items.map((ref: { assetId: string }) => ref.assetId));
     expect(filed).toEqual(['a-1', 'a-2', 'a-3', 'a-4']);
 
     const assetBodies = post.mock.calls.filter(([p]) => p === 'assets').map(([, b]) => b);
@@ -103,7 +103,7 @@ describe('loading sample data', () => {
       expect(body.source).toBe('manual');
       expect(body.tags).toEqual([SAMPLE_TAG]);
       // Named by the upload bucket's storage root and a key under this tenant.
-      expect(body.storageLocation.rootId).toBe('managed:media-assets');
+      expect(body.storageLocation.rootId).toBe('managed:uploads');
       expect(body.storageLocation.key.startsWith(`samples/t-1/${SAMPLE_TAG}/`)).toBe(true);
       expect(body.storageLocation.uri).toBeUndefined();
       // Default: registered WITHOUT starting pipelines.
@@ -139,7 +139,7 @@ describe('loading sample data', () => {
 
   it('records what was created when the load fails part-way, so it can be removed', async () => {
     post.mockImplementation(async (path: string) => {
-      if (path === 'collections') return { data: { collectionId: 'c-1' } };
+      if (path === 'collections') return { data: { id: 'c-1' } };
       if (path === 'assets') {
         assetSeq += 1;
         if (assetSeq === 3) throw new Error('boom');
@@ -160,7 +160,7 @@ describe('loading sample data', () => {
 
   it('carries on without entities when the entity type is unavailable', async () => {
     post.mockImplementation(async (path: string) => {
-      if (path === 'collections') return { data: { collectionId: 'c-1' } };
+      if (path === 'collections') return { data: { id: 'c-1' } };
       if (path === 'assets') return { data: { assetId: `a-${++assetSeq}` } };
       if (path === 'entities') throw new Error('type disabled');
       return { data: {} };

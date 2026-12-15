@@ -149,6 +149,9 @@ class DeleteConnectorRequest(BaseRequest):
     mode: Literal["keep_assets", "orphan_assets", "archive_assets"] = Field(default="keep_assets")
     acknowledgeDlqMessages: bool = Field(default=False)
     forceDeleteLastConnector: bool = Field(default=False)
+    #: Delete anyway when the worker cannot prepare for the deletion: its ``cleanup`` is
+    #: skipped (``domain.force_delete``). Needs ``connectors:manage`` as well.
+    force: bool = Field(default=False)
 
 
 class ConnectorSummary(BaseResponse):
@@ -188,6 +191,14 @@ class ConnectorSummary(BaseResponse):
     #: A poll connector has none: its queue, DLQ and Human Review numbers do not exist,
     #: and the UI does not show them as zeros.
     hasQueue: bool = False
+    #: Present while an integration the settings name needs a new sign-in:
+    #: ``{state: "lost", integrationId, at}`` (workers/integration_authorization).
+    authorization: dict[str, Any] | None = None
+    #: The connector's provisioning run (``domain.provisioning``): ``state``
+    #: (``running``, ``succeeded``, ``failed``), ``step`` / ``totalSteps`` / ``stepKey``,
+    #: ``startedAt``, ``updatedAt`` and, once ``failed``, ``error {code, message}``.
+    #: Absent on a record that never had a run.
+    provisioning: dict[str, Any] | None = None
 
 
 class ConnectorDetail(ConnectorSummary):
@@ -244,7 +255,8 @@ class SyncHistoryEntry(BaseResponse):
     """Sync history entry."""
 
     syncId: str
-    type: Literal["incremental", "full", "manual"]
+    # ``source``: one watched source of a connector whose worker runs its own sync.
+    type: Literal["incremental", "full", "manual", "source"]
     status: Literal["running", "completed", "failed", "cancelled"]
     startedAt: str
     completedAt: str | None = None
@@ -572,6 +584,9 @@ class ConnectorTypeEntry(BaseResponse):
     #: The declared defaults applied to nothing: what the service fills in.
     defaults: dict[str, Any] = Field(default_factory=dict)
     sourceDefaults: dict[str, Any] = Field(default_factory=dict)
+    #: A copying type's two target settings (`connector`, `prefix`) and the connector types
+    #: that may receive the copies (`targetTypes`); absent for a type that copies nothing.
+    copyTarget: dict[str, Any] | None = None
 
 
 class ConnectorTypeCatalogResponse(BaseResponse):

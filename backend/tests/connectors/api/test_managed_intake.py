@@ -111,6 +111,8 @@ def test_the_seed_creates_the_connector_and_records_connector_created(seeding):
         "bucketName": BUCKET,
         "bucketRegion": "us-east-1",
         "uploadPermission": "read_write",
+        # scratch/ shares the bucket but is ephemeral and never an asset.
+        "prefixFilter": {"include": [], "exclude": ["scratch/"]},
     }
     assert repo.storage_registered("default", BUCKET)[0] == {expected_id: ""}
     ((detail_type, detail),) = _events(outbox)

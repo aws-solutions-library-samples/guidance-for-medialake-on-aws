@@ -10,7 +10,7 @@ from domain import state_keys as k
 from infra.provisioner import PipelineProvisioner, StateGrant
 
 TENANT, PIPELINE = "tenant-a", "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f"
-BUCKET = "mlake-dev-pipeline-data"
+BUCKET = "mlake-dev-runtime-data-1234567-ap-southeast-2"
 
 
 def _provisioner() -> PipelineProvisioner:
@@ -27,7 +27,10 @@ def _provisioner() -> PipelineProvisioner:
         permissions_boundary_arn="arn:aws:iam::123456789012:policy/boundary",
         resource_prefix="mlake",
         environment="dev",
-        pipeline_data_bucket=BUCKET,
+        runtime_data_bucket=BUCKET,
+        derived_bucket="mlake-dev-derived-1234567-ap-southeast-2",
+        # The real shape (PipelinesServiceStack), so the size budget is measured honestly.
+        platform_bucket_template="arn:aws:s3:::mlake-dev-{name}-1234567-*",
     )
     provisioner._iam.create_role.return_value = {
         "Role": {"Arn": "arn:aws:iam::123456789012:role/r"}

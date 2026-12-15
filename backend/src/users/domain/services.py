@@ -8,7 +8,6 @@ favorites belong to the Me service.
 from typing import Any
 
 from aws_lambda_powertools import Logger
-from botocore.exceptions import ClientError
 
 from domain.events import (
     UserCreated,
@@ -18,6 +17,7 @@ from domain.events import (
     UserPasswordReset,
     UserUpdated,
 )
+from shared_utilities.aws_errors import AwsClientError
 from shared_utilities.events import publish_event
 from shared_utilities.exceptions import (
     ConflictError,
@@ -82,7 +82,7 @@ class UsersService:
         Teams are added afterwards through the Teams API, which owns them.
 
         Returns dict with userId, email, userStatus, enabled, createdAt, role.
-        Raises ClientError on Cognito failures (caller handles UsernameExistsException).
+        Raises AwsClientError on Cognito failures (caller handles UsernameExistsException).
         """
         user_info = self.cognito.create_user(
             email=email,
@@ -120,7 +120,7 @@ class UsersService:
             )
             try:
                 self.cognito.delete_user(email)
-            except ClientError as rollback_err:
+            except AwsClientError as rollback_err:
                 # Compensation failed: surface loudly — this is the one path
                 # that can leave a tenant-less principal behind.
                 logger.critical(
@@ -263,7 +263,7 @@ class UsersService:
             stale_ids = self.repository.list_members_needing_mirror_refresh(
                 tenant_id, limit=self._MAX_MIRROR_REFRESH_PER_CALL
             )
-        except ClientError as e:
+        except AwsClientError as e:
             logger.warning(
                 "Could not scan for memberships needing a mirror refresh",
                 extra={"tenant_id": tenant_id, "error": str(e)},
@@ -299,7 +299,7 @@ class UsersService:
                     created_at=user.get("created_at"),
                 ):
                     synced += 1
-            except ClientError as e:
+            except AwsClientError as e:
                 logger.warning(
                     "Failed to sync identity onto membership row",
                     extra={"user_id": user_id, "tenant_id": tenant_id, "error": str(e)},
@@ -636,7 +636,7 @@ class UsersService:
                 reason = "INVALID_STATE"
             except DependencyUnavailableError:
                 reason = "SERVICE_UNAVAILABLE"
-            except ClientError as e:
+            except AwsClientError as e:
                 reason = e.response.get("Error", {}).get("Code") or "AWS_ERROR"
             except Exception:
                 logger.exception("Unexpected batch item failure", extra={"user_id": uid})

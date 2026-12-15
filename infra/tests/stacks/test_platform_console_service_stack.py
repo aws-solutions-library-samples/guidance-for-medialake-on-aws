@@ -284,3 +284,16 @@ class TestObservabilityReadPermissions:
         # The method is pinned too: a POST or DELETE to a health path is not a
         # self-test, and this grant must not become a way to reach one.
         assert "/POST/" not in resource
+
+
+class TestPostDeployCheckRole:
+    def test_it_is_tagged_as_the_observability_service_for_the_check_tenant(self, template):
+        roles = [
+            body["Properties"]
+            for body in template.find_resources("AWS::IAM::Role").values()
+            if body["Properties"].get("RoleName") == f"{PREFIX}-{ENV}-post-deploy-check"
+        ]
+        assert len(roles) == 1
+        tags = {t["Key"]: t["Value"] for t in roles[0]["Tags"]}
+        assert tags["MediaLakeServiceCaller"] == "platform-observability"
+        assert tags["TenantId"] == "deploy-health-check"

@@ -55,4 +55,28 @@ describe('EntitySortDropdown', () => {
     expect(option.textContent).toContain('Population');
     expect(screen.queryByTestId('entity-sort-field-field:country')).toBeNull();
   });
+
+  it('words the direction as newest or oldest first for a date sort', async () => {
+    const { result } = renderHook(() => useEntitiesActions());
+    act(() => result.current.setSort({ field: 'updatedAt', direction: 'desc' }));
+    renderWithProviders(<EntitySortDropdown />);
+    openMenu();
+    const toggle = await screen.findByTestId('entity-sort-direction-toggle');
+    expect(toggle.textContent).toContain('Newest first');
+    fireEvent.click(toggle);
+    openMenu();
+    expect((await screen.findByTestId('entity-sort-direction-toggle')).textContent).toContain(
+      'Oldest first'
+    );
+  });
+
+  it('keeps the A-Z wording for a name sort', async () => {
+    const { result } = renderHook(() => useEntitiesActions());
+    act(() => result.current.setSort({ field: 'name', direction: 'asc' }));
+    renderWithProviders(<EntitySortDropdown />);
+    openMenu();
+    expect((await screen.findByTestId('entity-sort-direction-toggle')).textContent).toContain(
+      'A-Z'
+    );
+  });
 });

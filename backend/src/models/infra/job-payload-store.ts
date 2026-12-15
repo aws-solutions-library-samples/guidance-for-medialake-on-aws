@@ -11,9 +11,9 @@
  * the guard applies to every job type by construction and no future processor can
  * reintroduce the gap by forgetting about it.
  *
- * Reuses the `models-async-output` bucket, which already exists as part of the
- * Bedrock `StartAsyncInvoke` protocol: same tenant-scoped key layout, same 7-day
- * expiry, already granted to the worker and the API.
+ * Reuses the `models/` prefix of the runtime-data bucket, which exists for the
+ * Bedrock `StartAsyncInvoke` protocol: same tenant-first key layout, the bucket's
+ * working-artifact expiry, already granted to the worker and the API.
  *
  */
 
@@ -89,9 +89,9 @@ export async function storePayload(
         return { kind: 'inline', value: payload };
     }
 
-    // Tenant-first key layout, matching the prefix the bucket policy confines by
-    // `aws:PrincipalTag/TenantId`.
-    const key = `tenants/${tenantId}/jobs/${jobId}/${kind}.json`;
+    // Tenant-first under `models/` (the runtime-data bucket leaves this prefix out of
+    // its tenant-tag carve-outs, so a tenant-tagged principal cannot reach it).
+    const key = `models/${tenantId}/jobs/${jobId}/${kind}.json`;
 
     await s3.send(
         new PutObjectCommand({
@@ -139,8 +139,7 @@ export interface MediaArtifactScope {
 /**
  * Where a generated artifact lives.
  *
- * Tenant-first in every layout, so one bucket policy confines this and
- * `storePayload` alike by `aws:PrincipalTag/TenantId`.
+ * Tenant-first under `models/` in every layout, the same root as `storePayload`.
  *
  * Scoped by session and turn when the caller is a conversation, which makes the
  * prefix enumerable in the two ways that get asked for: everything this session
@@ -159,9 +158,9 @@ function mediaArtifactKey(
 ): string {
     if (scope?.sessionId) {
         const turn = scope.turnId ?? jobId;
-        return `tenants/${tenantId}/sessions/${scope.sessionId}/turns/${turn}/media/${fileName}`;
+        return `models/${tenantId}/sessions/${scope.sessionId}/turns/${turn}/media/${fileName}`;
     }
-    return `tenants/${tenantId}/jobs/${jobId}/media/${fileName}`;
+    return `models/${tenantId}/jobs/${jobId}/media/${fileName}`;
 }
 
 /**
@@ -276,7 +275,7 @@ export async function presignPayload(
             method: 'GET',
             protocol: 'https:',
             hostname: host,
-            // Keys are `tenants/{tenantId}/jobs/{jobId}/{kind}.json` — each segment
+            // Keys are `models/{tenantId}/jobs/{jobId}/{kind}.json` — each segment
             // is encoded, but the separators are preserved.
             path: `/${ref.key.split('/').map(encodeURIComponent).join('/')}`,
             // S3 verifies a presigned URL against `UNSIGNED-PAYLOAD`. Omit this and

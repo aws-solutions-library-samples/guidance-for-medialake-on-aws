@@ -191,6 +191,24 @@ class TestEntitiesApiLambda:
 class TestIAMPermissions:
     """Validates IAM permissions for Bedrock and Neptune access."""
 
+    def test_index_worker_may_allocate_the_search_sequence(self, template: Template) -> None:
+        """The entity indexer's writes: UpdateItem on the SEQ row (next_doc_seq) and DeleteItem
+        of it (discard_doc_seq).
+
+        Without UpdateItem every entity event would fail with AccessDenied in a deployed
+        stack; without DeleteItem the late row of an erased entity is re-created on every
+        redelivery.
+        """
+        statements = [
+            stmt
+            for res in template.find_resources("AWS::IAM::Policy").values()
+            for stmt in res["Properties"]["PolicyDocument"]["Statement"]
+            if stmt.get("Effect") == "Allow"
+            and sorted(_actions(stmt)) == ["dynamodb:DeleteItem", "dynamodb:UpdateItem"]
+        ]
+        assert statements, "Expected a statement granting the indexer UpdateItem and DeleteItem"
+        assert all(stmt.get("Resource") != "*" for stmt in statements)
+
     def test_bedrock_invoke_model_permission_attached(self, template: Template) -> None:
         """Lambda execution role has bedrock:InvokeModel scoped to titan-embed-text-v2:0."""
         # The resource ARN includes a CDK token for the region, so we use
@@ -567,7 +585,7 @@ class TestRunArtifactRetention:
     def test_the_sweeper_knows_which_bucket_holds_the_artifacts(self, template):
         """Without the bucket the sweeper has nothing to enumerate, and the
         expiry silently never happens."""
-        assert "PIPELINE_DATA_BUCKET" in _sweeper_env(template)
+        assert "RUNTIME_DATA_BUCKET" in _sweeper_env(template)
 
 
 class TestSweeperOrphanReconciliation:
@@ -2285,12 +2303,15 @@ class TestEntityEmbeddingWorker:
             "the worker no longer touches the graph"
         )
 
-    def test_worker_runs_as_the_same_role_as_the_entity_indexer(self, template: Template) -> None:
-        """Same principal as the indexer, so it holds exactly the indexer's OpenSearch access."""
+    def test_worker_does_not_run_as_the_entity_indexer(self, template: Template) -> None:
+        """The indexer has its own role (it alone may delete the search sequence row of an
+        entity that is gone); the embedding worker stays on the shared entities category role,
+        which removes no entity row."""
         _, worker = self._worker(template)
         functions = template.find_resources("AWS::Lambda::Function")
         (indexer,) = [res for lid, res in functions.items() if "IndexEntitiesFn" in lid]
-        assert worker["Properties"]["Role"] == indexer["Properties"]["Role"]
+        assert worker["Properties"]["Role"] != indexer["Properties"]["Role"]
+        assert "IndexEntitiesRole" in json.dumps(indexer["Properties"]["Role"])
 
     def test_bedrock_is_scoped_to_titan_v2(self, template: Template) -> None:
         resources = []
@@ -2507,6 +2528,18 @@ class TestIndexEntitiesParkedWrites:
         }
         assert any(queue_id in arn for arn in sources), sources
 
+    def test_the_indexer_may_announce_documents_on_the_app_bus(self, template: Template) -> None:
+        """DocumentIndexed / DocumentDeleted are published by the indexer itself."""
+        _, fn = self._indexer(template)
+        # The worker runs as an imported role, so its grants land on that role's policy.
+        role = json.dumps(fn["Properties"]["Role"])
+        statements = []
+        for res in template.find_resources("AWS::IAM::Policy").values():
+            roles = res["Properties"].get("Roles", [])
+            if roles and all(json.dumps(r) in role or str(r.get("Ref")) in role for r in roles):
+                statements += res["Properties"]["PolicyDocument"]["Statement"]
+        assert any("events:PutEvents" in json.dumps(s.get("Action")) for s in statements)
+
 
 class TestReadPlaneCallsTheAssetsSnapshotRoute:
     def test_execute_api_grant_names_the_link_snapshot_route(self, template: Template) -> None:
@@ -2519,3 +2552,23 @@ class TestReadPlaneCallsTheAssetsSnapshotRoute:
                 for res in resources if isinstance(resources, list) else [resources]:
                     granted.append(str(res))
         assert any("*/*/GET/v1/assets/*/link-snapshot" in r for r in granted), granted
+
+
+class TestVerificationInvokeGrants:
+    """The execution verifier's grant names real routes, in stage/METHOD/path form."""
+
+    def _invoke_resources(self) -> list[str]:
+        template = _create_stack()
+        out: list[str] = []
+        for pol in template.find_resources("AWS::IAM::Policy").values():
+            for stmt in pol["Properties"]["PolicyDocument"]["Statement"]:
+                if "execute-api:Invoke" in _actions(stmt):
+                    out.extend(_resources(stmt))
+        return out
+
+    def test_no_grant_for_the_nonexistent_agents_verification_route(self):
+        assert not any("agents/invocations" in r for r in self._invoke_resources())
+
+    def test_node_run_verification_grant_uses_the_stage_then_method_form(self):
+        resources = self._invoke_resources()
+        assert any(r.endswith(":*/v1/GET/pipelines/node-runs/*") for r in resources), resources

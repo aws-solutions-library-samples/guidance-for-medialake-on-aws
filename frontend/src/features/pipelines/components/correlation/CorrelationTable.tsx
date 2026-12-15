@@ -10,7 +10,7 @@
 import { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useI18n } from '@/i18n';
-import { formatDateTime } from '@/shared/utils';
+import { formatRunTimestamp } from '../runStepModel';
 import { Badge, Button, type BadgeVariant } from '@/shared/components/ui/primitives';
 import type { CorrelationGraph } from '../../api/correlations';
 import { runLabel, tableRows, type CorrelationRow } from './correlationGraphModel';
@@ -94,7 +94,7 @@ export function CorrelationTable({
                   </Badge>
                 </span>
                 <span role="gridcell" className="text-text-secondary">
-                  {node.startTime ? formatDateTime(node.startTime) : '—'}
+                  {node.startTime ? formatRunTimestamp(node.startTime) : '—'}
                 </span>
                 <span
                   role="gridcell"
@@ -143,7 +143,7 @@ function StartedBy({
 
   if (fromNode) {
     const label = runLabel(fromNode);
-    const started = fromNode.startTime ? formatDateTime(fromNode.startTime) : null;
+    const started = fromNode.startTime ? formatRunTimestamp(fromNode.startTime) : null;
     return (
       <button
         type="button"

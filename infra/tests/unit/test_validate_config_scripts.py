@@ -269,6 +269,32 @@ class TestValidateConfig:
         assert code == 1
         assert _levels(report, "quota:vpcs") == ["fail"]
 
+    def test_rerun_does_not_count_its_own_vpc_against_the_quotas(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        # The first run created m2v-dev-CoreStack with its VPC and two NAT addresses.
+        def describe(p):
+            if p.get("StackName") == "m2v-dev-CoreStack":
+                return {"Stacks": [{"StackName": p["StackName"], "StackStatus": "CREATE_COMPLETE"}]}
+            return None
+
+        account = Account(
+            **{
+                "cloudformation DescribeStacks": describe,
+                "ec2 DescribeAddresses": {"Addresses": [{}] * 4},
+            }
+        )
+        code, report = _run(monkeypatch, capsys, ["--config", str(_config(tmp_path))], account)
+        assert _levels(report, "quota:elastic-ips") == ["skip"]
+        assert _levels(report, "quota:vpcs") == ["skip"]
+        assert "ec2 DescribeAddresses" not in [c[0] for c in account.calls]
+
+    def test_fresh_deploy_still_checks_the_elastic_ip_quota(self, tmp_path, monkeypatch, capsys):
+        account = Account(**{"ec2 DescribeAddresses": {"Addresses": [{}] * 4}})
+        code, report = _run(monkeypatch, capsys, ["--config", str(_config(tmp_path))], account)
+        assert code == 1
+        assert _levels(report, "quota:elastic-ips") == ["fail"]
+
     def test_existing_stacks_warn(self, tmp_path, monkeypatch, capsys):
         account = Account(
             **{

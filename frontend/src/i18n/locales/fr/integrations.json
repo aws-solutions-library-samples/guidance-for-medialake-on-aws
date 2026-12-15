@@ -24,7 +24,10 @@
     "TEST": "Tester la connexion",
     "ROTATE": "Rotation des identifiants",
     "CHECK_ACCESS": "Vérifier l'accès à l'identifiant",
-    "TEST_CONNECTION": "Tester la connexion"
+    "TEST_CONNECTION": "Tester la connexion",
+    "CONNECT": "Connecter",
+    "RECONNECT": "Reconnecter",
+    "CHECK_SIGN_IN": "Vérifier la connexion"
   },
   "DIALOGS": {
     "CREATE_TITLE": "Créer une intégration",
@@ -77,7 +80,8 @@
     "OPENAI": "OpenAI",
     "ANTHROPIC": "Anthropic",
     "COHERE": "Cohere",
-    "CUSTOM": "Fournisseur personnalisé"
+    "CUSTOM": "Fournisseur personnalisé",
+    "BOX": "Box"
   },
   "ERRORS": {
     "LOAD_FAILED": "Échec du chargement des identifiants",
@@ -90,7 +94,8 @@
     "VERSION_CONFLICT": "Cette intégration a changé depuis son ouverture. Rechargez puis réessayez.",
     "INVALID_INTERVAL": "L'intervalle de rotation doit être entre 1 et 365 jours.",
     "CHECK_ACCESS_FAILED": "Échec de la vérification d'accès",
-    "AUDIT_LOAD_FAILED": "Impossible de charger le journal d'audit"
+    "AUDIT_LOAD_FAILED": "Impossible de charger le journal d'audit",
+    "CONNECT_FAILED": "Impossible de démarrer la connexion"
   },
   "TOAST": {
     "CREATE_SUCCESS": "Intégration créée avec succès",
@@ -107,7 +112,12 @@
     "TABS": {
       "OVERVIEW": "Aperçu",
       "AUDIT": "Journal d'audit"
-    }
+    },
+    "AUTHORIZATION": "Connexion",
+    "CONNECTED": "Connecté",
+    "CONNECTED_AS": "Connecté en tant que {{login}}",
+    "AUTHORIZATION_LOST": "Connexion perdue : reconnectez",
+    "NOT_CONNECTED": "Non connecté"
   },
   "EMPTY": {
     "TITLE": "Aucun identifiant",
@@ -167,7 +177,12 @@
     "NODE_TYPES_HINT": "Types de nœuds de pipeline autorisés à utiliser ces identifiants. HTTP Request ne peut utiliser que les intégrations qui le listent. Laissez vide pour que tout nœud du même fournisseur puisse l'utiliser.",
     "ALLOWED_HOSTS": "Hôtes autorisés (facultatif)",
     "ALLOWED_HOSTS_PLACEHOLDER": "ex. api.example.com ou *.example.com",
-    "ALLOWED_HOSTS_HINT": "Les identifiants ne sont envoyés qu'à ces hôtes. Laissez vide pour les envoyer à l'hôte appelé par le nœud."
+    "ALLOWED_HOSTS_HINT": "Les identifiants ne sont envoyés qu'à ces hôtes. Laissez vide pour les envoyer à l'hôte appelé par le nœud.",
+    "WEBHOOK_KEY_PRIMARY": "Clé de signature des webhooks (principale)",
+    "WEBHOOK_KEY_SECONDARY": "Clé de signature des webhooks (secondaire)",
+    "WEBHOOK_KEYS_HINT": "Facultatif. Collez les deux clés de signature de votre application Box. Sans elles, les webhooks Box restent désactivés.",
+    "REDIRECT_URI": "URI de redirection",
+    "REDIRECT_URI_HINT": "Ajoutez cette adresse comme URI de redirection dans votre application Box, puis utilisez Connecter pour vous connecter."
   },
   "VALIDATION": {
     "NAME_REQUIRED": "Le nom est requis",
@@ -229,7 +244,8 @@
     "CHECKS_LABEL": "Vérifications effectuées",
     "PROBES": {
       "DEFAULT": "Vérification de l'identifiant",
-      "TAMS": "Sonde du magasin TAMS"
+      "TAMS": "Sonde du magasin TAMS",
+      "BOX": "Sonde Box"
     },
     "CHECKS": {
       "CREDENTIAL_READABLE": "Identifiant lisible",
@@ -260,7 +276,9 @@
       "UNREACHABLE": "Le point de terminaison du jeton ou le magasin est injoignable",
       "NOT_A_TAMS_STORE": "Le point de terminaison n'a pas répondu comme un magasin TAMS",
       "UPSTREAM_ERROR": "Le point de terminaison du jeton ou le magasin a renvoyé une erreur",
-      "PROBE_ERROR": "Le test de connexion n'a pas pu aboutir"
+      "PROBE_ERROR": "Le test de connexion n'a pas pu aboutir",
+      "NOT_SIGNED_IN": "Personne ne s'est encore connecté à cette intégration",
+      "WEBHOOK_KEY_MISSING": "Ce compte Box n'a aucune clé de signature de webhook. Ajoutez-en une à l'intégration pour utiliser les webhooks"
     },
     "FACTS": {
       "ENDPOINT_HOST": "Hôte du magasin",
@@ -268,5 +286,17 @@
       "GRANTED_SCOPES": "Portées accordées",
       "SERVICE_API_VERSION": "Version de l'API du magasin"
     }
+  },
+  "OAUTH": {
+    "COMPLETING": "Finalisation de la connexion…",
+    "CONNECTED": "Connecté.",
+    "CONNECTED_AS": "Connecté en tant que {{login}}.",
+    "CANCELLED": "La connexion a été annulée.",
+    "INCOMPLETE": "Ce lien est incomplet. Relancez la connexion depuis l'intégration.",
+    "EXPIRED": "Cette connexion a expiré, a déjà été utilisée ou a été lancée par un autre utilisateur. Relancez-la depuis l'intégration.",
+    "MISMATCH": "Cette intégration a été connectée par un autre compte. Connectez-vous avec ce compte ou créez une nouvelle intégration.",
+    "REFUSED": "Le fournisseur a refusé le code de connexion. Relancez depuis l'intégration.",
+    "FAILED": "La connexion n'a pas pu être finalisée. Relancez depuis l'intégration.",
+    "BACK": "Retour aux intégrations"
   }
 }

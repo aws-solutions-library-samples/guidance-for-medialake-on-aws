@@ -59,6 +59,7 @@ const CAPABILITIES: Capability[] = [
   'transcribe',
   'vision',
   'segment',
+  'upscale',
 ];
 const STATUSES: ModelStatus[] = ['active', 'preview', 'deprecated', 'removed'];
 const ACCESSES: ModelAccess[] = ['enabled', 'request_access'];

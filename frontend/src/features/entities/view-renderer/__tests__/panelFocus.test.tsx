@@ -1,9 +1,26 @@
 /** Focus returns to the header control when the opening element is gone. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { restorePanelFocus } from '../activity/panelState';
+import { rememberedTab, restorePanelFocus, TAB_STORAGE } from '../activity/panelState';
 
 afterEach(() => {
   document.body.innerHTML = '';
+  window.localStorage.clear();
+});
+
+describe('rememberedTab', () => {
+  it('opens on Provenance when nothing was chosen: the page no longer states it', () => {
+    expect(rememberedTab()).toBe('origin');
+  });
+
+  it('keeps opening on Activity for a reader who picked it', () => {
+    window.localStorage.setItem(TAB_STORAGE, 'activity');
+    expect(rememberedTab()).toBe('activity');
+  });
+
+  it('falls back to Provenance for a value it does not know', () => {
+    window.localStorage.setItem(TAB_STORAGE, 'something-else');
+    expect(rememberedTab()).toBe('origin');
+  });
 });
 
 function mountHeader() {

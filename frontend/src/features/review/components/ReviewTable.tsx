@@ -11,7 +11,7 @@ import { Eye } from 'lucide-react';
 import { DataGrid, useDataGrid, type RowAction } from '@/shared/components/ui/data-grid';
 import { useI18n } from '@/i18n';
 import type { Review } from '../types/review';
-import { useUserLabels } from '../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { buildReviewColumns, type ReviewRow } from './review-columns';
 
 interface ReviewTableProps {

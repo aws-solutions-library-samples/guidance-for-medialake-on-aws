@@ -66,7 +66,8 @@ flowchart LR
 The diagram shows the API function and the stores it uses, the stream-driven preset indexer, the
 seeder that runs during deployment, and the services that consume the events.
 
-`NodesServiceStack` deploys the service. It creates the `nodes` table, the content bucket and the
+`NodesServiceStack` deploys the service. It creates the `nodes` table and uploads the node and block manifests under
+`nodes-content/` in the shared `artifacts` bucket (CoreStack). It also creates the
 `NodesService` construct, which creates the API function, the seeder and the indexer.
 
 - **API function.** `backend/src/nodes/api/` is the code root of the function that serves every

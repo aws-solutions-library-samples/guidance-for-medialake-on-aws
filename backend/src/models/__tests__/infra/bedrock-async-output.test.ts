@@ -39,9 +39,9 @@ beforeEach(() => {
 
 describe('parseS3Uri', () => {
     it('splits bucket from key', () => {
-        expect(parseS3Uri('s3://b/tenants/t-1/embed/job/0/')).toEqual({
+        expect(parseS3Uri('s3://b/models/t-1/embed/job/0/')).toEqual({
             bucket: 'b',
-            key: 'tenants/t-1/embed/job/0/',
+            key: 'models/t-1/embed/job/0/',
         });
     });
 
@@ -54,18 +54,18 @@ describe('readAsyncOutputDocuments', () => {
     it("skips Bedrock's manifest.json sidecar and returns only model output", async () => {
         s3Mock.on(ListObjectsV2Command).resolves({
             Contents: [
-                { Key: 'tenants/t-1/embed/job/0/xyz/manifest.json' },
-                { Key: 'tenants/t-1/embed/job/0/xyz/output.json' },
+                { Key: 'models/t-1/embed/job/0/xyz/manifest.json' },
+                { Key: 'models/t-1/embed/job/0/xyz/output.json' },
             ],
         });
         s3Mock
-            .on(GetObjectCommand, { Key: 'tenants/t-1/embed/job/0/xyz/output.json' })
+            .on(GetObjectCommand, { Key: 'models/t-1/embed/job/0/xyz/output.json' })
             .resolves({ Body: body(OUTPUT) as never });
         s3Mock
-            .on(GetObjectCommand, { Key: 'tenants/t-1/embed/job/0/xyz/manifest.json' })
+            .on(GetObjectCommand, { Key: 'models/t-1/embed/job/0/xyz/manifest.json' })
             .resolves({ Body: body(MANIFEST) as never });
 
-        const documents = await readAsyncOutputDocuments('s3://b/tenants/t-1/embed/job/0/');
+        const documents = await readAsyncOutputDocuments('s3://b/models/t-1/embed/job/0/');
 
         expect(documents).toEqual([OUTPUT]);
     });

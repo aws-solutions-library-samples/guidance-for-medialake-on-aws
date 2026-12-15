@@ -23,6 +23,11 @@ interface EntitiesState {
    */
   seededSections: Set<string>;
   selectedEntityId: string | null;
+  /**
+   * Entity-type groups the user collapsed on the list page. Lives in the store
+   * (not component state) so it survives opening an entity and coming back.
+   */
+  collapsedGroups: Set<string>;
 
   // Actions namespace
   actions: {
@@ -66,6 +71,9 @@ interface EntitiesState {
 
     // Selection actions
     selectEntity: (entityId: string | null) => void;
+
+    // Group collapse actions (list page)
+    toggleGroupCollapsed: (slug: string) => void;
   };
 }
 
@@ -106,6 +114,7 @@ const useEntitiesStoreInternal = create<EntitiesState>()(
     expandedSections: new Set<string>(),
     seededSections: new Set<string>(),
     selectedEntityId: null,
+    collapsedGroups: new Set<string>(),
 
     // Actions
     actions: {
@@ -193,6 +202,14 @@ const useEntitiesStoreInternal = create<EntitiesState>()(
 
       // Selection actions
       selectEntity: (entityId) => set({ selectedEntityId: entityId }),
+
+      toggleGroupCollapsed: (slug) =>
+        set((state) => {
+          const next = new Set(state.collapsedGroups);
+          if (next.has(slug)) next.delete(slug);
+          else next.add(slug);
+          return { collapsedGroups: next };
+        }),
     },
   }))
 );
@@ -205,6 +222,7 @@ export const useIsFilterModalOpen = () =>
   useEntitiesStoreInternal((state) => state.isFilterModalOpen);
 export const useExpandedSections = () =>
   useEntitiesStoreInternal((state) => state.expandedSections);
+export const useCollapsedGroups = () => useEntitiesStoreInternal((state) => state.collapsedGroups);
 export const useSelectedEntityId = () =>
   useEntitiesStoreInternal((state) => state.selectedEntityId);
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
+from typing import Any
 
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
@@ -28,6 +29,7 @@ from infra import keys
 from infra.review_repository import review_purge_at
 
 from shared_utilities import outbox as outbox_lib
+from shared_utilities.collection_membership import ITEMS_ATTRIBUTE
 from shared_utilities.time_utils import utc_iso
 
 _dynamodb = None
@@ -122,6 +124,10 @@ class HashclaimConflict(Exception):
 
 class MediaTimelineRaced(Exception):
     """Another write changed the asset's media timeline first (or the asset went away)."""
+
+
+class SourceFactsRaced(Exception):
+    """Another write changed the asset's source facts first (or the asset went away)."""
 
 
 class DerivedClaimHeld(Exception):
@@ -359,6 +365,7 @@ class AssetRepository:
         uri: str,
         claim_content: bool = True,
         version_row: dict | None = None,
+        identifiers: dict[str, str] | None = None,
     ) -> None:
         """All-or-nothing mint: one ``TransactWriteItems`` that conditionally Puts
         the ``LOCPTR`` (``attribute_not_exists``) alongside META#CORE / REP / COMP / LOC,
@@ -482,6 +489,14 @@ class AssetRepository:
             transact.append(
                 {"Put": {"TableName": self._table_name, "Item": self._marshal(version_item)}}
             )
+        # The asset's registration identifiers (its filename and clip name) commit with it:
+        # an asset that exists is findable by them, and a lost mint leaves none behind.
+        # Unconditional — each pointer is this asset's own item under the shared value.
+        for scope, value in (identifiers or {}).items():
+            transact += [
+                {"Put": {"TableName": self._table_name, "Item": self._marshal(item)}}
+                for item in self.identifier_items(tenant_id, asset_id, scope, value)
+            ]
         client = self._ll_client
         try:
             client.transact_write_items(TransactItems=transact)
@@ -1210,6 +1225,50 @@ class AssetRepository:
             raise
         return next_revision
 
+    def put_source_facts(
+        self,
+        tenant_id: str,
+        asset_id: str,
+        facts: dict,
+        *,
+        expected_revision: int | None,
+    ) -> int:
+        """Replace the core's ``source_facts`` if nobody wrote them since ``expected_revision``.
+
+        Guarded by its own revision (``source_facts_rev``), not the core's ``updated_at``
+        or ``rev``, so a connector's report never fails a person's edit or a lifecycle
+        command and the reverse. A trashed asset still takes facts (a restore at the
+        source arrives after it was trashed); a purging one does not. Returns the new
+        revision; raises :class:`SourceFactsRaced` when another write landed first, so
+        the caller re-reads and re-merges.
+        """
+        next_revision = (expected_revision or 0) + 1
+        names = {"#sf": "source_facts", "#rev": "source_facts_rev", "#st": "status"}
+        values: dict[str, object] = {
+            ":sf": _coerce(facts),
+            ":next": next_revision,
+            ":purging": "purging",
+        }
+        not_purging = "#st <> :purging"
+        if expected_revision is None:
+            condition = f"attribute_exists(PK) AND attribute_not_exists(#rev) AND {not_purging}"
+        else:
+            condition = f"attribute_exists(PK) AND #rev = :cur AND {not_purging}"
+            values[":cur"] = expected_revision
+        try:
+            self._table.update_item(
+                Key={"PK": keys.asset_pk(tenant_id, asset_id), "SK": keys.sk_meta_core()},
+                UpdateExpression="SET #sf = :sf, #rev = :next",
+                ConditionExpression=condition,
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise SourceFactsRaced(asset_id) from exc
+            raise
+        return next_revision
+
     # ------------------------------------------------------------------
     # Source renditions (PUT /assets/{id}/source-renditions)
     # ------------------------------------------------------------------
@@ -1460,6 +1519,9 @@ class AssetRepository:
         )
         relationships = self._query_all(
             KeyConditionExpression=Key("PK").eq(pk) & Key("SK").begins_with("REL#"),
+            # A producer-owned set's edges (an EDL's sources: hundreds on a long cut)
+            # are listed by the relationships route, never folded into the tree.
+            FilterExpression=Attr("producer").not_exists(),
         )
         return [core, *representations, *relationships]
 
@@ -1565,6 +1627,19 @@ class AssetRepository:
                 keys.asset_pk(tenant_id, asset_id),
             ):
                 for row in self._query_all(KeyConditionExpression=Key("PK").eq(pk)):
+                    if row.get("entity_type") == "asset_identifier":
+                        # The pointer lives OUTSIDE the partition; without this a purged
+                        # asset would keep answering identifier lookups.
+                        batch.delete_item(
+                            Key={
+                                "PK": keys.identifier_pointer_pk(
+                                    tenant_id,
+                                    str(row.get("scope")),
+                                    str(row.get("normalised_value")),
+                                ),
+                                "SK": keys.sk_identifier_pointer(asset_id),
+                            }
+                        )
                     batch.delete_item(Key={"PK": row["PK"], "SK": row["SK"]})
                     count += 1
         return count
@@ -1865,6 +1940,26 @@ class AssetRepository:
         )
         return int(resp["Attributes"]["doc_seq"])
 
+    def discard_doc_seq(self, tenant_id: str, asset_id: str) -> None:
+        """Delete the asset's SEQ row, whatever it holds.
+
+        For an index event that names an asset with no rows (purged or erased). Every
+        event allocates before it reads, so overlapping events for an erased asset leave
+        a row at 1, 2, 3 and so on; only the asset's absence matters, never the value.
+        The asset cannot come back, so there is no counter to protect.
+        """
+        self._table.delete_item(Key={"PK": keys.asset_pk(tenant_id, asset_id), "SK": keys.sk_seq()})
+
+    def tenant_erasing(self, tenant_id: str) -> bool:
+        """Whether the assets erasure worker has begun erasing this tenant (one GetItem).
+
+        The marker is written before the first delete and removed after the last, when the
+        tenant's rows are gone too. A caller that finds no marker and then reads the rows
+        therefore sees either a running erasure or no rows, never rows with no erasure.
+        """
+        item = self._table.get_item(Key=keys.tenant_erasing_key(tenant_id), ConsistentRead=True)
+        return bool(item.get("Item"))
+
     def current_doc_seq(self, tenant_id: str, asset_id: str) -> int | None:
         """The asset's last allocated search sequence, or None before the first index."""
         item = self._table.get_item(
@@ -1968,6 +2063,66 @@ class AssetRepository:
                 UpdateExpression="SET #md = :empty",
                 ConditionExpression="attribute_exists(PK) AND attribute_not_exists(#md)",
                 ExpressionAttributeNames={"#md": "metadata"},
+                ExpressionAttributeValues={":empty": {}},
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+
+    def apply_collection_item(
+        self, tenant_id: str, asset_id: str, key: str, entry: dict[str, Any]
+    ) -> bool:
+        """Record one collection item on the asset's ``META#CORE`` (last-writer-wins).
+
+        ``entry`` is ``{"c": collection_id, "v": itemVersion, "p": present}`` under
+        ``key`` (``shared_utilities.collection_membership``). It is written only when the
+        asset has no entry for ``key`` yet or the stored version is lower, so a redelivered or
+        out-of-order event changes nothing. Returns whether the row changed. ``False`` also
+        covers an asset that no longer exists, which has nothing to project.
+
+        One conditional ``UpdateItem`` on one map path: concurrent events for different items
+        of the same asset never overwrite one another.
+        """
+        kwargs = {
+            "Key": {"PK": keys.asset_pk(tenant_id, asset_id), "SK": keys.sk_meta_core()},
+            "UpdateExpression": "SET #ci.#k = :e",
+            "ConditionExpression": (
+                "attribute_exists(PK) AND (attribute_not_exists(#ci.#k) OR #ci.#k.#v < :v)"
+            ),
+            "ExpressionAttributeNames": {
+                "#ci": ITEMS_ATTRIBUTE,
+                "#k": key,
+                "#v": "v",
+            },
+            "ExpressionAttributeValues": {":e": entry, ":v": entry["v"]},
+        }
+        for attempt in range(2):
+            try:
+                self._table.update_item(**kwargs)
+                return True
+            except ClientError as exc:
+                code = exc.response["Error"]["Code"]
+                if code == "ConditionalCheckFailedException":
+                    return False
+                if attempt == 0 and self._missing_metadata_map(exc, None):
+                    self._ensure_collection_items_map(tenant_id, asset_id)
+                    continue
+                raise
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _ensure_collection_items_map(self, tenant_id: str, asset_id: str) -> None:
+        """Create the empty ``collection_items`` map on META#CORE when it has none.
+
+        A nested path needs the map to exist. It is never removed once created, so this runs
+        at most once per asset, and a concurrent creator making the condition fail is the
+        outcome either way.
+        """
+        try:
+            self._table.update_item(
+                Key={"PK": keys.asset_pk(tenant_id, asset_id), "SK": keys.sk_meta_core()},
+                UpdateExpression="SET #ci = :empty",
+                ConditionExpression="attribute_exists(PK) AND attribute_not_exists(#ci)",
+                ExpressionAttributeNames={"#ci": ITEMS_ATTRIBUTE},
                 ExpressionAttributeValues={":empty": {}},
             )
         except ClientError as exc:
@@ -4058,6 +4213,195 @@ class AssetRepository:
         rows = [_strip_keys(r) for r in resp.get("Items") or []]
         lek = resp.get("LastEvaluatedKey")
         return rows, (self._encode_page_cursor(lek) if lek else None)
+
+    # ------------------------------------------------------------------
+    # Producer-owned relationship sets
+    # ------------------------------------------------------------------
+
+    def list_relationship_set(
+        self, tenant_id: str, asset_id: str, edge_type: str, producer: str
+    ) -> list[dict]:
+        """The edges of one type from one producer on an asset — one Query on the type's
+        ``REL#{type}#`` range, the producer matched in memory (an asset's edges of one type
+        are bounded by the set cap, so the read is too)."""
+        rows = self._query_all(
+            KeyConditionExpression=Key("PK").eq(keys.asset_pk(tenant_id, asset_id))
+            & Key("SK").begins_with(f"REL#{edge_type}#")
+        )
+        return [row for row in rows if row.get("producer") == producer]
+
+    def write_relationship_set(
+        self,
+        tenant_id: str,
+        *,
+        puts: Sequence[dict],
+        deletes: Sequence[dict],
+    ) -> None:
+        """Write a set's new and changed edges and delete the ones it no longer lists.
+
+        Multi-instance types only (the route refuses the others), so no claim rows are
+        involved and every edge is independent: a batch is enough, and a request that
+        fails half way is finished by its retry, which diffs against what landed.
+        """
+        with self._table.batch_writer() as batch:
+            for rel in puts:
+                batch.put_item(
+                    Item=_clean(
+                        {
+                            **rel,
+                            "PK": keys.asset_pk(tenant_id, rel["source_asset_id"]),
+                            "SK": keys.sk_relationship(rel["edge_type"], rel["relationship_id"]),
+                            "entity_type": "relationship",
+                            "tenant_id": tenant_id,
+                            "GSI1PK": keys.gsi1_refasset(tenant_id, rel["target_asset_id"]),
+                            "GSI1SK": (
+                                f"{rel['edge_type']}#{rel['source_asset_id']}#"
+                                f"{rel['relationship_id']}"
+                            ),
+                        }
+                    )
+                )
+            for rel in deletes:
+                batch.delete_item(
+                    Key={
+                        "PK": keys.asset_pk(tenant_id, rel["source_asset_id"]),
+                        "SK": keys.sk_relationship(rel["edge_type"], rel["relationship_id"]),
+                    }
+                )
+
+    def find_meta_cores(self, tenant_id: str, asset_ids: Sequence[str]) -> dict[str, dict]:
+        """The ``META#CORE`` rows among ``asset_ids`` that exist, keyed by asset id.
+
+        Batched (100 keys a request), strongly consistent. ``UnprocessedKeys`` is retried a
+        bounded number of times and then RAISES: a caller treating "not returned" as "does
+        not exist" would turn throttling into wrong answers.
+        """
+        from shared_utilities.exceptions import RateLimitedError
+
+        wanted = [
+            {"PK": keys.asset_pk(tenant_id, asset_id), "SK": keys.sk_meta_core()}
+            for asset_id in dict.fromkeys(a for a in asset_ids if a)
+        ]
+        dynamodb = _get_dynamodb()
+        found: dict[str, dict] = {}
+        for start in range(0, len(wanted), 100):
+            pending: dict = {
+                self._table_name: {"Keys": wanted[start : start + 100], "ConsistentRead": True}
+            }
+            for _ in range(5):
+                response = dynamodb.batch_get_item(RequestItems=pending)
+                for item in (response.get("Responses") or {}).get(self._table_name, []):
+                    core = _strip_keys(item)
+                    found[str(core.get("asset_id") or "")] = core
+                pending = response.get("UnprocessedKeys") or {}
+                if not pending.get(self._table_name):
+                    break
+            else:
+                raise RateLimitedError(
+                    "the assets table is throttling reads; retry the request", retry_after=5
+                )
+        return found
+
+    # ------------------------------------------------------------------
+    # Asset identifiers
+    # ------------------------------------------------------------------
+
+    def identifier_items(self, tenant_id: str, asset_id: str, scope: str, value: str) -> list[dict]:
+        """The pointer row and its mirror for one identifier, keys stamped."""
+        from domain.asset_identifiers import normalise
+
+        normalised = normalise(value)
+        common = {
+            "tenant_id": tenant_id,
+            "asset_id": asset_id,
+            "scope": scope,
+            "value": value,
+            "normalised_value": normalised,
+        }
+        return [
+            {
+                **common,
+                "PK": keys.identifier_pointer_pk(tenant_id, scope, normalised),
+                "SK": keys.sk_identifier_pointer(asset_id),
+                "entity_type": "identifier_pointer",
+            },
+            {
+                **common,
+                "PK": keys.asset_pk(tenant_id, asset_id),
+                "SK": keys.sk_asset_identifier(scope, normalised),
+                "entity_type": "asset_identifier",
+            },
+        ]
+
+    def list_asset_identifiers(self, tenant_id: str, asset_id: str) -> list[dict]:
+        """An asset's identifier mirrors (``IDENT#``), every scope."""
+        return self._query_all(
+            KeyConditionExpression=Key("PK").eq(keys.asset_pk(tenant_id, asset_id))
+            & Key("SK").begins_with(keys.sk_asset_identifier_prefix())
+        )
+
+    def replace_asset_identifiers(
+        self, tenant_id: str, asset_id: str, identifiers: dict[str, list[str]]
+    ) -> None:
+        """Make each named scope's values exactly the given ones; other scopes are untouched.
+
+        Each identifier's pointer and mirror are written — or deleted — in ONE transaction,
+        so a lookup never finds a pointer whose mirror a later replace cannot see (it would
+        survive every diff), and a mirror never claims a pointer that is not there. A
+        request that fails part way is finished by its retry: the diff reads the mirrors.
+        """
+        from domain.asset_identifiers import normalise
+
+        current: dict[str, dict[str, dict]] = {}
+        for row in self.list_asset_identifiers(tenant_id, asset_id):
+            current.setdefault(str(row.get("scope")), {})[str(row.get("normalised_value"))] = row
+        pairs: list[list[dict]] = []
+        for scope, values in identifiers.items():
+            wanted = {normalise(value): value for value in values}
+            have = current.get(scope, {})
+            for normalised, value in wanted.items():
+                row = have.get(normalised)
+                if row is None or row.get("value") != value:
+                    pairs.append(
+                        [
+                            {"Put": {"TableName": self._table_name, "Item": self._marshal(item)}}
+                            for item in self.identifier_items(tenant_id, asset_id, scope, value)
+                        ]
+                    )
+            for normalised in have.keys() - wanted.keys():
+                pairs.append(
+                    [
+                        {"Delete": {"TableName": self._table_name, "Key": self._marshal(key)}}
+                        for key in (
+                            {
+                                "PK": keys.identifier_pointer_pk(tenant_id, scope, normalised),
+                                "SK": keys.sk_identifier_pointer(asset_id),
+                            },
+                            {
+                                "PK": keys.asset_pk(tenant_id, asset_id),
+                                "SK": keys.sk_asset_identifier(scope, normalised),
+                            },
+                        )
+                    ]
+                )
+        # 50 pairs = 100 items, the TransactWriteItems ceiling; a pair never straddles two.
+        for start in range(0, len(pairs), 50):
+            self._ll_client.transact_write_items(
+                TransactItems=[item for pair in pairs[start : start + 50] for item in pair]
+            )
+
+    def lookup_identifiers(
+        self, tenant_id: str, scope: str, normalised_values: Sequence[str]
+    ) -> dict[str, list[dict]]:
+        """The pointer rows for each normalised value of one scope (one Query a value)."""
+        return {
+            value: self._query_all(
+                KeyConditionExpression=Key("PK").eq(
+                    keys.identifier_pointer_pk(tenant_id, scope, value)
+                )
+            )
+            for value in dict.fromkeys(normalised_values)
+        }
 
     # ------------------------------------------------------------------
     # GSI1 reverse lookups (ingest hot path + dedup)

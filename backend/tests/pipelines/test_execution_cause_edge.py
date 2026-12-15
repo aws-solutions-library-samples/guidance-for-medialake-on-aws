@@ -184,3 +184,51 @@ class TestFanOutGroupProjection:
         item = _execution_to_item("t1", execution)
         assert item["fan_out_group_id"] == "fo_abc"
         assert _execution_from_item(item).fan_out_group_id == "fo_abc"
+
+
+class TestSubjectNameProjection:
+    """The file a run worked on rides the row → state document → search, under the
+    strict mapping, so a list of one pipeline's runs can be told apart by file."""
+
+    def test_projected_and_mapped(self):
+        from infra.playback_mappings import STATE_MAPPING
+
+        doc = build_state_document(
+            {"execution_id": "e-1", "subject_name": "hap.mov"},
+            root_execution_id="e-1",
+            root_resolution_status="resolved",
+            projected_at="2026-01-01T00:00:00Z",
+            projection_revision=1,
+        )
+        assert doc["subject_name"] == "hap.mov"
+        # `text` for the search box, `.keyword` for the substring match on a name.
+        mapped = STATE_MAPPING["mappings"]["properties"]["subject_name"]
+        assert mapped["type"] == "text"
+        assert mapped["fields"]["keyword"]["type"] == "keyword"
+
+    def test_absent_for_a_run_no_file_started(self):
+        """Strict mapping: an absent name is left out, never null-padded."""
+        doc = build_state_document(
+            {"execution_id": "e-1"},
+            root_execution_id="e-1",
+            root_resolution_status="resolved",
+            projected_at="2026-01-01T00:00:00Z",
+            projection_revision=1,
+        )
+        assert "subject_name" not in doc
+
+    def test_the_row_round_trips(self):
+        from infra.repositories import _execution_from_item, _execution_to_item
+
+        execution = _execution()
+        execution.subject_name = "hap.mov"
+        item = _execution_to_item("t1", execution)
+        assert item["subject_name"] == "hap.mov"
+        assert _execution_from_item(item).subject_name == "hap.mov"
+        # Sparse: a run with no name writes no attribute.
+        assert "subject_name" not in _execution_to_item("t1", _execution())
+
+    def test_the_run_chain_node_carries_it(self):
+        from domain.correlation import _NODE_FIELDS
+
+        assert "subject_name" in _NODE_FIELDS

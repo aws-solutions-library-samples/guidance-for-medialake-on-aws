@@ -24,6 +24,7 @@ import connector_targets  # noqa: E402
 from connector_targets import (  # noqa: E402
     get_connector_for_upload,
     list_upload_connectors,
+    managed_intake_destination,
     validate_destination_prefix,
 )
 from utils.validation import ValidationError  # noqa: E402
@@ -168,3 +169,83 @@ def test_no_connectors_table_is_read():
 
     source = Path(connector_targets.__file__).read_text()
     assert "boto3" not in source and "CONNECTORS_TABLE" not in source
+
+
+class TestManagedIntakeDestination:
+    """The uploads bucket holds nothing at its top level: an upload through the managed
+    intake connector lands in the caller's own root, or under the tenant's shared root
+    when they chose a folder there. Found live: the root key was refused with a 403."""
+
+    @staticmethod
+    def _dest(chosen):
+        return managed_intake_destination(
+            chosen, tenant_id="t-1", user_id="u-1", shared_root="shared", user_root="user"
+        )
+
+    @pytest.mark.parametrize("chosen", [None, "", "/"])
+    def test_no_choice_lands_in_the_callers_own_root(self, chosen):
+        assert self._dest(chosen) == "user/t-1/u-1/"
+
+    def test_a_folder_under_the_own_root_is_kept(self):
+        assert self._dest("user/t-1/u-1/holiday") == "user/t-1/u-1/holiday/"
+
+    def test_a_folder_under_the_tenants_shared_root_is_kept(self):
+        assert self._dest("/shared/t-1/promo/") == "shared/t-1/promo/"
+
+    @pytest.mark.parametrize(
+        "chosen",
+        [
+            "promo/",
+            "scratch/",
+            "user/t-1/u-2/",
+            "user/t-2/u-1/",
+            "shared/t-2/",
+            "shared/t-1-other/",
+        ],
+    )
+    def test_anywhere_else_is_refused(self, chosen):
+        with pytest.raises(ValidationError) as err:
+            self._dest(chosen)
+        assert err.value.code == "DESTINATION_OUTSIDE_PREFIX"
+
+    def test_traversal_out_of_the_shared_root_is_refused(self):
+        with pytest.raises(ValidationError) as err:
+            self._dest("shared/t-1/../../user/t-2/u-9/")
+        assert err.value.code == "INVALID_DESTINATION"
+
+
+class TestConnectorRouteUsesTheManagedRoots:
+    @staticmethod
+    def _key_for(bucket, prefix=""):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from api import handler as mod
+
+        seen = {}
+        body = SimpleNamespace(
+            file_name="clip.mp4", file_type="video/mp4", file_size=10, destination_prefix=None
+        )
+        with patch.multiple(
+            mod,
+            parse_request_body=lambda *_a, **_k: body,
+            get_current_context=lambda: SimpleNamespace(tenant_id="t-1", user_id="u-1"),
+            validate_asset_upload=lambda *_a, **_k: None,
+            get_connector_for_upload=lambda *_a: {
+                "bucket": bucket,
+                "prefix": prefix,
+                "region": "us-east-1",
+            },
+            _mint_targeted_upload=lambda _b, **kw: seen.update(kw) or {},
+            json_response=lambda payload: payload,
+        ):
+            mod.create_connector_presigned_url("c-1")
+        return seen["s3_key"]
+
+    def test_the_managed_intake_bucket_gets_the_callers_root(self):
+        from config import S3_BUCKET
+
+        assert self._key_for(S3_BUCKET) == "user/t-1/u-1/clip.mp4"
+
+    def test_a_customer_bucket_keeps_its_own_layout(self):
+        assert self._key_for("customer-live-channel", "incoming/") == "incoming/clip.mp4"

@@ -193,4 +193,106 @@ describe('useConnectorQueueLive', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('connector.provisioning frames', () => {
+    const frame = (over: Record<string, unknown> = {}) =>
+      new CustomEvent('theme-ws-message', {
+        detail: {
+          type: 'connector.provisioning',
+          connectorId: 'c-1',
+          status: 'provisioning',
+          state: 'running',
+          step: 3,
+          totalSteps: 9,
+          stepKey: 'ingestion_queue',
+          updatedAt: '2026-07-20T12:00:00Z',
+          ...over,
+        },
+      });
+
+    it('patches the step into every list variant and the detail cache', () => {
+      const base = makeConnector({ status: 'provisioning' });
+      const listKeyA = connectorKeys.list(undefined as never);
+      const listKeyB = connectorKeys.list({ status: 'provisioning' } as never);
+      qc.setQueryData(listKeyA, [base, makeConnector({ connectorId: 'c-2' })]);
+      qc.setQueryData(listKeyB, [base]);
+      qc.setQueryData(connectorKeys.detail('c-1'), base);
+      renderHook(() => useConnectorQueueLive(), { wrapper });
+
+      act(() => {
+        window.dispatchEvent(frame());
+      });
+
+      const a = qc.getQueryData<Connector[]>(listKeyA);
+      expect(a?.[0].provisioning).toMatchObject({
+        state: 'running',
+        step: 3,
+        totalSteps: 9,
+        stepKey: 'ingestion_queue',
+      });
+      expect(a?.[1].provisioning).toBeUndefined(); // other connectors untouched
+      expect(qc.getQueryData<Connector[]>(listKeyB)?.[0].provisioning?.step).toBe(3);
+      expect(qc.getQueryData<Connector>(connectorKeys.detail('c-1'))?.provisioning?.step).toBe(3);
+    });
+
+    it('does not refetch while the run goes on, and does when it ends', () => {
+      qc.setQueryData(connectorKeys.detail('c-1'), makeConnector({ status: 'provisioning' }));
+      const invalidate = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useConnectorQueueLive(), { wrapper });
+      act(() => {
+        window.dispatchEvent(new CustomEvent('realtime-ws-open'));
+      });
+      invalidate.mockClear();
+
+      act(() => {
+        window.dispatchEvent(frame());
+      });
+      expect(invalidate).not.toHaveBeenCalled();
+
+      act(() => {
+        window.dispatchEvent(frame({ status: 'active', state: 'succeeded', step: 9 }));
+      });
+      const detail = qc.getQueryData<Connector>(connectorKeys.detail('c-1'));
+      expect(detail?.status).toBe('active');
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: connectorKeys.detail('c-1') });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: connectorKeys.lists() });
+    });
+
+    it('carries the error of a failed run', () => {
+      qc.setQueryData(connectorKeys.detail('c-1'), makeConnector({ status: 'provisioning' }));
+      renderHook(() => useConnectorQueueLive(), { wrapper });
+
+      act(() => {
+        window.dispatchEvent(
+          frame({
+            status: 'error',
+            state: 'failed',
+            error: { code: 'ROLE_FAILED', message: 'The role could not be created' },
+          })
+        );
+      });
+
+      const detail = qc.getQueryData<Connector>(connectorKeys.detail('c-1'));
+      expect(detail?.status).toBe('error');
+      expect(detail?.provisioning?.error).toEqual({
+        code: 'ROLE_FAILED',
+        message: 'The role could not be created',
+      });
+    });
+
+    it('still applies queue stats frames beside provisioning ones', () => {
+      qc.setQueryData(connectorKeys.detail('c-1'), makeConnector());
+      renderHook(() => useConnectorQueueLive(), { wrapper });
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent('theme-ws-message', {
+            detail: { type: 'connector.queue_stats', connectorId: 'c-1', queueDepth: 4 },
+          })
+        );
+      });
+      expect(qc.getQueryData<Connector>(connectorKeys.detail('c-1'))?.queueStats?.queueDepth).toBe(
+        4
+      );
+    });
+  });
 });

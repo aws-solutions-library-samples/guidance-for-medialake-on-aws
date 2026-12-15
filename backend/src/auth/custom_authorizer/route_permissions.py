@@ -75,6 +75,16 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Models service's save). Service-only: no role grants it; the models-api
     # identity's ceiling does (infra/stacks/api_stack.py).
     ("PUT", "assets/provenance-declarations"): "assets:declare_provenance",
+    # Asset identifiers and producer-owned relationship sets. Reading identifiers, or finding assets
+    # by them, is a read of assets; replacing an asset's identifiers or a producer's set of
+    # its edges is a write to the asset, the same capability as the single-edge POST. A set
+    # REMOVES the edges its producer no longer lists without `assets:delete`: it
+    # retires only edges that producer derived, never a hand-made one, which is
+    # why a pipeline (which must not hold `assets:delete`) may own one.
+    ("GET", "assets/*/identifiers"): "assets:read",
+    ("PUT", "assets/*/identifiers"): "assets:update",
+    ("POST", "assets/identifiers/lookup"): "assets:read",
+    ("PUT", "assets/*/relationship-sets"): "assets:update",
     ("DELETE", "assets/*/thumbnail-crop"): "assets:edit",
     # Ad-hoc discussion comments (asset-comments spec R9). Dedicated
     # assets.comments scopes so "can discuss" is grantable without asset
@@ -100,32 +110,30 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "assets/comments/mentionable"): "assets.comments:write",
     # Collections
     #
-    # Resource split (authoritative): ``…/items`` is ITEM membership (assets and asset segments)
-    # (``collections.items:*``); ``…/members`` is PEOPLE access — a user OR
-    # team plus a permission level, persisted in the core row's
-    # ``shared_with_users`` / ``shared_with_teams`` maps that
-    # ``resource_attributes.py`` resolves. There is no separate ``/shares``
-    # resource. Literal sub-paths are ranked above the ``collections/*`` id
-    # wildcard by specificity.
+    # Resource split (authoritative): ``…/items`` is ITEM membership (assets, asset segments and
+    # entities, ``collections.items:*``); ``…/grants`` is PEOPLE access (``collections.grants:*``):
+    # a user, team or the tenant plus a level, kept in the core row's ``grants`` map and decided
+    # from Auth's projection (``collection_authz.py``). Literal sub-paths are ranked above the
+    # ``collections/*`` id wildcard by specificity. ``tests/collections/
+    # test_route_permissions_parity.py`` holds these entries equal to the router decorators.
     ("GET", "collections"): "collections:list",
     ("POST", "collections"): "collections:create",
     ("GET", "collections/favorites"): "collections:list",
     ("GET", "collections/*"): "collections:read",
-    ("PUT", "collections/*"): "collections:update",
+    # Redesigned CRUD: PATCH updates, POST .../move re-parents. The collection-level decision
+    # (edit on the collection, contributor on the destination) is the service's.
+    ("PATCH", "collections/*"): "collections:update",
+    ("POST", "collections/*/move"): "collections:update",
     ("DELETE", "collections/*"): "collections:delete",
-    # Curated cover art (presentation-art). collections:update, not a new
-    # capability: choosing a cover changes how the collection presents, exactly
-    # like the field it replaces, so every role that could already edit one keeps
-    # working with no permission-set reseed. DELETE is update too — clearing a
-    # cover edits the collection, it does not remove it.
-    ("PUT", "collections/*/cover-art/*"): "collections:update",
-    ("DELETE", "collections/*/cover-art/*"): "collections:update",
-    # The tenant-wide cover-art credits surface. A LITERAL path, so it outranks
-    # ("GET", "collections/*") on wildcard-count precedence. Plain
-    # collections:read, and the service additionally filters to collections the
-    # caller can_read — attribution is an obligation to DISPLAY art the viewer can
-    # already reach, never a way to enumerate collections they cannot.
-    ("GET", "collections/art-credits"): "collections:read",
+    # Cover (``api/routes/cover.py``). collections:update: choosing a cover changes how the
+    # collection presents, like the fields PATCH changes; DELETE resets the slot to automatic.
+    # The service then decides ``edit`` on the collection before any byte is stored. A pipeline
+    # sets a cover on the same route under its service identity.
+    ("PUT", "collections/*/cover/*"): "collections:update",
+    ("DELETE", "collections/*/cover/*"): "collections:update",
+    ("GET", "collections/*/cover/credits"): "collections:read",
+    ("GET", "collections/*/cover/*/image"): "collections:read",
+    ("GET", "collections/*/cover/*/image-url"): "collections:read",
     ("POST", "collections/*/recover"): "collections:delete",
     # People access (sharing).
     # The share dialog's picker. Deliberately gated on the SHARING capability
@@ -133,45 +141,64 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # requiring them would mean a collection owner who is not a user admin could
     # share but could not see anyone to share with. The privileged directory read
     # happens inside the service on its own identity instead.
-    ("GET", "collections/shareable-principals"): "collections.members:add",
-    ("GET", "collections/*/members"): "collections.members:list",
-    ("POST", "collections/*/members"): "collections.members:add",
-    ("PUT", "collections/*/members/*"): "collections.members:add",
-    ("DELETE", "collections/*/members/*"): "collections.members:remove",
-    # Asset membership.
+    ("GET", "collections/shareable-principals"): "collections.grants:add",
+    # Redesigned sharing (``backend/src/collections/api/routes/grants.py``). The share, transfer
+    # and edit decisions are the service's, made with the one access rule. Transfer and the move
+    # preview ride ``collections:update``, like the move they belong to.
+    ("GET", "collections/*/grants"): "collections.grants:list",
+    ("PUT", "collections/*/grants/*/*"): "collections.grants:add",
+    ("DELETE", "collections/*/grants/*/*"): "collections.grants:remove",
+    ("PUT", "collections/*/inheritance"): "collections.grants:add",
+    ("PUT", "collections/*/owner"): "collections:update",
+    ("GET", "collections/*/move-preview"): "collections:update",
+    # Item membership (``backend/src/collections/api/routes/manage_items.py``). Bulk writes are
+    # POSTs with a body (add, remove). ``items/excluded`` and ``items/remove`` are literal
+    # segments and outrank ``items/*``. The access level on the collection is checked by the
+    # service on top of these capabilities.
     ("GET", "collections/*/items"): "collections.items:list",
+    ("GET", "collections/*/items/excluded"): "collections.items:list",
     ("POST", "collections/*/items"): "collections.items:add",
-    ("POST", "collections/*/items/bulk"): "collections.items:add",
-    ("DELETE", "collections/*/items/bulk"): "collections.items:remove",
-    ("DELETE", "collections/*/items/*"): "collections.items:remove",
-    # Replacing an item's extent and reordering are writes to the same resource.
-    ("PUT", "collections/*/items/*"): "collections.items:add",
-    ("POST", "collections/*/items/*/position"): "collections.items:add",
-    # Clearing a rule-exclusion tombstone re-admits an asset to rule matching,
-    # so it is an asset-membership write.
-    ("POST", "collections/*/items/*/reinclude"): "collections.items:add",
+    ("POST", "collections/*/items/remove"): "collections.items:remove",
+    # Reordering and replacing a segment's range are writes to the same resource.
+    ("PATCH", "collections/*/items/*"): "collections.items:add",
+    # Restoring an excluded rule item re-admits it, so it is a membership write.
+    ("POST", "collections/*/items/*/restore"): "collections.items:add",
+    # Reverse lookup (``api/routes/by_item.py``). A literal path, so it outranks
+    # ``collections/*``. The service filters the result to collections the caller can read.
+    ("GET", "collections/by-item"): "collections:list",
+    # Orphaned collections (``api/routes/admin.py``): tenant admin only. ``orphaned`` is a literal
+    # (``COLLECTION_PATH_LITERALS``) and ``reassign`` names a collection the admin may not own.
+    ("GET", "collections/orphaned"): "collections:admin",
+    ("POST", "collections/*/reassign"): "collections:admin",
     # Hierarchy + favorites + ownership.
     ("GET", "collections/*/children"): "collections:read",
     ("GET", "collections/*/ancestors"): "collections:read",
-    ("PUT", "collections/*/parent"): "collections:update",
-    ("POST", "collections/*/favorite"): "collections:read",
+    # Moves a collection to a newer major of its type's schema block (``routes/crud.py``).
+    ("POST", "collections/*/upgrade-type"): "collections:update",
+    ("PUT", "collections/*/favorite"): "collections:read",
     ("DELETE", "collections/*/favorite"): "collections:read",
-    ("PUT", "collections/*/team"): "collections:update",
-    # Dynamic membership rules. The literal sub-paths (preview / evaluate) are
-    # ranked above the ``rules/*`` id wildcard by specificity. Preview is a READ
-    # (it never mutates membership); evaluate is a WRITE.
-    ("GET", "collections/*/rules"): "collections:read",
-    ("POST", "collections/*/rules"): "collections:update",
-    ("POST", "collections/*/rules/preview"): "collections:read",
-    ("POST", "collections/*/rules/evaluate"): "collections:update",
-    ("PUT", "collections/*/rules/*"): "collections:update",
-    ("DELETE", "collections/*/rules/*"): "collections:update",
+    # Membership rules. The literal sub-path ``preview`` is ranked above the ``rules/*`` id
+    # wildcard by specificity. Preview is a READ (it never mutates membership).
+    ("GET", "collections/*/rules"): "collections.rules:list",
+    ("POST", "collections/*/rules"): "collections.rules:write",
+    ("POST", "collections/*/rules/preview"): "collections.rules:list",
+    ("PATCH", "collections/*/rules/*"): "collections.rules:write",
+    ("DELETE", "collections/*/rules/*"): "collections.rules:write",
+    # "Sync now" (and the retry of a failed rule): a new backfill of the stored saved match.
+    ("POST", "collections/*/rules/*/backfill"): "collections.rules:write",
+    # Run a type action (``api/routes/actions.py``). The edge asks for read access to the
+    # collection; the service checks the action's own ``requires`` and, for item actions,
+    # ``collections.items:list`` before it calls Pipelines as the caller.
+    ("POST", "collections/*/actions/*/run"): "collections:read",
     # Collection types — tenant-level configuration of type metadata/schema.
-    ("GET", "collection-types"): "collections:list",
-    ("POST", "collection-types"): "collections:create",
-    ("GET", "collection-types/*"): "collections:read",
-    ("PUT", "collection-types/*"): "collections:update",
-    ("DELETE", "collection-types/*"): "collections:delete",
+    ("GET", "collection-types"): "collection-types:list",
+    ("POST", "collection-types"): "collection-types:create",
+    ("GET", "collection-types/*"): "collection-types:read",
+    # The compiled schema of the type's block, for the metadata form
+    # (``routes/collection_types.py``).
+    ("GET", "collection-types/*/schema"): "collection-types:read",
+    ("PATCH", "collection-types/*"): "collection-types:update",
+    ("DELETE", "collection-types/*"): "collection-types:delete",
     # Teams + sub-resources
     ("GET", "teams"): "teams:list",
     ("POST", "teams"): "teams:create",
@@ -194,9 +221,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Teams agents read routes. Service-only routes served by
     # /teams/{proxy+} and authorized here by the custom authorizer's IAM
     # strategy: the caller's seeded ceiling must hold the capability
-    # (agents-api: teams:list, teams.members:list; no seeded identity holds
-    # teams:read for admin-check), and the teams Lambda then requires the
-    # agents service identity the authorizer emits (agents_service_guard).
+    # (agents-api: teams:list, teams.members:list; only collections-service holds
+    # teams:read, for admin-check), and the teams Lambda then requires the
+    # agents service identity the authorizer emits (agents_service_guard), or
+    # collections-service on admin-check alone.
     ("GET", "teams/*/admin-check"): "teams:read",
     ("POST", "teams/keep-existing"): "teams:list",
     ("GET", "teams/*/member-ids"): "teams.members:list",
@@ -631,6 +659,13 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("PUT", "connectors/*"): "connectors:update",
     ("DELETE", "connectors/*"): "connectors:delete",
     ("POST", "connectors/*/sync"): "connectors:sync",
+    # One watched source of a connector whose own worker runs its sync (Box folder).
+    ("POST", "connectors/*/sources/*/sync"): "connectors:sync",
+    # A connector Worker reports its own sync's progress, failures and end.
+    # Service-only: granted to the connector-worker identity alone, and the handler
+    # refuses any caller that is not the connector's own Worker
+    # (``callerConnectorId`` from the authorizer context).
+    ("POST", "connectors/*/sync/*/report"): "connectors.sync:write",
     ("GET", "connectors/*/operations"): "connectors.operations:list",
     # Live-source connectors: the sources a connector watches. Listing rides the
     # list capability; watching / unwatching and browsing the store's available
@@ -710,8 +745,15 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # transport concern, not an authority one.
     ("GET", "tenants/displays"): "tenants.display:read",
     ("GET", "tenants/*/display"): "tenants.display:read",
+    # The tenant's per-domain settings (``collections.tenant_wide_grants_enabled`` and
+    # ``collections.max_per_tenant``), so a domain reads a setting through the Tenants API
+    # instead of the tenant's config row. Not ``platform.tenants:read``, which would also hand
+    # out status, limits and delegation. Granted to ``collections-service``
+    # (``_seed_service_registry``, api_stack.py).
+    ("GET", "tenants/*/settings"): "tenants.settings:read",
     ("PATCH", "tenants/*"): "platform.tenants:update",
     ("DELETE", "tenants/*"): "platform.tenants:delete",
+    ("POST", "tenants/*/erasure/redrive"): "platform.tenants:delete",
     ("POST", "tenants/*/deactivate"): "platform.tenants:update",
     ("POST", "tenants/*/suspend"): "platform.tenants:update",
     ("POST", "tenants/*/reactivate"): "platform.tenants:update",
@@ -918,6 +960,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Permissions
     ("GET", "permissions"): "permissions:list",
     ("POST", "permissions"): "permissions:create",
+    # The tenant's active administrators (user ids). Read by the notifications
+    # bridges to address a notice to them; a list of people, not a permission set,
+    # so it rides ``permissions:list`` rather than the per-set ``permissions:read``.
+    ("GET", "permissions/tenant-admins"): "permissions:list",
     ("GET", "permissions/*"): "permissions:read",
     ("PATCH", "permissions/*"): "permissions:update",
     ("DELETE", "permissions/*"): "permissions:delete",
@@ -950,6 +996,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # handler from the shared registry (entities/domain/operations.py), so a batch
     # never grants more than the routes it stands in for.
     ("POST", "entities/batch"): "entities:update",
+    ("POST", "entities/batch-get"): "entities:read",
     # Entity-type catalog — gated by the entity-domain read permission (NOT
     # schemas:list) so entity readers can load the type catalog without Schema
     # Service access. Must precede the "entities/*" wildcard conceptually; the
@@ -960,6 +1007,11 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # The tenant's graph schema for query planners (agent graph search).
     ("GET", "entities/graph/model"): "entities:read",
     ("GET", "entities/search/semantic"): "entities:read",
+    # OMC-JSON import. It MINTS, so the edge gate is entities:create, the same as
+    # POST /entities, whose inline relationships[] it generalises. A write that links also
+    # needs entities:link; the handler checks that, because one edge mapping can name only
+    # one capability.
+    ("POST", "entities/import/omc"): "entities:create",
     # Entity-view basemap proxy. Literal ``maps``
     # segment ranks above the ``entities/*`` id wildcard by specificity, so these
     # are never treated as an entity id. Read-only, gated on entities:read — the
@@ -1405,7 +1457,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ordinary config capability, scoped in-handler to the CALLER's tenant.
     ("GET", "config/onboarding/tenant"): None,
     ("PUT", "config/onboarding/tenant"): "config:update",
-    # Config — system settings, collection types, and satellite/region config.
+    # Config — system settings and satellite/region config.
     # Previously UNMAPPED → NOT_FOUND → fail-closed 403 (broke the Settings
     # General/Regions surfaces). Handlers self-scope via ctx; gate the edge on
     # the ``config`` capability (read for GETs, update for writes).
@@ -1415,7 +1467,6 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ``config:update`` here, which every tenant admin holds, and an operator
     # need not hold it in their active tenant (same as config/onboarding).
     ("PATCH", "config/system"): None,
-    ("GET", "config/collection-types"): "config:read",
     # Config — theme administration. Managing themes and the org theme policy
     # is a config concern: capability-gated, and writes additionally require a
     # platform administrator in-code.
@@ -1454,8 +1505,25 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("POST", "search"): "search:read",
     # Multi-hop graph search (agent graph search): read-only, same grant as search.
     ("POST", "search/graph"): "search:read",
+    # `POST /search` limited to the collection in the path (the Gateway's search_collection
+    # tool). The same `search:read` as the search it wraps; Search reads the collection filter.
+    ("POST", "search/collections/*"): "search:read",
     ("GET", "search/profiles"): "search:read",
     ("GET", "search/capabilities"): "search:read",
+    # The catalog a collection rule is authored against. Static, tenant-independent mapping
+    # facts; `search:read` like the rest of the query surface, no new permission.
+    ("GET", "search/rule-fields"): "search:read",
+    # Collections registers and removes a rule's saved match with its service identity.
+    # Service-only: `search.saved-matches:write` is in the collections-service ceiling and in
+    # no human role, and the handler refuses a caller that is not a service.
+    ("PUT", "search/saved-matches/*"): "search.saved-matches:write",
+    ("DELETE", "search/saved-matches/*"): "search.saved-matches:write",
+    # Starts a new backfill of a registered saved match ("Sync now" and the retry of a failed
+    # one). The same capability as the registration routes: Collections is the only caller.
+    ("POST", "search/saved-matches/*/backfill"): "search.saved-matches:write",
+    # A count of what a rule matches now, for the rule editor (Collections forwards to it). No
+    # row is written; the same service-only capability as the registration.
+    ("POST", "search/saved-matches/preview"): "search.saved-matches:write",
     ("POST", "search/suggestions"): "search:read",
     # Telemetry is `search:read` — the same grant as running the search it reports on,
     # deliberately not a narrower write permission. Anyone who could see the results can
@@ -1526,6 +1594,11 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("DELETE", "integrations/*"): "integrations:delete",
     ("POST", "integrations/*/test"): "integrations:test",
     ("POST", "integrations/*/rotate"): "integrations:rotate",
+    # OAuth sign-in of an integration (authorization-code flow). Both steps are
+    # made by a logged-in user from the web app, never by the provider, and both
+    # change the integration's stored credential, so both need the update right.
+    ("POST", "integrations/*/oauth/authorize"): "integrations:update",
+    ("POST", "integrations/oauth/complete"): "integrations:update",
     ("GET", "integrations/*/audit"): "integrations.audit:read",
     ("GET", "integrations/audit"): "integrations.audit:list",
     # External SFN target registry. Reads serve the
@@ -1697,6 +1770,12 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ROUTE_ALTERNATIVE_PERMISSIONS, to a live-source node); the handler refuses any
     # caller that is not acting for the asset's own connector.
     ("PUT", "assets/*/source-renditions"): "assets.source-renditions:write",
+    # Source facts: the connector that copied a file into a bucket reports what the
+    # source system knows about it (name, path, owner, dates, removed or restored).
+    # Service-only — granted to the connector-worker identity alone; the handler
+    # refuses any caller that is not the connector recorded as the asset's source
+    # (``callerConnectorId`` from the authorizer context). Writes fail closed.
+    ("PUT", "assets/*/source-facts"): "assets.source-facts:write",
     # EmbeddingSet provenance. Registration + the single
     # readiness transition are pipeline-node writes (SigV4 +
     # X-Source-Service: pipeline-node) gated as asset updates; list/detail
@@ -1727,6 +1806,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "connectors/*/explorer/registration"): "connectors:read",
     ("GET", "connectors/*/health"): "connectors:read",
     ("GET", "connectors/*/metrics"): "connectors:read",
+    ("GET", "connectors/*/stats"): "connectors:read",
     ("GET", "connectors/*/sync"): "connectors:read",
     ("GET", "connectors/*/sync/*"): "connectors:read",
     ("GET", "connectors/*/sync/*/batch"): "connectors:read",
@@ -1737,6 +1817,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "connectors/*/sync/*/failures"): "connectors:read",
     ("GET", "connectors/*/sync/*/failures/summary"): "connectors:read",
     ("POST", "connectors/*/sync/*/failures/retry"): "connectors:sync",
+    # A worker retries the asset updates it gave up on: queued work, so it is a sync.
+    ("POST", "connectors/*/asset-updates/retry"): "connectors:sync",
     # The shared sync consumer (sets the pace of every tenant's syncs). Reading it is
     # a connector read; changing it is a platform operation, so a tenant *:* never
     # reaches it (platform carve-out). Exact entries, ahead of connectors/* .
@@ -1747,6 +1829,9 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Storage-root snapshots (the assets domain repairs its root projection from these).
     ("GET", "connectors/storage-roots"): "connectors:list",
     ("GET", "connectors/*/storage-root"): "connectors:read",
+    # The connectors that copy into this one, and their paths (the assets service checks
+    # a copy's tags against them before it records the asset's source).
+    ("GET", "connectors/*/copy-targets"): "connectors:read",
     ("GET", "notifications/preferences"): None,
     ("GET", "notifications/summary"): None,
     ("GET", "notifications/subscriptions"): "notifications:list",
@@ -1933,6 +2018,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("POST", "connectors/*/disable"): "connectors:update",
     ("POST", "connectors/*/enable"): "connectors:update",
     ("POST", "connectors/*/explorer/folders"): "connectors:update",
+    # Retry a connector whose provisioning failed: the permission that created it.
+    ("POST", "connectors/*/provision"): "connectors:create",
     ("POST", "connectors/*/rollback"): "connectors:update",
     ("POST", "connectors/*/rotate-external-id"): "connectors:update",
     ("POST", "connectors/*/restore-object"): "connectors:restore_object",
@@ -2035,6 +2122,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Image classification and object detection on self-hosted vision models.
     ("POST", "models/vision"): "models:invoke",
     ("POST", "models/segment"): "models:invoke",
+    ("POST", "models/upscale"): "models:invoke",
     ("POST", "models/generate/image"): "models:invoke",
     # Audio and video generation are the same capability as any other inference —
     # they spend the tenant's provider budget. Omitting them here would fail

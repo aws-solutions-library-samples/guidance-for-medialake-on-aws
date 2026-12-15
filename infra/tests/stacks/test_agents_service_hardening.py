@@ -779,6 +779,9 @@ def test_every_lambda_environment_fits_the_4kb_limit(template: Template):
     parameters = template.to_json().get("Parameters") or {}
     for logical_id, fn in template.find_resources("AWS::Lambda::Function").items():
         env = ((fn.get("Properties") or {}).get("Environment") or {}).get("Variables") or {}
-        # 256 bytes of headroom below the limit for the next tool or two.
+        # 128 bytes of headroom below the limit for the next tool or two. This
+        # estimate charges every token at its worst case (the agents API function
+        # measures 3,903 here but 1,803 deployed). It was 256 until the factory's
+        # two X-Ray capture defaults (~110 bytes on every function) were added.
         size = _env_size(env, parameters)
-        assert size <= 4096 - 256, (logical_id, size)
+        assert size <= 4096 - 128, (logical_id, size)

@@ -226,6 +226,14 @@ class DynamoContentIndexStore:
 
     # -- writes ------------------------------------------------------------
 
+    def delete(self, tenant: str) -> None:
+        """Delete the tenant's row. Absent is success.
+
+        Only the erasure does this, after the tombstone has stopped every run in flight: a run
+        that read the row before then finds no row, and a run that is not a create drops.
+        """
+        self._resource().delete_item(Key={"PK": self.partition, "SK": tenant})
+
     def put(self, row: ContentIndexRow) -> ContentIndexRow:
         """Write the row conditionally and return it at its new revision.
 

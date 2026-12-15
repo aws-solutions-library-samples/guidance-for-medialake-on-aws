@@ -84,7 +84,7 @@ const succeededWithImage = job('succeeded', {
         {
             index: 0,
             s3Bucket: 'out',
-            s3Key: 'tenants/t-1/sessions/s-1/turns/u-1/media/image-0.png',
+            s3Key: 'models/t-1/sessions/s-1/turns/u-1/media/image-0.png',
             contentType: 'image/png',
             sizeBytes: 1510360,
         },

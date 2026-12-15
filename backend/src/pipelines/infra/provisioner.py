@@ -97,10 +97,11 @@ _IAM_BACKOFF_CAP = 8.0
 
 DEPLOY_001 = "DEPLOY_001"  # Cross-tenant deployment mismatch
 DEPLOY_002 = "DEPLOY_002"  # Missing S3 artifact
+DEPLOY_003 = "DEPLOY_003"  # Pipeline role S3 scope inputs missing
 
 
 # ---------------------------------------------------------------------------
-# Pipeline-data bucket key prefixes (mirrors PipelineDataBucket construct)
+# Runtime-data bucket key prefixes (mirrors RuntimeDataBucket construct)
 # ---------------------------------------------------------------------------
 
 #: Root prefix for tenant-scoped execution payloads.
@@ -123,7 +124,7 @@ COMPLETION_BUFFER_PREFIX = "completion-buffer/"
 PIPELINE_NODES_PREFIX = "pipeline-nodes/"
 #: System artifact prefix for the shared trigger Lambda package.
 PIPELINE_TRIGGER_PREFIX = "pipeline-trigger/"
-# Async model I/O on the pipeline-data bucket. In-account SageMaker models stage their
+# Async model I/O on the runtime-data bucket. In-account SageMaker models stage their
 # request and write their result here (see constructs.compute.SageMakerModel), and the
 # collect nodes downstream of a `wait-for-async-job` READ that result — so without this
 # prefix a pipeline parks on the job, the model succeeds, the execution resumes, and the
@@ -136,6 +137,21 @@ PIPELINE_TRIGGER_PREFIX = "pipeline-trigger/"
 # async output path, which is an endpoint-config change (SageMakerModel), not a policy
 # one.
 AUDIO_MODELS_PREFIX = "audio-models/"
+#: Tenant root of managed derived media in the derived bucket
+#: (``DerivedBucket.TENANT_PREFIX``); face crops sit under ``TENANTS_PREFIX`` there.
+DERIVED_TENANT_PREFIX = "tenant/"
+#: Roots of asset originals in the uploads bucket (``UploadsBucket.SHARED_PREFIX`` and
+#: ``USER_PREFIX``), each followed by the tenant id. ``scratch/`` never becomes an asset.
+UPLOADS_ASSET_PREFIXES = ("shared/", "user/")
+#: ``arn:aws:s3:::{prefix}-{env}-{name}-{account7}-*``, set by PipelinesServiceStack from
+#: ``PlatformBuckets``. ``{name}`` filled with a bucket's segment names that bucket in any
+#: region; filled with ``*`` it matches every platform bucket, which is what the general
+#: grant excludes (one pattern, because the role's inline policies share 10,240 characters).
+PLATFORM_BUCKET_TEMPLATE_ENV = "PLATFORM_BUCKET_ARN_TEMPLATE"
+#: The CDK bootstrap staging bucket (``PlatformBuckets.BOOTSTRAP_ARN_PATTERN``).
+PLATFORM_BOOTSTRAP_ARN_PATTERN = "arn:aws:s3:::cdk-*"
+#: Platform buckets a per-pipeline role reaches by name.
+PIPELINE_BUCKETS = ("runtime-data", "derived", "uploads")
 
 # ---------------------------------------------------------------------------
 # Step Functions execution-log subscription
@@ -194,6 +210,13 @@ class CrossTenantDeploymentError(ProvisionerError):
             f"Cross-tenant deployment denied: caller tenant '{caller_tenant_id}' "
             f"does not match pipeline tenant '{pipeline_tenant_id}'",
         )
+
+
+class PipelineRoleScopeError(ProvisionerError):
+    """The provisioner lacks what it needs to scope a pipeline role's S3 access.
+
+    Raised instead of granting a wildcard: a role that cannot be confined is not created.
+    """
 
 
 class MissingArtifactError(ProvisionerError):
@@ -311,6 +334,16 @@ def scheduled_trigger_message(
     }
 
 
+def platform_bucket_template_is_valid(template: str) -> bool:
+    """True for an S3 ARN pattern with exactly one ``{name}`` slot.
+
+    A pattern that is too broad only excludes more, which is safe. One that is too
+    narrow is caught where it is used: the buckets the role is granted by name must
+    match it, or the policy is refused.
+    """
+    return template.count("{name}") == 1 and template.startswith("arn:aws:s3:::")
+
+
 def _parse_s3_uri(s3_uri: str) -> tuple[str, str]:
     """Parse an s3://bucket/key URI into (bucket, key)."""
     parsed = urlparse(s3_uri)
@@ -373,7 +406,9 @@ class PipelineProvisioner:
         permissions_boundary_arn: str | None = None,
         resource_prefix: str,
         environment: str,
-        pipeline_data_bucket: str | None = None,
+        runtime_data_bucket: str | None = None,
+        derived_bucket: str | None = None,
+        platform_bucket_template: str | None = None,
         step_log_retention_days: int = 0,
         sfn_logging_enabled: bool = True,
         sfn_events_ingest_arn: str | None = None,
@@ -437,12 +472,24 @@ class PipelineProvisioner:
         self._permissions_boundary_arn = permissions_boundary_arn
         self._resource_prefix = resource_prefix
         self._environment = environment
-        # Pipeline-data bucket name. When set (together with a tenant_id at
+        # Runtime-data bucket name. When set (together with a tenant_id at
         # role-creation time) the per-pipeline role's S3 access to this bucket
         # is scoped to the tenant's ``executions/`` path — this is where
         # per-tenant isolation for pipeline execution data is enforced (the
         # bucket policy only confines TenantId-tagged principals).
-        self._pipeline_data_bucket = pipeline_data_bucket or ""
+        self._runtime_data_bucket = runtime_data_bucket or os.environ.get("RUNTIME_DATA_BUCKET", "")
+        # The other platform buckets a pipeline role reaches by name and tenant prefix,
+        # and the patterns of every platform bucket, which the general grant excludes.
+        # Read from the deploy worker's environment when not passed; when absent the
+        # role policy is refused (PipelineRoleScopeError), never widened.
+        # The uploads bucket is addressed through its pattern (any region of this
+        # account's name), so it needs no environment variable of its own.
+        self._derived_bucket = derived_bucket or os.environ.get("DERIVED_BUCKET", "")
+        self._platform_bucket_template = (
+            platform_bucket_template
+            if platform_bucket_template is not None
+            else os.environ.get(PLATFORM_BUCKET_TEMPLATE_ENV, "")
+        )
 
     # ------------------------------------------------------------------
     # Friendly-name context for resource naming
@@ -1792,8 +1839,8 @@ class PipelineProvisioner:
             role_name: Optional explicit role name (defaults to the
                 deterministic per-pipeline name).
             tenant_id: Tenant that owns the pipeline. When provided together
-                with the provisioner's ``pipeline_data_bucket``, the role's
-                S3 access to the pipeline-data bucket is confined to
+                with the provisioner's ``runtime_data_bucket``, the role's
+                S3 access to the runtime-data bucket is confined to
                 ``executions/{tenant_id}/*`` plus the read-only system
                 artifact prefixes (enforced at the identity layer).
             node_types: The pipeline's node types. Used to attach only the
@@ -1818,6 +1865,9 @@ class PipelineProvisioner:
                 deploying a role without the grant (or keeping a stale one, since
                 the inline policy is rewritten on every call).
         """
+        # Refuse before anything exists: a role whose S3 access cannot be scoped is
+        # never created (PipelineRoleScopeError), rather than created and left unscoped.
+        self._build_s3_data_statements(tenant_id)
         if role_name is None:
             role_name = self._pipeline_role_name(pipeline_id)
 
@@ -2215,6 +2265,8 @@ class PipelineProvisioner:
                 execution stamps in the executions table (``EXEC#``), and compound-
                 trigger state in its own table — three tables, three grants.
         """
+        # Refuse before anything exists (see create_iam_role).
+        self._build_s3_data_statements(tenant_id)
         role_name = self.tenant_trigger_role_name(tenant_id)
         trust_policy = {
             "Version": "2012-10-17",
@@ -2578,32 +2630,75 @@ class PipelineProvisioner:
     def _build_s3_data_statements(self, tenant_id: str | None) -> list[dict[str, Any]]:
         """Build the S3 statements for the per-pipeline inline policy.
 
-        Tenant isolation for the pipeline-data bucket is enforced HERE, at
-        the identity layer (a correctness property): the bucket
-        policy only confines principals carrying a ``TenantId`` principal
-        tag, and per-pipeline roles are untagged Lambda/SFN principals.
+        The rule (``infra/constants/_services/platform_buckets.py``): a wildcard S3
+        grant excludes every platform bucket, and whatever the role needs inside one it
+        gets from a statement that names the bucket and the key prefix. Tenant
+        isolation in the platform buckets is enforced HERE, at the identity layer: the
+        bucket policies only confine principals carrying a ``TenantId`` principal tag,
+        and per-pipeline roles are untagged Lambda/SFN principals.
 
-        When both ``tenant_id`` and the provisioner's
-        ``pipeline_data_bucket`` are known, three statements are emitted:
+        * ``S3DataAccessGeneral`` — connector and customer buckets, whose names are
+          unknown at deploy time and whose media sits at arbitrary keys. Every bucket
+          except the platform's own (``NotResource`` = the platform bucket patterns).
+        * ``RuntimeDataTenantObjects`` / ``RuntimeDataSystemRead`` /
+          ``RuntimeDataCompletionBuffer`` / ``RuntimeDataTenantList`` — the working
+          bucket: this tenant's ``executions/``, ``tenants/`` and ``audio-models/``
+          read-write, the node and trigger package prefixes read only, the
+          completion buffer read and delete, and listing under the same prefixes.
+        * ``DerivedTenantObjects`` / ``DerivedTenantList`` — managed derived media
+          under this tenant's ``tenant/`` (representations) and ``tenants/`` (face
+          crops) prefixes.
+        * ``UploadsTenantRead`` / ``UploadsTenantList`` — originals the managed intake
+          connector registered from the uploads bucket (``shared/{t}/``,
+          ``user/{t}/``). Read only: a pipeline never writes intake.
 
-        * ``S3DataAccessGeneral`` — the legacy broad grant (connector /
-          infrastructure / derived buckets hold user media at arbitrary
-          paths) with the pipeline-data bucket carved out via
-          ``NotResource``.
-        * ``PipelineDataTenantObjects`` — object access on the pipeline-data
-          bucket limited to ``executions/{tenant_id}/*`` plus the read-only
-          system artifact prefixes (``pipeline-nodes/``,
-          ``pipeline-trigger/``).
-        * ``PipelineDataTenantList`` — ``s3:ListBucket`` on the
-          pipeline-data bucket limited to the same prefixes via
-          ``s3:prefix``.
-
-        Without them (unit tests / legacy callers) the single broad
-        ``S3DataAccess`` statement is emitted unchanged.
+        Fails closed: a missing tenant or a missing bucket name or pattern list raises
+        :class:`PipelineRoleScopeError` rather than falling back to a wildcard.
         """
+        template = self._platform_bucket_template
+        missing = [
+            name
+            for name, value in (
+                ("tenant_id", tenant_id),
+                ("runtime_data_bucket", self._runtime_data_bucket),
+                ("derived_bucket", self._derived_bucket),
+                (PLATFORM_BUCKET_TEMPLATE_ENV, platform_bucket_template_is_valid(template)),
+            )
+            if not value
+        ]
+        if missing:
+            raise PipelineRoleScopeError(
+                DEPLOY_003,
+                "Cannot scope the pipeline role's S3 access without "
+                f"{', '.join(missing)}. Refusing to grant a wildcard instead; check the "
+                "deploy worker's RUNTIME_DATA_BUCKET, DERIVED_BUCKET and "
+                f"{PLATFORM_BUCKET_TEMPLATE_ENV} environment.",
+            )
+        patterns = {name: template.replace("{name}", name) for name in PIPELINE_BUCKETS}
+        every_platform_bucket = template.replace("{name}", "*")
+        # The buckets named below must be among the excluded ones. If one is not, the
+        # patterns are not this deployment's, and the general grant would reach the
+        # platform buckets it was meant to exclude.
+        from fnmatch import fnmatchcase  # noqa: PLC0415
+
+        unmatched = [
+            bucket
+            for bucket, name in (
+                (self._runtime_data_bucket, "runtime-data"),
+                (self._derived_bucket, "derived"),
+            )
+            if not fnmatchcase(f"arn:aws:s3:::{bucket}", patterns[name])
+        ]
+        if unmatched:
+            raise PipelineRoleScopeError(
+                DEPLOY_003,
+                f"the platform bucket patterns do not cover {', '.join(unmatched)}; refusing "
+                "to build a general S3 grant that could reach a platform bucket.",
+            )
+        # "s3:HeadObject" is not an IAM action (GetObject authorizes HEAD), so none of
+        # these lists carries it.
         object_actions = [
             "s3:GetObject",
-            "s3:HeadObject",
             "s3:PutObject",
             # Managed-file lifecycle (story B-8): publish tags the copy
             # `medialake:pending`, registration clears it. Tagging on CopyObject
@@ -2619,58 +2714,75 @@ class PipelineProvisioner:
             # place each part in the object and verify the completed one.
             "s3:ListMultipartUploadParts",
         ]
-        if not tenant_id or not self._pipeline_data_bucket:
-            return [
-                {
-                    "Sid": "S3DataAccess",
-                    "Effect": "Allow",
-                    "Action": [
-                        *object_actions,
-                        # ListBucket is required by node handlers that probe for
-                        # object existence (e.g. the proxy/metadata container
-                        # nodes reading the ingested source from the connector /
-                        # infrastructure bucket) — a GetObject on a missing key
-                        # returns 403 (not 404) without it, and some SDK paths
-                        # call ListBucket directly. Bucket-level ARNs.
-                        "s3:ListBucket",
-                    ],
-                    "Resource": "*",
-                }
-            ]
-
-        data_bucket_arn = f"arn:aws:s3:::{self._pipeline_data_bucket}"
-        tenant_prefixes = [
-            f"{EXECUTIONS_PREFIX}{tenant_id}/*",
-            # Run artifacts. Scoped to THIS tenant's
-            # subtree exactly like the executions prefix — the artifacts hold
-            # face crops and detection rows, so a cross-tenant read here would
-            # be a biometric leak rather than a metadata one.
-            f"{TENANTS_PREFIX}{tenant_id}/*",
-            f"{PIPELINE_NODES_PREFIX}*",
-            f"{PIPELINE_TRIGGER_PREFIX}*",
-            f"{AUDIO_MODELS_PREFIX}*",
+        # No GetObjectTagging: only the derived copy's pending tag is ever read
+        # (medialake_node_core.s3_helpers.clear_pending_tag).
+        read_actions = [
+            "s3:GetObject",
+            "s3:GetIncompleteUpload",
+            "s3:ListMultipartUploadParts",
         ]
+
+        # Each bucket by its pattern (this account's name, any region): shorter than the
+        # full name, and the role's inline policies share 10,240 characters.
+        data_bucket_arn = patterns["runtime-data"]
+        derived_arn = patterns["derived"]
+        uploads_arn = patterns["uploads"]
+        # Read-write, per bucket. Every tenant prefix is THIS tenant's subtree: the run
+        # artifacts and face crops under tenants/{t}/ are biometric, so a cross-tenant
+        # read there would be a biometric leak rather than a metadata one.
+        read_write = {
+            data_bucket_arn: [
+                f"{EXECUTIONS_PREFIX}{tenant_id}/*",
+                f"{TENANTS_PREFIX}{tenant_id}/*",
+                # Async model I/O (staged requests, results), keyed by model, not tenant.
+                f"{AUDIO_MODELS_PREFIX}*",
+            ],
+            # Derived media: representations under tenant/{t}/, face crops under tenants/{t}/.
+            derived_arn: [
+                f"{DERIVED_TENANT_PREFIX}{tenant_id}/*",
+                f"{TENANTS_PREFIX}{tenant_id}/*",
+            ],
+        }
+        # Read only. The node and trigger packages are deployable code: a node that could
+        # put there could replace the handler other pipelines deploy from. The uploads
+        # originals are the managed intake connector's: a pipeline reads, never writes.
+        read_only = {
+            data_bucket_arn: [f"{PIPELINE_NODES_PREFIX}*", f"{PIPELINE_TRIGGER_PREFIX}*"],
+            uploads_arn: [f"{prefix}{tenant_id}/*" for prefix in UPLOADS_ASSET_PREFIXES],
+        }
         buffer_prefix = f"{COMPLETION_BUFFER_PREFIX}{tenant_id}/*"
+        list_prefixes = list(
+            dict.fromkeys(
+                [
+                    *(p for prefixes in read_write.values() for p in prefixes),
+                    *(p for prefixes in read_only.values() for p in prefixes),
+                    buffer_prefix,
+                ]
+            )
+        )
         return [
             {
-                # Media/data access for node handlers on every bucket EXCEPT
-                # the pipeline-data bucket (connector, infrastructure, and
-                # derived buckets hold user media at arbitrary keys, so the
-                # grant cannot be path-scoped). ListBucket is required by node
-                # handlers that probe for object existence — a GetObject on a
-                # missing key returns 403 (not 404) without it.
+                # Media/data access for node handlers on every bucket that is NOT the
+                # platform's own: connector and customer buckets hold user media at
+                # arbitrary keys, so the grant cannot be path-scoped. ListBucket is
+                # required by node handlers that probe for object existence — a
+                # GetObject on a missing key returns 403 (not 404) without it.
                 "Sid": "S3DataAccessGeneral",
                 "Effect": "Allow",
                 "Action": [*object_actions, "s3:ListBucket"],
-                "NotResource": [data_bucket_arn, f"{data_bucket_arn}/*"],
+                "NotResource": [every_platform_bucket, PLATFORM_BOOTSTRAP_ARN_PATTERN],
             },
             {
-                # Pipeline-data bucket: objects only under this tenant's
-                # executions/ path + the shared read-only artifact prefixes.
-                "Sid": "PipelineDataTenantObjects",
+                "Sid": "PlatformTenantObjects",
                 "Effect": "Allow",
                 "Action": object_actions,
-                "Resource": [f"{data_bucket_arn}/{prefix}" for prefix in tenant_prefixes],
+                "Resource": [f"{b}/{p}" for b, prefixes in read_write.items() for p in prefixes],
+            },
+            {
+                "Sid": "PlatformReadOnly",
+                "Effect": "Allow",
+                "Action": read_actions,
+                "Resource": [f"{b}/{p}" for b, prefixes in read_only.items() for p in prefixes],
             },
             {
                 # Early-arrival completion buffer (async_wait). The
@@ -2681,26 +2793,26 @@ class PipelineProvisioner:
                 # dies on AccessDenied and logs "will rely on router" — but the
                 # router has already given up, so the execution parks on a job
                 # that is ALREADY FINISHED until the state's multi-hour timeout.
-                # Observed exactly that way in a dev environment: Default Video Pipeline
-                # executions stuck in wait_for_frames with the COMPLETE event
-                # sitting in the buffer. Read+delete only — the router writes
-                # the buffer, the wait node never does.
-                "Sid": "PipelineDataCompletionBuffer",
+                # Read+delete only — the router writes the buffer, the wait node
+                # never does.
+                "Sid": "RuntimeDataCompletionBuffer",
                 "Effect": "Allow",
                 "Action": ["s3:GetObject", "s3:DeleteObject"],
                 "Resource": f"{data_bucket_arn}/{buffer_prefix}",
             },
             {
-                # Pipeline-data bucket: listing only under the same prefixes
-                # (s3:prefix is the only valid way to scope s3:ListBucket).
-                # The buffer prefix is included so a GetObject on an absent
-                # buffer file returns NoSuchKey (the no-early-arrival case the
-                # wait node handles) instead of AccessDenied (the warning path).
-                "Sid": "PipelineDataTenantList",
+                # Listing only under the same prefixes (s3:prefix is the only valid way
+                # to scope s3:ListBucket). One statement for the three buckets: a prefix
+                # of one bucket listed in another finds nothing, and it saves the room
+                # the role's 10,240-character inline budget does not have. The buffer
+                # prefix is included so a GetObject on an absent buffer file returns
+                # NoSuchKey (the no-early-arrival case the wait node handles) instead of
+                # AccessDenied (the warning path).
+                "Sid": "PlatformTenantList",
                 "Effect": "Allow",
                 "Action": ["s3:ListBucket"],
-                "Resource": data_bucket_arn,
-                "Condition": {"StringLike": {"s3:prefix": [*tenant_prefixes, buffer_prefix]}},
+                "Resource": [data_bucket_arn, derived_arn, uploads_arn],
+                "Condition": {"StringLike": {"s3:prefix": list_prefixes}},
             },
         ]
 
@@ -2713,7 +2825,7 @@ class PipelineProvisioner:
           rows stay writable only by the trigger worker, an IAM fact rather than a
           middleware convention.
         - ``PipelineStateOverflow`` / ``PipelineStateOverflowList``: its own
-          ``pipeline-state/{t}/{p}/`` prefix of the pipeline data bucket; the list
+          ``pipeline-state/{t}/{p}/`` prefix of the runtime-data bucket; the list
           grant makes a missing overflow object a ``NoSuchKey``, not a 403.
 
         No ``Scan``: a ``ForAllValues`` condition is true for a request that carries
@@ -2761,20 +2873,20 @@ class PipelineProvisioner:
                 },
             },
         ]
-        if self._pipeline_data_bucket:
+        if self._runtime_data_bucket:
             prefix = overflow_prefix(state.tenant_id, state.pipeline_id)
             statements += [
                 {
                     "Sid": "PipelineStateOverflow",
                     "Effect": "Allow",
                     "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-                    "Resource": f"arn:aws:s3:::{self._pipeline_data_bucket}/{prefix}*",
+                    "Resource": f"arn:aws:s3:::{self._runtime_data_bucket}/{prefix}*",
                 },
                 {
                     "Sid": "PipelineStateOverflowList",
                     "Effect": "Allow",
                     "Action": ["s3:ListBucket"],
-                    "Resource": f"arn:aws:s3:::{self._pipeline_data_bucket}",
+                    "Resource": f"arn:aws:s3:::{self._runtime_data_bucket}",
                     "Condition": {"StringLike": {"s3:prefix": [f"{prefix}*"]}},
                 },
             ]
@@ -2823,8 +2935,8 @@ class PipelineProvisioner:
         ``put_role_policy`` overwrites, so this is safe to call on both initial
         creation and redeploy (so permission changes reach existing roles).
 
-        When ``tenant_id`` and the provisioner's ``pipeline_data_bucket`` are
-        both set, S3 access to the pipeline-data bucket is confined to the
+        When ``tenant_id`` and the provisioner's ``runtime_data_bucket`` are
+        both set, S3 access to the runtime-data bucket is confined to the
         tenant's ``executions/`` path (see :meth:`_build_s3_data_statements`).
 
         ``node_types`` gates the capability statements a pipeline does not need.
@@ -2956,7 +3068,7 @@ class PipelineProvisioner:
                         f"arn:aws:bedrock-agentcore:{self._region}:{self._account_id}:runtime/*/*",
                     ],
                 },
-                # S3 statements — tenant-scoped for the pipeline-data bucket
+                # S3 statements — tenant-scoped for the runtime-data bucket
                 # when tenant context is available (see
                 # _build_s3_data_statements).
                 *self._build_s3_data_statements(tenant_id),

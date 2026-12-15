@@ -257,7 +257,7 @@ def register_node_preview_route(app: APIGatewayRestResolver) -> None:
             hint = "structured"
 
         instance_key = step.node_instance_id or instanceId
-        bucket = os.environ.get("PIPELINE_DATA_BUCKET", "")
+        bucket = os.environ.get("RUNTIME_DATA_BUCKET", "")
         scope = execution_prefix(ctx.tenant_id, pipelineId, executionId)
         output_key = node_output_key(ctx.tenant_id, pipelineId, executionId, instance_key)
 

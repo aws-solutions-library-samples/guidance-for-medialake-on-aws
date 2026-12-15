@@ -12,7 +12,7 @@ from moto import mock_aws
 from shared_utilities.trigger_envelope import OriginKind, build_envelope
 
 REGION = "us-east-1"
-DATA_BUCKET = "test-pipeline-data"
+DATA_BUCKET = "test-runtime-data"
 PIPELINE_ID = "pipe-state-001"
 TENANT_ID = "tenant-abc"
 HOUR_ASSET = "01a1d51f5cab_9b7c045a44bd"

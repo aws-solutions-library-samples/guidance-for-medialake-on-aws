@@ -259,7 +259,12 @@ class ExecutionFilters:
 
     status: list[str] | None = None
     # Multi-value — see the class docstring for why this was widened from a single id.
+    # One exact incarnation of a pipeline: what a pipeline's own canvas lists.
     pipeline_id: list[str] | None = None
+    # Multi-value. Pipelines as a reader knows them: lineage ids
+    # (``domain.pipeline_lineage``), so a default pipeline that was installed again
+    # is still one pipeline. This is the axis the pipeline filter offers.
+    pipeline: list[str] | None = None
     # ISO-8601 strings in practice, not epochs: every caller is the list/facets route,
     # which forwards `startTimeAfter`/`startTimeBefore` straight off the query string.
     # `int` is accepted because OpenSearch takes either for a `date` field, and the
@@ -292,7 +297,7 @@ class ExecutionFilters:
         widened, so that is a realistic call, not a hypothetical one; the guard covers
         every multi-value field so the same mistake cannot land on the others either.
         """
-        for name in ("status", "pipeline_id", "trigger_source", "environment_slug"):
+        for name in ("status", "pipeline_id", "pipeline", "trigger_source", "environment_slug"):
             value = getattr(self, name)
             if isinstance(value, str):
                 setattr(self, name, [value])
@@ -357,6 +362,8 @@ class ExecutionSummary:
     pipeline_id: str
     pipeline_name: str
     status: str
+    # What the pipeline is across re-installs; what the pipeline filter sends.
+    pipeline_lineage_id: str = ""
     start_time: int = 0
     end_time: int | None = None
     duration_seconds: int | None = None
@@ -370,6 +377,12 @@ class ExecutionSummary:
     # Run-group membership (bin launch) — filter facet + group rollups.
     run_group_id: str | None = None
     fan_out_group_id: str | None = None
+    # Name of the file the run worked on — what tells one pipeline's runs apart in
+    # a list. Absent on runs recorded before it was kept.
+    subject_name: str | None = None
+    # Why a failed run failed, as the run itself recorded it, so a list row can say
+    # so without a per-row read. Already in the state document; it was not returned.
+    error_message: str | None = None
     # Playback: the projection-level status category and the
     # reconciler-owned coverage verdict — surfaced so the dashboard widget,
     # asset detail, and asset bin can render coverage without a per-row read.
@@ -558,6 +571,7 @@ class ExecutionDocumentMapper:
             tenant_id=doc.get("tenant_id", ""),
             pipeline_id=doc.get("pipeline_id", ""),
             pipeline_name=doc.get("pipeline_name", ""),
+            pipeline_lineage_id=doc.get("pipeline_lineage_id") or doc.get("pipeline_id", ""),
             status=doc.get("status", ""),
             start_time=doc.get("start_time", 0),
             end_time=doc.get("end_time"),
@@ -569,6 +583,8 @@ class ExecutionDocumentMapper:
             involved_assets=list(doc.get("involved_assets", []) or []),
             run_group_id=doc.get("run_group_id"),
             fan_out_group_id=doc.get("fan_out_group_id"),
+            subject_name=doc.get("subject_name"),
+            error_message=doc.get("error_message"),
             status_category=doc.get("status_category"),
             playback=doc.get("playback"),
             correlation_id=doc.get("correlation_id"),
@@ -669,7 +685,7 @@ _VALID_SORT_NULLS = {"first", "last"}
 #: Ordered as the UI stacks the axes, so a response's groups need no client-side sort.
 _EXECUTION_FACET_AXES: dict[str, tuple[str, str]] = {
     "status": ("status", "status"),
-    "pipeline_id": ("pipeline_id", "pipeline_id"),
+    "pipeline": ("pipeline", "pipeline_lineage_id"),
     "trigger_source": ("trigger_source", "trigger_source"),
     "environment": ("environment_slug", "environment_slug"),
 }
@@ -705,15 +721,43 @@ def _execution_base_clauses(
     if query:
         clauses.append(
             {
-                "multi_match": {
-                    "query": query,
-                    "fields": ["pipeline_name^3", "error_message"],
-                    "type": "best_fields",
-                    "fuzziness": "AUTO",
+                "bool": {
+                    "should": [
+                        {
+                            "multi_match": {
+                                "query": query,
+                                "fields": ["pipeline_name^3", "subject_name^2", "error_message"],
+                                "type": "best_fields",
+                                "fuzziness": "AUTO",
+                            }
+                        },
+                        # A file name is one token to the analyzer ("hap.mov"), so
+                        # the words a person types ("hap", ".mov", "matrix-3") would
+                        # never match it as text. Match them as a substring of the
+                        # stored name instead, whatever its case.
+                        {
+                            "wildcard": {
+                                "subject_name.keyword": {
+                                    "value": f"*{_escape_wildcard(query)}*",
+                                    "case_insensitive": True,
+                                }
+                            }
+                        },
+                    ],
+                    "minimum_should_match": 1,
                 }
             }
         )
     return clauses
+
+
+def _escape_wildcard(text: str) -> str:
+    """``text`` with the wildcard query's own operators made literal.
+
+    A file name can hold ``*`` and ``?`` (and a search for one certainly can), and
+    unescaped they would match anything rather than themselves.
+    """
+    return "".join(f"\\{char}" if char in "\\*?" else char for char in text.strip())
 
 
 def _execution_filter_clauses(
@@ -749,6 +793,11 @@ def _execution_filter_clauses(
         values = getattr(filters, attr)
         if values:
             clauses.append({"terms": {doc_field: list(values)}})
+
+    # Not a facet axis: nothing offers a list of incarnations to pick from. It is the
+    # exact filter a pipeline's own canvas uses for "the runs of this pipeline".
+    if filters.pipeline_id:
+        clauses.append({"terms": {"pipeline_id": list(filters.pipeline_id)}})
 
     # Single-value and range filters. Neither has a multi-select in front of it, so
     # `term`/`range` are correct here rather than the narrowing bug they would be on
@@ -1216,19 +1265,20 @@ class PipelineSearchClient:
                 scope_query["bool"]["must_not"] = list(exclusions)
 
             values_agg: dict[str, Any] = {"terms": {"field": doc_field, "size": _FACET_BUCKET_SIZE}}
-            if axis == "pipeline_id":
-                # Bucket on the ID and carry the name as a label, never the reverse.
-                # A name is neither stable (a pipeline can be renamed, so its older
-                # runs hold the old name) nor unique (two pipelines may share one), so
-                # bucketing by name would both filter on the wrong thing and merge two
-                # pipelines into a single option.
+            if axis == "pipeline":
+                # Bucket on the LINEAGE and carry the name as a label. Not on the
+                # name: a pipeline can be renamed, so its older runs hold the old
+                # name, and two pipelines may share one over time. Not on the pipeline
+                # id either: a default pipeline that is installed again gets a new id,
+                # so its runs would split into one option per incarnation, all with
+                # the same name.
                 #
                 # The label is the name from the pipeline's MOST RECENT run —
                 # `terms` size 1 ordered by a sub-`max` of start_time — because after
                 # a rename the current name is the one a reader recognises, while the
                 # most COMMON name across history would be the old one for a long
                 # time. The label is display-only: if this picks a stale name the
-                # filter still sends the id, so the consequence is cosmetic.
+                # filter still sends the lineage, so the consequence is cosmetic.
                 values_agg["aggs"] = {
                     "label": {
                         "terms": {

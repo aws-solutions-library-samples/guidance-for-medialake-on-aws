@@ -30,6 +30,12 @@ sources:
 - id: comment-mention-bridge
   title: backend/src/notifications/comment_mention_bridge_handler.py
   resource: ../../../backend/src/notifications/comment_mention_bridge_handler.py
+- id: collection-grants-bridge
+  title: backend/src/notifications/collection_grants_bridge_handler.py
+  resource: ../../../backend/src/notifications/collection_grants_bridge_handler.py
+- id: integration-authorization-bridge
+  title: backend/src/notifications/integration_authorization_bridge_handler.py
+  resource: ../../../backend/src/notifications/integration_authorization_bridge_handler.py
 - id: notifications-stack
   title: infra/stacks/notifications_stack.py
   resource: ../../../infra/stacks/notifications_stack.py
@@ -67,6 +73,8 @@ with 256 MB of memory and a 60-second timeout, and have tracing enabled.
 | `notification-reviews-bridge` | Reviews bridge | `media-lake.reviews` | `ReviewAssigned`, `ReviewQueued`, `ReviewDecisionSubmitted`, `ReviewChangesRequested`, `ReviewSlaBreached`, `ReviewResubmitted`, `CommentCreated` |
 | `notification-entity-views-bridge` | Entity-views bridge | `media-lake.entities` | `EntityViewPublished`, `EntityViewRolledBack` |
 | `notification-comment-mention-bridge` | Comment-mention bridge | `media-lake.comments` | `CommentCreated` |
+| `notification-collection-grants-bridge` | Collection-grants bridge | `media-lake.collections` | `CollectionGranted` |
+| `notification-integration-authorization-bridge` | Integration-authorization bridge | `media-lake.connectors` | `IntegrationReconnectRequired` |
 
 Each subscription is a `BufferedSubscription`: an EventBridge rule, or an EventsV2 subscriber in a
 Region that has EventsV2, delivers to a managed SQS queue, and the bridge function reads the queue
@@ -238,6 +246,55 @@ publishes by the platform itself, so the key is the whole condition.
   entity subject links to `/metadata/entities/{entityId}?comment={commentId}`. Any other subject, or
   a subject without its identifier, produces a notification with no link.
 
+### Collection-grants bridge
+
+- The event names one grantee. A `user` grantee is the single recipient. A `team` grantee expands
+  to its members through the Teams API, with duplicates removed, sorted by user identifier and
+  capped at 200 so a retried record notifies the same people. Truncation is logged and counted in
+  `CollectionGrantRecipientsTruncated`. A team that cannot be resolved yields no recipients and
+  does not fail the record. Without `PLATFORM_API_BASE_URL` a team grant yields no recipients.
+- The actor (`granted_by`) is never a recipient, whether named directly or as a team member. Any
+  other grantee kind is ignored. A tenant-wide grant emits no event, so nobody is notified.
+- `CollectionGrantRevoked` is not consumed: the subscription matches only `CollectionGranted`, and
+  a revocation produces no notification.
+- Each recipient receives a `collection_granted` notification of priority `normal`, titled `You
+  were given access to a collection`, whose body names the collection and the level. The link is
+  `/collections/{collectionId}` and the group key is `collection-grant:{collectionId}:{recipientId}`.
+  The type is persisted and shown in the notification centre without a toast, and a user can mute
+  it in their preferences, which delivery applies.
+- Idempotency is the common one: the notification identifier derives from the platform `event_id`
+  and the recipient, so a relayed duplicate or a retried record creates nothing twice.
+- The bridge counts `CollectionGrantsBridged`.
+
+### Integration-authorization bridge
+
+The bridge tells a tenant's administrators that an OAuth integration lost its sign-in. The
+connectors worker publishes `IntegrationReconnectRequired` once per `IntegrationAuthorizationLost`,
+after it has marked the connectors that use the integration, and puts those connectors on the
+event (the worker is the one place that knows them). See
+[connector health](../connectors/health.md#integration-authorization).
+
+- The recipients are the tenant's active administrators: the members who hold `*:*` by role, team
+  or direct grant. The bridge reads them from `GET /permissions/tenant-admins`, signed as
+  `NotificationsService`, and does not read the Users, Permissions or Teams tables. The ids are
+  de-duplicated and sorted, and at most 50 are notified (`IntegrationAuthorizationRecipientsCapped`
+  counts a cut). A tenant with no active administrator notifies nobody
+  (`IntegrationAuthorizationNoAdmins`).
+- Each recipient receives an `integration_authorization_lost` notification of priority `high`
+  (so a toast), titled `Sign-in lost for {integration name}`, falling back to the integration id.
+  The body names the provider and the signed-in account when the event carries them, and the
+  connectors: up to five names, then `and N more`, with the true count from `connector_count`. An
+  integration no connector uses says so. The body states that the connectors stop working once the
+  current access token expires.
+- The link, and a single `Reconnect` action, go to `/workflows/integrations?integration={id}`,
+  which opens that integration's detail, where the sign-in is redone. The group key is `integration-authorization-lost:{integrationId}`. The metadata holds the
+  integration id and name, the provider, the reason and the connector count, and no secret.
+- One notice per loss. The refresh worker publishes the loss once and the integration then leaves
+  the refresh schedule, so repeated refresh attempts publish nothing. The notice's `event_id` is
+  `reconnect:` plus the loss event's id, so a redelivery has the same notification identity and
+  [delivery](delivery.md) writes it once. After a new sign-in, the next loss is a new event and
+  notifies again.
+
 ## Interfaces
 
 - Events: each row of the subscription table; see [events](events.md).
@@ -245,7 +302,10 @@ publishes by the platform itself, so the key is the whole condition.
 - Records: reads `SUB#` rows of the notifications table through `TypeIndex` (pipeline bridge
   only); writes follow [delivery](delivery.md).
 - Teams API: `GET` `/teams/{teamId}/members`, signed as `NotificationsService`, used by the
-  comment-mention bridge, and by the agent-execution bridge where `PLATFORM_API_BASE_URL` is set.
+  comment-mention and collection-grants bridges, the integration-authorization bridge, and by the agent-execution bridge where `PLATFORM_API_BASE_URL` is set.
+- Permissions API: `GET` `/permissions/tenant-admins`, signed as `NotificationsService`, used by the
+  integration-authorization bridge. The service identity `notifications-service` holds
+  `teams.members:list` and `permissions:list`, and nothing else.
 
 ## Errors
 
@@ -256,6 +316,7 @@ publishes by the platform itself, so the key is the whole condition.
 | A tenant or recipient identifier contains `#` or whitespace, or exceeds 256 characters | The request model rejects it. The exception fails the record, which retries until it is dead-lettered. |
 | DynamoDB throttles or fails during delivery | The record retries. |
 | A team lookup fails | The team is dropped and the record continues. |
+| The administrator lookup fails (no base URL, a refused or failed call, an unreadable answer) | The integration-authorization bridge raises `BridgePublishError`, so the record retries until it is dead-lettered. A failure is never read as "no administrators". |
 
 ## Limits
 
@@ -268,6 +329,8 @@ publishes by the platform itself, so the key is the whole condition.
 | EventBridge rule delivery to the queue (classic path) | Up to 185 retries over 24 hours |
 | Approver recipients of one interrupt | 50 |
 | Mentioned recipients of one review comment | 50 |
+| Administrator recipients of one integration loss | 50 |
+| Connector names in one reconnect notice | 5 shown, 50 carried on the event |
 
 ## Related
 

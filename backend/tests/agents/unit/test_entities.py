@@ -1,6 +1,6 @@
 """Agent Fabric domain entities (tests first).
 
-Covers the phase-1 ENT rows the step owns, built on ``InternalModel`` with
+Covers the ENT rows the step owns, built on ``InternalModel`` with
 snake_case business fields. New Fabric rows whose names collide with a legacy
 class (Session, Message, Skill, SkillVersion, Agent, ...) are named with a
 ``Fabric`` prefix and the ENT id is recorded; the legacy classes stay for
@@ -129,7 +129,7 @@ def test_invocation_run_event_artifact_cost_fact():
     artifact = m.Artifact(
         artifact_id="art-1",
         run_id="r-1",
-        storage_ref="runs/t-1/r-1/a",
+        storage_ref="agent-runs/t-1/r-1/a",
         digest="abc",
         media_type="image/png",
         provenance={"invocation_id": "i-1", "tool_id": None},

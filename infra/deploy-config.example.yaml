@@ -159,7 +159,7 @@ environments:
     #   connector_rate_per_tenant_rps: 400
     #   connector_max_body_bytes: 65536
 
-    # Search telemetry retention (search PLAN.md Phase 0).
+    # Search telemetry retention.
     #
     # The `query -> impression -> click` stream is implicit relevance-judgement
     # data. The default keeps ONE YEAR (90d hot, 365d total), because this stream
@@ -352,6 +352,37 @@ environments:
     #     eventbridge_v2: true
     #   # VPC flow log on the customer VPC (default false).
     #   flow_logs: false
+    #
+    # Additional VPC endpoints (optional, off by default; works in a Media
+    # Lake-created VPC and in an existing one). The endpoints above are the standard
+    # set. Media Lake can also create an interface endpoint for every other AWS
+    # service its private subnets call, so that traffic stays off the NAT gateways:
+    #   sqs, kms, sts, step_functions, lambda_api, bedrock, bedrock_runtime,
+    #   bedrock_agent, bedrock_agent_runtime, bedrock_agentcore,
+    #   bedrock_agentcore_control, bedrock_agentcore_gateway, athena, glue, s3_tables,
+    #   s3_vectors, scheduler, ssm, location_maps, location_places, rekognition,
+    #   cloudwatch_logs, cloudwatch_metrics, sagemaker_runtime, cloudformation,
+    #   tagging, cost_explorer, ecr_api, ecr_docker, ecs, ecs_agent, ecs_telemetry
+    # AWS bills each interface endpoint per availability zone and per hour. One that
+    # the Region does not offer is left out, with a warning at synth. Internet egress
+    # is still needed: the platform's own REST API and third-party APIs have no
+    # endpoint.
+    # Every additional endpoint:
+    # network:
+    #   endpoints: all
+    # Every additional endpoint but some (in an existing VPC the standard keys may
+    # appear in the same mapping):
+    # network:
+    #   endpoints:
+    #     all: true
+    #     cost_explorer: false
+    #     rekognition: false
+    # Only some:
+    # network:
+    #   endpoints:
+    #     sqs: true
+    #     kms: true
+    #     sts: true
     # Last-layer overrides in the merged-configuration shape (the keys of
     # base-config.json plus the sections this file feeds: connector_sync,
     # cloudfront_edge, neptune, ...). Deep-merged over every other layer and

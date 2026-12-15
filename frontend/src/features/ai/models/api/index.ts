@@ -25,6 +25,7 @@ export {
   useHuggingFaceSettings,
   useUpdateHuggingFaceSettings,
 } from './providerHooks';
+export { buildUpscaleBody, useSubmitUpscale, useUpscaleJob } from './upscaleHooks';
 export { useUsageSummary, useCostAggregates, useModelUsage } from './usageHooks';
 export { useInvocationHistory, useInvocationArchive } from './invocationHistoryHooks';
 export type {

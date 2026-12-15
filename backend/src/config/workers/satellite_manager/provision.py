@@ -196,7 +196,7 @@ def create_buckets(
     s3 = _boto_client("s3", region, credentials)
 
     buckets: dict[str, str] = {}
-    for purpose in ("connector-artifacts", "pipeline-io"):
+    for purpose in ("artifacts", "pipeline-io"):
         bucket_name = _satellite_name(purpose, account_id, region)
         try:
             create_kwargs: dict[str, Any] = {"Bucket": bucket_name}

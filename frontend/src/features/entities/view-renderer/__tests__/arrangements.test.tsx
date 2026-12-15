@@ -53,8 +53,6 @@ import { EntityViewRoute } from '../EntityViewRoute';
 import {
   ANCHOR_SCROLL_MARGIN_TOP,
   JUMP_BAR_HEIGHT_PX,
-  RAIL_MAX_HEIGHT_VAR,
-  READER_RAIL_MAX_HEIGHT,
   TOP_CHROME_HEIGHT_PX,
   TOP_CHROME_HEIGHT_VAR,
   groupAnchorId,
@@ -158,9 +156,8 @@ describe('arrangement: rail (A)', () => {
 
     expect(screen.getByTestId('entity-view-renderer')).toHaveAttribute('data-arrangement', 'rail');
     const rail = screen.getByTestId('entity-view-identity-rail');
-    // Fixed 300px column, pinned — page content, NOT a SidePanel dock.
+    // Fixed 300px column — page content, NOT a SidePanel dock.
     expect(rail).toHaveClass('@min-[1024px]:w-[300px]');
-    expect(rail).toHaveClass('@min-[1024px]:sticky');
     expect(rail).toHaveClass('@min-[1024px]:shrink-0');
     // The rail section renders IN the rail, not in the content region.
     expect(rail).toContainElement(screen.getByTestId('view-section-rail-meta'));
@@ -170,48 +167,28 @@ describe('arrangement: rail (A)', () => {
   });
 
   /**
-   * Renamed and re-pointed. The old row was `is NOT its own scroll container` and
-   * asserted the rail carried no `overflow-y`, which pinned a real bug: a `sticky`
-   * box taller than the scrollport pins at its `top` and NEVER unsticks, so
-   * everything below the fold inside it was permanently unreachable. The header work adds
-   * key art, title, subtitle and status chips to this same 300px column.
-   *
-   * What is actually true, and what this row now pins: the PAGE still has exactly
-   * one scroller (`AppLayout`'s `<main>` — nothing here nests a second one), and the
-   * rail column is height-bounded with its own inner scroller above `lg`, which is a
-   * different thing from the mock's page-level double scrollbar.
+   * The rail runs its full length. It was `sticky` with a height cap and an inner
+   * scroller; on a person page the column is taller than the screen, so the bio and the
+   * stored faces sat below that cap behind a second scroll and looked cut off. It now
+   * scrolls with the page, and the renderer introduces no scroller of its own.
    */
-  it('bounds the rail column with its own scroller instead of nesting a second page scroller', async () => {
+  it('lets the rail run its full length and scroll with the page', async () => {
     route(body({ sections: [{ id: 'rail-meta', component: 'map', placement: { rail: true } }] }));
     renderRoute();
     await awaitRenderer();
 
     const rail = screen.getByTestId('entity-view-identity-rail');
-    // Bounded, and scrolling internally, only where it is a pinned column.
-    expect(rail).toHaveClass('@min-[1024px]:overflow-y-auto');
-    /*
-      The ceiling is a PROPERTY now, and the reader's page publishes the old expression as its
-      value. It moved because the cap's job is to be the SCROLLPORT's height, and
-      `100vh - chrome` only names that box on this page — in the view builder's preview, whose
-      scroller is nested in a workspace, it named a box several hundred pixels taller than the
-      one the rail lives in.
-    */
-    expect(rail).toHaveClass(`@min-[1024px]:max-h-[var(${RAIL_MAX_HEIGHT_VAR})]`);
-    expect(
-      screen.getByTestId('entity-view-renderer').style.getPropertyValue(RAIL_MAX_HEIGHT_VAR)
-    ).toBe(READER_RAIL_MAX_HEIGHT);
-    expect(READER_RAIL_MAX_HEIGHT).toBe('calc(100vh - var(--ev-top-chrome-h))');
-    // Below `lg` it folds into the page flow, where a cap would be a tiny scroller.
-    expect(rail.className).not.toMatch(/(?:^|\s)(?:max-h|overflow-y)-/);
+    expect(rail.className).not.toMatch(/sticky/);
+    expect(rail.className).not.toMatch(/(?:^|\s|:)(?:max-h|overflow-y)-/);
+    expect(rail.style.top).toBe('');
 
-    // The bounded column is the ONLY vertical scroller the renderer introduces —
-    // no page-level second scrollbar inside `AppLayout`'s `<main>`.
+    // One page scroller (`AppLayout`'s `<main>`): nothing here nests another.
     const scrollers = Array.from(
       screen
         .getByTestId('entity-view-renderer')
         .querySelectorAll('[class*="overflow-y-auto"], [class*="overflow-y-scroll"]')
     );
-    expect(scrollers).toEqual([rail]);
+    expect(scrollers).toEqual([]);
   });
 
   /**
@@ -716,31 +693,6 @@ describe('anchor scroll offset (the most likely visible bug in this story)', () 
   it('drops the chrome from the strip for a surface that has none', async () => {
     expect(scrollSpyRootMargin(0)).toBe(`-${JUMP_BAR_HEIGHT_PX}px 0px -65% 0px`);
     expect(scrollSpyRootMargin(0)).toBe('-35px 0px -65% 0px');
-  });
-
-  /** The rail is a sticky anchor host too, and owes the same offset. */
-  it('offsets the sticky rail by the top chrome, not top-0', async () => {
-    route(
-      body({
-        sections: [{ id: 'rail-meta', component: 'metadata-table', placement: { rail: true } }],
-      })
-    );
-    renderRoute();
-    await awaitRenderer();
-    const rail = screen.getByTestId('entity-view-identity-rail');
-    expect(rail).toHaveClass('@min-[1024px]:sticky');
-    expect(rail).not.toHaveClass('@min-[1024px]:top-0');
-    /*
-      The VARIABLE, not the literal. Both resolve to 80px on a reader's page — the root
-      declares the property from the same constant, which the row above asserts — and the
-      indirection is what lets the view builder's preview publish 0 instead. A literal here
-      pinned that surface's rail 80px below where it belonged and gave it a `100vh - 80px`
-      ceiling taller than its own scrollport.
-    */
-    expect(rail.style.top).toBe(`var(${TOP_CHROME_HEIGHT_VAR})`);
-    expect(
-      screen.getByTestId('entity-view-renderer').style.getPropertyValue(TOP_CHROME_HEIGHT_VAR)
-    ).toBe(`${TOP_CHROME_HEIGHT_PX}px`);
   });
 
   /** EXPERIENCE → a11y floor: EVERY section heading, not just group headers. */

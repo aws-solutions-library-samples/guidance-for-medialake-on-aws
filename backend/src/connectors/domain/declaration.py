@@ -33,6 +33,17 @@ One parameter may carry one check per purpose: a TAMS write integration is check
 cut writeback (``write``) and for webhook mode (``webhook``), each under its own
 condition.
 
+And ``resources``: the runtime resources a type adds to its shape. Today one kind,
+``functions``: extra worker functions, each fed by its own queue (a Box connector's
+copy function). The shape itself (queue or poll) follows from ``capabilities``, so a
+template written before ``resources`` existed declares none and is read as it always
+was (:class:`WorkerFunction`).
+
+And ``copy_target``: ``{connector, prefix}``, the two immutable top-level ``text``
+settings a type that copies files from another system names its target with (the S3
+connector whose bucket receives them, and the path there). The rules for a target are in
+:mod:`domain.copy_target`.
+
 Settings are stored and served verbatim under the declared names. ``null`` means "not
 set" for any parameter that is not ``nullable``, so a form may send an empty optional
 field as ``null`` and an update may clear a setting back to its default
@@ -58,6 +69,9 @@ from shared_utilities.parameters import (
     validate_parameters,
 )
 
+from .copy_target import TARGET_TYPES, CopyTarget
+from .published_events import CONNECTOR_DETAIL_TYPES
+
 __all__ = [
     "CAPABILITIES",
     "CHECK_ERROR_CODES",
@@ -65,6 +79,8 @@ __all__ = [
     "ConnectorDeclaration",
     "DeclarationError",
     "IntegrationCheck",
+    "WebhookDeclaration",
+    "WorkerFunction",
     "declaration_of",
     "merge_patch",
 ]
@@ -78,6 +94,16 @@ CAPABILITIES = frozenset(
         "poll",  # the worker checks the remote system on a schedule
         "sources",  # the connector watches sources managed through the sources API
         "sync",  # a full re-scan on demand
+        # The worker answers a bounded ``cleanup`` action before the connector is deleted
+        # (the platform asks again until it says ``done``): it stops its work, aborts the
+        # uploads it has open and removes its own state rows. A delete the worker could not
+        # prepare for is refused and can be retried. Its role may update and delete its own
+        # rows.
+        "cleanup",
+        # The worker answers a bounded, read-only ``stats`` action: a JSON summary of what
+        # it holds for the connector's own page. The platform serves it on
+        # ``GET /connectors/{id}/stats`` and does not read its content.
+        "stats",
         "read_range",  # read a time range of a source's media
         "upload",  # write objects into the remote system
         # The worker creates new sources in the remote system for the derived assets it
@@ -98,12 +124,18 @@ CAPABILITIES = frozenset(
 
 
 #: The error code a refused integration check answers with, per declared purpose. A
-#: ``webhook`` check is made on the write integration, so it answers with that code.
+#: ``webhook`` check is made on the write integration, so it answers with that code. A
+#: ``webhook_signing`` check is made on the integration the endpoint's signing keys are
+#: read from (the integrations service answers whether it holds one, never the key).
 CHECK_ERROR_CODES = {
     "write": "WRITE_INTEGRATION_INVALID",
     "read": "READ_INTEGRATION_INVALID",
     "webhook": "WRITE_INTEGRATION_INVALID",
+    "webhook_signing": "WEBHOOK_INTEGRATION_INVALID",
 }
+
+#: The purposes whose checks a webhook activation retry runs.
+WEBHOOK_CHECK_PURPOSES = frozenset({"webhook", "webhook_signing"})
 
 _CHECK_KEYS = frozenset(
     {"parameter", "purpose", "required_when", "distinct_from", "same_endpoint_as"}
@@ -124,6 +156,90 @@ class IntegrationCheck:
     @property
     def error_code(self) -> str:
         return CHECK_ERROR_CODES[self.purpose]
+
+
+_WEBHOOK_KEYS = frozenset({"profile", "signing_keys_from"})
+_PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+
+
+@dataclass(frozen=True)
+class WebhookDeclaration:
+    """How a ``notify`` type's connector endpoint verifies a delivery.
+
+    Without this block a type gets the platform's default: the endpoint reads the key in
+    a secret the platform makes for the connector (the key the store is given), and the
+    connector has a key to rotate. With it, ``profile`` names the endpoint profile of the
+    webhooks service, and ``signing_keys_from`` names the integration reference whose
+    secret holds the keys the sender signs with. The platform then makes no key secret:
+    the keys belong to that integration, which is also where they are rotated.
+    """
+
+    profile: str
+    #: A top-level ``integration_reference`` parameter, or ``None`` (a key secret of the
+    #: connector's own).
+    signing_keys_from: str | None = None
+
+    @property
+    def keys_on_integration(self) -> bool:
+        return self.signing_keys_from is not None
+
+
+#: A worker function's name: lower-case letters, 2 to 12 of them. It becomes part of
+#: the function and queue names (``…-connector-{short id}-fn-{name}``).
+_FUNCTION_NAME = re.compile(r"^[a-z]{2,12}$")
+_FUNCTION_KEYS = frozenset(
+    {
+        "name",
+        "handler",
+        "timeout_seconds",
+        "memory_mb",
+        "ephemeral_storage_mb",
+        "batch_size",
+        "concurrency_setting",
+        "concurrency",
+    }
+)
+#: Lambda's own limits: a 30-minute timeout, 128 MB to 10 GB of memory and of /tmp.
+MAX_FUNCTION_TIMEOUT_SECONDS = 1800
+MAX_FUNCTIONS = 4
+
+
+@dataclass(frozen=True)
+class WorkerFunction:
+    """An extra worker function a type declares, fed by a queue of its own.
+
+    The connector's main worker (or anything holding the queue's URL, which the main
+    worker receives as ``{NAME}_QUEUE_URL``) sends it work; the queue's event source
+    mapping delivers ``batch_size`` messages at a time, and at most as many runs at
+    once as the declared integer setting ``concurrency_setting`` says.
+    """
+
+    name: str
+    handler: str
+    timeout_seconds: int = 900
+    memory_mb: int = 1024
+    ephemeral_storage_mb: int = 512
+    batch_size: int = 1
+    #: A top-level integer parameter whose value caps concurrent runs (at least 2,
+    #: Lambda's floor for an SQS mapping's maximum concurrency).
+    concurrency_setting: str | None = None
+    #: A fixed cap on concurrent runs, for a function the connector's settings do not size
+    #: (at least 2, Lambda's floor). A function declares one cap at most.
+    concurrency: int | None = None
+
+    @property
+    def queue_url_variable(self) -> str:
+        """The main worker's environment variable that names this function's queue."""
+        return f"{self.name.upper()}_QUEUE_URL"
+
+    def max_concurrency(self, config: Mapping[str, Any]) -> int | None:
+        """The concurrency cap: the connector's setting, the fixed one, or ``None``."""
+        if not self.concurrency_setting:
+            return self.concurrency
+        value = config.get(self.concurrency_setting)
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return max(2, value)
 
 
 class DeclarationError(ValueError):
@@ -154,6 +270,16 @@ class ConnectorDeclaration:
     immutable_parameters: tuple[str, ...] = ()
     #: Connection checks on integration references, in declaration order.
     integration_checks: tuple[IntegrationCheck, ...] = ()
+    #: Extra worker functions the type's resources declare, in declaration order.
+    functions: tuple[WorkerFunction, ...] = ()
+    #: The settings naming where a copying type writes, or ``None``.
+    copy_target: CopyTarget | None = None
+    #: The detail types the worker publishes on the platform bus (``published_events``);
+    #: empty for a version that declares none (the type's table in
+    #: :mod:`published_events` then applies).
+    published_events: tuple[str, ...] = ()
+    #: How the type's connector endpoint verifies deliveries; ``None`` for the default.
+    webhook: WebhookDeclaration | None = None
     #: Whether the template is on the declared model at all (it declares ``parameters``).
     declared: bool = False
 
@@ -204,7 +330,7 @@ class ConnectorDeclaration:
         ``defaults`` / ``sourceDefaults`` are the declared defaults applied to nothing —
         what the service fills in — so a form starts from exactly the server's defaults.
         """
-        return {
+        wire: dict[str, Any] = {
             "declared": self.declared,
             "parameters": [_param_wire(p) for p in self.parameters],
             "sourceParameters": [_param_wire(p) for p in self.source_parameters],
@@ -215,6 +341,15 @@ class ConnectorDeclaration:
             "defaults": _with_defaults(self.parameters, {}),
             "sourceDefaults": _with_defaults(self.source_parameters, {}),
         }
+        if self.copy_target is not None:
+            # Which two settings name the target, and the connector types it may be, so
+            # the wizard offers a picker for the first without knowing the type.
+            wire["copyTarget"] = {
+                "connector": self.copy_target.connector_parameter,
+                "prefix": self.copy_target.prefix_parameter,
+                "targetTypes": sorted(TARGET_TYPES),
+            }
+        return wire
 
 
 def declaration_of(
@@ -233,10 +368,15 @@ def declaration_of(
             template.get("source_parameters") is not None
             or template.get("immutable_parameters") is not None
             or template.get("integration_checks") is not None
+            or template.get("resources") is not None
+            or template.get("copy_target") is not None
+            or template.get("published_events") is not None
+            or template.get("webhook") is not None
         ):
             raise DeclarationError(
-                "source_parameters, immutable_parameters and integration_checks need "
-                "parameters (it may be [])"
+                "source_parameters, immutable_parameters, integration_checks, "
+                "resources, copy_target, published_events and webhook need parameters "
+                "(it may be [])"
             )
         return ConnectorDeclaration()
     try:
@@ -247,6 +387,10 @@ def declaration_of(
         capabilities = _capabilities(template.get("capabilities"))
         immutable = _immutable(template.get("immutable_parameters"), parameters)
         checks = _integration_checks(template.get("integration_checks"), parameters)
+        functions = _functions(template.get("resources"), parameters, capabilities)
+        copy_target = _copy_target(template.get("copy_target"), parameters, immutable)
+        published = _published_events(template.get("published_events"), capabilities)
+        webhook = _webhook(template.get("webhook"), parameters, capabilities)
     except DeclarationError:
         if strict:
             raise
@@ -257,6 +401,10 @@ def declaration_of(
         capabilities=capabilities,
         immutable_parameters=immutable,
         integration_checks=checks,
+        functions=functions,
+        copy_target=copy_target,
+        published_events=published,
+        webhook=webhook,
         declared=True,
     )
 
@@ -357,6 +505,26 @@ def _immutable(raw: Any, parameters: Sequence[Parameter]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(raw))
 
 
+def _copy_target(
+    raw: Any, parameters: Sequence[Parameter], immutable: Sequence[str]
+) -> CopyTarget | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping) or set(raw) != {"connector", "prefix"}:
+        raise DeclarationError("copy_target must be {connector, prefix}")
+    by_name = {p.name: p for p in parameters}
+    for key in ("connector", "prefix"):
+        name = raw[key]
+        param = by_name.get(name) if isinstance(name, str) else None
+        if param is None or param.type is not ParameterType.TEXT:
+            raise DeclarationError(f"copy_target.{key} must name a top-level text parameter")
+        if name not in immutable:
+            raise DeclarationError(f"copy_target.{key} must name an immutable parameter")
+    if raw["connector"] == raw["prefix"]:
+        raise DeclarationError("copy_target.connector and copy_target.prefix must differ")
+    return CopyTarget(connector_parameter=raw["connector"], prefix_parameter=raw["prefix"])
+
+
 def _integration_checks(raw: Any, parameters: Sequence[Parameter]) -> tuple[IntegrationCheck, ...]:
     if raw is None:
         return ()
@@ -415,6 +583,123 @@ def _integration_checks(raw: Any, parameters: Sequence[Parameter]) -> tuple[Inte
             )
         )
     return tuple(checks)
+
+
+def _int_in(
+    item: Mapping[str, Any], key: str, default: int, low: int, high: int, where: str
+) -> int:
+    value = item.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise DeclarationError(f"{where}.{key} must be an integer from {low} to {high}")
+    return value
+
+
+def _webhook(
+    raw: Any, parameters: Sequence[Parameter], capabilities: Sequence[str]
+) -> WebhookDeclaration | None:
+    if raw is None:
+        return None
+    if "notify" not in capabilities:
+        raise DeclarationError("webhook needs the notify capability")
+    if not isinstance(raw, Mapping) or set(raw) - _WEBHOOK_KEYS:
+        raise DeclarationError(f"webhook may only have the keys {sorted(_WEBHOOK_KEYS)}")
+    profile = raw.get("profile")
+    if not isinstance(profile, str) or not _PROFILE_NAME.match(profile):
+        raise DeclarationError("webhook.profile must be a lower-case profile name")
+    source = raw.get("signing_keys_from")
+    if source is not None:
+        references = {p.name for p in parameters if p.type is ParameterType.INTEGRATION_REFERENCE}
+        if source not in references:
+            raise DeclarationError(
+                "webhook.signing_keys_from must name a top-level integration_reference parameter"
+            )
+    return WebhookDeclaration(profile=profile, signing_keys_from=source)
+
+
+def _published_events(raw: Any, capabilities: Sequence[str]) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if "publish_events" not in capabilities:
+        raise DeclarationError("published_events needs the publish_events capability")
+    if not isinstance(raw, list) or not raw:
+        raise DeclarationError("published_events must be a non-empty list of detail types")
+    for item in raw:
+        if not isinstance(item, str) or item not in CONNECTOR_DETAIL_TYPES:
+            raise DeclarationError(
+                f"published_events names {item!r}, which is not a connector event; "
+                f"known: {sorted(CONNECTOR_DETAIL_TYPES)}"
+            )
+    if len(set(raw)) != len(raw):
+        raise DeclarationError("published_events lists a detail type twice")
+    return tuple(raw)
+
+
+def _functions(
+    raw: Any, parameters: Sequence[Parameter], capabilities: Sequence[str]
+) -> tuple[WorkerFunction, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, Mapping) or set(raw) - {"functions"}:
+        raise DeclarationError("resources must be an object whose only key is functions")
+    items = raw.get("functions", [])
+    if not isinstance(items, list) or len(items) > MAX_FUNCTIONS:
+        raise DeclarationError(f"resources.functions must be a list of at most {MAX_FUNCTIONS}")
+    if items and "poll" not in capabilities:
+        # The queue shape has one function and its ingestion queue; extra functions are
+        # provisioned beside a poll shape's worker only.
+        raise DeclarationError("resources.functions needs the poll capability")
+    by_name = {p.name: p for p in parameters}
+    out: list[WorkerFunction] = []
+    for index, item in enumerate(items):
+        where = f"resources.functions[{index}]"
+        if not isinstance(item, Mapping):
+            raise DeclarationError(f"{where} must be an object")
+        unknown = sorted(set(item) - _FUNCTION_KEYS)
+        if unknown:
+            raise DeclarationError(f"{where} has unknown keys: {unknown}")
+        name = item.get("name")
+        if not isinstance(name, str) or not _FUNCTION_NAME.match(name):
+            raise DeclarationError(f"{where}.name must be 2 to 12 lower-case letters")
+        if any(f.name == name for f in out):
+            raise DeclarationError(f"{where}.name {name!r} is declared twice")
+        handler = item.get("handler")
+        if not isinstance(handler, str) or not re.match(
+            r"^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$", handler
+        ):
+            raise DeclarationError(f"{where}.handler must be module.function")
+        setting = item.get("concurrency_setting")
+        if setting is not None:
+            param = by_name.get(setting)
+            if param is None or param.type is not ParameterType.NUMBER or not param.integer:
+                raise DeclarationError(
+                    f"{where}.concurrency_setting must name a top-level integer parameter"
+                )
+            if param.min is None or param.min < 2:
+                raise DeclarationError(
+                    f"{where}.concurrency_setting {setting!r} must declare min of at least 2"
+                )
+        concurrency = None
+        if "concurrency" in item:
+            if setting is not None:
+                raise DeclarationError(
+                    f"{where} declares concurrency_setting and concurrency; keep one"
+                )
+            concurrency = _int_in(item, "concurrency", 2, 2, 1000, where)
+        out.append(
+            WorkerFunction(
+                name=name,
+                handler=handler,
+                timeout_seconds=_int_in(
+                    item, "timeout_seconds", 900, 1, MAX_FUNCTION_TIMEOUT_SECONDS, where
+                ),
+                memory_mb=_int_in(item, "memory_mb", 1024, 128, 10240, where),
+                ephemeral_storage_mb=_int_in(item, "ephemeral_storage_mb", 512, 512, 10240, where),
+                batch_size=_int_in(item, "batch_size", 1, 1, 10, where),
+                concurrency_setting=setting,
+                concurrency=concurrency,
+            )
+        )
+    return tuple(out)
 
 
 # ---------------------------------------------------------------------------

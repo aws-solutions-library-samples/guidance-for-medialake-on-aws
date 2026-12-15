@@ -1,0 +1,137 @@
+# Screenplay Scene Segments 1.0.0 — prompt body (application/yaml).
+#
+# The picture half of script alignment. `script-align`
+# places a screenplay's scenes on a cut from their dialogue; a scene with no lines (an
+# establishing shot, a chase, a montage) cannot be placed that way. This prompt asks
+# TwelveLabs Pegasus for the cut's scenes as the picture shows them — where, inside or out,
+# what light — and `script-align` assigns those spans to the unplaced scenes inside the
+# gaps the dialogue already bounds.
+#
+# UNBOUND on purpose: the fields are the evidence the alignment compares against each
+# script scene (`place` against the heading's setting, `intExt` and `timeOfDay` against the
+# heading's parts), not a lane's payload, so no block supplies them. The vocabularies are
+# the scene lane's own (`intExt` exactly; `timeOfDay` the four values a picture can show).
+# ONE definition, partition coverage: every moment of a cut belongs to some scene, and each
+# definition is a billed full pass over the video.
+slug: screenplay-scene-segments
+description: Segments a film or episode cut into its scenes with TwelveLabs Pegasus and returns,
+  for each, where it is set, whether inside or outside, the light, and what happens.
+tags:
+- video
+- pegasus
+- segmentation
+- screenplay
+- scenes
+- timecode
+draft:
+  category: video_analysis
+  modalityIo:
+    input:
+    - video
+    output:
+    - timecoded_segments
+    - json
+  segments:
+  - segmentId: task
+    role: none
+    contentType: text
+    order: 0
+    templateBody: Split this cut into its scenes and describe where and when each one is set.
+      Under segment_definition_array this text is not sent; the segment definition below is the
+      request.
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - film_scene
+      properties:
+        film_scene:
+          type: array
+          items:
+            type: object
+            required:
+            - start_time
+            - end_time
+            - metadata
+            properties:
+              start_time:
+                type: number
+              end_time:
+                type: number
+              metadata:
+                type: object
+                required:
+                - place
+                - intExt
+                properties:
+                  place:
+                    type: string
+                  intExt:
+                    type: string
+                  timeOfDay:
+                    type: string
+                  summary:
+                    type: string
+                  confidence:
+                    type: number
+    enforcementMode: segment_definition_array
+    onUnsupported: reject_destination
+    passCount: 1
+    segmentDefinitions:
+    - name: film_scene
+      coverage: partition
+      prompt: >-
+        You are a script supervisor logging a film or television cut against its screenplay.
+        Split the video into consecutive scenes, one per scene heading the screenplay would
+        have. A new scene starts when the place or the time changes: the action moves to a
+        different location, the picture moves between inside and outside, or time jumps, as
+        from day to night or to a later day. Keep everything in one place and one continuous
+        time together across all of its shots and camera angles; a reaction shot, an insert or
+        a cutaway inside the same place belongs to the same scene. Opening titles and end
+        credits are scenes of their own. Base every value on what is seen and heard in this
+        video, including signs, captions and on-screen text.
+      fields:
+        place:
+          type: string
+          description: The setting as a screenplay heading would name it, in two to five words
+            (KITCHEN, HARBOUR DINER, CAR - MOVING, BEACH), taken from what the picture shows and
+            from any sign, caption or line of dialogue that names the place.
+        intExt:
+          type: string
+          enum:
+          - INT
+          - EXT
+          - INT-EXT
+          - EST
+          description: >-
+            Where the camera is. INT = inside a building or vehicle. EXT = outside. INT-EXT =
+            the scene moves between inside and outside, or is filmed through a window or
+            doorway. EST = a short establishing shot of a building, street or landscape that
+            introduces the scene after it.
+        timeOfDay:
+          type: string
+          enum:
+          - DAY
+          - NIGHT
+          - DAWN
+          - DUSK
+          description: >-
+            The light the scene is set in, judged from daylight, the sky, windows and lamps.
+            DAY = daylight. NIGHT = dark outside, or lit only by lamps. DAWN = first light,
+            before full day. DUSK = last light, between day and night.
+        summary:
+          type: string
+          description: One or two sentences on what happens in the scene - who is there and
+            what they do - drawn from the action and any dialogue.
+        confidence:
+          type: number
+          description: >-
+            How certain the scene's boundaries are, from 0 to 1. Use 0.8 or above when the
+            place and the light both change at each boundary; 0.5 to 0.7 when only one of
+            them changes; below 0.5 when a boundary is a guess.
+  invocationContext:
+    invocationMode: workflow_node
+    historyPolicy:
+      kind: none

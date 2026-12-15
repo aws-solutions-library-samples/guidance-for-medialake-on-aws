@@ -245,6 +245,36 @@ def test_timeout_version_bumped_conditional(wired, reviews_table, lambda_ctx):
     assert _get(reviews_table, "r1").version == 6
 
 
+def test_timeout_retry_uses_action_of_the_fresh_row(wired, reviews_table, lambda_ctx, monkeypatch):
+    """A lost version race re-reads the row; the retry must apply ITS timeout_action."""
+    from infra import keys
+    from infra.repositories import ReviewRepository
+
+    _seed_review(reviews_table, timeout_action=TimeoutAction.FAIL, version=1)
+    real = ReviewRepository.transition
+    calls = {"n": 0}
+
+    def racing(self, review, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            # Another writer changes the action and bumps the version first.
+            reviews_table.Table(TABLE_NAME).update_item(
+                Key={"PK": keys.review_pk("t1", "r1"), "SK": "METADATA"},
+                UpdateExpression="SET timeout_action = :a, version = :v",
+                ExpressionAttributeValues={":a": "auto_approve", ":v": 2},
+            )
+        return real(self, review, **kw)
+
+    monkeypatch.setattr(ReviewRepository, "transition", racing)
+    wired.handler(_payload(), lambda_ctx)
+    assert calls["n"] == 2
+    assert _get(reviews_table, "r1").status == ReviewStatus.APPROVED
+    raw = _raw(reviews_table, "r1")
+    assert raw["timeout_result"] == "auto_approve"
+    assert wired._failures == []
+    assert len(wired._successes) == 1
+
+
 # ---------------------------------------------------------------------------
 # SLA breach
 # ---------------------------------------------------------------------------

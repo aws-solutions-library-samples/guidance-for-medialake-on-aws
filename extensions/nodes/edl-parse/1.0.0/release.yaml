@@ -1,0 +1,15 @@
+api_version: medialake.release/v1
+released_at: 2026-10-14
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First release. Reads a CMX3600 edit decision list
+  (TITLE, FCM, event lines with dissolves and wipes, FROM/TO CLIP NAME, SOURCE FILE and M2
+  speed changes), finds each event's source asset through the Asset Service's identifier
+  lookup — clip name, then file name, then reel — and writes the cut's DERIVED_FROM edges
+  from that list as one producer-owned set (`edl:{edl asset id}`): one edge per source,
+  carrying its events' record ranges on the cut and source ranges in the source's own
+  timecode. Names no asset carries, or that several share, are reported, never guessed;
+  re-importing changes nothing and importing a re-cut retires the sources it dropped.
+  AAF is not read.

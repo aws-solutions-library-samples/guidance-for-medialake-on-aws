@@ -174,6 +174,14 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
         "tenant-activated.schema.json",
         "tenant-activated.valid.json",
     ),
+    "integration-authorization-lost": (
+        "integration-authorization-lost.schema.json",
+        "integration-authorization-lost.valid.json",
+    ),
+    "integration-reconnect-required": (
+        "integration-reconnect-required.schema.json",
+        "integration-reconnect-required.valid.json",
+    ),
     "asset-reclassified": (
         "asset-reclassified.schema.json",
         "asset-reclassified.valid.json",
@@ -205,7 +213,7 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
         "entity-view-rolled-back.schema.json",
         "entity-view-rolled-back.valid.json",
     ),
-    # Resource identity family (provenance plan phase 0/1). Emitted by every
+    # Resource identity family. Emitted by every
     # OWNER service from its DynamoDB stream off the nameRevision / tombstone
     # row written in the owner's transaction, so a committed rename or delete
     # is always announced and projectors can replay the full name timeline.
@@ -217,19 +225,74 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
         "relationship-updated.valid.json",
     ),
     # Entity lifecycle family: Trash, restore, purge and merge.
-    # EntityDeleted stays the projection-removal trigger and has no schema of its own.
+    # EntityDeleted stays the projection-removal trigger; its schema is entity-deleted.
     "entity-trashed": ("entity-trashed.schema.json", "entity-trashed.valid.json"),
     "entity-restored": ("entity-restored.schema.json", "entity-restored.valid.json"),
     "entity-purging": ("entity-purging.schema.json", "entity-purging.valid.json"),
     "entity-purged": ("entity-purged.schema.json", "entity-purged.valid.json"),
     "entity-merged": ("entity-merged.schema.json", "entity-merged.valid.json"),
     "resource-deleted": ("resource-deleted.schema.json", "resource-deleted.valid.json"),
+    # Collections redesign (T0.2): Collections, Search, document, entity and lifecycle events.
+    "collection-created": ("collection-created.schema.json", "collection-created.valid.json"),
+    "collection-updated": ("collection-updated.schema.json", "collection-updated.valid.json"),
+    "collection-moved": ("collection-moved.schema.json", "collection-moved.valid.json"),
+    "collection-deleted": ("collection-deleted.schema.json", "collection-deleted.valid.json"),
+    "collection-recovered": ("collection-recovered.schema.json", "collection-recovered.valid.json"),
+    "collection-purged": ("collection-purged.schema.json", "collection-purged.valid.json"),
+    "collection-access-changed": (
+        "collection-access-changed.schema.json",
+        "collection-access-changed.valid.json",
+    ),
+    "collection-granted": ("collection-granted.schema.json", "collection-granted.valid.json"),
+    "collection-grant-revoked": (
+        "collection-grant-revoked.schema.json",
+        "collection-grant-revoked.valid.json",
+    ),
+    "collection-owner-changed": (
+        "collection-owner-changed.schema.json",
+        "collection-owner-changed.valid.json",
+    ),
+    "collection-item-added": (
+        "collection-item-added.schema.json",
+        "collection-item-added.valid.json",
+    ),
+    "collection-item-removed": (
+        "collection-item-removed.schema.json",
+        "collection-item-removed.valid.json",
+    ),
+    "collection-rule-state-changed": (
+        "collection-rule-state-changed.schema.json",
+        "collection-rule-state-changed.valid.json",
+    ),
+    "saved-match-hit": ("saved-match-hit.schema.json", "saved-match-hit.valid.json"),
+    "saved-match-miss": ("saved-match-miss.schema.json", "saved-match-miss.valid.json"),
+    "saved-match-backfill-completed": (
+        "saved-match-backfill-completed.schema.json",
+        "saved-match-backfill-completed.valid.json",
+    ),
+    "saved-match-failed": ("saved-match-failed.schema.json", "saved-match-failed.valid.json"),
+    "document-indexed": ("document-indexed.schema.json", "document-indexed.valid.json"),
+    "document-deleted": ("document-deleted.schema.json", "document-deleted.valid.json"),
+    "entity-deleted": ("entity-deleted.schema.json", "entity-deleted.valid.json"),
+    "member-removed": ("member-removed.schema.json", "member-removed.valid.json"),
+    "user-deleted": ("user-deleted.schema.json", "user-deleted.valid.json"),
+    "team-deleted": ("team-deleted.schema.json", "team-deleted.valid.json"),
 }
 
 
 # Event name -> (schema file, fixture file) that MUST fail validation. Each TAMS event's
 # invalid fixture drops event_group_id: an ordered trigger accepts only enveloped events.
 EVENT_INVALID_CONTRACTS: dict[str, tuple[str, str]] = {
+    # Drops integration_id: a consumer cannot tell which integration to reconnect.
+    "integration-authorization-lost": (
+        "integration-authorization-lost.schema.json",
+        "integration-authorization-lost.invalid.json",
+    ),
+    # Drops integration_id: the notice cannot say which integration to reconnect.
+    "integration-reconnect-required": (
+        "integration-reconnect-required.schema.json",
+        "integration-reconnect-required.invalid.json",
+    ),
     # Drops source_id and source_type: the graph worker cannot match the edge's tail.
     "relationship-updated": (
         "relationship-updated.schema.json",
@@ -255,6 +318,17 @@ EVENT_INVALID_CONTRACTS: dict[str, tuple[str, str]] = {
         "tams-renditions-refresh-due.schema.json",
         "tams-renditions-refresh-due.invalid.json",
     ),
+    "collection-created": ("collection-created.schema.json", "collection-created.invalid.json"),
+    "collection-access-changed": (
+        "collection-access-changed.schema.json",
+        "collection-access-changed.invalid.json",
+    ),
+    "collection-item-added": (
+        "collection-item-added.schema.json",
+        "collection-item-added.invalid.json",
+    ),
+    "saved-match-hit": ("saved-match-hit.schema.json", "saved-match-hit.invalid.json"),
+    "document-indexed": ("document-indexed.schema.json", "document-indexed.invalid.json"),
 }
 
 

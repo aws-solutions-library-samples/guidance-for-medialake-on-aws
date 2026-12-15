@@ -63,7 +63,7 @@ def mock_ctx() -> AsyncWaitContext:
         pipeline_id="pipe-abc123",
         execution_id="exec-def456",
         instance_id="n_wait_mc",
-        data_bucket="mlake-dev-pipeline-data",
+        data_bucket="mlake-dev-data",
         execution_prefix="executions/t-tenant123/pipe-abc123/exec-def456/",
     )
 
@@ -81,7 +81,7 @@ def dry_run_ctx() -> AsyncWaitContext:
         pipeline_id="pipe-dryrun",
         execution_id="exec-dryrun",
         instance_id="n_wait_dry",
-        data_bucket="mlake-dev-pipeline-data",
+        data_bucket="mlake-dev-data",
         execution_prefix="executions/t-dryrun/pipe-dryrun/exec-dryrun/",
     )
 
@@ -285,7 +285,7 @@ class TestMetadataExtraction:
         """Metadata dict from inputs is included in WaitRegistration."""
         metadata = {
             "job_arn": "arn:aws:mediaconvert:us-east-1:123456789012:jobs/abc",
-            "output_bucket": "mlake-dev-media-assets",
+            "output_bucket": "mlake-dev-data",
         }
         inputs = {
             "event_source": "aws.mediaconvert",

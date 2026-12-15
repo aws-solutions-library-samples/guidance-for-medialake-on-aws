@@ -11,7 +11,7 @@
  *    collections match" with no way forward is the most common dead end in this
  *    flow, so a new collection can be created inline and is auto-selected.
  * 3. **Use the bulk endpoint.** Adding N assets previously fired N requests from
- *    a `Promise.allSettled` loop; `POST /{id}/assets/bulk` takes them in one call
+ *    a `Promise.allSettled` loop; `POST /{id}/items` takes up to 250 in one call
  *    and reports added / skipped / failed separately, so an already-present asset
  *    is not miscounted as a failure.
  *
@@ -22,13 +22,10 @@ import { useMemo, useState } from 'react';
 import { FolderIcon, FolderPlusIcon, SearchIcon, XIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button, Dialog, Input, Spinner } from '@/shared/components/ui/primitives';
-import {
-  useBulkAddItemsToCollection,
-  useCollections,
-  useCreateCollection,
-  type CollectionItemInput,
-} from '@/features/collections/api';
+import { useAddItems, useCollections, useCreateCollection } from '@/features/collections/api';
+import { addFailureReasonKeys } from '@/features/collections/api/itemFailures';
 import type { Collection } from '@/features/collections/types';
+import type { Ref } from '@/shared/types/ref';
 import { toast } from '@/shared/toast';
 import { useI18n } from '@/i18n';
 
@@ -39,7 +36,7 @@ export interface AddToCollectionDialogProps {
    * Items to add (one for a card action, many for bulk selection): whole assets or
    * asset segments as platform refs.
    */
-  items: CollectionItemInput[];
+  items: Ref[];
 }
 
 /** Ancestor names for a collection, nearest-root first. */
@@ -47,10 +44,10 @@ function pathOf(collection: Collection, byId: Map<string, Collection>): string[]
   const names: string[] = [];
   let current: Collection | undefined = collection;
   const seen = new Set<string>();
-  while (current && !seen.has(current.collectionId)) {
-    seen.add(current.collectionId);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
     names.unshift(current.name);
-    current = current.parentCollectionId ? byId.get(current.parentCollectionId) : undefined;
+    current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   // Drop the collection's own name; the row renders that separately.
   return names.slice(0, -1);
@@ -59,7 +56,7 @@ function pathOf(collection: Collection, byId: Map<string, Collection>): string[]
 export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectionDialogProps) {
   const { t } = useI18n(['assets', 'collections', 'common']);
   const { data: collections, isLoading } = useCollections();
-  const bulkAdd = useBulkAddItemsToCollection();
+  const bulkAdd = useAddItems();
   const createCollection = useCreateCollection();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -67,10 +64,7 @@ export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectio
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState('');
 
-  const byId = useMemo(
-    () => new Map((collections ?? []).map((c) => [c.collectionId, c])),
-    [collections]
-  );
+  const byId = useMemo(() => new Map((collections ?? []).map((c) => [c.id, c])), [collections]);
 
   const rows = useMemo(() => {
     const all = (collections ?? []).map((c) => ({ collection: c, path: pathOf(c, byId) }));
@@ -84,14 +78,14 @@ export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectio
   const handleConfirm = () => {
     if (!selectedId || items.length === 0) return;
     bulkAdd.mutate(
-      { collectionId: selectedId, items },
+      { collectionId: selectedId, data: { items } },
       {
         onSuccess: (result) => {
           // The API distinguishes skipped (already a member) from failed, so an
           // idempotent re-add is not reported as an error.
-          const added = result?.added?.count ?? items.length;
-          const skipped = result?.skipped?.count ?? 0;
-          const failed = result?.failed?.count ?? 0;
+          const added = result.summary.added;
+          const skipped = result.summary.skipped;
+          const failed = result.summary.failed;
           if (failed === 0 && added === 0 && skipped > 0) {
             // Nothing new: say so, rather than claim an add that did not happen.
             toast.info(t('CARD_ACTIONS.ADD_TO_COLLECTION_ALREADY', { count: skipped }));
@@ -101,10 +95,15 @@ export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectio
                 ? t('CARD_ACTIONS.ADD_TO_COLLECTION_SOME_ALREADY', { count: added, skipped })
                 : t('CARD_ACTIONS.ADD_TO_COLLECTION_SUCCESS', { count: added })
             );
-          } else if (added > 0) {
-            toast.warning(t('CARD_ACTIONS.ADD_TO_COLLECTION_PARTIAL'));
           } else {
-            toast.error(t('CARD_ACTIONS.ADD_TO_COLLECTION_FAILED'));
+            const reasons = addFailureReasonKeys(result.results).map((key) => t(key));
+            const headline =
+              added > 0
+                ? t('CARD_ACTIONS.ADD_TO_COLLECTION_PARTIAL')
+                : t('CARD_ACTIONS.ADD_TO_COLLECTION_FAILED');
+            const message = [headline, ...reasons].join(' ');
+            if (added > 0) toast.warning(message);
+            else toast.error(message);
           }
           handleClose();
         },
@@ -122,7 +121,7 @@ export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectio
         onSuccess: (created) => {
           toast.success(t('collections:CREATE.SUCCESS'));
           // Select it immediately — creating it here means you intend to use it.
-          setSelectedId(created.collectionId);
+          setSelectedId(created.id);
           setNewName('');
           setIsCreating(false);
           setQuery('');
@@ -228,16 +227,16 @@ export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectio
         ) : (
           <ul className="max-h-72 space-y-1 overflow-y-auto scrollbar-thin" role="listbox">
             {rows.map(({ collection, path }) => (
-              <li key={collection.collectionId}>
+              <li key={collection.id}>
                 <button
                   type="button"
                   role="option"
-                  aria-selected={selectedId === collection.collectionId}
-                  onClick={() => setSelectedId(collection.collectionId)}
+                  aria-selected={selectedId === collection.id}
+                  onClick={() => setSelectedId(collection.id)}
                   className={clsx(
                     'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm',
                     'transition-colors duration-150',
-                    selectedId === collection.collectionId
+                    selectedId === collection.id
                       ? 'bg-[var(--color-primary-subtle)] text-[var(--color-primary-text)]'
                       : 'text-text hover:bg-[var(--surface-bg-hover)]'
                   )}
@@ -254,7 +253,7 @@ export function AddToCollectionDialog({ isOpen, onClose, items }: AddToCollectio
                     <span className="block truncate">{collection.name}</span>
                   </span>
                   <span className="ml-auto shrink-0 text-xs text-text-secondary">
-                    {collection.assetCount}
+                    {collection.counts.itemCount}
                   </span>
                 </button>
               </li>

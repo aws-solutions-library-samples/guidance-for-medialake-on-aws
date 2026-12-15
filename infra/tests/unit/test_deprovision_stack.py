@@ -33,8 +33,11 @@ def _iam_policy_resources(template) -> dict:
 
 
 @pytest.fixture
-def template():
+def template(monkeypatch):
     """Synthesize the DeprovisionStack into a template for assertions."""
+    # The platform-bucket exclusion needs an account to name the buckets; the stack itself
+    # stays environment-agnostic, as it is for a credential-less synth.
+    monkeypatch.setenv("MEDIALAKE_SYNTH_ACCOUNT", "111122223333")
     from stacks.deprovision_stack import DeprovisionStack, DeprovisionStackProps
 
     app = App()
@@ -127,6 +130,10 @@ class TestDeprovisionStackIam:
             # logs: grant at all — so every one of those deletions failed
             # AccessDenied and was silently recorded as a failed sweep entry.
             "logs:DeleteLogGroup",
+            # Legacy s3_inventory_config rows: DeleteBucketInventoryConfiguration
+            # is authorized against this action. Without it every such row on an
+            # older deployment fails AccessDenied and the stack delete stops.
+            "s3:PutInventoryConfiguration",
         ],
     )
     def test_iam_contains_required_delete_actions(self, template, action):

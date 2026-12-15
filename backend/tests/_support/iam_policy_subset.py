@@ -21,8 +21,12 @@ Matching rules, deliberately conservative (anything it cannot prove is reported)
   match); any other operator must appear on the inline statement with the same
   operator and a subset of the values.
 - Any boundary ``Deny`` that overlaps the pair fails the check.
-- ``NotAction``/``NotResource``/``NotPrincipal`` on either side are rejected as
-  unsupported rather than approved.
+- A boundary ``Allow`` with ``NotResource`` covers an inline resource only when no
+  ``NotResource`` pattern overlaps it (either pattern contains the other). Overlap is
+  how the platform-bucket exclusion is proven: an inline grant naming a platform
+  bucket is NOT covered by the wildcard statement, only by a named one.
+- ``NotAction``/``NotPrincipal`` anywhere, and ``NotResource`` on an inline statement
+  or a boundary ``Deny``, are rejected as unsupported rather than approved.
 """
 
 from __future__ import annotations
@@ -38,13 +42,33 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 _PLACEHOLDER = re.compile(r"\{\{([A-Za-z][A-Za-z0-9]*)\}\}")
 
 
-def render(template_path: str, values: Mapping[str, str]) -> dict[str, Any]:
+def _expand_lists(node: Any, lists: Mapping[str, list[str]]) -> Any:
+    """A list element that is exactly ``"{{Name}}"`` becomes the values of ``Name``."""
+    if isinstance(node, list):
+        out: list[Any] = []
+        for item in node:
+            match = _PLACEHOLDER.fullmatch(item) if isinstance(item, str) else None
+            if match and match.group(1) in lists:
+                out.extend(lists[match.group(1)])
+            else:
+                out.append(_expand_lists(item, lists))
+        return out
+    if isinstance(node, dict):
+        return {k: _expand_lists(v, lists) for k, v in node.items()}
+    return node
+
+
+def render(template_path: str, values: Mapping[str, Any]) -> dict[str, Any]:
     """Render a repo-root-relative boundary template with concrete values."""
     text = (REPO_ROOT / template_path).read_text(encoding="utf-8")
-    missing = sorted(set(_PLACEHOLDER.findall(text)) - set(values))
+    lists = {k: v for k, v in values.items() if isinstance(v, list)}
+    if lists:
+        text = json.dumps(_expand_lists(json.loads(text), lists))
+    scalars = {k: v for k, v in values.items() if k not in lists}
+    missing = sorted(set(_PLACEHOLDER.findall(text)) - set(scalars))
     if missing:
         raise ValueError(f"{template_path}: no value for {missing}")
-    rendered = _PLACEHOLDER.sub(lambda m: json.dumps(values[m.group(1)])[1:-1], text)
+    rendered = _PLACEHOLDER.sub(lambda m: json.dumps(scalars[m.group(1)])[1:-1], text)
     return json.loads(rendered)
 
 
@@ -113,17 +137,29 @@ def _implies(
     return False
 
 
-def _unsupported(statement: Mapping[str, Any]) -> str:
-    present = [k for k in ("NotAction", "NotResource", "NotPrincipal") if k in statement]
+def _unsupported(statement: Mapping[str, Any], *, not_resource_ok: bool = False) -> str:
+    banned = (
+        ("NotAction", "NotPrincipal")
+        if not_resource_ok
+        else (
+            "NotAction",
+            "NotResource",
+            "NotPrincipal",
+        )
+    )
+    present = [k for k in banned if k in statement]
     return f"uses {present}, which this checker cannot evaluate" if present else ""
 
 
 def _matches(boundary_stmt: Mapping[str, Any], action: str, resource: str) -> bool:
     actions = _as_list(boundary_stmt.get("Action"))
+    if not any(_contains(a, action, ignore_case=True) for a in actions):
+        return False
+    if "NotResource" in boundary_stmt:
+        excluded = _as_list(boundary_stmt.get("NotResource"))
+        return not any(_contains(e, resource) or _contains(resource, e) for e in excluded)
     resources = _as_list(boundary_stmt.get("Resource"))
-    return any(_contains(a, action, ignore_case=True) for a in actions) and any(
-        _contains(r, resource) for r in resources
-    )
+    return any(_contains(r, resource) for r in resources)
 
 
 def _overlaps(boundary_stmt: Mapping[str, Any], action: str, resource: str) -> bool:
@@ -144,9 +180,10 @@ def uncovered(
     """Return a description of every inline (action, resource) pair the boundary does not allow."""
     boundary_statements = _as_list(boundary.get("Statement")) if boundary else []
     problems = [
-        f"boundary statement {s.get('Sid', '?')} {_unsupported(s)}"
+        f"boundary statement {s.get('Sid', '?')} "
+        f"{_unsupported(s, not_resource_ok=s.get('Effect') == 'Allow')}"
         for s in boundary_statements
-        if _unsupported(s)
+        if _unsupported(s, not_resource_ok=s.get("Effect") == "Allow")
     ]
     allows = [s for s in boundary_statements if s.get("Effect") == "Allow"]
     denies = [s for s in boundary_statements if s.get("Effect") == "Deny"]

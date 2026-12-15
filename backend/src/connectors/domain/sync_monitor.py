@@ -16,6 +16,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from .sync_keys import report_prefix
+
 # S3 Batch Operations job status -> normalized job-card vocabulary.
 _BATCH_STATUS: dict[str, str] = {
     "New": "queued",
@@ -127,15 +129,15 @@ def compute_eta_seconds(
 
 
 def completion_report_location(
-    infrastructure_bucket: str | None, connector_id: str, job_id: str
+    reports_bucket: str | None, connector_id: str, job_id: str
 ) -> str | None:
     """The ``s3://`` prefix the S3 Batch Operations FailedTasksOnly report is written under.
 
-    Mirrors the sync engine's ``Report.Prefix`` (``sync-reports/{connector_id}/{job_id}``).
+    Mirrors the sync engine's ``Report.Prefix`` (:func:`sync_keys.report_prefix`).
     """
-    if not infrastructure_bucket or not connector_id or not job_id:
+    if not reports_bucket or not connector_id or not job_id:
         return None
-    return f"s3://{infrastructure_bucket}/sync-reports/{connector_id}/{job_id}"
+    return f"s3://{reports_bucket}/{report_prefix(connector_id, job_id)}"
 
 
 def worker_version_badge(deployed_version: str | None) -> str:
@@ -154,7 +156,7 @@ def build_batch_job_card(
     job_row: dict[str, Any],
     *,
     deployed_version: str | None = None,
-    infrastructure_bucket: str | None = None,
+    reports_bucket: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Shape a sync ``JOB#`` row into the Sync & Jobs monitoring card (camelCase wire shape)."""
@@ -173,7 +175,7 @@ def build_batch_job_card(
         now,
     )
     report = metadata.get("completion_report") or completion_report_location(
-        infrastructure_bucket, connector_id, job_id
+        reports_bucket, connector_id, job_id
     )
     return {
         "jobId": job_id,

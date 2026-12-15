@@ -484,3 +484,48 @@ class TestSensitiveActionAuditSeverity:
         detail = _emitted_detail(mock_emit)
         assert detail["decision"] == "Allow"
         assert detail["severity"] == "info"
+
+
+class TestCollectionRouteMarker:
+    """The Cedar no-access forbid reads a missing level as ``none`` on an instance, so a
+    route that names no instance must reach AVP marked, and an instance route must not."""
+
+    def _attributes_sent(self, lambda_ctx, arn, *, outcome):
+        principal = _user_principal(permissions=["collections:read", "collections:list"])
+        allow = AVPDecision(decision=Decision.ALLOW, reasons=["ok"], errors=[])
+        is_authorized = AsyncMock(return_value=allow)
+        with (
+            _patch_jwt_principal(principal),
+            patch.object(_authorizer_handler.AVP_CLIENT, "is_authorized", new=is_authorized),
+            patch.object(_authorizer_handler, "emit_authorization_decision"),
+            patch.object(_authorizer_handler.RESOLVER, "resolve", lambda **kw: outcome),
+            patch.object(_authorizer_handler, "resolve_collection_access", lambda p, r: outcome),
+        ):
+            _authorizer_handler.handler(_jwt_event(method_arn=arn), lambda_ctx)
+        return is_authorized.call_args.kwargs.get("resource_attributes")
+
+    def test_a_list_route_is_marked_as_naming_no_instance(self, lambda_ctx, avp_enabled):
+        from resource_attributes import FetchStatus, ResourceAttributeOutcome
+
+        sent = self._attributes_sent(
+            lambda_ctx,
+            "arn:aws:execute-api:us-east-1:123456789012:abc123/prod/GET/collections",
+            outcome=ResourceAttributeOutcome(status=FetchStatus.NO_FETCH),
+        )
+        assert sent == {"collection_route": True}
+
+    def test_an_instance_route_carries_its_level_and_no_marker(self, lambda_ctx, avp_enabled):
+        from resource_attributes import FetchStatus, ResourceAttributeOutcome
+
+        sent = self._attributes_sent(
+            lambda_ctx,
+            "arn:aws:execute-api:us-east-1:123456789012:abc123/prod/GET/collections/c-1",
+            outcome=ResourceAttributeOutcome(
+                status=FetchStatus.RESOLVED,
+                tenant_id="tenant-1",
+                access_level="viewer",
+                access_fingerprint="fp",
+            ),
+        )
+        assert sent["access_level"] == "viewer"
+        assert "collection_route" not in sent

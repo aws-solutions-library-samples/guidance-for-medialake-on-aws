@@ -1,0 +1,12 @@
+{
+  "detail-type": "UserDeleted",
+  "source": "media-lake.users",
+  "detail": {
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "timestamp": "2026-12-08T10:00:00Z",
+    "user_id": "user-456",
+    "deleted_by": "user-789",
+    "identity_deleted": true,
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

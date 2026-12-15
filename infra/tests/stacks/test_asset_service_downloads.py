@@ -118,13 +118,14 @@ def test_the_worker_can_ask_the_connectors_api_to_retrieve(template: Template) -
 
 
 def test_every_download_role_can_read_uploaded_originals(template: Template) -> None:
-    """Managed originals live in media-assets (UI intake) and Uploads (KMS), not ``*-ingest-*``."""
+    """Managed originals live in Uploads (KMS), not ``*-ingest-*``; read by root, never as a whole bucket."""
     for description in ("Downloads API", "Download worker", "Download sweep"):
         _, fn = _function(template, description)
         role_id = json.loads(json.dumps(fn["Properties"]["Role"]))["Fn::GetAtt"][0]
         text = _policy_text(template, role_id)
-        assert "mlake-dev-uploads-1234567-us-east-1/*" in text, description
-        assert "mlake-dev-media-assets-1234567-us-east-1/*" in text, description
+        assert "mlake-dev-uploads-1234567-us-east-1/shared/*" in text, description
+        assert "mlake-dev-uploads-1234567-us-east-1/user/*" in text, description
+        assert "mlake-dev-uploads-1234567-us-east-1/*" not in text, description
         assert "kms:Decrypt" in text, description
 
 
@@ -136,18 +137,29 @@ def test_downloads_api_can_list_sequence_folders(template: Template) -> None:
     assert "s3:ListBucket" in text
 
 
+def _is_wide(statement: dict) -> bool:
+    """A grant on every bucket EXCEPT the platform's own (``NotResource`` lists them)."""
+    excluded = _as_list(statement.get("NotResource"))
+    return "Resource" not in statement and any("-uploads-" in json.dumps(e) for e in excluded)
+
+
+def test_wide_grants_exclude_every_platform_bucket(template: Template) -> None:
+    for description in ("Downloads API", "Download worker", "Download sweep"):
+        _, fn = _function(template, description)
+        role_id = fn["Properties"]["Role"]["Fn::GetAtt"][0]
+        wide = [s for s in _statements(template, role_id) if _is_wide(s)]
+        assert wide, description
+        for s in wide:
+            assert "arn:aws:s3:::cdk-*" in s["NotResource"], description
+
+
 def test_download_roles_read_connector_buckets_of_any_name_in_region(template: Template) -> None:
     """A connector can watch any same-account bucket (found on a test deployment with customer-named test-data buckets)."""
     for description in ("Downloads API", "Download worker", "Download sweep"):
         _, fn = _function(template, description)
         role_id = fn["Properties"]["Role"]["Fn::GetAtt"][0]
         statements = _statements(template, role_id)
-        wide = [
-            s
-            for s in statements
-            if "s3:GetObject" in _as_list(s["Action"])
-            and "arn:aws:s3:::*/*" in _as_list(s["Resource"])
-        ]
+        wide = [s for s in statements if "s3:GetObject" in _as_list(s["Action"]) and _is_wide(s)]
         assert wide, description
         for s in wide:
             assert s["Condition"] == {"StringEquals": {"aws:RequestedRegion": ["us-east-1"]}}, (
@@ -185,7 +197,7 @@ def test_the_render_role_writes_only_the_downloads_bucket(template: Template) ->
             text = json.dumps(resource)
             assert "downloads" in text and ("work/*" in text or "tenants/*" in text), text
     assert not [s for s in statements if "s3:DeleteObject" in _as_list(s["Action"])]
-    wide = [s for s in statements if "arn:aws:s3:::*/*" in _as_list(s["Resource"])]
+    wide = [s for s in statements if _is_wide(s)]
     assert wide and all(
         s["Condition"] == {"StringEquals": {"aws:RequestedRegion": ["us-east-1"]}} for s in wide
     )
@@ -310,8 +322,7 @@ def test_the_assets_api_can_presign_connector_objects_in_any_bucket_in_region(
         for resource in template.find_resources("AWS::IAM::Policy").values()
         if "AssetsApi" in json.dumps(resource["Properties"].get("Roles", []))
         for s in resource["Properties"]["PolicyDocument"]["Statement"]
-        if "s3:GetObjectVersion" in _as_list(s["Action"])
-        and "arn:aws:s3:::*/*" in _as_list(s["Resource"])
+        if "s3:GetObjectVersion" in _as_list(s["Action"]) and _is_wide(s)
     ]
     assert reads
     for s in reads:
@@ -370,3 +381,14 @@ def test_the_failure_consumer_can_hand_a_retrieval_failure_to_the_downloads_queu
     assert "sqs:SendMessage" in text
     assert any(qid in text for qid in queue_ids), queue_ids
     assert "download-jobs" not in text
+
+
+def test_the_assets_api_reads_a_connectors_copiers(template: Template) -> None:
+    """A copy's tags record an asset's source only under the copier's registered path,
+    which the Assets API reads from GET /connectors/{id}/copy-targets."""
+    texts = [
+        json.dumps(resource["Properties"]["PolicyDocument"])
+        for resource in template.find_resources("AWS::IAM::Policy").values()
+        if "AssetsApi" in json.dumps(resource["Properties"].get("Roles", []))
+    ]
+    assert any("GET/v1/connectors/*/copy-targets" in text for text in texts)

@@ -53,7 +53,9 @@ export type Capability =
     /** Image classification and object detection: labels and boxes (`/vision`). */
     | 'vision'
     /** Instance segmentation from a text or box prompt: a mask per instance (`/segment`). */
-    | 'segment';
+    | 'segment'
+    /** Video and image super-resolution on a self-hosted SeedVR2 model (`/upscale`). */
+    | 'upscale';
 
 /**
  * Supported inference provider types.
@@ -350,6 +352,20 @@ export interface SegmentationSpec {
     family: 'sam2' | 'sam3';
     prompts: Array<'text' | 'box' | 'point' | 'auto'>;
     maxInstances: number;
+    modelVersion: string;
+}
+
+/**
+ * A declared upscaling model (SeedVR2 on `seedvr-async`). Present IS the `upscale` capability:
+ * an enlarged clip is no modality pair any provider lists.
+ */
+export interface UpscaleSpec {
+    family: 'seedvr2';
+    tasks: Array<'video-upscale' | 'image-upscale'>;
+    /** The longest clip, in frames. */
+    maxFrames: number;
+    /** The largest enlargement factor. */
+    maxScale: number;
     modelVersion: string;
 }
 
@@ -835,7 +851,7 @@ export interface ProviderModel {
      */
     audioAnalysis?: AudioAnalysisSpec;
     /**
-     * Speech-capability descriptor (self-hosted speech models, phase 1).
+     * Speech-capability descriptor (self-hosted speech models).
      *
      * Declared, not derived — present exactly on a transcription/diarization entry the
      * internal audio registry renders it for. Parsed strictly from the catalog by
@@ -848,6 +864,8 @@ export interface ProviderModel {
     vision?: VisionSpec;
     /** Declared `segment` capability — present IS the capability (see `SegmentationSpec`). */
     segmentation?: SegmentationSpec;
+    /** Declared `upscale` capability — present IS the capability (see `UpscaleSpec`). */
+    upscale?: UpscaleSpec;
 
     /**
      * True when the provider reserves the right to train on the prompts and
@@ -1229,6 +1247,8 @@ export interface ResolvedModel {
     decision?: DecisionSpec;
     vision?: VisionSpec;
     segmentation?: SegmentationSpec;
+    /** Declared `upscale` capability — present IS the capability (see `UpscaleSpec`). */
+    upscale?: UpscaleSpec;
     /** Hugging Face rows: the pinned (model, downstream) pair from the catalog. */
     huggingface?: HuggingFaceRowSpec;
     /**

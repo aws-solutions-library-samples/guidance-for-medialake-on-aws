@@ -24,7 +24,7 @@ from shared_utilities.pagination import encode_cursor
 
 REGION = "us-east-1"
 TABLE = "ml-dev-pipeline-trigger-state"
-BUCKET = "ml-dev-pipeline-data"
+BUCKET = "ml-dev-runtime-data"
 TENANT, PIPELINE = "tenant-test", "pipe-1"
 GROUP = "01a1d51f5cab_9b7c045a44bd"
 
@@ -102,7 +102,7 @@ def app(monkeypatch):
         )
         s3 = boto3.client("s3", region_name=REGION)
         s3.create_bucket(Bucket=BUCKET)
-        monkeypatch.setenv("PIPELINE_DATA_BUCKET", BUCKET)
+        monkeypatch.setenv("RUNTIME_DATA_BUCKET", BUCKET)
         repo = PipelineStateRepository(TABLE, bucket=BUCKET, dynamodb_resource=ddb, s3_client=s3)
         holder = SimpleNamespace(pipeline=_pipeline())
         monkeypatch.setattr(ps, "_state_repository", repo)

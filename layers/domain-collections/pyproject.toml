@@ -4,6 +4,9 @@ version = "1.0.0"
 description = "Collections domain layer"
 requires-python = ">=3.13"
 dependencies = [
+    # domain/metadata_validation.py: collection metadata against the type's compiled Schema block
+    # (jsonschema Draft 2020-12). Same pin as domain-assets / domain-entities.
+    "jsonschema>=4.26,<5",
 ]
 
 [tool.domain-layer]

@@ -7,7 +7,6 @@ remove and purge; the identity move and the intake retire; item counting.
 
 from __future__ import annotations
 
-import time
 from datetime import UTC, datetime, timedelta
 
 from domain.services import ASSET_TRASH_RETENTION_DAYS, trash_hold_elapsed
@@ -23,6 +22,11 @@ from domain.source_renditions import (
 T, A, SRC, STORE = "t1", "asset-1", "src-1", "store.example.test"
 URI = f"source://{STORE}/{SRC}"
 NOW = "2026-11-11T12:00:00Z"
+# The clock every write runs at. It must match NOW: with the real clock, rows
+# stamped removed at NOW passed the trash hold once the calendar reached
+# NOW + ASSET_TRASH_RETENTION_DAYS, and the tests began failing on that day.
+NOW_DT = datetime(2026, 11, 11, 12, 0, 0, tzinfo=UTC)
+NOW_EPOCH = NOW_DT.timestamp()
 
 
 def rendition(external_id: str, *, playing: bool, state: str = "growing", members=None) -> dict:
@@ -87,7 +91,7 @@ def write(rows: list[dict], snap: dict, **kw):
         stored,
         plan,
         now_iso=NOW,
-        now_epoch=kw.pop("now_epoch", time.time()),
+        now_epoch=kw.pop("now_epoch", NOW_EPOCH),
         legal_hold=kw.pop("legal_hold", False),
         **kw,
     )
@@ -173,7 +177,7 @@ def _removed_rows(days_ago: float) -> list[dict]:
     rows = apply(rows, d1)
     _, _, d2 = write(rows, snapshot(rendition("r1", playing=True)))
     rows = apply(rows, d2)
-    stamp = (datetime.now(UTC) - timedelta(days=days_ago)).isoformat()
+    stamp = (NOW_DT - timedelta(days=days_ago)).isoformat()
     for row in rows:
         if row.get("representation_id") == rid("r2") and row["entity_type"] == "representation":
             row["removed_at"] = stamp

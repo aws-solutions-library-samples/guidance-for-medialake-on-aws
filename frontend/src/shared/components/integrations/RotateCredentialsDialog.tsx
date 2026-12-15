@@ -20,6 +20,7 @@ import { useI18n } from '@/i18n';
 import { Dialog, Button } from '@/shared/components/ui/primitives';
 import { toast } from '@/shared/toast';
 import { useRotateCredentials } from '@/features/integrations/api';
+import { defaultUrlProvider, SERVER_OWNED_CREDENTIAL_FIELDS } from '@/features/integrations/oauth';
 import type { Integration } from '@/features/integrations/types';
 import { CredentialFields } from './CreateIntegrationDialog';
 
@@ -60,10 +61,20 @@ const MASKED_VALUE = /^\*{8}/;
  * the API response, so those are deliberately left blank for the operator to
  * supply; only the readable configuration is carried over.
  */
-export function prefillFromExisting(credentials: Record<string, string>): Record<string, string> {
+export function prefillFromExisting(
+  credentials: Record<string, string>,
+  provider?: string | null
+): Record<string, string> {
+  // The service writes the token fields and, for a provider with fixed OAuth
+  // addresses, the addresses and scopes; sending any of them back is refused.
+  const skipped = new Set([
+    ...SERVER_OWNED_CREDENTIAL_FIELDS,
+    ...(defaultUrlProvider(provider)?.fixedFields ?? []),
+  ]);
   return Object.fromEntries(
     Object.entries(credentials ?? {}).filter(
-      ([, value]) => typeof value === 'string' && value !== '' && !MASKED_VALUE.test(value)
+      ([key, value]) =>
+        !skipped.has(key) && typeof value === 'string' && value !== '' && !MASKED_VALUE.test(value)
     )
   );
 }
@@ -77,7 +88,7 @@ export function RotateCredentialsDialog({
   const rotate = useRotateCredentials();
 
   const [credentials, setCredentials] = useState<Record<string, string>>(() =>
-    prefillFromExisting(integration.credentials)
+    prefillFromExisting(integration.credentials, integration.provider)
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -91,13 +102,16 @@ export function RotateCredentialsDialog({
   const [seededFor, setSeededFor] = useState(integration.integrationId);
   if (seededFor !== integration.integrationId) {
     setSeededFor(integration.integrationId);
-    setCredentials(prefillFromExisting(integration.credentials));
+    setCredentials(prefillFromExisting(integration.credentials, integration.provider));
     setError(null);
   }
 
   const required = useMemo(
-    () => REQUIRED_FIELDS[integration.authMethod] ?? [],
-    [integration.authMethod]
+    () =>
+      defaultUrlProvider(integration.provider)
+        ? ['clientId', 'clientSecret']
+        : (REQUIRED_FIELDS[integration.authMethod] ?? []),
+    [integration.authMethod, integration.provider]
   );
 
   const missing = useMemo(
@@ -113,10 +127,10 @@ export function RotateCredentialsDialog({
   const handleClose = useCallback(() => {
     // Reset to the carried-over config, not to empty, so reopening the dialog does
     // not present a form that would drop the readable settings on submit.
-    setCredentials(prefillFromExisting(integration.credentials));
+    setCredentials(prefillFromExisting(integration.credentials, integration.provider));
     setError(null);
     onClose();
-  }, [onClose, integration.credentials]);
+  }, [onClose, integration.credentials, integration.provider]);
 
   const handleRotate = useCallback(() => {
     if (missing.length > 0) {
@@ -156,6 +170,7 @@ export function RotateCredentialsDialog({
         <CredentialFields
           authMethod={integration.authMethod}
           integrationType={integration.type}
+          provider={integration.provider}
           credentials={credentials}
           onUpdate={handleUpdate}
           t={t}

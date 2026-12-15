@@ -34,7 +34,10 @@ export interface RelatedRow {
   otherAssetId: string;
   type: string;
   direction: 'outgoing' | 'incoming';
-  /** Display name from edge metadata (title/label), id fallback at render. */
+  /**
+   * Display name: the edge's own title/label when its author gave one, else the other
+   * asset's title as the server read it; the id is the fallback at render.
+   */
   name?: string;
   metadata: Record<string, unknown>;
 }
@@ -52,12 +55,14 @@ function toRow(
 ): RelatedRow {
   const otherAssetId = direction === 'outgoing' ? rel.targetAssetId : rel.sourceAssetId;
   const metadata = rel.metadata ?? {};
+  // Never a producer's own metadata name such as an EDL's `clipName`: it names the
+  // edge's SOURCE, which on the source's page is this asset, not the row's.
   const name =
     typeof metadata.title === 'string'
       ? metadata.title
       : typeof metadata.label === 'string'
         ? metadata.label
-        : undefined;
+        : rel.counterpartName || undefined;
   return { otherAssetId: otherAssetId || assetId, type: rel.type, direction, name, metadata };
 }
 

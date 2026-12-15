@@ -112,7 +112,7 @@ _PROVISION_KWARGS = {
     "bucket_name": "my-test-bucket",
     "bucket_region": REGION,
     "event_bus_name": "ml-dev-events",
-    "version_s3_bucket": "ml-dev-connector-artifacts",
+    "version_s3_bucket": "ml-dev-artifacts",
     "version_s3_key": "connectors/s3/3.0.0.zip",
     "deployed_version": "s3#3.0.0",
 }
@@ -155,9 +155,9 @@ class TestProvisionRollback:
         clients["iam"].delete_role.assert_called_once_with(
             RoleName=f"ml-dev-connector-{SHORT_ID}-role"
         )
-        # Error alarm + S3 inventory removed (name-based teardown).
+        # Error alarm removed (name-based teardown).
         clients["cloudwatch"].delete_alarms.assert_called_once()
-        clients["s3"].delete_bucket_inventory_configuration.assert_called_once()
+        clients["s3"].delete_bucket_inventory_configuration.assert_not_called()
         # ESM never got a UUID, so no ESM delete attempted.
         clients["lambda_client"].delete_event_source_mapping.assert_not_called()
 
@@ -204,7 +204,6 @@ class TestProvisionRollback:
         result = provisioner.provision_connector(
             **_PROVISION_KWARGS,
             health_sns_topic_arn="",
-            inventory_destination_bucket="",
         )
 
         # Returned the provisioned resource identifiers.

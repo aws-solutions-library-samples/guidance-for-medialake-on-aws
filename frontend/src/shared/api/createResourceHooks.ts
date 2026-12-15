@@ -88,7 +88,7 @@ import { logger } from '@/utils/logger';
  * Configuration for creating resource hooks
  */
 export interface ResourceHooksConfig<
-  TEntity extends BaseEntity,
+  TEntity extends Partial<BaseEntity>,
   TCreate = Omit<TEntity, keyof BaseEntity>,
   TUpdate = Partial<TCreate>,
   TFilters = Record<string, unknown>,
@@ -156,7 +156,7 @@ export interface ResourceHooksConfig<
 /**
  * Return type for resource hooks
  */
-export interface ResourceHooks<TEntity extends BaseEntity, TCreate, TUpdate, TFilters> {
+export interface ResourceHooks<TEntity extends Partial<BaseEntity>, TCreate, TUpdate, TFilters> {
   // Query Hooks
 
   /**
@@ -261,7 +261,7 @@ export interface ResourceHooks<TEntity extends BaseEntity, TCreate, TUpdate, TFi
  * @returns Object containing all CRUD hooks and utilities
  */
 export function createResourceHooks<
-  TEntity extends BaseEntity,
+  TEntity extends Partial<BaseEntity>,
   TCreate = Omit<TEntity, keyof BaseEntity>,
   TUpdate = Partial<TCreate>,
   TFilters = Record<string, unknown>,

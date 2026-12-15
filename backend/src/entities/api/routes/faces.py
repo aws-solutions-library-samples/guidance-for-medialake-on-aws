@@ -44,6 +44,7 @@ from typing import Any
 
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from domain.face_settings import FACES_PERSISTENT
+from domain.identity import require_identity_bearing
 from handler import app, logger, tracer
 from infra.identity_repository import (
     HomeIndexMismatchError,
@@ -166,6 +167,10 @@ def index_and_record(
             anything is stored, except in the backstop case, where the stray vector is
             reported as an orphan.
     """
+    # Before anything touches Rekognition: a face vector is biometric data about a REAL
+    # person, and enrolled on a role a future `identify` would name the character
+    # instead of the actor.
+    require_identity_bearing(item)
     if item.get("lifecycle_state") == "merged":
         raise UnprocessableEntityError(
             f"Entity '{entity_id}' is merged into '{item.get('merged_into')}' — "

@@ -104,23 +104,20 @@ describe('useAssetCardActions — segment targets (bin, collection)', () => {
 
     act(() => addToCollection!.onAction(segment));
 
-    // The dialog is hosted by the hook; its `items` prop is the segment ref with provenance.
+    // The dialog is hosted by the hook; its `items` prop is the bare segment ref (the API takes refs only).
     const dialogs = render(<>{result.current.dialogs}</>);
     expect(dialogs.container.textContent).toContain('CARD_ACTIONS.ADD_TO_COLLECTION_TITLE');
     expect(m.dialogItems).toEqual([
       {
-        ref: {
-          kind: 'asset_segment',
-          assetId: 'asset-1',
-          extent: {
-            kind: 'time_range',
-            timeRange: {
-              start_time: { value: 1500, rate: 1000 },
-              duration: { value: 2500, rate: 1000 },
-            },
+        kind: 'asset_segment',
+        assetId: 'asset-1',
+        extent: {
+          kind: 'time_range',
+          timeRange: {
+            start_time: { value: 1500, rate: 1000 },
+            duration: { value: 2500, rate: 1000 },
           },
         },
-        provenance: [{ namespace: 'audio.speaker-turns', version: 3, rowId: 'row-9' }],
       },
     ]);
   });

@@ -13,24 +13,18 @@ import { useViewMode, type SortField } from '@/stores/cardPreferencesStore';
 import { useCollectionTypes } from '@/features/collections';
 import type { CollectionFilters } from '@/features/collections/types';
 import { useI18n } from '@/i18n';
+import { typeName } from '../typeName';
 
 /** The sort fields the collections list route actually accepts. */
-export const COLLECTION_SORT_FIELDS: SortField[] = [
-  'name',
-  'dateCreated',
-  'dateModified',
-  'assetCount',
-];
+export const COLLECTION_SORT_FIELDS: SortField[] = ['name', 'dateCreated', 'dateModified'];
 
 export interface CollectionToolbarProps {
   search: string;
   onSearchChange: (value: string) => void;
 
   /** Server-side filters beyond ownership. */
-  filters: Pick<CollectionFilters, 'collectionTypeId' | 'creationSource' | 'rootOnly'>;
-  onFiltersChange: (
-    filters: Pick<CollectionFilters, 'collectionTypeId' | 'creationSource' | 'rootOnly'>
-  ) => void;
+  filters: Pick<CollectionFilters, 'typeId' | 'rootOnly'>;
+  onFiltersChange: (filters: Pick<CollectionFilters, 'typeId' | 'rootOnly'>) => void;
 
   /** Shown beside the search box so a filtered view states its own size. */
   resultCount?: number;
@@ -38,8 +32,6 @@ export interface CollectionToolbarProps {
   resultCountIsPartial?: boolean;
   className?: string;
 }
-
-const CREATION_SOURCES = ['manual', 'pipeline', 'agent', 'template'] as const;
 
 /**
  * The collections control bar — the same row the assets page uses.
@@ -75,10 +67,7 @@ export function CollectionToolbar({
   const { data: types } = useCollectionTypes();
   const viewMode = useViewMode();
 
-  const activeFilterCount =
-    (filters.collectionTypeId ? 1 : 0) +
-    (filters.creationSource ? 1 : 0) +
-    (filters.rootOnly ? 1 : 0);
+  const activeFilterCount = (filters.typeId ? 1 : 0) + (filters.rootOnly ? 1 : 0);
 
   return (
     <div
@@ -163,42 +152,18 @@ export function CollectionToolbar({
           >
             <Select
               label={t('FILTERS.COLLECTION_TYPE')}
-              selectedKey={filters.collectionTypeId ?? 'any'}
+              selectedKey={filters.typeId ?? 'any'}
               onSelectionChange={(k) =>
                 onFiltersChange({
                   ...filters,
-                  collectionTypeId: !k || k === 'any' ? undefined : String(k),
+                  typeId: !k || k === 'any' ? undefined : String(k),
                 })
               }
               items={[
                 { id: 'any', label: t('FILTERS.ANY') },
-                ...(types ?? []).map((ct) => ({ id: ct.typeId, label: ct.name })),
+                ...(types ?? []).map((ct) => ({ id: ct.typeId, label: typeName(ct, t) })),
               ]}
               data-testid="collections-filter-type"
-            >
-              {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-            </Select>
-
-            <Select
-              label={t('FILTERS.CREATION_SOURCE')}
-              selectedKey={filters.creationSource ?? 'any'}
-              onSelectionChange={(k) =>
-                onFiltersChange({
-                  ...filters,
-                  creationSource:
-                    !k || k === 'any'
-                      ? undefined
-                      : (String(k) as NonNullable<CollectionFilters['creationSource']>),
-                })
-              }
-              items={[
-                { id: 'any', label: t('FILTERS.ANY') },
-                ...CREATION_SOURCES.map((src) => ({
-                  id: src,
-                  label: t(`FILTERS.SOURCE_${src.toUpperCase()}`),
-                })),
-              ]}
-              data-testid="collections-filter-source"
             >
               {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
             </Select>

@@ -80,6 +80,20 @@ The Entities API exposes graph neighborhood routes via `get_entity_graph.py` and
 routes. Runtime graph semantics must be checked against mapper/projector code and schema, not old
 diagrams or vertex labels in legacy docs.
 
+## Relationship contracts that shape the graph
+
+Edge labels are relationship-type slugs, and a contract decides which endpoint types an edge can join.
+A contract can also declare endpoint pairs. The seeded `depicts` is enforced per pairing:
+`production-location` to `narrative-location` stamps `depictionType` as `depiction`, and `person` to
+`character` and `asset` to `character` stamp `portrayal`. The stamp lands on the edge's metadata in
+DynamoDB and the read plane. A general `location` depicts nothing. The seeded `based-in` pairs `person`
+to `location`, `character` to `location` and `character` to `narrative-location`. The seeded `part-of`
+hierarchy pairs `location` to `location` and `production-location` to `location`.
+
+Neptune carries only the curated edge properties that `graph_sync` writes: `id`, `confidence`,
+`created_by`, `start_date` and `end_date`. Depiction scope and type are not graph properties. See
+[Entities narrative](../domains/entities/narrative.md).
+
 ## Related
 
 * relates to [Entities Domain](../domains/entities/overview.md)

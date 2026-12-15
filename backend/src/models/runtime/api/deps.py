@@ -97,6 +97,8 @@ class InstanceOffering(Protocol):
 
     def offered(self, instance_types: list[str]) -> dict[str, bool | None]: ...
 
+    def headroom(self, instance_types: list[str]) -> dict[str, int | None]: ...
+
 
 @dataclass(frozen=True)
 class RuntimeSettings:

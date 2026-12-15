@@ -26,6 +26,7 @@ from domain.events import (
     NodeExternalJobCompleted,
 )
 from domain.models import Execution, ExecutionStatus, mask_secrets
+from domain.pipeline_lineage import pipeline_lineage_id
 
 from shared_utilities import background_middleware
 from shared_utilities.events import publish_event
@@ -261,19 +262,48 @@ def _calculate_duration(
     return None
 
 
-def _resolve_pipeline_name(tenant_id: str, pipeline_id: str) -> str:
-    """Look up pipeline name from DynamoDB. Returns pipeline_id as fallback."""
-    try:
-        repo = _get_pipeline_repository()
-        pipeline = repo.get(tenant_id, pipeline_id)
-        if pipeline:
-            return pipeline.name
-    except Exception:
-        logger.warning(
-            "Failed to resolve pipeline name",
-            extra={"pipeline_id": pipeline_id, "tenant_id": tenant_id},
-        )
-    return pipeline_id
+def _find_pipeline(tenant_id: str, pipeline_id: str) -> Any | None:
+    """The pipeline as this environment's pipelines table holds it, or ``None``.
+
+    Raises when the table cannot be read. "Not found" decides whether a run is this
+    environment's (:func:`_owns_run`), so a failed read must redeliver the event
+    rather than pass for an absent pipeline.
+    """
+    return _get_pipeline_repository().get(tenant_id, pipeline_id)
+
+
+def _owns_run(pipeline: Any | None, exec_repo: Any, tenant_id: str, execution_id: str) -> bool:
+    """Whether a Media Lake run belongs to THIS environment.
+
+    Step Functions status events arrive for every state machine in the account and
+    Region, so an environment deployed there under another resource prefix delivers
+    its runs here too. Its run input has a ``context`` like ours and its first tenant
+    has the same id, so the input alone cannot tell the two apart.
+
+    This environment's own tables can. A run is ours when:
+
+    * its pipeline is in our pipelines table. Pipeline ids are minted per pipeline
+      and never reused, so another environment's pipeline is not there; or
+    * we already hold a row for the run: the trigger worker's skeleton, a test run
+      the deploy worker recorded, or a run whose pipeline was deleted while it ran.
+
+    No naming rule is involved, so it holds whatever the other environment is called.
+    """
+    if pipeline is not None:
+        return True
+    return bool(exec_repo.execution_exists(tenant_id, execution_id))
+
+
+def _ignore_foreign_run(execution_arn: str, state_machine_arn: str, pipeline_id: str) -> None:
+    logger.info(
+        "Ignoring a run this environment does not own",
+        extra={
+            "execution_arn": execution_arn,
+            "state_machine_arn": state_machine_arn,
+            "pipeline_id": pipeline_id,
+        },
+    )
+    metrics.add_metric(name="ForeignExecutionIgnored", unit=MetricUnit.Count, value=1)
 
 
 #: History tokens that mean the state itself failed (a caught Task failure
@@ -832,8 +862,16 @@ def _process_record(record: dict[str, Any]) -> None:
     now_epoch = int(time.time())
 
     if status == ExecutionStatus.RUNNING:
-        # Create new execution record
-        pipeline_name = _resolve_pipeline_name(tenant_id, pipeline_id)
+        pipeline = _find_pipeline(tenant_id, pipeline_id)
+        if not _owns_run(pipeline, exec_repo, tenant_id, execution_id):
+            _ignore_foreign_run(execution_arn, state_machine_arn, pipeline_id)
+            return
+        # Create new execution record. A run that outlives its pipeline has no name
+        # to read any more; the id stands in for it.
+        pipeline_name = pipeline.name if pipeline is not None else pipeline_id
+        lineage_id = pipeline_lineage_id(
+            pipeline_id, pipeline.source_template_id if pipeline is not None else None
+        )
         start_time_iso = (
             _epoch_millis_to_iso(start_date)
             if start_date
@@ -857,6 +895,7 @@ def _process_record(record: dict[str, Any]) -> None:
             tenant_id=tenant_id,
             pipeline_id=pipeline_id,
             pipeline_name=pipeline_name,
+            pipeline_lineage_id=lineage_id,
             pipeline_version=pipeline_version,
             status=ExecutionStatus.RUNNING,
             state_machine_arn=state_machine_arn,
@@ -918,6 +957,7 @@ def _process_record(record: dict[str, Any]) -> None:
                 "status": ExecutionStatus.RUNNING.value,
                 "start_time": start_time_iso,
                 "pipeline_name": pipeline_name,
+                "pipeline_lineage_id": lineage_id,
             }
             if input_subjects:
                 defaults["input_subjects"] = input_subjects
@@ -1019,6 +1059,12 @@ def _process_record(record: dict[str, Any]) -> None:
                     extra={"execution_id": execution_id, "status": status.value},
                 )
                 raise
+            # No row and no pipeline of ours: the run is another environment's.
+            # (With a row, the update above would have succeeded.)
+            pipeline = _find_pipeline(tenant_id, pipeline_id)
+            if pipeline is None:
+                _ignore_foreign_run(execution_arn, state_machine_arn, pipeline_id)
+                return
             logger.warning(
                 "Terminal event arrived before RUNNING (out-of-order batch); "
                 "upserting terminal execution record",
@@ -1029,7 +1075,8 @@ def _process_record(record: dict[str, Any]) -> None:
                 execution_id=execution_id,
                 tenant_id=tenant_id,
                 pipeline_id=pipeline_id,
-                pipeline_name=_resolve_pipeline_name(tenant_id, pipeline_id),
+                pipeline_name=pipeline.name,
+                pipeline_lineage_id=pipeline_lineage_id(pipeline_id, pipeline.source_template_id),
                 pipeline_version=pipeline_version,
                 status=status,
                 state_machine_arn=state_machine_arn,

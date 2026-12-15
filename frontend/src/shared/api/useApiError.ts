@@ -126,12 +126,14 @@ export function useApiError(options: UseApiErrorOptions = {}): UseApiErrorReturn
         return t('ERRORS.UNKNOWN');
       }
 
-      // Map error codes to i18n keys
+      // A code with its own wording gets it. Any other code keeps the server's
+      // message: it names the actual problem ("…has no persisted trigger
+      // input"), which a generic "unexpected error" would throw away.
       const messageKey = getErrorMessageKey(error.code);
-      const translatedMessage = t(messageKey, { defaultValue: '' }) || '';
-
-      // Return translated message or fallback to error's user message
-      return translatedMessage || error.toUserMessage();
+      if (!messageKey) return error.toUserMessage();
+      // The key is passed as its own default: with `returnEmptyString: false`
+      // an empty default came back as the key itself and was shown verbatim.
+      return t(messageKey, { defaultValue: error.toUserMessage() });
     },
     [translate] // eslint-disable-line react-hooks/exhaustive-deps -- Using translate alias
   );
@@ -265,33 +267,36 @@ export function useApiError(options: UseApiErrorOptions = {}): UseApiErrorReturn
  * most of them another domain's (`REVIEW_CLOSED`, `MAX_WIDGETS_EXCEEDED`) and meaningless
  * as a generic toast. An exhaustive `Record` would demand a translation for every one and
  * get fifty ways of writing "something went wrong"; the runtime already falls through to
- * `COMMON.ERRORS.UNKNOWN`, so exhaustiveness was a compile-time demand with no runtime
+ * the server's own message, so exhaustiveness was a compile-time demand with no runtime
  * need. Codes worth their own wording are listed; the rest fall back on purpose.
+ *
+ * Keys are in the `common` namespace the hook translates with, so they carry no
+ * `COMMON.` prefix: with it, none resolved and every toast showed the raw key.
  */
-function getErrorMessageKey(code: ApiErrorCode): string {
+export function getErrorMessageKey(code: ApiErrorCode): string | undefined {
   const keyMap: Partial<Record<ApiErrorCode, string>> = {
-    [API_ERROR_CODES.VALIDATION_ERROR]: 'COMMON.ERRORS.VALIDATION',
-    [API_ERROR_CODES.INVALID_PAGINATION_TOKEN]: 'COMMON.ERRORS.INVALID_PAGINATION',
-    [API_ERROR_CODES.UNAUTHORIZED]: 'COMMON.ERRORS.SESSION_EXPIRED',
-    [API_ERROR_CODES.INVALID_TOKEN]: 'COMMON.ERRORS.SESSION_EXPIRED',
-    [API_ERROR_CODES.INVALID_API_KEY]: 'COMMON.ERRORS.INVALID_API_KEY',
-    [API_ERROR_CODES.FORBIDDEN]: 'COMMON.ERRORS.FORBIDDEN',
-    [API_ERROR_CODES.TENANT_MISMATCH]: 'COMMON.ERRORS.TENANT_MISMATCH',
-    [API_ERROR_CODES.SYSTEM_RESOURCE]: 'COMMON.ERRORS.SYSTEM_RESOURCE',
-    [API_ERROR_CODES.NOT_FOUND]: 'COMMON.ERRORS.NOT_FOUND',
-    [API_ERROR_CODES.CONFLICT]: 'COMMON.ERRORS.CONFLICT',
-    [API_ERROR_CODES.RATE_LIMITED]: 'COMMON.ERRORS.RATE_LIMITED',
-    [API_ERROR_CODES.INTERNAL_ERROR]: 'COMMON.ERRORS.SERVER_ERROR',
-    [API_ERROR_CODES.CIRCUIT_BREAKER_OPEN]: 'COMMON.ERRORS.SERVICE_UNAVAILABLE',
-    [API_ERROR_CODES.ROLLBACK_FAILED]: 'COMMON.ERRORS.SERVER_ERROR',
-    [API_ERROR_CODES.SERVICE_UNAVAILABLE]: 'COMMON.ERRORS.SERVICE_UNAVAILABLE',
-    [API_ERROR_CODES.UPSTREAM_TIMEOUT]: 'COMMON.ERRORS.TIMEOUT',
-    [API_ERROR_CODES.NETWORK_ERROR]: 'COMMON.ERRORS.NETWORK_ERROR',
-    [API_ERROR_CODES.TIMEOUT]: 'COMMON.ERRORS.TIMEOUT',
-    [API_ERROR_CODES.UNKNOWN_ERROR]: 'COMMON.ERRORS.UNKNOWN',
+    [API_ERROR_CODES.VALIDATION_ERROR]: 'ERRORS.VALIDATION',
+    [API_ERROR_CODES.INVALID_PAGINATION_TOKEN]: 'ERRORS.INVALID_PAGINATION',
+    [API_ERROR_CODES.UNAUTHORIZED]: 'ERRORS.SESSION_EXPIRED',
+    [API_ERROR_CODES.INVALID_TOKEN]: 'ERRORS.SESSION_EXPIRED',
+    [API_ERROR_CODES.INVALID_API_KEY]: 'ERRORS.INVALID_API_KEY',
+    [API_ERROR_CODES.FORBIDDEN]: 'ERRORS.FORBIDDEN',
+    [API_ERROR_CODES.TENANT_MISMATCH]: 'ERRORS.TENANT_MISMATCH',
+    [API_ERROR_CODES.SYSTEM_RESOURCE]: 'ERRORS.SYSTEM_RESOURCE',
+    [API_ERROR_CODES.NOT_FOUND]: 'ERRORS.NOT_FOUND',
+    [API_ERROR_CODES.CONFLICT]: 'ERRORS.CONFLICT',
+    [API_ERROR_CODES.RATE_LIMITED]: 'ERRORS.RATE_LIMITED',
+    [API_ERROR_CODES.INTERNAL_ERROR]: 'ERRORS.SERVER_ERROR',
+    [API_ERROR_CODES.CIRCUIT_BREAKER_OPEN]: 'ERRORS.SERVICE_UNAVAILABLE',
+    [API_ERROR_CODES.ROLLBACK_FAILED]: 'ERRORS.SERVER_ERROR',
+    [API_ERROR_CODES.SERVICE_UNAVAILABLE]: 'ERRORS.SERVICE_UNAVAILABLE',
+    [API_ERROR_CODES.UPSTREAM_TIMEOUT]: 'ERRORS.TIMEOUT',
+    [API_ERROR_CODES.NETWORK_ERROR]: 'ERRORS.NETWORK_ERROR',
+    [API_ERROR_CODES.TIMEOUT]: 'ERRORS.TIMEOUT',
+    [API_ERROR_CODES.UNKNOWN_ERROR]: 'ERRORS.UNKNOWN',
   };
 
-  return keyMap[code] || 'COMMON.ERRORS.UNKNOWN';
+  return keyMap[code];
 }
 
 // Utility: Global Error Handler Setup

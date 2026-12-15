@@ -530,7 +530,16 @@ class SatellitePipelineProvisioner:
 
         Returns:
             Role ARN.
+
+        Raises:
+            ValueError: when the I/O bucket name is missing or not a plain bucket name.
+                The role's only S3 grant names that one bucket; an empty or patterned
+                name would turn it into ``arn:aws:s3:::/*`` or a wildcard.
         """
+        if not pipeline_io_bucket or any(c in pipeline_io_bucket for c in "*?/"):
+            raise ValueError(
+                f"satellite pipeline role needs its I/O bucket name, got {pipeline_io_bucket!r}"
+            )
         role_name = f"{self._pipeline_stem}-{short_id}-role"
         region = self._region
         account = self._account_id

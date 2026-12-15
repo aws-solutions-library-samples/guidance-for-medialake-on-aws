@@ -88,6 +88,11 @@ ORDERING_EXEMPT: dict[tuple[str, str], str] = {
     ("DataPlaneStack", "entities-api-role"): (
         "FGAC backend_roles mapping by ARN string; the role's stack is downstream"
     ),
+    # The same mapping for the entities indexer's own role (it may delete the search
+    # sequence row of an entity that is gone, which the category's role may not).
+    ("DataPlaneStack", "entities-indexer-role"): (
+        "FGAC backend_roles mapping by ARN string; the role's stack is downstream"
+    ),
 }
 
 

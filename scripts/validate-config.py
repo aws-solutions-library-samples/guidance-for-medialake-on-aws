@@ -311,13 +311,14 @@ def check_network(ctx: EnvContext) -> None:
         _check_new_vpc_quotas(ctx)
         return
     existing = network.existing_vpc
-    from constants import EventsV2
+    from constants import EventsV2, VpcEndpoints
 
+    # The additional endpoints are checked too (private DNS, clashes), as the deploy does.
     endpoints = [
         e
         for e in network.endpoints.enabled()
         if e != "eventbridge_v2" or EventsV2.supported(ctx.region)
-    ]
+    ] + VpcEndpoints.split_by_offer(network.endpoints.enabled_extra(), ctx.region)[0]
     inputs = checks.NetworkInputs(
         region=ctx.region,
         vpc_id=existing.vpc_id,
@@ -344,7 +345,31 @@ def check_network(ctx: EnvContext) -> None:
         )
 
 
+def _own_core_stack(ctx: EnvContext) -> str | None:
+    """The name of this deployment's CoreStack when it already exists, else None.
+
+    A rerun of a deploy whose first run created the VPC must not count that VPC and its
+    NAT Elastic IPs against the quotas a second time.
+    """
+    name = f"{ctx.prefix}-{ctx.name}-CoreStack"
+    try:
+        resp = ctx.aws.run(
+            "cloudformation", "DescribeStacks", {"StackName": name}, region=ctx.region
+        )
+    except AwsCliError:
+        return None
+    stacks = resp.get("Stacks", [])
+    if stacks and stacks[0].get("StackStatus") != "DELETE_COMPLETE":
+        return name
+    return None
+
+
 def _check_new_vpc_quotas(ctx: EnvContext) -> None:
+    own = _own_core_stack(ctx)
+    if own:
+        for area in ("quota:vpcs", "quota:elastic-ips"):
+            ctx.add(area, SKIP, f"{own} already exists, so its VPC and NAT addresses are in place")
+        return
     vpcs = len(ctx.aws.run("ec2", "DescribeVpcs", region=ctx.region).get("Vpcs", []))
     vpc_quota = _quota(ctx, QUOTA_VPCS)
     if vpcs + 1 > vpc_quota:

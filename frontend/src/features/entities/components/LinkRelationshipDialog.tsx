@@ -8,6 +8,17 @@
  * links them. Endpoint / cardinality / self-link / kind rules are enforced
  * server-side; the picker narrowing is just UX.
  *
+ * When a contract declares **endpoint pairs** (`depicts`: `location →
+ * narrative-location`, later `person → character`), the target types offered are
+ * the pairs' targets for THIS source type, not the raw `targetTypes` union — see
+ * `pairedEndpointTypes`. The dialog only ever links FROM the page entity, so the
+ * reverse narrowing (`'source'` given a target) is available in the helper and not
+ * used here.
+ *
+ * Once a target is chosen, the contract's editable EDGE fields are offered as inputs
+ * (`LinkEdgeFields`) — a depiction's scope and period, a
+ * note — and only the values a person set travel as the link's `metadata`.
+ *
  * Gated by `entities:link` at the call site (the detail page).
  */
 
@@ -16,12 +27,16 @@ import { Button, Dialog, Select, SelectItem, Spinner, toast } from '@/config/des
 import { useI18n } from '@/i18n';
 import type { IdentityKind } from '../types';
 import {
+  editableEdgeFields,
+  pairedEndpointTypes,
   satisfiesEndpointConstraint,
   useCreateRelationship,
   useEntities,
   useRelationshipTypes,
   type RelationshipTypeOption,
 } from '../api';
+import { LinkEdgeFields } from './LinkEdgeFields';
+import { edgeMetadataFromDraft, type EdgeFieldDraft } from './linkEdgeFieldsModel';
 
 interface LinkRelationshipDialogProps {
   isOpen: boolean;
@@ -33,9 +48,9 @@ interface LinkRelationshipDialogProps {
   /**
    * The source entity's identity kind, when it has one. Needed because a
    * relationship type may constrain its source endpoint by kind rather than by
-   * type — `portrays` requires a `human_person` source, and both endpoints are
-   * `person`, so the type alone cannot decide whether this entity may be the
-   * source at all.
+   * type — a tenant contract may require a `human_person` source while both
+   * endpoints are `person`, so the type alone cannot decide whether this entity
+   * may be the source at all.
    */
   sourceIdentityKind?: IdentityKind;
 }
@@ -67,51 +82,84 @@ export function LinkRelationshipDialog({
 
   const [relationshipType, setRelationshipType] = useState('');
   const [targetEntityId, setTargetEntityId] = useState('');
+  const [edgeDraft, setEdgeDraft] = useState<EdgeFieldDraft>({});
 
   // Only relationship types this entity may actually be the source of: its type
   // must be admitted (empty source_types = unconstrained) AND its identity kind
-  // must satisfy any source field constraint. Offering `portrays` on a character
-  // would be offering a link that can only 422.
+  // must satisfy any source field constraint. Offering a kind-constrained contract to
+  // an entity of the wrong kind would be offering a link that can only 422.
+  //
+  // A contract that declares ENDPOINT PAIRS also needs a pair that STARTS from this
+  // type. The two endpoint lists are a cross product only when no pairs are declared;
+  // once they are, `sourceTypes.includes(type)` is necessary but not sufficient — a
+  // type listed as a source for one pair has nothing to link to if no pair begins
+  // with it, and every submit would be refused with SCHEMA-023.
   const applicableTypes = useMemo(
     () =>
-      relationshipTypes.filter(
-        (rt) =>
+      relationshipTypes.filter((rt) => {
+        const pairedTargets = pairedEndpointTypes(rt, 'target', sourceEntityTypeId);
+        return (
           (rt.sourceTypes.length === 0 || rt.sourceTypes.includes(sourceEntityTypeId)) &&
+          (pairedTargets === null || pairedTargets.length > 0) &&
           satisfiesEndpointConstraint(rt, 'source', { identityKind: sourceIdentityKind })
-      ),
+        );
+      }),
     [relationshipTypes, sourceEntityTypeId, sourceIdentityKind]
   );
 
   const selectedType = applicableTypes.find((rt) => rt.id === relationshipType);
 
   // Target candidates: other entities, narrowed by the selected type's target
-  // endpoints when constrained (self is always excluded).
-  const targetCandidates = useMemo(
-    () =>
-      entities.filter((e) => {
-        if (e.id === sourceEntityId) return false;
-        if (!selectedType) return true;
-        if (
-          selectedType.targetTypes.length > 0 &&
-          !selectedType.targetTypes.includes(e.entityTypeId)
-        ) {
-          return false;
-        }
-        return satisfiesEndpointConstraint(selectedType, 'target', e);
-      }),
-    [entities, sourceEntityId, selectedType]
-  );
+  // endpoints when constrained (self is always excluded). When the type declares
+  // endpoint PAIRS, the admissible targets are the pairs' targets for THIS source type
+  // rather than the raw `targetTypes` — the raw list is the union across every pair,
+  // which is exactly what would offer a location a character on `depicts`.
+  const targetCandidates = useMemo(() => {
+    const pairedTargets = selectedType
+      ? pairedEndpointTypes(selectedType, 'target', sourceEntityTypeId)
+      : null;
+    return entities.filter((e) => {
+      if (e.id === sourceEntityId) return false;
+      if (!selectedType) return true;
+      if (pairedTargets !== null) {
+        if (!pairedTargets.includes(e.entityTypeId)) return false;
+      } else if (
+        selectedType.targetTypes.length > 0 &&
+        !selectedType.targetTypes.includes(e.entityTypeId)
+      ) {
+        return false;
+      }
+      return satisfiesEndpointConstraint(selectedType, 'target', e);
+    });
+  }, [entities, sourceEntityId, sourceEntityTypeId, selectedType]);
+
+  // The edge fields a person may set for THIS pairing: the contract's editable fields,
+  // minus what the pair stamps (`depictionType` on `depicts`). Shown once a target is
+  // chosen, because the pairing — and so the stamped set — depends on its type.
+  const targetTypeId = targetCandidates.find((e) => e.id === targetEntityId)?.entityTypeId ?? null;
+  const edgeFields =
+    selectedType && targetTypeId
+      ? editableEdgeFields(selectedType, sourceEntityTypeId, targetTypeId)
+      : [];
+  const { metadata, errors: edgeErrors } = edgeMetadataFromDraft(edgeFields, edgeDraft);
+  const hasEdgeErrors = Object.keys(edgeErrors).length > 0;
 
   const handleClose = () => {
     setRelationshipType('');
     setTargetEntityId('');
+    setEdgeDraft({});
     onClose();
   };
 
   const handleSubmit = () => {
-    if (!relationshipType || !targetEntityId) return;
+    if (!relationshipType || !targetEntityId || hasEdgeErrors) return;
     createRelationship.mutate(
-      { relationshipType, targetEntityId },
+      {
+        relationshipType,
+        targetEntityId,
+        // Only set values travel: a blank input is "not set", never `""`.
+        ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+      },
       {
         onSuccess: () => {
           toast.success(t('LINK.SUCCESS'));
@@ -122,7 +170,8 @@ export function LinkRelationshipDialog({
     );
   };
 
-  const isSubmitDisabled = !relationshipType || !targetEntityId || createRelationship.isPending;
+  const isSubmitDisabled =
+    !relationshipType || !targetEntityId || hasEdgeErrors || createRelationship.isPending;
 
   return (
     <Dialog isOpen={isOpen} onClose={handleClose} size="md" aria-labelledby={titleId}>
@@ -147,6 +196,7 @@ export function LinkRelationshipDialog({
               onSelectionChange={(key) => {
                 setRelationshipType((key as string) ?? '');
                 setTargetEntityId('');
+                setEdgeDraft({});
               }}
             >
               {(item: RelationshipTypeOption) => (
@@ -169,6 +219,13 @@ export function LinkRelationshipDialog({
                 </Select>
               )
             ) : null}
+
+            <LinkEdgeFields
+              fields={edgeFields}
+              draft={edgeDraft}
+              errors={edgeErrors}
+              onChange={(name, value) => setEdgeDraft((current) => ({ ...current, [name]: value }))}
+            />
           </>
         )}
       </div>

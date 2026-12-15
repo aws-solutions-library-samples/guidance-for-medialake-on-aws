@@ -35,6 +35,7 @@ from constants._core import (
     naming_account,
 )
 from constants._deploy import (
+    ArtifactsBucket,
     ConnectorBuild,
     DeployConfig,
     Deprovision,
@@ -56,6 +57,7 @@ from constants._infrastructure import (
     EnvVars,
     Lambda,
     LambdaPublishedVersion,
+    VpcEndpoints,
 )
 from constants._layers import (
     LambdaLayers,
@@ -123,9 +125,11 @@ from constants._services.platform import (
     PlatformConsole,
     PlatformCost,
 )
+from constants._services.platform_buckets import PlatformBuckets
 from constants._services.prompts import (
     PromptsService,
 )
+from constants._services.reports import Reports
 from constants._services.reviews import (
     ReviewService,
 )
@@ -154,6 +158,7 @@ __all__ = [
     "AgentsServiceConstants",
     "ApiGateway",
     "Application",
+    "ArtifactsBucket",
     "AssetStaging",
     "BedrockModels",
     "CloudFront",
@@ -198,6 +203,8 @@ __all__ = [
     "PreDeploymentValidation",
     "PromptsService",
     "Regions",
+    "PlatformBuckets",
+    "Reports",
     "ResourceNames",
     "ReviewService",
     "S3",
@@ -212,6 +219,7 @@ __all__ = [
     "Tenants",
     "VPC",
     "Vectors",
+    "VpcEndpoints",
     "WebSearchFeatures",
     "WebSocket",
     "is_unresolved_cdk_token",

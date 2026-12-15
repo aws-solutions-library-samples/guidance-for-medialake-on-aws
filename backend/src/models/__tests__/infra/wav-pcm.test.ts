@@ -357,7 +357,7 @@ describe('readPcmWavInfo', () => {
 // ── cropPcmWavRegion ──────────────────────────────────────────────────
 
 describe('cropPcmWavRegion', () => {
-    const DESTINATION = { bucket: 'out-bucket', key: 'tenants/t-1/jobs/j-1/regions/0.wav' };
+    const DESTINATION = { bucket: 'out-bucket', key: 'models/t-1/jobs/j-1/regions/0.wav' };
 
     it('reads exactly the frame-aligned byte range and writes a canonical PCM header in front of it', async () => {
         // 3 s of the analysis-master format, with a LIST chunk so the audio does not

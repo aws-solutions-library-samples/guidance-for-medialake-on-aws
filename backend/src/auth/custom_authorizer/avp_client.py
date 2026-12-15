@@ -200,8 +200,11 @@ class AVPClient:
             resource_attributes=resource_attributes,
         )
 
+        # A level decided from the Collections-table fallback is never cached, read or write.
+        uncacheable = bool(resource_attributes and resource_attributes.get("access_uncacheable"))
+
         # Check L1 cache (memory)
-        cached = self.memory_cache.get(cache_key)
+        cached = None if uncacheable else self.memory_cache.get(cache_key)
         if cached:
             logger.debug("Authorization decision from L1 cache", extra={"cache_key": cache_key})
             return AVPDecision(
@@ -213,7 +216,7 @@ class AVPClient:
         # Check L4 cache (DynamoDB) — DISABLED by default (Errata B: no DynamoDB
         # caching in the authorization path). Only consulted when the operator
         # explicitly re-enables it via ENABLE_L4_DECISION_CACHE.
-        if ENABLE_L4_DECISION_CACHE:
+        if ENABLE_L4_DECISION_CACHE and not uncacheable:
             cached = self.dynamodb_cache.get(cache_key)
             if cached:
                 logger.debug("Authorization decision from L4 cache", extra={"cache_key": cache_key})
@@ -241,7 +244,9 @@ class AVPClient:
 
         # Only cache successful AVP calls (not errors)
         # Don't cache if there were errors (like IAM AccessDeniedException)
-        if not decision.errors:
+        if uncacheable:
+            logger.info("Not caching an AVP decision made from the Collections fallback")
+        elif not decision.errors:
             cache_entry = CacheEntry(
                 decision=decision.decision,
                 reasons=decision.reasons,
@@ -329,7 +334,7 @@ class AVPClient:
 
             # The principal's parents are its teams in the active tenant
             # (custom:teams), as MediaLake::Group entities, so team-scoped Cedar
-            # policies (owner_team, shared_with_teams, upload allow-lists) can
+            # policies (upload allow-lists) can
             # match. Cognito groups are not used: they are pool-wide names.
             group_type = "MediaLake::Group"
             parent_group_names: list[str] = []
@@ -436,43 +441,24 @@ class AVPClient:
                     }
                 }
 
-            # Team owner + additive sharing maps. Emitted ONLY
-            # when the resolver supplied them (owner/share-aware types), so an
-            # absent attribute keeps OwnerTeamFullAccessPolicy / SharedResource
-            # AccessPolicy dormant (STRICT schema marks all three optional). A
-            # team owner + shared teams are Group entities; shared users are the
-            # principal entity type (User). Plain string values in
-            # resource_attributes (from the handler); type them here.
+            # A collection's access level, computed by the authorizer from Auth's
+            # projection (``collection_authz``). It is the only collection-specific
+            # attribute: Cedar tests the level and never sees an owner, a team or a
+            # grant. Emitted only when the caller computed one.
             if resource_attributes:
-                owner_team = resource_attributes.get("owner_team")
-                if isinstance(owner_team, str) and owner_team:
-                    resource_attributes_typed["owner_team"] = {
-                        "entityIdentifier": {"entityType": group_type, "entityId": owner_team}
-                    }
-                shared_users = resource_attributes.get("shared_with_users")
-                if isinstance(shared_users, list) and shared_users:
-                    resource_attributes_typed["shared_with_users"] = {
-                        "set": [
-                            {
-                                "entityIdentifier": {
-                                    "entityType": principal_entity_type,
-                                    "entityId": str(uid),
-                                }
-                            }
-                            for uid in shared_users
-                        ]
-                    }
-                shared_teams = resource_attributes.get("shared_with_teams")
-                if isinstance(shared_teams, list) and shared_teams:
-                    resource_attributes_typed["shared_with_teams"] = {
-                        "set": [
-                            {"entityIdentifier": {"entityType": group_type, "entityId": str(tid)}}
-                            for tid in shared_teams
-                        ]
-                    }
+                access_level = resource_attributes.get("access_level")
+                if isinstance(access_level, str) and access_level:
+                    resource_attributes_typed["access_level"] = {"string": access_level}
+                # A collection route that names no instance (list, create, a literal
+                # sub-path) has no level to compute. The no-access forbid needs to tell
+                # that from an instance with no level, so the authorizer says so.
+                if resource_attributes.get("collection_route") is True:
+                    resource_attributes_typed["route_scoped"] = {"boolean": True}
+
+            if resource_attributes:
                 # Declared-route authorization: per-target upload allow-lists
-                # (Connector / UploadAlias). Same entity-set shape as the
-                # shared_with_* maps; consumed by UploadTargetAccessPolicy.
+                # (Connector / UploadAlias), entity sets consumed by
+                # UploadTargetAccessPolicy.
                 upload_access = resource_attributes.get("upload_access")
                 if isinstance(upload_access, str) and upload_access:
                     resource_attributes_typed["upload_access"] = {"string": upload_access}

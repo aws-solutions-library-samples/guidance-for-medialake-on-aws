@@ -53,7 +53,7 @@ that the model does not know defaults to `reserved`.
 
 | Default | Capabilities |
 |---|---|
-| `delegated` | `branding`, `features`, `onboarding_experience`, `limits`, `collection_types`, `connectors` |
+| `delegated` | `branding`, `features`, `onboarding_experience`, `limits`, `connectors` |
 | `reserved`, and a platform actor may delegate it | `bucket_infrastructure`, `default_tenant_setting`, `system_setup_walkthrough`, `regions_satellites`, `capability_registry`, `schemas`, `prompts`, `templates`, `node_presets` |
 | `reserved`, never delegatable | `tenant_lifecycle`, `delegation_control` |
 
@@ -95,7 +95,7 @@ that permission is a platform actor, so the gate denies nothing through these ro
 current edge mapping. It takes effect only if the edge permission for these routes is relaxed.
 
 **Seeding.** The permissions provisioning worker writes a posture for each new tenant through the
-seed registry: `delegated` for `features`, `limits`, `branding` and `collection_types`, and
+seed registry: `delegated` for `features`, `limits` and `branding`, and
 `reserved` for `schemas`, `prompts`, `templates` and `node_presets`. The worker writes the same
 record shape as this service's repository, because a domain's code cannot import another's.
 Deleting a tenant deletes all of its posture records.

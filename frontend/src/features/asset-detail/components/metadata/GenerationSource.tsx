@@ -40,6 +40,14 @@ export interface GenerationSourceProps {
   'data-testid'?: string;
   /** Test id for the first prompt pill (defaults to `${data-testid}-pill`). */
   pillTestId?: string;
+  /**
+   * `inline` (default) is the one-line caption a card or a history row carries:
+   * 10px, tertiary, wrapped after a "Prompt" label. `list` is for a surface whose
+   * SUBJECT is provenance (the entity's Provenance panel): one prompt per row at
+   * body size, its step and call count on a second line, and no label, because the
+   * caller's section heading already says "Prompts".
+   */
+  layout?: 'inline' | 'list';
 }
 
 export function GenerationSource({
@@ -49,6 +57,7 @@ export function GenerationSource({
   className,
   'data-testid': testId,
   pillTestId,
+  layout = 'inline',
 }: GenerationSourceProps) {
   const { t } = useI18n(['assets']);
   const [open, setOpen] = useState<GenerationContribution | null>(null);
@@ -64,22 +73,29 @@ export function GenerationSource({
   const callCounts = new Map(contributions.map((c) => [c.invocationId, c.calls]));
   const resolvedExecutionId = executionId ?? provenance?.writerRun?.executionId ?? undefined;
 
+  const isList = layout === 'list';
+
   return (
     <div
       // Wraps rather than truncating: in a narrow panel (a segment row) the prompt
       // and "via <step> · N steps upstream" were cut to a few characters — the two
       // things the line exists to say.
       className={clsx(
-        'flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-text-tertiary',
+        isList
+          ? 'flex min-w-0 flex-col gap-2 text-sm text-text'
+          : 'flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-text-tertiary',
         className
       )}
       data-testid={testId}
+      data-layout={layout}
     >
-      <span className="shrink-0">
-        {contributions.length > 1
-          ? t('DETAIL.SHELL.METADATA.PROMPTS_LABEL')
-          : t('DETAIL.SHELL.METADATA.PROMPT_LABEL')}
-      </span>
+      {isList ? null : (
+        <span className="shrink-0">
+          {contributions.length > 1
+            ? t('DETAIL.SHELL.METADATA.PROMPTS_LABEL')
+            : t('DETAIL.SHELL.METADATA.PROMPT_LABEL')}
+        </span>
+      )}
       {contributions.map((contribution, index) => {
         const prompt = contribution.prompt!;
         const name = prompt.nameAtWrite?.trim();
@@ -100,6 +116,47 @@ export function GenerationSource({
             : testId
               ? `${testId}-pill-${index + 1}`
               : undefined;
+        const openPrompt = (event: { stopPropagation: () => void }) => {
+          // Rows and headers toggle selection on click; opening a prompt must not.
+          event.stopPropagation();
+          setOpen(contribution);
+        };
+        const promptTitle = `${name ? `${idLabel} — ` : ''}${
+          contribution.role && contribution.role !== 'generation' ? `${contribution.role} — ` : ''
+        }${t('DETAIL.SHELL.METADATA.PROMPT_PROVENANCE_HINT')}`;
+        if (isList) {
+          // The second line: where the prompt ran and how often, in that order.
+          const notes = [
+            via ? t('DETAIL.SHELL.METADATA.PROMPT_VIA_STEP', { step: via, count: hops }) : null,
+            calls > 1 ? t('DETAIL.SHELL.METADATA.PROMPT_CALLS', { count: calls }) : null,
+          ].filter((note): note is string => note !== null);
+          return (
+            <div key={contribution.invocationId} className="min-w-0">
+              <button
+                type="button"
+                onClick={openPrompt}
+                className={clsx(
+                  'min-w-0 break-words rounded text-left font-medium text-primary',
+                  !name && 'break-all font-mono',
+                  'underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+                )}
+                title={promptTitle}
+                aria-label={t('DETAIL.SHELL.METADATA.PROMPT_OPEN', { prompt: label })}
+                data-testid={thisPillTestId}
+              >
+                {label}
+              </button>
+              {notes.length > 0 ? (
+                <p
+                  className="break-words text-xs text-text-secondary"
+                  data-testid={thisPillTestId ? `${thisPillTestId}-notes` : undefined}
+                >
+                  {notes.join(' · ')}
+                </p>
+              ) : null}
+            </div>
+          );
+        }
         return (
           <span
             key={contribution.invocationId}
@@ -108,21 +165,13 @@ export function GenerationSource({
             {index > 0 && <span aria-hidden="true">·</span>}
             <button
               type="button"
-              onClick={(event) => {
-                // Rows and headers toggle selection on click; opening a prompt must not.
-                event.stopPropagation();
-                setOpen(contribution);
-              }}
+              onClick={openPrompt}
               className={clsx(
                 'min-w-0 break-words rounded px-1 text-left text-primary',
                 !name && 'break-all font-mono',
                 'underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
               )}
-              title={`${name ? `${idLabel} — ` : ''}${
-                contribution.role && contribution.role !== 'generation'
-                  ? `${contribution.role} — `
-                  : ''
-              }${t('DETAIL.SHELL.METADATA.PROMPT_PROVENANCE_HINT')}`}
+              title={promptTitle}
               aria-label={t('DETAIL.SHELL.METADATA.PROMPT_OPEN', { prompt: label })}
               data-testid={thisPillTestId}
             >

@@ -80,7 +80,7 @@
           "data"
         ],
         "label": "Shadow",
-        "description": "Rollout phases 1 and 2: the state is committed, no entity action was decided. Wire the acknowledgement here.",
+        "description": "Early rollout stages: the state is committed, no entity action was decided. Wire the acknowledgement here.",
         "required": false,
         "output_schema": [
           {
@@ -1919,7 +1919,7 @@
       "name": "mode",
       "type": "select",
       "label": "Mode",
-      "description": "shadow: reconcile into state only (rollout phases 1-2). decide: reconcile and emit the interview, link and lane writes. ack: acknowledge the applied actions. close_only: settle and close the hour without a partition (also chosen automatically when classify recorded a close). pending (1.7.0): claim the hour's pending actions for this run's summarize and materialize steps and pass the input through. post_close (1.7.0): the sweep's post-close run removes the hour's post_close entry and routes finalized when validate-hour is due.",
+      "description": "shadow: reconcile into state only (the early rollout stages). decide: reconcile and emit the interview, link and lane writes. ack: acknowledge the applied actions. close_only: settle and close the hour without a partition (also chosen automatically when classify recorded a close). pending (1.7.0): claim the hour's pending actions for this run's summarize and materialize steps and pass the input through. post_close (1.7.0): the sweep's post-close run removes the hour's post_close entry and routes finalized when validate-hour is due.",
       "default": "shadow",
       "options": [
         {

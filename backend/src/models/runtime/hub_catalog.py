@@ -36,4 +36,7 @@ def import_entry(
 
 
 def entry_digest(entry: ImportModel) -> str:
-    return catalog_entry_digest(entry.model_dump(mode="json", exclude_none=True))
+    data = entry.model_dump(mode="json", exclude_none=True)
+    if not data.get("companions"):
+        data.pop("companions", None)  # an entry without companions keeps its earlier digest
+    return catalog_entry_digest(data)

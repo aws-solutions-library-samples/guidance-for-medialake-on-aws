@@ -78,7 +78,7 @@ topic pages: [writes](writes.md), [lifecycle](lifecycle.md), [activity](activity
 | POST | `/entities/<entity_id>/restore` | Restore a Trash entry. 409 ``NOT_IN_TRASH`` if it is not in Trash, | path: `entity_id` | 200; standard envelope |
 | GET | `/entities/<entity_id>/rollups` | Every folded aggregate for one identity, tenant total first. | path: `entity_id` | 200; standard envelope |
 | GET | `/entities/<entity_id>/sections/assets` | Return one server-paginated asset-section page (optional chip filters). | path: `entity_id`<br>query: `assetType`, `search` | defined by return path; delegated/direct |
-| GET | `/entities/<entity_id>/sections/relationships` | Return one server-paginated (relationshipType, direction) section page. | path: `entity_id`<br>query: `direction`, `relationshipType` | defined by return path; delegated/direct |
+| GET | `/entities/<entity_id>/sections/relationships` | Return one server-paginated (relationshipType, direction) section page. | path: `entity_id`<br>query: `direction`, `viaDirection`, `relationshipType`, `viaRelationshipType` | defined by return path; delegated/direct |
 | POST | `/entities/<entity_id>/verify` | Set ``verificationState``. | path: `entity_id`<br>body: `VerifyEntityRequest` | 200; standard envelope |
 | GET | `/entities/<entity_id>/versions` | Core version reads. | path: `entity_id`<br>query: `cursor`, `pageSize` | 200; standard envelope |
 | GET | `/entities/<entity_id>/versions/diff` | Core version reads. | path: `entity_id` | 200; standard envelope |
@@ -89,6 +89,7 @@ topic pages: [writes](writes.md), [lifecycle](lifecycle.md), [activity](activity
 | POST | `/entities/assets/<asset_id>/relationships` | Create a typed asset→entity link (the asset is the source). | path: `asset_id`<br>body: `CreateRelationshipRequest` | 201 or 200 (conditional); standard envelope |
 | GET | `/entities/assets/<asset_id>/rollups` | Who appears in this asset, ranked by screen time, with names resolved. | path: `asset_id` | 200; standard envelope |
 | POST | `/entities/batch` | ``POST /entities/batch`` — up to 100 entity writes in one request. | none | 200; standard envelope |
+| POST | `/entities/batch-get` | Return one summary per requested entity id, in request order. | body: `ReadEntitiesRequest` | 200; standard envelope |
 | POST | `/entities/bulk/delete` | Soft-delete entities serially and return outcomes in first-seen order. | body: `BulkDeleteEntitiesRequest` | 200; standard envelope |
 | GET | `/entities/by-evidence` | Resolve an exact evidence pointer to the identity holding it. | none | 200; standard envelope |
 | GET | `/entities/face-collection` | The caller's tenant DEFAULT collection, whether or not it has been created yet. | none | 200; standard envelope |
@@ -116,6 +117,7 @@ topic pages: [writes](writes.md), [lifecycle](lifecycle.md), [activity](activity
 | POST | `/entities/identity/evidence-agreements` | Record each agreement on its pair's proposal; merge the pairs that qualify. | body: `EvidenceAgreementsRequest` | 200; standard envelope |
 | GET | `/entities/identity/human-decisions` | Reviewers' choices for one scope, under the listed assignment ids only. | query: `scopeAssetId`, `assignmentIds` | 200; standard envelope |
 | POST | `/entities/identity/name-variant-scan` | Publish the scan request; 202 with the request time. | body: `NameVariantScanRequest` | 202; standard envelope |
+| POST | `/entities/import/omc` | Plan the payload, resolve it against the tenant, and (unless a dry run) write it. | none | 200; standard envelope |
 | GET | `/entities/lineage/traverse` | Bounded derivation-tree traversal from one representation. | query: `representationId`, `direction`, `depth`, `pageSize`, `includeTest` | 200; standard envelope |
 | GET | `/entities/maps/glyphs/<font_stack>/<range_name>` | Entity-view map proxy — GET /entities/maps/*. | path: `font_stack`, `range_name` | defined by return path; delegated/direct |
 | GET | `/entities/maps/sprites/<file_name>` | Entity-view map proxy — GET /entities/maps/*. | path: `file_name` | defined by return path; delegated/direct |
@@ -1371,7 +1373,7 @@ Source: `backend/src/entities/api/routes/section_relationships.py`
 **Request**
 
 ```http
-GET /entities/entity-id-123/sections/relationships?direction=<direction>&relationshipType=<relationshipType> HTTP/1.1
+GET /entities/entity-id-123/sections/relationships?direction=<direction>&viaDirection=<viaDirection>&relationshipType=<relationshipType>&viaRelationshipType=<viaRelationshipType> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -1676,6 +1678,39 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'batchId': batch_id, 'results': results, 'counts': counts}`.
+
+</details>
+
+<details>
+<summary><code>POST /entities/batch-get</code> — request/response example</summary>
+
+Source: `backend/src/entities/api/routes/read_by_ids.py`
+
+**Request**
+
+```http
+POST /entities/batch-get HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"entityIds":["<entity_ids>"]}
+```
+
+Body model: `ReadEntitiesRequest` from `backend/src/entities/api/routes/read_by_ids.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'results': [item.model_dump(by_alias=True) for item in items]}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'results': [item.model_dump(by_alias=True) for item in items]}`.
 
 </details>
 
@@ -2528,6 +2563,35 @@ Optional fields: `entityTypeId`.
 ```
 
 Implementation result: `{'requested': True, 'requestedAt': requested_at, 'entityTypeId': req.entity_type_id}`.
+
+</details>
+
+<details>
+<summary><code>POST /entities/import/omc</code> — request/response example</summary>
+
+Source: `backend/src/entities/api/routes/omc_import.py`
+
+**Request**
+
+```http
+POST /entities/import/omc HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of report>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `report`.
 
 </details>
 

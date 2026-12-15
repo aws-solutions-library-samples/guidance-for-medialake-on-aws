@@ -4,7 +4,7 @@ Tests cover:
   - EventBridge rules created on satellite default bus
   - Cross-region forwarding target configured
   - MediaConvert infrastructure created in satellite
-  - Decommission removes rules and roles but retains media-assets bucket
+  - Decommission removes rules, roles and runtime-written SSM parameters
 
 """
 
@@ -349,57 +349,15 @@ class TestCrossRegionForwardingTarget:
 class TestMediaConvertInfrastructure:
     """Test that MediaConvert infrastructure is created in the satellite region."""
 
-    def test_creates_media_assets_bucket(self, aws_env):
-        """Verify media-assets bucket is created with correct name."""
-        from workers.satellite_manager.async_job_provisioner import (
-            create_media_assets_bucket,
-        )
-
-        bucket_name = create_media_assets_bucket(
-            region=SATELLITE_REGION,
-            account_id=SATELLITE_ACCOUNT_ID,
-            credentials=None,
-        )
-
-        expected_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-media-assets-{SATELLITE_REGION}-{SATELLITE_ACCOUNT_ID[:6]}"
-        assert bucket_name == expected_name
-
-        # Verify bucket exists
-        s3 = boto3.client("s3", region_name=SATELLITE_REGION)
-        s3.head_bucket(Bucket=bucket_name)
-
-    def test_media_assets_bucket_blocks_public_access(self, aws_env):
-        """Verify media-assets bucket has public access blocked."""
-        from workers.satellite_manager.async_job_provisioner import (
-            create_media_assets_bucket,
-        )
-
-        bucket_name = create_media_assets_bucket(
-            region=SATELLITE_REGION,
-            account_id=SATELLITE_ACCOUNT_ID,
-            credentials=None,
-        )
-
-        s3 = boto3.client("s3", region_name=SATELLITE_REGION)
-        public_access = s3.get_public_access_block(Bucket=bucket_name)[
-            "PublicAccessBlockConfiguration"
-        ]
-        assert public_access["BlockPublicAcls"] is True
-        assert public_access["IgnorePublicAcls"] is True
-        assert public_access["BlockPublicPolicy"] is True
-        assert public_access["RestrictPublicBuckets"] is True
-
     def test_creates_mediaconvert_execution_role(self, aws_env):
         """Verify MediaConvert execution role is created with correct trust policy."""
         from workers.satellite_manager.async_job_provisioner import (
             create_mediaconvert_execution_role,
         )
 
-        bucket_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-media-assets-{SATELLITE_REGION}-{SATELLITE_ACCOUNT_ID[:6]}"
         role_arn = create_mediaconvert_execution_role(
             region=SATELLITE_REGION,
             account_id=SATELLITE_ACCOUNT_ID,
-            output_bucket_name=bucket_name,
             credentials=None,
         )
 
@@ -420,16 +378,14 @@ class TestMediaConvertInfrastructure:
         )
 
     def test_mediaconvert_role_has_s3_permissions(self, aws_env):
-        """Verify MediaConvert execution role has S3 read/write permissions."""
+        """Verify MediaConvert execution role has S3 read permissions."""
         from workers.satellite_manager.async_job_provisioner import (
             create_mediaconvert_execution_role,
         )
 
-        bucket_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-media-assets-{SATELLITE_REGION}-{SATELLITE_ACCOUNT_ID[:6]}"
         create_mediaconvert_execution_role(
             region=SATELLITE_REGION,
             account_id=SATELLITE_ACCOUNT_ID,
-            output_bucket_name=bucket_name,
             credentials=None,
         )
 
@@ -449,14 +405,8 @@ class TestMediaConvertInfrastructure:
         assert s3_read_stmt is not None
         assert "s3:GetObject" in s3_read_stmt["Action"]
 
-        # Check S3 write statement
-        s3_write_stmt = next(
-            (s for s in policy_doc["Statement"] if s.get("Sid") == "S3WriteOutputBucket"),
-            None,
-        )
-        assert s3_write_stmt is not None
-        assert "s3:PutObject" in s3_write_stmt["Action"]
-        assert f"arn:aws:s3:::{bucket_name}/*" in s3_write_stmt["Resource"]
+        # No satellite-owned output bucket exists, so no write statement either.
+        assert all(s.get("Sid") != "S3WriteOutputBucket" for s in policy_doc["Statement"])
 
     def test_stores_ssm_parameters(self, aws_env):
         """Verify SSM parameters are stored in the satellite region."""
@@ -467,7 +417,6 @@ class TestMediaConvertInfrastructure:
         store_satellite_ssm_parameters(
             region=SATELLITE_REGION,
             execution_role_arn="arn:aws:iam::123456789012:role/test-role",
-            output_bucket_name="test-bucket",
             endpoint_url="https://mediaconvert.eu-west-1.amazonaws.com",
             credentials=None,
         )
@@ -479,12 +428,6 @@ class TestMediaConvertInfrastructure:
             Name=f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/execution-role-arn"
         )
         assert param["Parameter"]["Value"] == "arn:aws:iam::123456789012:role/test-role"
-
-        # Verify output bucket name
-        param = ssm.get_parameter(
-            Name=f"/{RESOURCE_PREFIX}/{ENVIRONMENT}/mediaconvert/output-bucket-name"
-        )
-        assert param["Parameter"]["Value"] == "test-bucket"
 
         # Verify endpoint URL
         param = ssm.get_parameter(
@@ -510,12 +453,8 @@ class TestMediaConvertInfrastructure:
             )
 
         assert "execution_role_arn" in result
-        assert "output_bucket_name" in result
         assert "endpoint_url" in result
         assert result["endpoint_url"] == "https://abc123.mediaconvert.eu-west-1.amazonaws.com"
-
-        expected_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-media-assets-{SATELLITE_REGION}-{SATELLITE_ACCOUNT_ID[:6]}"
-        assert result["output_bucket_name"] == expected_bucket
 
 
 # ===========================================================================
@@ -524,7 +463,7 @@ class TestMediaConvertInfrastructure:
 
 
 class TestDecommissionAsyncJobResources:
-    """Test that decommission removes rules and roles but retains bucket."""
+    """Test that decommission removes rules, roles and SSM parameters."""
 
     def test_decommission_removes_forwarding_rules(self, aws_env):
         """Provision then decommission — verify rules are removed from default bus."""
@@ -596,11 +535,9 @@ class TestDecommissionAsyncJobResources:
             decommission_mediaconvert_role,
         )
 
-        bucket_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-media-assets-{SATELLITE_REGION}-{SATELLITE_ACCOUNT_ID[:6]}"
         create_mediaconvert_execution_role(
             region=SATELLITE_REGION,
             account_id=SATELLITE_ACCOUNT_ID,
-            output_bucket_name=bucket_name,
             credentials=None,
         )
 
@@ -617,44 +554,6 @@ class TestDecommissionAsyncJobResources:
         role_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-mediaconvert-exec-{SATELLITE_REGION}"
         with pytest.raises(iam.exceptions.NoSuchEntityException):
             iam.get_role(RoleName=role_name)
-
-    def test_decommission_retains_media_assets_bucket(self, aws_env):
-        """Verify media-assets bucket is NOT deleted on decommission (data retention)."""
-        from workers.satellite_manager.async_job_provisioner import (
-            create_media_assets_bucket,
-            decommission_async_job_infrastructure,
-        )
-
-        # Create bucket
-        bucket_name = create_media_assets_bucket(
-            region=SATELLITE_REGION,
-            account_id=SATELLITE_ACCOUNT_ID,
-            credentials=None,
-        )
-
-        # Also provision forwarding so decommission has something to remove
-        from workers.satellite_manager.async_job_provisioner import (
-            provision_async_job_forwarding,
-        )
-
-        provision_async_job_forwarding(
-            region=SATELLITE_REGION,
-            account_id=SATELLITE_ACCOUNT_ID,
-            credentials=None,
-        )
-
-        # Full decommission
-        result = decommission_async_job_infrastructure(
-            region=SATELLITE_REGION,
-            account_id=SATELLITE_ACCOUNT_ID,
-            credentials=None,
-        )
-
-        assert result["media_assets_bucket_retained"] is True
-
-        # Verify bucket still exists
-        s3 = boto3.client("s3", region_name=SATELLITE_REGION)
-        s3.head_bucket(Bucket=bucket_name)  # Should not raise
 
     def test_decommission_is_idempotent(self, aws_env):
         """Running decommission twice should not error."""
@@ -705,7 +604,6 @@ class TestDecommissionRemovesSatelliteSsmParameters:
         store_satellite_ssm_parameters(
             region=SATELLITE_REGION,
             execution_role_arn="arn:aws:iam::123456789012:role/test-role",
-            output_bucket_name="test-bucket",
             endpoint_url="https://mediaconvert.eu-west-1.amazonaws.com",
             credentials=None,
         )
@@ -717,11 +615,11 @@ class TestDecommissionRemovesSatelliteSsmParameters:
 
         self._store()
         ssm = boto3.client("ssm", region_name=SATELLITE_REGION)
-        assert len(ssm.describe_parameters()["Parameters"]) == 3
+        assert len(ssm.describe_parameters()["Parameters"]) == 2
 
         deleted, failed = delete_satellite_ssm_parameters(region=SATELLITE_REGION, credentials=None)
 
-        assert len(deleted) == 3
+        assert len(deleted) == 2
         assert failed == []
         assert ssm.describe_parameters()["Parameters"] == []
 
@@ -778,7 +676,7 @@ class TestDecommissionRemovesSatelliteSsmParameters:
         )
 
         # Every parameter is still attempted — one failure does not abort the rest.
-        assert len(deleted) == 2
+        assert len(deleted) == 1
         assert len(failed) == 1
 
     def test_full_decommission_reports_incomplete_when_ssm_fails(self, aws_env, monkeypatch):
@@ -824,9 +722,6 @@ class TestDecommissionRemovesSatelliteSsmParameters:
             credentials=None,
         )
 
-        assert len(result["ssm_parameters_removed"]) == 3
+        assert len(result["ssm_parameters_removed"]) == 2
         ssm = boto3.client("ssm", region_name=SATELLITE_REGION)
         assert ssm.describe_parameters()["Parameters"] == []
-        # The bucket is still deliberately retained — this change does not widen
-        # what decommission destroys beyond the pointers.
-        assert result["media_assets_bucket_retained"] is True

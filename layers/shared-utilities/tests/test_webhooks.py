@@ -33,7 +33,7 @@ from shared_utilities.webhooks import (
     verify_standard_webhook,
 )
 from shared_utilities.webhooks.jwks import JwksCache, JwksError
-from shared_utilities.webhooks.signing import check_timestamp
+from shared_utilities.webhooks.signing import check_timestamp, parse_rfc3339
 from shared_utilities.webhooks.verifiers import FalVerifier
 
 VECTORS = json.loads(
@@ -681,3 +681,132 @@ class TestJwt:
     def test_algorithm_allowlist(self):
         config = {**JWT_CONFIG, "algorithms": ["EdDSA"]}
         assert self._eval(_token("RS256"), config).code == "algorithm_not_allowed"
+
+
+# ---------------------------------------------------------------------------
+# box presets (RFC 3339 timestamp, base64, body then timestamp)
+# ---------------------------------------------------------------------------
+
+BOX = VECTORS["box"][0]
+BOX_POLICY = _policy(
+    {"type": "box", "config": {"secretRef": "primary"}},
+    {"type": "box_secondary", "config": {"secretRef": "secondary"}},
+    mode="any",
+)
+
+
+def _box_request(headers: dict | None = None, *, body: bytes | None = None, now: int | None = None):
+    base = {
+        "BOX-DELIVERY-TIMESTAMP": BOX["timestamp"],
+        "BOX-SIGNATURE-PRIMARY": BOX["primarySignature"],
+        "BOX-SIGNATURE-SECONDARY": BOX["secondarySignature"],
+    }
+    base.update(headers or {})
+    return _request(
+        base,
+        BOX["body"].encode() if body is None else body,
+        now=BOX["timestampEpoch"] + 300 if now is None else now,
+    )
+
+
+def _box_secrets(primary: str = BOX["primaryKey"], secondary: str = BOX["secondaryKey"]):
+    def resolve(ref: str) -> SecretMaterial:
+        value = {"primary": primary, "secondary": secondary}[ref]
+        if not value:
+            raise KeyError(ref)  # what the ingress's reader does for an unset field
+        return SecretMaterial(value)
+
+    return resolve
+
+
+class TestBoxPreset:
+    def test_rfc3339_parses_offsets(self):
+        assert parse_rfc3339(BOX["timestamp"]) == BOX["timestampEpoch"]
+        assert parse_rfc3339("2026-01-15T17:00:00Z") == BOX["timestampEpoch"]
+        assert parse_rfc3339("2026-01-15T17:00:00.123456+00:00") == BOX["timestampEpoch"]
+        assert parse_rfc3339("2026-01-15T10:00:00-0700") == BOX["timestampEpoch"]
+
+    @pytest.mark.parametrize(
+        "value", ["", "yesterday", "2026-01-15", "2026-01-15T10:00:00", "2026-13-15T10:00:00Z"]
+    )
+    def test_rfc3339_refuses_malformed(self, value):
+        with pytest.raises(ValueError):
+            parse_rfc3339(value)
+
+    def test_check_timestamp_rfc3339_window_is_ten_minutes_inclusive(self):
+        epoch = BOX["timestampEpoch"]
+        assert check_timestamp(
+            BOX["timestamp"], now=epoch + 600, tolerance_seconds=600, rfc3339=True
+        )
+        with pytest.raises(SignatureError) as exc:
+            check_timestamp(BOX["timestamp"], now=epoch + 601, tolerance_seconds=600, rfc3339=True)
+        assert exc.value.code == "timestamp_out_of_tolerance"
+        with pytest.raises(SignatureError) as exc:
+            check_timestamp("1768496400", now=epoch, rfc3339=True)
+        assert exc.value.code == "timestamp_invalid"
+
+    def test_epoch_default_still_refuses_rfc3339(self):
+        with pytest.raises(SignatureError) as exc:
+            check_timestamp(BOX["timestamp"], now=BOX["timestampEpoch"])
+        assert exc.value.code == "timestamp_invalid"
+
+    def test_both_signatures_verify(self):
+        assert evaluate_policy(BOX_POLICY, _box_request(), _box_secrets()).ok
+
+    def test_secondary_alone_verifies_when_primary_key_rotated_away(self):
+        result = evaluate_policy(
+            BOX_POLICY, _box_request(), _box_secrets(primary="rotated-away-key")
+        )
+        assert result.ok
+
+    def test_primary_alone_verifies_when_secondary_key_is_unset(self):
+        assert evaluate_policy(BOX_POLICY, _box_request(), _box_secrets(secondary="")).ok
+
+    def test_unset_keys_fail_closed(self):
+        result = evaluate_policy(BOX_POLICY, _box_request(), _box_secrets(primary="", secondary=""))
+        assert not result.ok
+        assert {r.code for r in result.results} == {"secret_unavailable"}
+
+    def test_a_signature_does_not_verify_under_the_other_key(self):
+        swapped = _box_request(
+            {"BOX-SIGNATURE-PRIMARY": "AAAA", "BOX-SIGNATURE-SECONDARY": BOX["primarySignature"]}
+        )
+        assert not evaluate_policy(
+            BOX_POLICY, swapped, _box_secrets("wrong", BOX["secondaryKey"])
+        ).ok
+
+    def test_tampered_body_timestamp_and_key_fail(self):
+        assert not evaluate_policy(BOX_POLICY, _box_request(body=b"{}"), _box_secrets()).ok
+        later = {"BOX-DELIVERY-TIMESTAMP": "2026-01-15T10:00:01-07:00"}
+        assert not evaluate_policy(BOX_POLICY, _box_request(later), _box_secrets()).ok
+        assert not evaluate_policy(BOX_POLICY, _box_request(), _box_secrets("x", "y")).ok
+
+    def test_timestamp_older_than_ten_minutes_is_refused(self):
+        epoch = BOX["timestampEpoch"]
+        assert evaluate_policy(BOX_POLICY, _box_request(now=epoch + 600), _box_secrets()).ok
+        late = evaluate_policy(BOX_POLICY, _box_request(now=epoch + 601), _box_secrets())
+        assert not late.ok
+        assert {r.code for r in late.results} == {"timestamp_out_of_tolerance"}
+
+    @pytest.mark.parametrize(
+        "missing", ["BOX-DELIVERY-TIMESTAMP", "BOX-SIGNATURE-PRIMARY", "BOX-SIGNATURE-SECONDARY"]
+    )
+    def test_a_missing_header_fails_its_verifier(self, missing):
+        request = _box_request()
+        headers = {k: v for k, v in request.headers.items() if k != missing}
+        bare = _request(headers, request.body, now=request.now)
+        only_primary = _policy({"type": "box", "config": {"secretRef": "primary"}})
+        only_secondary = _policy({"type": "box_secondary", "config": {"secretRef": "secondary"}})
+        failing = {
+            "BOX-DELIVERY-TIMESTAMP": (only_primary, only_secondary),
+            "BOX-SIGNATURE-PRIMARY": (only_primary,),
+            "BOX-SIGNATURE-SECONDARY": (only_secondary,),
+        }[missing]
+        for policy in failing:
+            assert not evaluate_policy(policy, bare, _box_secrets()).ok
+
+    def test_box_preset_rejects_overrides(self):
+        with pytest.raises(VerifierConfigError):
+            validate_verifier(
+                VerifierSpec(type="box", config={"secretRef": "s", "toleranceSeconds": 3000})
+            )

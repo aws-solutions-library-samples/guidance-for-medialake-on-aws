@@ -22,7 +22,7 @@ import { Lock, User, ArrowRight } from 'lucide-react';
 import { BrandMark } from '@/shared/components/ui/BrandMark';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
-import { useAuth, getRedirectUrl, AuthLoadingScreen } from '@/features/auth';
+import { useAuth, getRedirectUrl, saveOAuthRedirect, AuthLoadingScreen } from '@/features/auth';
 import { getAuthSession } from '@/features/auth/store/authStore';
 import { takePasswordFromFragment } from '@/features/auth/utils/prefilledPassword';
 import { getAwsConfig } from '@/config/awsConfig';
@@ -446,6 +446,7 @@ function LoginPage() {
                     className="w-full"
                     onPress={() => {
                       clearError();
+                      saveOAuthRedirect(redirectParam);
                       void signInWithOAuth(idp.name);
                     }}
                   >

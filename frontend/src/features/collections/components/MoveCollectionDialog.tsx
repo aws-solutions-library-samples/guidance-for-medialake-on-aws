@@ -1,73 +1,56 @@
 /**
  * MoveCollectionDialog — reparent a collection, or promote it to the top level.
  *
- * The picker filters out choices the backend would reject, so the user is not
- * offered a move that returns an error:
+ * The destination is chosen in `CollectionParentPicker`: a lazy tree and a search over every
+ * collection the caller can read, not just the first page of the list. It hides the collection
+ * itself and its descendants (a cycle). Choosing the current parent is a no-op, so Move stays
+ * disabled for it.
  *
- * * **itself** — a collection cannot be its own parent;
- * * **its own descendants** — that would create a cycle. Descendants are detected
- *   via `ancestorIds`, which the API denormalises onto every collection precisely
- *   so a subtree check does not need a recursive walk;
- * * **its current parent** — offering it implies a change that would be a no-op.
- *
- * Depth is still enforced server-side, so a move that would exceed the nesting
- * limit is reported rather than pre-filtered — the limit depends on the target's
- * full ancestry, which this dialog does not have for every candidate.
+ * There is no depth limit. A move changes who can read the subtree, so Move first opens the
+ * access-change confirmation (`MoveAccessDialog`, from `move-preview`); only its Move calls
+ * the API.
  */
 
 import { useState } from 'react';
-import { Button, Dialog, Select, SelectItem, toast } from '@/shared/components/ui/primitives';
+import { Button, Dialog, toast } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
-import { useCollections, useMoveCollection } from '../api';
-import type { Collection } from '../types';
-
-/** Sentinel for "no parent" — RAC Select keys must be strings. */
-const ROOT_KEY = '__root__';
+import { useMoveCollection } from '../api';
+import { MoveAccessDialog } from '../tree/MoveAccessDialog';
+import type { CollectionSummary } from '../types';
+import { CollectionParentPicker, type ParentChoice } from './CollectionParentPicker';
 
 export interface MoveCollectionDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  collection: Collection | null;
+  /** Anything with these four fields: a summary, or a tree row. */
+  collection: Pick<CollectionSummary, 'id' | 'name' | 'parentId' | 'version'> | null;
 }
 
 /** Keyed remount reseeds the target; see CollectionFormDialog for why. */
 export function MoveCollectionDialog(props: MoveCollectionDialogProps) {
-  return (
-    <MoveCollectionBody
-      key={`${props.isOpen}-${props.collection?.collectionId ?? ''}`}
-      {...props}
-    />
-  );
+  return <MoveCollectionBody key={`${props.isOpen}-${props.collection?.id ?? ''}`} {...props} />;
 }
 
 function MoveCollectionBody({ isOpen, onClose, collection }: MoveCollectionDialogProps) {
   const { t } = useI18n(['collections', 'common']);
-  const { data: all } = useCollections();
   const moveCollection = useMoveCollection();
-  const [target, setTarget] = useState<string>(collection?.parentCollectionId ?? ROOT_KEY);
-
-  const candidates = (all ?? []).filter((c) => {
-    if (!collection) return false;
-    if (c.collectionId === collection.collectionId) return false;
-    // A descendant carries this collection in its ancestry.
-    if (c.ancestorIds?.includes(collection.collectionId)) return false;
-    return true;
+  const [target, setTarget] = useState<ParentChoice>({
+    id: collection?.parentId ?? null,
+    name: null,
   });
+  const [confirming, setConfirming] = useState(false);
 
-  const options = [
-    { id: ROOT_KEY, label: t('MOVE.TOP_LEVEL') },
-    ...candidates.map((c) => ({ id: c.collectionId, label: c.name })),
-  ];
-
-  const currentParent = collection?.parentCollectionId ?? ROOT_KEY;
-  const isNoOp = target === currentParent;
+  const isNoOp = target.id === (collection?.parentId ?? null);
 
   const handleMove = () => {
     if (!collection || isNoOp) return;
     moveCollection.mutate(
       {
-        collectionId: collection.collectionId,
-        parentCollectionId: target === ROOT_KEY ? null : target,
+        id: collection.id,
+        data: {
+          parentId: target.id,
+          expectedVersion: collection.version,
+        },
       },
       {
         onSuccess: () => {
@@ -89,15 +72,9 @@ function MoveCollectionBody({ isOpen, onClose, collection }: MoveCollectionDialo
       <h2 className="text-lg font-semibold text-[var(--color-text)]">{title}</h2>
 
       <div className="mt-4 space-y-3">
-        <Select
-          label={t('MOVE.NEW_PARENT')}
-          selectedKey={target}
-          onSelectionChange={(k) => k && setTarget(k)}
-          items={options}
-          data-testid="move-parent-select"
-        >
-          {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-        </Select>
+        {collection && (
+          <CollectionParentPicker movingId={collection.id} value={target} onChange={setTarget} />
+        )}
         <p className="text-xs text-[var(--color-text-secondary)]">{t('MOVE.HINT')}</p>
       </div>
 
@@ -107,14 +84,23 @@ function MoveCollectionBody({ isOpen, onClose, collection }: MoveCollectionDialo
         </Button>
         <Button
           variant="primary"
-          onPress={handleMove}
+          onPress={() => setConfirming(true)}
           isDisabled={isNoOp || moveCollection.isPending}
-          isPending={moveCollection.isPending}
           data-testid="move-confirm"
         >
           {t('MOVE.CONFIRM')}
         </Button>
       </div>
+      <MoveAccessDialog
+        isOpen={confirming}
+        collectionId={collection?.id ?? null}
+        collectionName={collection?.name ?? ''}
+        parentId={target.id}
+        destinationName={target.id === null ? t('MOVE.TOP_LEVEL') : target.name}
+        isPending={moveCollection.isPending}
+        onCancel={() => setConfirming(false)}
+        onConfirm={handleMove}
+      />
     </Dialog>
   );
 }

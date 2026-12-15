@@ -30,6 +30,7 @@ import hashlib
 import io
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 import botocore.session
@@ -111,6 +112,17 @@ class SageMakerFakeCloud(FakeCloudBase):
     #: (an earlier live failure: an SDK that did not know a ProductionVariant field).
     fail_next_endpoint_config: bool = False
     quota_usage: float = 0.0
+    #: ``ApproximateBacklogSize`` of every endpoint (``None``: no datapoint) and whether it errors.
+    async_backlog: float | None = None
+    backlog_unreadable: bool = False
+    #: endpoint-usage quota limits per instance type, over ``endpoint_quota``
+    #: ``CreationTime`` a new endpoint reports (``None``: the field is absent)
+    endpoint_creation_time: datetime | None = None
+    #: endpoint name -> log streams of ``/aws/sagemaker/Endpoints/<name>`` (absent: no log group)
+    endpoint_log_streams: dict[str, list[str]] = field(default_factory=dict)
+    #: the next ``describe_log_streams`` fails with this error
+    logs_error: ClientError | None = None
+    quota_by_type: dict[str, int] = field(default_factory=dict)
     quota_has_usage_metric: bool = True
     quota_unreadable: bool = False
     prices: dict[tuple[str, str], float] = field(default_factory=dict)
@@ -152,6 +164,7 @@ class SageMakerFakeCloud(FakeCloudBase):
                 "autoscaling": _AutoScaling(self),
                 "cloudwatch": _CloudWatch(self),
                 "s3": _S3(self),
+                "logs": _Logs(self),
                 "service_quotas": _ServiceQuotas(self),
                 "pricing": _Pricing(self),
             },
@@ -186,6 +199,21 @@ class _Client:
 # ---------------------------------------------------------------------------
 # SageMaker
 # ---------------------------------------------------------------------------
+
+
+class _Logs(_Client):
+    service = "logs"
+
+    def describe_log_streams(self, **kw: Any) -> dict[str, Any]:
+        self._call("describe_log_streams", kw)
+        if self.cloud.logs_error is not None:
+            raise self.cloud.logs_error
+        group = kw["logGroupName"]
+        prefix = "/aws/sagemaker/Endpoints/"
+        streams = self.cloud.endpoint_log_streams.get(group.removeprefix(prefix))
+        if streams is None:
+            raise _error("ResourceNotFoundException", "The specified log group does not exist.")
+        return {"logStreams": [{"logStreamName": n} for n in streams[: kw.get("limit", 50)]]}
 
 
 class _SageMaker(_Client):
@@ -290,6 +318,8 @@ class _SageMaker(_Client):
             "desired": 1,
             "current": 0 if ready else 1,
         }
+        if self.cloud.endpoint_creation_time is not None:
+            self.cloud.endpoints[name]["CreationTime"] = self.cloud.endpoint_creation_time
         self._tag(arn, kw.get("Tags"))
         self.cloud.calls.append(("create", name))
         return {"EndpointArn": arn}
@@ -321,6 +351,8 @@ class _SageMaker(_Client):
         }
         if ep.get("FailureReason"):
             out["FailureReason"] = ep["FailureReason"]
+        if ep.get("CreationTime"):
+            out["CreationTime"] = ep["CreationTime"]
         out["ProductionVariants"] = [
             {
                 "VariantName": "AllTraffic",
@@ -405,7 +437,12 @@ class _SageMaker(_Client):
         """Paged by ``MaxResults``; ``NextToken`` is the index of the next name."""
         self._call("list_endpoints", kw)
         contains = kw.get("NameContains", "")
-        names = sorted(n for n in self.cloud.endpoints if contains in n)
+        status = kw.get("StatusEquals")
+        names = sorted(
+            n
+            for n, ep in self.cloud.endpoints.items()
+            if contains in n and status in (None, ep["EndpointStatus"])
+        )
         start = int(kw.get("NextToken") or 0)
         size = int(kw.get("MaxResults") or 100)
         page = names[start : start + size]
@@ -548,6 +585,11 @@ class _CloudWatch(_Client):
     def get_metric_statistics(self, **kw: Any) -> dict[str, Any]:
         self._call("get_metric_statistics", kw)
         stat = kw["Statistics"][0]
+        if kw.get("MetricName") == "ApproximateBacklogSize":
+            if self.cloud.backlog_unreadable:
+                raise _error("AccessDenied", "no cloudwatch read", 403)
+            backlog = self.cloud.async_backlog
+            return {"Datapoints": [] if backlog is None else [{stat: backlog}]}
         return {"Datapoints": [{stat: self.cloud.quota_usage}] if self.cloud.quota_usage else []}
 
 
@@ -642,7 +684,7 @@ class _ServiceQuotas(_Client):
                 "ServiceCode": "sagemaker",
                 "QuotaName": f"{t} for endpoint usage",
                 "QuotaCode": f"L-{i:08d}",
-                "Value": float(self.cloud.endpoint_quota),
+                "Value": float(self.cloud.quota_by_type.get(t, self.cloud.endpoint_quota)),
             }
             if self.cloud.quota_has_usage_metric:
                 quota["UsageMetric"] = {

@@ -683,7 +683,11 @@ class TestDraftTestApiSourceResolution:
                 None,
             )
             assert resp["statusCode"] == 400
-            assert "PIPE_TEST_SOURCE_INPUT_UNAVAILABLE" in resp["body"]
+            error = json.loads(resp["body"])["error"]
+            # The code is the error's own code, not JSON inside a BAD_REQUEST message.
+            assert error["code"] == "PIPE_TEST_SOURCE_INPUT_UNAVAILABLE"
+            assert "PIPE_TEST" not in error["message"]
+            assert "custom payload" in error["message"]
 
     def test_source_trigger_input_copied_by_reference(self, monkeypatch) -> None:
         """The API resolves {sourceExecutionId} server-side: the Deploy Lambda
@@ -766,7 +770,11 @@ class TestDraftTestApiSourceResolution:
                 None,
             )
             assert resp["statusCode"] == 400
-            assert "PIPE_TEST_SOURCE_INPUT_UNAVAILABLE" in resp["body"]
+            error = json.loads(resp["body"])["error"]
+            # The code is the error's own code, not JSON inside a BAD_REQUEST message.
+            assert error["code"] == "PIPE_TEST_SOURCE_INPUT_UNAVAILABLE"
+            assert "PIPE_TEST" not in error["message"]
+            assert "custom payload" in error["message"]
 
     def test_snapshot_route_creates_immutable_draft(self, monkeypatch) -> None:
         with mock_aws():

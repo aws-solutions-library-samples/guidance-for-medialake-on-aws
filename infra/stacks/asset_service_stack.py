@@ -32,6 +32,7 @@ from config.limits import DeploymentLimits
 from constants import (
     AssetService,
     CloudFront,
+    CollectionsService,
     EnvVars,
     EventsV2,
     NeptuneGraph,
@@ -64,6 +65,7 @@ from constructs.core.rule_target_dlq import (
     RuleTargetDlqs,
 )
 from constructs.core.run_verification_alarm import RunVerificationAlarm
+from constructs.core.s3_grants import outside_platform_buckets
 from constructs.data.app_bus import AppBusTarget, app_bus_rule, aws_service_rule
 from constructs.data.event_outbox import EventOutbox, EventOutboxProps
 from constructs.domain.mediaconvert_infra import default_queue_arn
@@ -279,15 +281,15 @@ class AssetServiceStack(Stack):
             "MANAGED_DERIVED_BUCKET": ResourceNames.bucket_name(
                 "derived", environment, resource_prefix, account_id=self.account, region=self.region
             ),
-            "MANAGED_MEDIA_ASSETS_BUCKET": ResourceNames.bucket_name(
-                "media-assets",
+            "MANAGED_UPLOADS_BUCKET": ResourceNames.bucket_name(
+                "uploads",
                 environment,
                 resource_prefix,
                 account_id=self.account,
                 region=self.region,
             ),
             "MANAGED_PIPELINE_DATA_BUCKET": ResourceNames.bucket_name(
-                "pipeline-data",
+                "runtime-data",
                 environment,
                 resource_prefix,
                 account_id=self.account,
@@ -493,6 +495,10 @@ class AssetServiceStack(Stack):
                 resources=[
                     f"arn:aws:execute-api:{self.region}:{self.account}:"
                     "*/*/GET/v1/connectors/*/storage-root",
+                    # The connectors that copy into a connector, checked before a copy's
+                    # tags record an asset's source (create_asset).
+                    f"arn:aws:execute-api:{self.region}:{self.account}:"
+                    "*/*/GET/v1/connectors/*/copy-targets",
                 ],
             )
         )
@@ -537,11 +543,36 @@ class AssetServiceStack(Stack):
                 ],
             )
         )
+        # Any other bucket in this Region, but never a platform bucket: those are
+        # named below, by prefix.
+        self._api_fn.function.add_to_role_policy(
+            outside_platform_buckets(
+                _OBJECT_READ_ACTIONS,
+                resource_prefix=resource_prefix,
+                environment=environment,
+                account_id=self.account,
+                conditions={"StringEquals": {"aws:RequestedRegion": [self.region]}},
+            )
+        )
+        # The platform buckets a Location can name through a managed root: Derived
+        # (``managed:derived``, ``tenant/…``) and the runtime-data bucket
+        # (``managed:pipeline-data``, where nodes register ``executions/{tenant}/…``
+        # outputs before they are copied to Derived).
         self._api_fn.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=_OBJECT_READ_ACTIONS,
-                resources=["arn:aws:s3:::*/*"],
-                conditions={"StringEquals": {"aws:RequestedRegion": [self.region]}},
+                resources=[
+                    f"arn:aws:s3:::{api_derived_bucket}/tenant/*",
+                    "arn:aws:s3:::"
+                    + ResourceNames.bucket_name(
+                        "runtime-data",
+                        environment,
+                        resource_prefix,
+                        account_id=self.account,
+                        region=self.region,
+                    )
+                    + "/executions/*",
+                ],
             )
         )
         # Retention cleanup of pruned derivative bytes: the Derived bucket only, never
@@ -552,26 +583,20 @@ class AssetServiceStack(Stack):
                 resources=[f"arn:aws:s3:::{api_derived_bucket}/*"],
             )
         )
-        # The managed buckets too: an asset uploaded through the Media Lake intake keeps
-        # its bytes in the uploads bucket, and a managed asset in media-assets. Without
-        # these the resolver's presigned URL 403s, so every node that reads such an asset
-        # (analyze-image found it on a test deployment) fails "Could not download the media part".
-        # The same two buckets the downloads roles already read; both are SSE-KMS with
-        # the core key, which this role may already decrypt via S3.
+        # The uploads bucket too: an asset uploaded through the Media Lake intake keeps
+        # its bytes there. Without this the resolver's presigned URL 403s, so every node
+        # that reads such an asset (analyze-image found it on a test deployment) fails
+        # "Could not download the media part". Only the two registered-original roots,
+        # the same ones the downloads roles read; scratch/ never holds an asset. The
+        # bucket is SSE-KMS with the core key, which this role may already decrypt via S3.
+        uploads_bucket = ResourceNames.bucket_name(
+            "uploads", environment, resource_prefix, account_id=self.account, region=self.region
+        )
         self._api_fn.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=_OBJECT_READ_ACTIONS,
                 resources=[
-                    "arn:aws:s3:::"
-                    + ResourceNames.bucket_name(
-                        name,
-                        environment,
-                        resource_prefix,
-                        account_id=self.account,
-                        region=self.region,
-                    )
-                    + "/*"
-                    for name in ("media-assets", "uploads")
+                    f"arn:aws:s3:::{uploads_bucket}/{root}/*" for root in ("shared", "user")
                 ],
             )
         )
@@ -1323,6 +1348,10 @@ class AssetServiceStack(Stack):
             )
         )
         index_assets_parked.grant_send_messages(index_assets_fn.function)
+        # Announces every document write and delete (DocumentIndexed / DocumentDeleted).
+        events.EventBus.from_event_bus_name(
+            self, "IndexAssetsAppBus", props.event_bus_name
+        ).grant_put_events_to(index_assets_fn.function)
         index_assets_fn.function.add_event_source(
             lambda_events.SqsEventSource(
                 index_assets_parked,
@@ -1419,6 +1448,62 @@ class AssetServiceStack(Stack):
             ],
         )
 
+        # 5a. Collection ids worker (Collections item events → SQS → Lambda → DynamoDB)
+        # Keeps the asset's local copy of the collections that hold it (a segment item counts
+        # for its owning asset) and asks the asset indexer above to rebuild the document, which
+        # then carries `collection_ids`. The indexer's own queue is the rebuild channel, so no
+        # event is published and nothing else reacts to the change.
+        collection_ids_queue = ManagedQueue(
+            self,
+            "CollectionIds",
+            ManagedQueueProps(
+                name="assets-collection-ids",
+                environment=environment,
+                resource_prefix=resource_prefix,
+                domain="assets",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                visibility_timeout=Duration.seconds(360),
+                removal_policy=props.removal_policy,
+            ),
+        ).queue
+        collection_ids_fn = factory.worker_function(
+            "CollectionIdsFn",
+            execution_role=factory.role_class("asset-event-workers"),
+            entry="backend/src/assets/workers/collection_ids",
+            handler="handler.handler",
+            description=(
+                "Collection Ids Worker — keeps the asset's collection membership copy and "
+                "requests a document rebuild"
+            ),
+            domain_layer=assets_domain_layer,
+            environment_variables={**common_env, "INDEX_QUEUE_URL": index_assets_queue.queue_url},
+            exclude=COMMON_EXCLUDE,
+        )
+        assets_table.grant_read_write_data(collection_ids_fn.function)
+        index_assets_queue.grant_send_messages(collection_ids_fn.function)
+        collection_ids_fn.function.add_event_source(
+            lambda_events.SqsEventSource(
+                collection_ids_queue,
+                batch_size=10,
+                report_batch_item_failures=True,
+            )
+        )
+        app_bus_rule(
+            self,
+            "CollectionItemEventsRule",
+            event_bus=events.EventBus.from_event_bus_name(
+                self, "CollectionItemEventsBus", props.event_bus_name
+            ),
+            event_pattern=events.EventPattern(
+                source=[CollectionsService.EVENT_SOURCE],
+                detail_type=["CollectionItemAdded", "CollectionItemRemoved"],
+                # A segment item counts for its owning asset. Entity items go to Entities.
+                detail={"kind": ["asset", "asset_segment"]},
+            ),
+            targets=[AppBusTarget.queue(collection_ids_queue)],
+        )
+
         # 5b. Index Segments Worker (DynamoDB Streams → Lambda → OpenSearch)
         #
         # A STREAM rather than EventBridge, because the segment plane's production is
@@ -1477,8 +1562,8 @@ class AssetServiceStack(Stack):
                 # Writes go to the tenant's `segments_{t}_write` alias, derived per
                 # document, so there is no index name.
                 ContentIndexConst.ENV_PARKED_QUEUE_URL: index_segments_parked.queue_url,
-                # Segment documents carry the owning asset's entity links (search plan
-                # 3.0), read from the Entity Service's table like the asset indexer does.
+                # Segment documents carry the owning asset's entity links,
+                # read from the Entity Service's table like the asset indexer does.
                 "ENTITIES_DATA_TABLE_NAME": entities_table.table_name,
             },
             exclude=COMMON_EXCLUDE,
@@ -1617,6 +1702,20 @@ class AssetServiceStack(Stack):
             "DOWNLOADS_QUEUE_URL", downloads["queue"].queue_url
         )
 
+        # --- Tenant erasure (TenantDeletionRequested → queue → worker) ---
+        self._create_tenant_erasure_worker(
+            factory=factory,
+            domain_layer=assets_domain_layer,
+            common_env=common_env,
+            exclude=COMMON_EXCLUDE,
+            observability=observability,
+            assets_table=assets_table,
+            review_table=review_table,
+            jobs_table=downloads["jobs_table"],
+            downloads_bucket=downloads["bucket"],
+            derived_bucket_name=api_derived_bucket,
+        )
+
         # --- DynamoDB grants ---
         all_fns = [
             self._api_fn,
@@ -1639,9 +1738,10 @@ class AssetServiceStack(Stack):
 
         # The asset indexer reads the asset rows, and writes exactly one: every full
         # (re)index allocates the asset's next search sequence with an atomic UpdateItem
-        # on its SEQ row (AssetRepository.next_doc_seq), so it needs that one action.
+        # on its SEQ row (AssetRepository.next_doc_seq), and an event for an asset that
+        # is gone deletes that row again (discard_doc_seq), so it needs those two actions.
         assets_table.grant_read_data(index_assets_fn.function)
-        assets_table.grant(index_assets_fn.function, "dynamodb:UpdateItem")
+        assets_table.grant(index_assets_fn.function, "dynamodb:UpdateItem", "dynamodb:DeleteItem")
         # The segment indexer reads a lane's STATE and the chunk that changed, and
         # the asset META#CORE row (denormalised facets).
         assets_table.grant_read_data(index_segments_fn.function)
@@ -1668,6 +1768,127 @@ class AssetServiceStack(Stack):
     # v2 four-axis model: ONE overloaded GSI1 (LOC# / HASH# / REFASSET#).
     # PK = TENANT#{t}#ASSET#{assetId} (no INV# partition). Status/type/owner/
     # connector filtering -> OpenSearch; trash purge -> TTL (purge_at) + Streams.
+    def _create_tenant_erasure_worker(
+        self,
+        *,
+        factory: LambdaFactory,
+        domain_layer,
+        common_env: dict[str, str],
+        exclude: list[str],
+        observability,
+        assets_table: dynamodb.ITable,
+        review_table: dynamodb.ITable,
+        jobs_table: dynamodb.ITable,
+        downloads_bucket,
+        derived_bucket_name: str,
+    ) -> None:
+        """Erase a deleted tenant's assets data (``workers/tenant_erasure``).
+
+        ``TenantDeletionRequested`` → managed queue (with its DLQ and alarms) → worker, then
+        a ``TenantDataErased`` ack for audit's erasure verification. The worker has its OWN
+        role, never the asset-event-workers class: it alone may scan the tables and delete
+        files by tenant prefix, and the derived bucket's ``DenyUntaggedDerivedWrite`` exempts
+        it by role name (``DerivedBucket``, ``…LambdaFactoryTenantErasur…``).
+
+        Files: only the tenant's own prefix in the derived bucket (``tenant/*``) and in the
+        downloads bucket (``tenants/*/downloads/*``). Nothing grants a connector bucket.
+        """
+        props = self._props
+        fn = factory.worker_function(
+            "TenantErasureFn",
+            entry="backend/src/assets/workers/tenant_erasure",
+            handler="handler.handler",
+            description="Tenant erasure — deletes a deleted tenant's assets rows and files",
+            domain_layer=domain_layer,
+            environment_variables={
+                **common_env,
+                "DUPLICATE_REVIEW_TABLE_NAME": review_table.table_name,
+                "DOWNLOAD_JOBS_TABLE_NAME": jobs_table.table_name,
+                "DERIVED_BUCKET_NAME": derived_bucket_name,
+                "DOWNLOADS_BUCKET_NAME": downloads_bucket.bucket_name,
+            },
+            exclude=exclude,
+        )
+        # The prefix sweep reads each table and deletes rows; the checkpoint row is a Put.
+        for table in (assets_table, review_table, jobs_table):
+            table.grant_read_write_data(fn.function)
+
+        fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="DeleteTenantDerivedFiles",
+                actions=["s3:DeleteObject"],
+                resources=[f"arn:aws:s3:::{derived_bucket_name}/tenant/*"],
+            )
+        )
+        fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ListTenantDerivedFiles",
+                actions=["s3:ListBucket"],
+                resources=[f"arn:aws:s3:::{derived_bucket_name}"],
+                conditions={"StringLike": {"s3:prefix": ["tenant/*"]}},
+            )
+        )
+        fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="DeleteTenantDownloadFiles",
+                actions=["s3:DeleteObject"],
+                resources=[downloads_bucket.arn_for_objects("tenants/*/downloads/*")],
+            )
+        )
+        fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ListTenantDownloadFiles",
+                actions=["s3:ListBucket"],
+                resources=[downloads_bucket.bucket_arn],
+                conditions={"StringLike": {"s3:prefix": ["tenants/*/downloads/*"]}},
+            )
+        )
+        # The ack. publish_event swallows an AccessDenied, so a stack test pins the grant.
+        events.EventBus.from_event_bus_name(
+            self, "TenantErasureAppBus", props.event_bus_name
+        ).grant_put_events_to(fn.function)
+
+        # Durable handoff, the same shape as the connector-deleted consumer: rule → managed
+        # queue (with its DLQ and alarms) → worker. Above the worker's 300 s timeout, or
+        # Lambda refuses the event source mapping at deploy time (synth does not check it).
+        erasure_mq = ManagedQueue(
+            self,
+            "TenantErasure",
+            ManagedQueueProps(
+                name="assets-tenant-erasure",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="assets",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                visibility_timeout=Duration.seconds(1800),
+                removal_policy=props.removal_policy,
+            ),
+        )
+        fn.function.add_event_source(
+            lambda_events.SqsEventSource(
+                erasure_mq.queue,
+                batch_size=1,
+                max_concurrency=2,
+                report_batch_item_failures=True,
+            )
+        )
+        app_bus_rule(
+            self,
+            "TenantErasureRule",
+            event_bus=events.EventBus.from_event_bus_name(
+                self, "TenantErasureRuleBus", props.event_bus_name
+            ),
+            event_pattern=events.EventPattern(
+                source=["media-lake.tenants"], detail_type=["TenantDeletionRequested"]
+            ),
+            targets=[AppBusTarget.queue(erasure_mq.queue)],
+        )
+        # A long erasure continues itself: it queues the same event again when the
+        # invocation runs short of time (its positions are saved in the tables).
+        erasure_mq.queue.grant_send_messages(fn.function)
+        fn.function.add_environment("ERASURE_QUEUE_URL", erasure_mq.queue.queue_url)
+
     def _add_storage_root_reconciler(
         self,
         *,
@@ -2134,22 +2355,23 @@ class AssetServiceStack(Stack):
             "derived", environment, resource_prefix, account_id=self.account, region=self.region
         )
         derived_objects = f"arn:aws:s3:::{derived_name}/*"
-        # Two platform-managed buckets also hold registered ORIGINALS, and neither
-        # matches the ``*-ingest-*`` connector pattern:
-        #   * media-assets: where the UI's presigned upload intake lands today (SSE-S3);
-        #   * uploads: the connector-watched intake for saved and generated media,
-        #     SSE-KMS with the core key, hence the kms:Decrypt grant below.
-        media_assets_name = ResourceNames.bucket_name(
-            "media-assets",
+        # The uploads bucket also holds registered ORIGINALS and does not match the
+        # ``*-ingest-*`` connector pattern. It is SSE-KMS with the core key, hence the
+        # kms:Decrypt grant below. Read by root: scratch/ never holds an asset.
+        uploads_name = ResourceNames.bucket_name(
+            "uploads", environment, resource_prefix, account_id=self.account, region=self.region
+        )
+        managed_objects = [f"arn:aws:s3:::{uploads_name}/{root}/*" for root in ("shared", "user")]
+        # Representations a node registered at ``managed:pipeline-data`` and not yet
+        # copied to Derived live under ``executions/`` in the runtime-data bucket.
+        runtime_data_name = ResourceNames.bucket_name(
+            "runtime-data",
             environment,
             resource_prefix,
             account_id=self.account,
             region=self.region,
         )
-        uploads_name = ResourceNames.bucket_name(
-            "uploads", environment, resource_prefix, account_id=self.account, region=self.region
-        )
-        managed_objects = [f"arn:aws:s3:::{media_assets_name}/*", f"arn:aws:s3:::{uploads_name}/*"]
+        managed_objects.append(f"arn:aws:s3:::{runtime_data_name}/executions/*")
         # A connector may watch ANY bucket in the account, under any name, and they are
         # created at runtime: the ``*-ingest-*`` pattern alone left every connector on a
         # customer-named bucket undownloadable (found on a test deployment with customer-named test-data buckets).
@@ -2158,6 +2380,17 @@ class AssetServiceStack(Stack):
         # The gate is the API itself, which only ever reads a Location registered on an
         # asset the caller may download; the role is the ceiling.
         connector_condition = {"StringEquals": {"aws:RequestedRegion": [self.region]}}
+
+        def connector_reads() -> iam.PolicyStatement:
+            """Object reads on any non-platform bucket in this Region (platform ones are named)."""
+            return outside_platform_buckets(
+                _OBJECT_READ_ACTIONS,
+                resource_prefix=resource_prefix,
+                environment=environment,
+                account_id=self.account,
+                conditions=connector_condition,
+            )
+
         jobs_table.grant_read_write_data(api_fn.function)
         queue.grant_send_messages(api_fn.function)
         for fn in (api_fn, worker_fn, sweep_fn, cut_fn, tier_sweep_fn):
@@ -2167,13 +2400,7 @@ class AssetServiceStack(Stack):
                     resources=[ingest_objects, derived_objects, *managed_objects],
                 )
             )
-            fn.function.add_to_role_policy(
-                iam.PolicyStatement(
-                    actions=_OBJECT_READ_ACTIONS,
-                    resources=["arn:aws:s3:::*/*"],
-                    conditions=connector_condition,
-                )
-            )
+            fn.function.add_to_role_policy(connector_reads())
             encryption_key.grant_decrypt(fn.function)
 
         # The render role reads exactly what a download may read, and writes only
@@ -2185,13 +2412,7 @@ class AssetServiceStack(Stack):
                 resources=[ingest_objects, derived_objects, *managed_objects],
             )
         )
-        render_role.add_to_policy(
-            iam.PolicyStatement(
-                actions=_OBJECT_READ_ACTIONS,
-                resources=["arn:aws:s3:::*/*"],
-                conditions=connector_condition,
-            )
-        )
+        render_role.add_to_policy(connector_reads())
         render_role.add_to_policy(
             iam.PolicyStatement(
                 actions=["s3:PutObject"],
@@ -2299,10 +2520,26 @@ class AssetServiceStack(Stack):
         # A frame_sequence component (filmstrips, image sequences) is ONE Location that
         # names a folder; the API lists it to expand the selection into its frames.
         api_fn.function.add_to_role_policy(
+            outside_platform_buckets(
+                ["s3:ListBucket"],
+                resource_prefix=resource_prefix,
+                environment=environment,
+                account_id=self.account,
+                conditions=connector_condition,
+            )
+        )
+        # The same expansion for sequences in a platform bucket, listed by prefix only.
+        api_fn.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["s3:ListBucket"],
-                resources=["arn:aws:s3:::*"],
-                conditions=connector_condition,
+                resources=[
+                    f"arn:aws:s3:::{derived_name}",
+                    f"arn:aws:s3:::{uploads_name}",
+                    f"arn:aws:s3:::{runtime_data_name}",
+                ],
+                conditions={
+                    "StringLike": {"s3:prefix": ["tenant/*", "shared/*", "user/*", "executions/*"]}
+                },
             )
         )
         assets_table.grant_read_data(api_fn.function)
@@ -2363,7 +2600,14 @@ class AssetServiceStack(Stack):
 
         DomainTagAspect.tag(api_fn, "assets")
         self._download_jobs_table = jobs_table
-        return {"api_fn": api_fn, "worker_fn": worker_fn, "sweep_fn": sweep_fn, "queue": queue}
+        return {
+            "api_fn": api_fn,
+            "worker_fn": worker_fn,
+            "sweep_fn": sweep_fn,
+            "queue": queue,
+            "jobs_table": jobs_table,
+            "bucket": downloads_bucket,
+        }
 
     # -----------------------------------------------------------------
     # Properties

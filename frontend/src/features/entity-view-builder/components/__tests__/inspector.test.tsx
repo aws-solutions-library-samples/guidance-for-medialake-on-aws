@@ -140,6 +140,7 @@ function renderInspector(selection: Selection, overrides: Partial<InspectorPaneP
     onSetProfile: vi.fn(),
     onSetStyle: vi.fn(),
     onSetInlineEditing: vi.fn(),
+    onSetLinking: vi.fn(),
     onSetHelpText: vi.fn(),
     onSetHeaderBinding: vi.fn(),
     onSetHeaderList: vi.fn(),
@@ -205,6 +206,7 @@ function StatefulInspector({
       }
       onSetStyle={vi.fn()}
       onSetInlineEditing={vi.fn()}
+      onSetLinking={vi.fn()}
       onSetHelpText={vi.fn()}
       onSetHeaderBinding={vi.fn()}
       onSetHeaderList={vi.fn()}
@@ -406,12 +408,15 @@ describe('a field list has THREE empty states, and they stay three things', () =
 describe('the relationship profile', () => {
   it('is absent for a component that does not read one', () => {
     /*
-      ENTITYVIEW-012 refuses an inert `relationshipProfile`, so offering the form on a timeline
-      would invite a blocking finding. The refusal lives in the group itself — the pane
+      ENTITYVIEW-012 refuses an inert `relationshipProfile`, so offering the form on a field
+      group would invite a blocking finding. The refusal lives in the group itself — the pane
       deliberately does not gate it a second time, because one rule with two enforcement
       points is one rule that can disagree with itself.
+
+      (It used to say "a timeline" here. A timeline now READS a
+      profile — one lane per counterpart — so it is asserted present below instead.)
     */
-    renderInspector(sectionOf('when'));
+    renderInspector(sectionOf('facts'));
     expect(screen.queryByTestId('inspector-profile-relationship')).toBeNull();
     expect(screen.queryByTestId('inspector-profile-unbound')).toBeNull();
     // Nor on a metadata table, an asset section or a help block.
@@ -419,6 +424,52 @@ describe('the relationship profile', () => {
     expect(screen.queryByTestId('inspector-profile-unbound')).toBeNull();
     renderInspector(sectionOf('gallery'));
     expect(screen.queryByTestId('inspector-profile-unbound')).toBeNull();
+    renderInspector(sectionOf('help'));
+    expect(screen.queryByTestId('inspector-profile-unbound')).toBeNull();
+  });
+
+  it.each([
+    ['where', 'map', 'VIEW_BUILDER.INSPECTOR.PROFILE_MAP_NOTE'],
+    ['when', 'timeline', 'VIEW_BUILDER.INSPECTOR.PROFILE_TIMELINE_NOTE'],
+  ])(
+    'is offered on the %s %s as its SECOND source, "Related entities", with only the controls it reads',
+    async (id, _component, note) => {
+      const bound = withProfileOn(id, { relationshipType: 'performedIn' });
+      renderInspector(sectionOf(id), { body: bound });
+      // Wait for the catalogue: until it answers the group says so rather than offering
+      // a relationship select.
+      await screen.findByTestId('inspector-profile-relationship');
+      const group = screen.getByTestId('inspector-profile-group');
+      expect(group).toHaveTextContent('VIEW_BUILDER.INSPECTOR.PROFILE_GROUP_RELATED');
+      expect(within(group).getByTestId('inspector-profile-relationship')).toBeInTheDocument();
+      expect(within(group).getByTestId('inspector-profile-source-note')).toHaveTextContent(note);
+      // Read by a map/timeline: the edge fields (colour + dates), sort, page size.
+      expect(within(group).getByTestId('inspector-profile-edge-fields')).toBeInTheDocument();
+      expect(within(group).getByTestId('inspector-profile-edge-category-note')).toBeInTheDocument();
+      expect(within(group).getByTestId('inspector-profile-sort-field')).toBeInTheDocument();
+      expect(within(group).getByTestId('inspector-profile-page-size')).toBeInTheDocument();
+      // NOT read: it draws no list, so these would be controls nothing reads.
+      expect(within(group).queryByTestId('inspector-profile-renderer')).toBeNull();
+      expect(within(group).queryByTestId('inspector-profile-target-fields')).toBeNull();
+      expect(within(group).queryByTestId('inspector-profile-preview-size')).toBeNull();
+    }
+  );
+
+  it('names a map’s own field list "Own fields", beside the related source', async () => {
+    const map = renderInspector(sectionOf('where'));
+    expect(await screen.findByTestId('inspector-binding-fields')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.OWN_FIELDS_FIELD'
+    );
+    expect(screen.getByTestId('inspector-binding-own-fields-note')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.OWN_FIELDS_MAP_HINT'
+    );
+    map.unmount();
+    // A field group has one source, so it keeps the plain label and no second-source note.
+    renderInspector(sectionOf('facts'));
+    expect(await screen.findByTestId('inspector-binding-fields')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.FIELDS_FIELD'
+    );
+    expect(screen.queryByTestId('inspector-binding-own-fields-note')).toBeNull();
   });
 
   it('offers the catalogue, and waits before it claims there is nothing', async () => {
@@ -485,6 +536,63 @@ describe('the relationship profile', () => {
       'VIEW_BUILDER.INSPECTOR.EDGE_FIELDS_HINT'
     );
     expect(screen.getByTestId('inspector-profile-edge-add')).toBeInTheDocument();
+  });
+
+  it('picks edge fields from the contract when the catalog lists them', async () => {
+    /*
+      The relationship-type catalog carries each contract's field summary, so the rows are a
+      picker over the fields its links carry: no name the link does not carry can be typed,
+      and a stored name it does not carry is named as unresolved rather than shown as fine.
+    */
+    mockGet.mockImplementation((url: string) => {
+      const path = String(url).split('?')[0];
+      if (path === 'schemas/capabilities') return Promise.resolve({ data: CAPABILITIES });
+      if (path === 'entities/types') return Promise.resolve({ data: { items: ENTITY_TYPES } });
+      if (path === 'entities/relationship-types')
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                ...RELATIONSHIP_TYPES[0],
+                edgeFields: [
+                  {
+                    name: 'role',
+                    displayName: 'Role',
+                    type: 'string',
+                    allowedValues: null,
+                    required: false,
+                    editable: true,
+                    systemDefined: false,
+                  },
+                  {
+                    name: 'billing',
+                    displayName: 'Billing',
+                    type: 'string',
+                    allowedValues: ['lead', 'supporting'],
+                    required: false,
+                    editable: true,
+                    systemDefined: false,
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      return Promise.resolve({ data: {} });
+    });
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      edgeFields: ['role', 'nickname'],
+    });
+    renderInspector(sectionOf('credits'), { body: bound });
+
+    expect(await screen.findByTestId('inspector-profile-edge-fields-row-role')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-profile-edge-fields-unresolved')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.ROWS_UNRESOLVED'
+    );
+    // No free-text rows and no "type the names" note once the contract says what it carries.
+    expect(screen.queryByTestId('inspector-profile-edge-field-0')).toBeNull();
+    expect(screen.queryByTestId('inspector-profile-edge-note')).toBeNull();
   });
 
   it('offers hierarchy cards the TYPE only', async () => {
@@ -1541,6 +1649,7 @@ describe('the tab resets with the selection', () => {
             onSetProfile: vi.fn(),
             onSetStyle: vi.fn(),
             onSetInlineEditing: vi.fn(),
+            onSetLinking: vi.fn(),
             onSetHelpText: vi.fn(),
             onSetHeaderBinding: vi.fn(),
             onSetHeaderList: vi.fn(),
@@ -1562,13 +1671,105 @@ describe('the tab resets with the selection', () => {
 
 /** `BODY` with a relationship profile on `credits`. */
 function withProfile(profile: Record<string, unknown>): ViewDefinitionBody {
+  return withProfileOn('credits', profile);
+}
+
+/** `BODY` with a relationship profile on the section `id`. */
+function withProfileOn(id: string, profile: Record<string, unknown>): ViewDefinitionBody {
   return {
     ...BODY,
     sections: BODY.sections!.map((section) =>
-      section.id === 'credits' ? { ...section, relationshipProfile: profile } : section
+      section.id === id ? { ...section, relationshipProfile: profile } : section
     ),
   } as ViewDefinitionBody;
 }
+
+/** `BODY` with the given section replaced by `patch` merged over it. */
+function withSectionPatch(id: string, patch: Record<string, unknown>): ViewDefinitionBody {
+  return {
+    ...BODY,
+    sections: BODY.sections!.map((section) =>
+      section.id === id ? { ...section, ...patch } : section
+    ),
+  } as ViewDefinitionBody;
+}
+
+describe('the map size preset and the linking toggle', () => {
+  it('offers the map — and only the map — a closed size preset with localized names', async () => {
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('where'));
+    await user.click(screen.getByTestId('inspector-tab-style'));
+    const field = await screen.findByTestId('inspector-style-size');
+    // Unset → the default is named rather than shown as a selection.
+    expect(screen.getByTestId('inspector-style-size-default')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.SIZE_DEFAULT:VIEW_BUILDER.INSPECTOR.SIZE_STANDARD'
+    );
+    await user.click(within(field).getByRole('button'));
+    expect(
+      await screen.findByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.SIZE_HERO' })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.SIZE_COMPACT' }));
+    expect(props.onSetStyle).toHaveBeenCalledWith('where', { size: 'compact' });
+  });
+
+  it('does not offer the size preset to a timeline, which does not read it', async () => {
+    const user = userEvent.setup();
+    renderInspector(sectionOf('when'));
+    await user.click(screen.getByTestId('inspector-tab-style'));
+    // ENTITYVIEW-012 on anything but a map: the control would author inert configuration.
+    expect(screen.queryByTestId('inspector-style-size')).toBeNull();
+    expect(screen.getByTestId('inspector-style-none')).toBeInTheDocument();
+  });
+
+  it('offers the linking toggle on a linkable section WITH a profile, and writes the opt-out', async () => {
+    const user = userEvent.setup();
+    const body = withSectionPatch('where', {
+      relationshipProfile: { relationshipType: 'performedIn' },
+    });
+    const { props } = renderInspector(sectionOf('where'), {
+      body: {
+        ...body,
+        sections: body.sections!.map((section) =>
+          section.id === 'cast'
+            ? { ...section, relationshipProfile: { relationshipType: 'performedIn' } }
+            : section
+        ),
+      } as ViewDefinitionBody,
+    });
+    const toggle = await screen.findByTestId('inspector-linking');
+    // Defaulted IN CODE: an absent key is linked.
+    expect(within(toggle).getByRole('switch')).toBeChecked();
+    // One peer (the cast list) on the same relationship.
+    expect(screen.getByTestId('inspector-linking-note')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.LINKING_PEERS:1'
+    );
+    await user.click(within(toggle).getByRole('switch'));
+    expect(props.onSetLinking).toHaveBeenCalledWith('where', false);
+  });
+
+  it('reflects an authored opt-out, and says when there is nothing to link with', async () => {
+    renderInspector(sectionOf('where'), {
+      body: withSectionPatch('where', {
+        relationshipProfile: { relationshipType: 'performedIn' },
+        linking: false,
+      }),
+    });
+    const toggle = await screen.findByTestId('inspector-linking');
+    expect(within(toggle).getByRole('switch')).not.toBeChecked();
+    expect(screen.getByTestId('inspector-linking-note')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.LINKING_NO_PEERS'
+    );
+  });
+
+  it('offers no linking toggle where nothing reads it', () => {
+    // A map with no relationship is never on the bus; a sequence strip or a hierarchy card
+    // reads a profile but is not wired to the bus either.
+    renderInspector(sectionOf('where'));
+    expect(screen.queryByTestId('inspector-linking')).toBeNull();
+    renderInspector(sectionOf('facts'));
+    expect(screen.queryByTestId('inspector-linking')).toBeNull();
+  });
+});
 
 /** `BODY` with a bound profile carrying an explicit renderer on any section. */
 function withRenderer(sectionId: string, renderer: string): ViewDefinitionBody {
@@ -1581,3 +1782,39 @@ function withRenderer(sectionId: string, renderer: string): ViewDefinitionBody {
     ),
   } as ViewDefinitionBody;
 }
+
+describe('the second hop (relationshipProfile.via, narrative-location §7.2)', () => {
+  it('offers a second hop on a bound list, and choosing one starts it reading outward', async () => {
+    const bound = withProfile({ relationshipType: 'performedIn' });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+    expect(await screen.findByTestId('inspector-profile-via-unset')).toBeInTheDocument();
+    const field = screen.getByTestId('inspector-profile-via-relationship');
+    await user.click(within(field).getByRole('button'));
+    await user.click(await screen.findByRole('option', { name: 'Performed in' }));
+    expect(props.onSetProfile).toHaveBeenCalledWith('credits', {
+      via: { relationshipType: 'performedIn', direction: 'outgoing' },
+    });
+  });
+
+  it('writes the explicit direction, keeping the type, and clearing removes the hop', async () => {
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      via: { relationshipType: 'performedIn', direction: 'outgoing' },
+    });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+    expect(await screen.findByTestId('inspector-profile-via-note')).toBeInTheDocument();
+    const direction = screen.getByTestId('inspector-profile-via-direction');
+    await user.click(within(direction).getByRole('button'));
+    await user.click(
+      await screen.findByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.VIA_DIRECTION_INCOMING' })
+    );
+    expect(props.onSetProfile).toHaveBeenCalledWith('credits', {
+      via: { relationshipType: 'performedIn', direction: 'incoming' },
+    });
+
+    await user.click(screen.getByTestId('inspector-profile-via-relationship-clear'));
+    expect(props.onSetProfile).toHaveBeenCalledWith('credits', { via: null });
+  });
+});

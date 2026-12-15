@@ -205,6 +205,7 @@ The edge maps each route to one permission:
 | `PATCH /tenants/{tenantId}`, `PATCH /tenants/{tenantId}/limits`, `PATCH /tenants/{tenantId}/features`, `PATCH /tenants/{tenantId}/branding`, the deactivate, suspend and reactivate routes, `PUT /tenants/{tenantId}/delegation/{capability}` | `platform.tenants:update` | The `limits`, `features` and `branding` routes also pass the delegation gate. |
 | `DELETE /tenants/{tenantId}` | `platform.tenants:delete` | Default-tenant, status and confirmation checks. |
 | `GET /tenants/displays`, `GET /tenants/{tenantId}/display` | `tenants.display:read` | None. |
+| `GET /tenants/{tenantId}/settings` | `tenants.settings:read` | None. |
 | Member routes | `members:read` or `members:write` | `platform.members:read` or `platform.members:write`, or the tenant scope in the caller's own tenant. |
 | Invitation routes | `members:read` or `members:write` | `platform.members:write`, or `members:invite` in the caller's own tenant. |
 | `POST /invitations/accept` | None | The invitation token and the caller's email. |
@@ -271,6 +272,8 @@ Per-tenant settings are data, not deployment configuration:
 | `featureFlags.workflowCanvas` | `true` | Boolean |
 | `featureFlags.apiKeys` | `true` | Boolean |
 | `featureFlags.onboardingEnabled` | `true` | Boolean |
+| `featureFlags.collectionsTenantWideGrantsEnabled` | `true` | Boolean. The tenant setting `collections.tenant_wide_grants_enabled`: whether a collection may be shared with the whole tenant. Off, a tenant-wide grant gives no access and no new one can be made. |
+| `featureFlags.collectionsMaxPerTenant` | `100000` | Integer, 1 to 10,000,000. The tenant setting `collections.max_per_tenant`: the soft quota on collections. A create past it fails with `QUOTA_EXCEEDED`. Separate from `limits.maxCollections`, which nothing enforces. |
 | `branding.logoUrl`, `branding.primaryColor`, `branding.appName` | Unset | `primaryColor` is `#RRGGBB`; `appName` is 1 to 100 characters. |
 
 ## Dependencies
@@ -288,6 +291,7 @@ Per-tenant settings are data, not deployment configuration:
 |---|---|
 | The web application | Tenant administration and the platform dashboard. |
 | The service that serves the `/me` tenant routes | Display data for the tenant switcher, through the display routes. |
+| The Collections service | The tenant settings `collections.tenant_wide_grants_enabled` and `collections.max_per_tenant`, through `GET /tenants/{tenantId}/settings` (capability `tenants.settings:read`, held by `collections-service` only). |
 | The Indexes service | Announces `ContentIndexReconciled`, which the activation worker uses to activate a tenant. |
 | The permissions provisioning worker | Reacts to `TenantCreated` and writes the first administrator and seeded resources. |
 | The token pre-generation Lambda | Reads the tenant `status` and the membership `status`. |
@@ -302,6 +306,9 @@ Per-tenant settings are data, not deployment configuration:
   passes only when the path tenant equals the tenant in the caller's token.
 - The delegation control and the tenant lifecycle are never delegatable. See
   [delegation](delegation.md).
+- The settings route returns the tenant's id and the two collection settings and nothing else
+  (not the status, the limits or the delegation posture), so its own capability can be granted
+  without the platform tenant plane.
 - The display routes return only the name, the default flag, the branding and whether the tenant
   is `active`. They answer for any tenant identifier, because the caller's membership is checked
   by the service that asks.

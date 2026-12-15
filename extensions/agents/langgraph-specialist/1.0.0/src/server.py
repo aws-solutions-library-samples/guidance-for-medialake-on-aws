@@ -11,7 +11,7 @@ Environment (set by the agents stack):
     AGENTS_RUNTIME_CLIENT_SECRET_ARN  its secret's ARN (read into memory only).
     AGENTS_TOKEN_URL                  the Cognito token endpoint.
     AGENTS_RUNTIME_TOKEN_SCOPE        the machine client's scope.
-    RUN_STORE_BUCKET                  large event payloads, under runs/{tenant}/{run}/.
+    RUN_STORE_BUCKET                  large event payloads, under agent-runs/{tenant}/{run}/.
     RECORD_RUN_CONTENT                ``false`` keeps digests only.
 """
 
@@ -54,7 +54,7 @@ def offload_for(context: dict[str, Any]):
         if os.environ.get("RECORD_RUN_CONTENT", "true").lower() != "true":
             return ""  # not recorded: the event keeps its digest and no body
         counter["n"] += 1
-        key = f"runs/{tenant_id}/{context['runId']}/events/{counter['n']}.json"
+        key = f"agent-runs/{tenant_id}/{context['runId']}/events/{counter['n']}.json"
         _s3().put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")
         return key
 

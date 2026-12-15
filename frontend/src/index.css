@@ -286,6 +286,14 @@
      tier in 16 of 28 theme × mode combos, so anything at micro-1/2/3 binds
      here instead. Not usable interchangeably: this one is opaque and clamped. */
   --ev-micro-muted: #9ca6b3;
+  /* The categorical ramp (map pin rings, timeline bars), 3:1 on the marker ground.
+     The ground is the unclamped per-mode seed, so these equal what every theme
+     derives in this mode. */
+  --ev-cat-1: #38bdf8;
+  --ev-cat-2: #fbbf24;
+  --ev-cat-3: #34d399;
+  --ev-cat-4: #fb7185;
+  --ev-cat-5: #a78bfa;
 
   /* Code/monospace chip color — semantic alias of the info-toned data-table
      text token (same aliasing pattern as the --diff-* tokens below). */
@@ -768,6 +776,11 @@
   --ev-accent-positive: #047857;
   --ev-accent-positive-bg: rgba(16, 185, 129, 0.13);
   --ev-micro-muted: #687383;
+  --ev-cat-1: #0284c7;
+  --ev-cat-2: #b45309;
+  --ev-cat-3: #047857;
+  --ev-cat-4: #e11d48;
+  --ev-cat-5: #7c3aed;
 
   /* Light-mode identity INK fallbacks — the raw hues clamped to 3:1 against a
      light surface tier (aurora light, whose glass flattens to #ffffff). Every

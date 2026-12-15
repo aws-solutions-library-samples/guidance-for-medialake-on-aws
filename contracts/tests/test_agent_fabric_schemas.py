@@ -17,10 +17,10 @@ What this suite pins:
 * every relative ``../../contracts/`` ``$ref`` in ``docs/api/agents.yaml``
   resolves to a file that exists (and, when the ref carries a ``#/...`` JSON
   pointer, to a fragment that exists);
-* every message in the AsyncAPI block of the contract summary that phase 1
-  emits has an event schema file. The phase-1 list is hardcoded here, and the AsyncAPI
+* every message in the AsyncAPI block of the contract summary that the initial
+  Agent Fabric event set emits has an event schema file. That list is hardcoded here, and the AsyncAPI
   message list is re-read from the contract summary at test time, so a
-  message the summary adds to phase 1 but we forget to schematize fails the
+  message the summary adds to that set but we forget to schematize fails the
   cross-check. The summary path is resolved relative to the repo root; if it is
   not present (e.g. the aidlc space is not checked out) that one cross-check is
   skipped, never silently passed.
@@ -71,9 +71,9 @@ FABRIC_SCHEMA_DIRS = [
     CONTRACTS_DIR / "auth",
 ]
 
-# Phase-1 events, kebab-case filenames in contracts/events/, mapped to their
+# Initial Agent Fabric events, kebab-case filenames in contracts/events/, mapped to their
 # detail types (13 events).
-PHASE1_EVENT_DETAIL_TYPES = {
+AGENT_FABRIC_EVENT_DETAIL_TYPES = {
     "agent-created": "AgentCreated",
     "agent-version-published": "AgentVersionPublished",
     "agent-deleted": "AgentDeleted",
@@ -132,7 +132,7 @@ def fabric_schema_paths() -> list[Path]:
 
 
 def event_schema_paths() -> list[Path]:
-    return [EVENTS_DIR / f"{name}.schema.json" for name in sorted(PHASE1_EVENT_DETAIL_TYPES)]
+    return [EVENTS_DIR / f"{name}.schema.json" for name in sorted(AGENT_FABRIC_EVENT_DETAIL_TYPES)]
 
 
 def all_new_schema_paths() -> list[Path]:
@@ -168,7 +168,7 @@ def validator_for(path: Path) -> Draft202012Validator:
 
 
 # ---------------------------------------------------------------------------
-# Schema well-formedness, applied to the Agent Fabric + phase-1 event schemas
+# Schema well-formedness, applied to the Agent Fabric event schemas
 # ---------------------------------------------------------------------------
 
 
@@ -284,13 +284,13 @@ def test_invalid_fixture_is_rejected(path: Path):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", sorted(PHASE1_EVENT_DETAIL_TYPES), ids=lambda n: n)
+@pytest.mark.parametrize("name", sorted(AGENT_FABRIC_EVENT_DETAIL_TYPES), ids=lambda n: n)
 def test_event_envelope_shape(name: str):
     schema_path = EVENTS_DIR / f"{name}.schema.json"
     assert schema_path.exists(), f"event schema missing: {schema_path.relative_to(REPO_ROOT)}"
     schema = load_json(schema_path)
     props = schema.get("properties", {})
-    detail_type = PHASE1_EVENT_DETAIL_TYPES[name]
+    detail_type = AGENT_FABRIC_EVENT_DETAIL_TYPES[name]
     assert props.get("detail-type", {}).get("const") == detail_type, (
         f"{name}: detail-type const must be {detail_type}"
     )
@@ -346,7 +346,7 @@ def test_agents_yaml_ref_resolves(ref: str):
 
 
 # ---------------------------------------------------------------------------
-# Every phase-1 message in the AsyncAPI block has a schema file
+# Every initial Agent Fabric message in the AsyncAPI block has a schema file
 # ---------------------------------------------------------------------------
 
 
@@ -363,24 +363,24 @@ def _asyncapi_message_names() -> set[str] | None:
     return set(re.findall(r"\$ref:\s*'#/components/messages/(\w+)'", text))
 
 
-def test_phase1_events_are_subset_of_asyncapi_messages():
+def test_agent_fabric_events_are_subset_of_asyncapi_messages():
     message_names = _asyncapi_message_names()
     if message_names is None:
         pytest.skip("contract-summary.md not checked out; AsyncAPI cross-check skipped")
     assert message_names, "no AsyncAPI messages parsed from contract-summary.md"
-    phase1 = set(PHASE1_EVENT_DETAIL_TYPES.values())
-    missing = phase1 - message_names
-    assert not missing, f"phase-1 events not declared in the AsyncAPI block: {sorted(missing)}"
+    fabric_events = set(AGENT_FABRIC_EVENT_DETAIL_TYPES.values())
+    missing = fabric_events - message_names
+    assert not missing, f"Agent Fabric events not declared in the AsyncAPI block: {sorted(missing)}"
 
 
-def test_every_phase1_asyncapi_message_has_a_schema_file():
-    """Every phase-1 message has a contracts/events/<name>.schema.json file."""
+def test_every_agent_fabric_asyncapi_message_has_a_schema_file():
+    """Every initial Agent Fabric message has a contracts/events/<name>.schema.json file."""
     message_names = _asyncapi_message_names()
-    phase1 = set(PHASE1_EVENT_DETAIL_TYPES.values())
+    fabric_events = set(AGENT_FABRIC_EVENT_DETAIL_TYPES.values())
     if message_names is not None:
-        # Cross-check: the hardcoded phase-1 list matches the summary's names.
-        assert phase1 <= message_names
-    for name, detail_type in PHASE1_EVENT_DETAIL_TYPES.items():
+        # Cross-check: the hardcoded list matches the summary's names.
+        assert fabric_events <= message_names
+    for name, detail_type in AGENT_FABRIC_EVENT_DETAIL_TYPES.items():
         schema_path = EVENTS_DIR / f"{name}.schema.json"
         assert schema_path.exists(), f"missing schema file for message {detail_type}"
 

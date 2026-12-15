@@ -313,3 +313,73 @@ export async function readInputImage(
         contentType: response.headers.get('content-type') ?? 'application/octet-stream',
     };
 }
+
+/** The most a staged source video may hold (the `seedvr-serving` container's own input limit). */
+export const INPUT_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+const INPUT_VIDEO_CONTENT_TYPES: readonly string[] = [
+    'video/*',
+    'application/octet-stream',
+    'binary/octet-stream',
+];
+
+/**
+ * Read the bytes of a request's source video, like {@link readInputImage} for an image: an
+ * asset is resolved at dequeue (its proxy first, then the original), a caller's URL goes
+ * through the shared safe fetch. Both are bounded to {@link INPUT_VIDEO_MAX_BYTES}.
+ */
+export async function readInputVideo(
+    video: InputImageRef,
+    tenantId: string,
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+    if (video.kind === 'url' && video.url) {
+        try {
+            const downloaded = await safeDownload(video.url, {
+                maxBytes: INPUT_VIDEO_MAX_BYTES,
+                allowedContentTypes: INPUT_VIDEO_CONTENT_TYPES,
+                timeoutMs: 5 * UNTRUSTED_MEDIA_TIMEOUT_MS,
+            });
+            return {
+                bytes: new Uint8Array(downloaded.bytes),
+                contentType: downloaded.contentType ?? 'video/mp4',
+            };
+        } catch (error) {
+            if (error instanceof SafeFetchError) {
+                throw new Error(
+                    error.code === 'HTTP_STATUS'
+                        ? `Could not read the input video: HTTP ${error.upstreamStatus}`
+                        : `Could not read the input video: ${error.message}`,
+                );
+            }
+            throw error;
+        }
+    }
+    if (!(video.kind === 'asset' && video.assetId)) {
+        throw new Error("input.video must be kind 'asset' (with assetId) or 'url' (with url)");
+    }
+    const url = await resolveAssetUrl({
+        assetId: video.assetId,
+        mediaType: 'video',
+        accepts: video.accepts ?? ['proxy/viewing', 'source/original'],
+        tenantId,
+    });
+    // A presigned URL this service minted for its own asset: first-party, plain fetch.
+    const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error(
+            `Could not read the input video for asset ${video.assetId}: HTTP ${response.status}`,
+        );
+    }
+    const declared = Number(response.headers.get('content-length') ?? 0);
+    if (declared > INPUT_VIDEO_MAX_BYTES) {
+        throw new Error(
+            `The input video for asset ${video.assetId} is ${declared} bytes, above the ${INPUT_VIDEO_MAX_BYTES} limit`,
+        );
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > INPUT_VIDEO_MAX_BYTES) {
+        throw new Error(
+            `The input video for asset ${video.assetId} is above the ${INPUT_VIDEO_MAX_BYTES} byte limit`,
+        );
+    }
+    return { bytes, contentType: response.headers.get('content-type') ?? 'video/mp4' };
+}

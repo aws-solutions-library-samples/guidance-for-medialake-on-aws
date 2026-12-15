@@ -20,6 +20,7 @@ import { api } from '@/shared/api';
 import { logger } from '@/utils/logger';
 import { presignPathFor } from '../api';
 import { resolveFileType } from '../config/mime-types';
+import { putHeaders } from '../config/put-headers';
 import type { UploadConfig, UploadDestination } from '../config/types';
 
 interface UseUppyInstanceOptions {
@@ -164,10 +165,7 @@ export function useUppyInstance({
         return {
           method: 'PUT' as const,
           url: data.url ?? '',
-          headers: {
-            'Content-Type': fileType,
-            ...data.headers,
-          },
+          headers: putHeaders(fileType, data.headers),
         };
       },
 

@@ -34,7 +34,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.conditions import Attr, Key
 from domain.events import TenantDataErased
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -140,12 +140,13 @@ def process(event: dict[str, Any]) -> None:
             extra={"tenant_id": tenant_id, "records_deleted": deleted},
         )
         _count("TenantPreferencesErased", deleted)
-        publish_event(
+        tenant_erasure.publish_ack(
             TenantDataErased(
                 tenant_id=tenant_id,
                 records_deleted=deleted,
                 erasure_contract_version=str(detail.get("erasure_contract_version", "1")),
-            )
+            ),
+            publish=publish_event,
         )
         return
 

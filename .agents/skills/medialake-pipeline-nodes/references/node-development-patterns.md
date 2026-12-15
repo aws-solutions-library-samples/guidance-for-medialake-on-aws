@@ -25,7 +25,7 @@ the Models Service, handle async jobs, register a node, and write tests.
 ## The S3 payload protocol
 
 Nodes do **not** pass large payloads through Step Functions. Instead, each node reads and writes
-JSON files under a per-execution S3 prefix on the pipeline data bucket:
+JSON files under a per-execution S3 prefix on the runtime-data bucket:
 
 ```
 executions/{tenant_id}/{pipeline_id}/{execution_id}/

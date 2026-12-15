@@ -122,13 +122,58 @@ def build_entity_display(
     title = resolve_binding(item, bindings.get("title_field") or "name")
     if title is None:
         title = item.get("name", "")
-    return {
+    display: dict[str, Any] = {
         "title": str(title),
         "subtitle": resolve_binding(item, bindings.get("subtitle_field")),
         "thumbnail": resolve_binding(item, bindings.get("thumbnail_field")),
         "type": item.get("entity_type_id", entity_type_id),
         "tombstone": item.get("status") == "deleted",
     }
+    geo = geo_point_of(resolve_binding(item, bindings.get("geo_field")))
+    if geo is not None:
+        # Present only when the type declares a geo role AND the instance holds a
+        # valid point, so "no key" means one thing — nothing to plot — and a
+        # malformed stored value cannot reach a map as a pin at (0, 0).
+        display["geo"] = geo
+    return display
+
+
+#: WGS-84 bounds, the same pair the schema compiler puts on a ``geoPoint``.
+_LAT_BOUND = 90.0
+_LON_BOUND = 180.0
+
+
+def _coordinate(value: Any, bound: float) -> float | None:
+    """A finite number within ``[-bound, bound]``, else ``None``.
+
+    Booleans are refused explicitly (``True`` is an ``int`` in Python), and a
+    ``Decimal`` — which is what DynamoDB hands back for every number — is accepted.
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return number if -bound <= number <= bound else None
+
+
+def geo_point_of(value: Any) -> dict[str, float] | None:
+    """A ``{lat, lon}`` WGS-84 point out of a stored ``geoPoint`` value, or ``None``.
+
+    ``lat``/``lon`` only — the compiled contract's member names (``compiler.py``).
+    The removed ``latitude``/``longitude`` spellings are NOT read: a value stored
+    under them is a data defect, and plotting it would hide the defect.
+    """
+    if not isinstance(value, dict):
+        return None
+    lat = _coordinate(value.get("lat"), _LAT_BOUND)
+    lon = _coordinate(value.get("lon"), _LON_BOUND)
+    if lat is None or lon is None:
+        return None
+    return {"lat": lat, "lon": lon}
 
 
 def source_search_text(display: dict[str, Any], predicates: dict[str, Any]) -> str:

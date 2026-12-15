@@ -20,6 +20,7 @@ RBAC: ``entities:link`` (custom authorizer).
 """
 
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError
+from domain.edge_metadata import validate_edge_metadata
 from domain.events import (
     PROJECTION_GONE,
     PROJECTION_LIVE,
@@ -31,6 +32,7 @@ from domain.link_authority import authorize_link
 from domain.relationship_identity import relationship_id_for
 from domain.relationships import (
     ASSET_ENDPOINT_KIND,
+    apply_pair_edge_values,
     source_is_constrained,
     target_is_constrained,
     validate_asset_source,
@@ -125,6 +127,11 @@ def apply_create_asset_relationship(
 
     # Target-type half of the endpoint contract (source half is the asset rule).
     validate_endpoints(rel_type, ASSET_ENDPOINT_KIND, target_type)
+    # Pair-determined edge values are stamped by the platform (and a contradicting
+    # writer refused), exactly as on the entity↔entity path — and the stamped edge is
+    # checked against the fields its contract declares, as there.
+    metadata = apply_pair_edge_values(rel_type, ASSET_ENDPOINT_KIND, target_type, req.metadata)
+    validate_edge_metadata(rel_type, metadata)
 
     source_existing = 0
     if source_is_constrained(rel_type.cardinality):
@@ -158,7 +165,7 @@ def apply_create_asset_relationship(
         source_type=ASSET_ENDPOINT_KIND,
         target_id=req.target_entity_id,
         target_type=target_type,
-        metadata=req.metadata,
+        metadata=metadata,
         ctx=write_ctx,
         provenance=provenance,
         if_absent=True,
@@ -168,7 +175,7 @@ def apply_create_asset_relationship(
             asset_id=asset_id,
             entity_id=req.target_entity_id,
             relationship_type=rel_type.id,
-            confidence=_confidence_from_metadata(req.metadata),
+            confidence=_confidence_from_metadata(metadata),
             created_by=ctx.user_id,
             provenance=provenance,
         ),

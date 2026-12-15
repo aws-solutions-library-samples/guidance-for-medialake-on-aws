@@ -32,7 +32,9 @@ import type { Entity } from '../../types';
 import {
   cardDescription,
   cueFields,
+  MAX_SUMMARY_COLUMNS,
   type EntityCardArt,
+  type EntityCardColumn,
   type EntityCardModel,
 } from '../../model/entityCard';
 import { readAnalysisStatus } from '../../model/analysisStatus';
@@ -328,18 +330,45 @@ export function resolveDirection(context: DirectionContext): EdgeDirection {
  * Exists for the designed empty state: naming the kinds that WOULD appear here is
  * the empty-state voice ("Shoots, broadcasts and screenings will appear here when linked"),
  * and it is only cheap because the catalog is already a dependency of the direction.
+ *
+ * Two facts narrow the contract's raw endpoint list, so the copy never names a type
+ * that could not appear here: the contract's endpoint PAIRS for the page's own type —
+ * the raw list is the union across every pair, which on `depicts` made a production
+ * set's empty "Stands in for" name characters, objects and wardrobe — and the section's
+ * own `counterpartTypes` filter. The pair reading mirrors the server's
+ * `validate_endpoint_pairs` (and the link dialog's `pairedEndpointTypes`).
  */
 export function counterpartTypeSlugs(
   relationshipType: string | null | undefined,
   direction: EdgeDirection,
-  relationshipTypes: readonly RelationshipTypeOption[] | undefined
+  relationshipTypes: readonly RelationshipTypeOption[] | undefined,
+  scope: { pageTypeId?: string | null; declared?: readonly string[] | null } = {}
 ): string[] {
   const typeId = normalizeSlug(relationshipType);
   if (typeId === '') return [];
   const entry = relationshipTypes?.find((option) => normalizeSlug(option.id) === typeId);
   if (!entry) return [];
-  const slugs = direction === 'incoming' ? entry.sourceTypes : entry.targetTypes;
-  return (slugs ?? []).filter((slug) => typeof slug === 'string' && slug.trim() !== '');
+  const nonBlank = (slug: unknown): slug is string =>
+    typeof slug === 'string' && slug.trim() !== '';
+  let slugs = ((direction === 'incoming' ? entry.sourceTypes : entry.targetTypes) ?? []).filter(
+    nonBlank
+  );
+  const pageTypeId = scope.pageTypeId?.trim();
+  const pairs = entry.endpointPairs ?? [];
+  if (pageTypeId && pairs.length > 0) {
+    const paired = new Set(
+      pairs.flatMap((pair) => {
+        if (direction === 'incoming') return pair.target === pageTypeId ? [pair.source] : [];
+        return pair.source === pageTypeId ? [pair.target] : [];
+      })
+    );
+    slugs = slugs.length > 0 ? slugs.filter((slug) => paired.has(slug)) : [...paired];
+  }
+  const declared = (scope.declared ?? []).filter(nonBlank);
+  if (declared.length > 0) {
+    slugs = slugs.length > 0 ? slugs.filter((slug) => declared.includes(slug)) : declared;
+  }
+  return slugs;
 }
 
 /**
@@ -349,24 +378,18 @@ export function counterpartTypeSlugs(
  *   injected the same way {@link edgeColumns} takes its humanizer, so this module
  *   stays free of the feature's component layer. A raw slug is never a label: the
  *   resolver humanizes an unknown one.
- * @param onlyTypes - the section's `counterpartTypes` filter. A section that shows only
- *   some of the relationship's far-end types must not promise the others in its empty
- *   state, so the slugs are narrowed to it. Absent or empty = no narrowing.
+ * @param scope - the page's own type and the section's `counterpartTypes` filter (see
+ *   {@link counterpartTypeSlugs}). A section that shows only some of the relationship's
+ *   far-end types must not promise the others in its empty state.
  */
 export function counterpartTypeLabels(
   relationshipType: string | null | undefined,
   direction: EdgeDirection,
   relationshipTypes: readonly RelationshipTypeOption[] | undefined,
   labelOf: (slug: string) => string,
-  onlyTypes?: readonly string[] | null
+  scope: { pageTypeId?: string | null; declared?: readonly string[] | null } = {}
 ): string[] {
-  const slugs = counterpartTypeSlugs(relationshipType, direction, relationshipTypes);
-  const only = (onlyTypes ?? []).map(normalizeSlug).filter((slug) => slug !== '');
-  if (only.length === 0) return slugs.map(labelOf);
-  const narrowed = slugs.filter((slug) => only.includes(normalizeSlug(slug)));
-  // The catalog may not list a filtered type (an unconstrained endpoint); the filter
-  // itself is then the honest list.
-  return (narrowed.length > 0 ? narrowed : only).map(labelOf);
+  return counterpartTypeSlugs(relationshipType, direction, relationshipTypes, scope).map(labelOf);
 }
 
 // Sort, validated client-side
@@ -697,13 +720,15 @@ export function interviewCardContext(
  * projection is what lets both surfaces render one component.
  *
  * It is built from the counterpart SNAPSHOT the section route returns, which is
- * deliberately less than a list row carries, so two model fields are honestly empty
- * rather than invented:
+ * deliberately less than a list row carries, so two model fields are filled differently
+ * from the list's:
  *
- * - `columns` — the summary rows come from the type's Presentation Block resolved against
- *   the entity's `metadata`, and a counterpart snapshot has no metadata. Rendering a dash
- *   per authored column would be fabricating the author's column set from a section that
- *   never asked for it; an empty list renders no rows at all.
+ * - `columns` — on the list they are the type's Presentation Block resolved against the
+ *   entity's `metadata`, and a counterpart snapshot has no metadata. What a section CAN
+ *   show is the LINK: the `edgeFields` it authored (scope, period, credit), which the
+ *   caller passes in as text already formatted (this module stays free of `formatDate`).
+ *   None authored → no rows, rather than a dash per Presentation column the section never
+ *   asked for.
  * - `verification` — an identity claim that only the entity payload carries.
  *
  * Art is typed exactly as the list types it: a counterpart whose thumbnail resolved from
@@ -719,6 +744,7 @@ export function counterpartCardModel(
   row: RelationshipSectionRow,
   identity: EntityIdentity,
   untitledLabel: string,
+  columns: EntityCardColumn[] = [],
   context?: CardAssetContext | null
 ): EntityCardModel {
   const counterpart = row.counterpart;
@@ -754,12 +780,12 @@ export function counterpartCardModel(
     id: counterpart.entityId,
     typeSlug: counterpart.entityTypeId ?? '',
     title,
-    subtitle: counterpart.subtitle ?? null,
-    description: cardDescription(counterpart.description, title, counterpart.subtitle ?? null),
+    subtitle: counterpartSubtitle(counterpart),
+    description: cardDescription(counterpart.description, title, counterpartSubtitle(counterpart)),
     thumbnail,
     art,
     monogram: entityMonogram(title, identity.label),
-    columns: [],
+    columns: columns.slice(0, MAX_SUMMARY_COLUMNS),
     verification: null,
     analysisStatus: readAnalysisStatus(counterpart),
   };
@@ -1025,4 +1051,41 @@ export function relationshipSectionHeading(
     default:
       return untitled;
   }
+}
+
+/**
+ * A counterpart's subtitle, unless it only restates the analysis status.
+ *
+ * The server resolves `subtitle` from the counterpart type's subtitle field. For a story
+ * that field is `analysisStatus`, so the row arrived with the subtitle `final` beside the
+ * "Final" status badge every row and card already draws: the same fact twice, the second
+ * time as a raw value. The subtitle is a resolved string with no field name attached, so
+ * the comparison is by value against the status the badge reads. Any other subtitle,
+ * including one on a counterpart with no status, is returned unchanged.
+ */
+export function counterpartSubtitle(
+  counterpart: Pick<RelationshipSectionRow['counterpart'], 'subtitle'> &
+    Parameters<typeof readAnalysisStatus>[0]
+): string | null {
+  const subtitle = counterpart?.subtitle ?? null;
+  if (!subtitle) return null;
+  const status = readAnalysisStatus(counterpart)?.status;
+  return status && subtitle.trim().toLowerCase() === status ? null : subtitle;
+}
+
+/**
+ * Whether this section's rows may be unlinked from this page.
+ *
+ * Three conditions, all necessary: the server's `link` capability from the context
+ * summary (fail-closed, the gate an empty section's link button uses); an OUTGOING
+ * section, because the delete route is addressed through the SOURCE entity and on an
+ * incoming row that is the counterpart; and not a two-hop (`via`) section, whose rows are
+ * another entity's links.
+ */
+export function canUnlinkRows(
+  summary: { actions?: Record<string, boolean> } | undefined,
+  direction: string | undefined,
+  isTwoHop: boolean
+): boolean {
+  return summary?.actions?.link === true && direction === 'outgoing' && !isTwoHop;
 }

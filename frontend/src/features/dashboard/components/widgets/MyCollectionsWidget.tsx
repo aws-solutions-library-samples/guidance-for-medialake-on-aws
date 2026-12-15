@@ -6,71 +6,47 @@
 
 import { useMemo } from 'react';
 import { Folder } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import { useQueryErrorResetBoundary } from '@tanstack/react-query';
 import { useCollections } from '@/features/collections/api';
-import { useCollectionCovers } from '@/features/collections/hooks/useCollectionCovers';
-import type { CollectionWithCover } from '@/features/collections/hooks/useCollectionCovers';
+import { toCollectionCardData } from '@/features/collections/mappers';
+import { COLLECTIONS_LIST_PATH, COLLECTION_DETAIL_ROUTE } from '@/features/collections/paths';
+import { useAuthUser } from '@/features/auth';
 import { EmptyState } from '../EmptyState';
 import { WidgetContentGrid } from '../WidgetContentGrid';
 import { CompactCollectionCard, CardConfigProvider } from '@/shared/components/cards';
 import type { BaseWidgetProps } from '../../types';
 import type { CollectionCardData } from '@/shared/components/cards';
-import { logger } from '@/utils/logger';
 import { useI18n } from '@/i18n';
 import { useCollectionPermissions } from '@/authorization';
 import { Button, Skeleton } from '@/shared/components/ui/primitives';
 
 const DEFAULT_MAX_ITEMS = 20;
 
-/** Project a Collection entity onto the card data shape. */
-const toCardData = (c: CollectionWithCover): CollectionCardData => ({
-  id: c.collectionId,
-  name: c.name,
-  // The unsigned /media/display path the API returns — see useCollectionCovers.
-  coverImage: c.coverImage,
-  assetCount: c.assetCount,
-  totalAssetCount: c.totalAssetCount,
-  subCollectionCount: c.subCollectionCount,
-  isShared: c.isShared,
-  isFavorite: c.isFavorite,
-  owner: c.owner ?? { id: '', name: '' },
-  createdAt: c.createdAt ?? '',
-  updatedAt: c.updatedAt ?? '',
-  // Both drive card affordances: the accent tints a coverless band (the only thing
-  // that makes a wall of folders scannable), and a rule-populated collection is
-  // marked because it cannot be curated by hand. Omitting them here silently
-  // disabled both on the dashboard while they worked on the collections page.
-  color: c.color,
-  membershipType: c.membershipType,
-});
-
 export function MyCollectionsWidget({ widgetId }: BaseWidgetProps) {
   // widgetId is available for future use (e.g., widget-specific settings)
   void widgetId;
   const { t } = useI18n(['dashboard', 'common']);
   const { canCreate } = useCollectionPermissions();
+  const navigate = useNavigate();
   const { reset } = useQueryErrorResetBoundary();
+  const userId = useAuthUser()?.id;
   const { data, isLoading, isError, refetch } = useCollections(
-    { isShared: false },
-    { staleTime: 5 * 60 * 1000 } // 5 minutes
+    { ownerId: userId, sort: '-updatedAt', limit: DEFAULT_MAX_ITEMS },
+    { staleTime: 5 * 60 * 1000, enabled: Boolean(userId) } // 5 minutes
   );
 
-  // Cover art is stored as an asset reference; resolve it to a presigned URL
-  // client-side so the card can render it (see useCollectionCovers for why this
-  // is not done server-side).
-  const visible = useMemo(() => (data ?? []).slice(0, DEFAULT_MAX_ITEMS), [data]);
-  const { collections: withCovers } = useCollectionCovers(visible);
-
-  const collections = useMemo(() => withCovers.map(toCardData), [withCovers]);
+  const collections = useMemo(
+    () => (data ?? []).slice(0, DEFAULT_MAX_ITEMS).map((c) => toCollectionCardData(c)),
+    [data]
+  );
 
   const handleCollectionClick = (collection: CollectionCardData) => {
-    // TODO: Navigate to collection detail once a route exists
-    logger.debug('[MyCollectionsWidget] My collection clicked', { collectionId: collection.id });
+    void navigate({ to: COLLECTION_DETAIL_ROUTE, params: { collectionId: collection.id } });
   };
 
   const handleCreateCollection = () => {
-    // TODO: Navigate to create collection
-    logger.debug('[MyCollectionsWidget] Create collection clicked');
+    void navigate({ to: COLLECTIONS_LIST_PATH });
   };
 
   if (isLoading) {

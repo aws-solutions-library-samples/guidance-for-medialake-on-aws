@@ -11,6 +11,8 @@
  * and sizes must be in range. A result naming any other object is refused rather than read.
  */
 
+import { parseReportedHardware, type ReportedHardware } from '../reported-hardware.js';
+
 /** The request schema `hf-diffusers-serving` accepts. */
 export const DIFFUSERS_REQUEST_SCHEMA = 'image.diffusers-request.v1';
 /** The `result.json` schema it writes. */
@@ -51,9 +53,13 @@ export interface DiffusersRequest {
         prompt: string;
         negativePrompt?: string;
         imageUri?: string;
+        /** A ControlNet model's control image, staged like `imageUri`. */
+        controlImageUri?: string;
         strength?: number;
     };
     options: {
+        controlMode?: number;
+        controlnetConditioningScale?: number;
         width?: number;
         height?: number;
         steps?: number;
@@ -102,6 +108,7 @@ export function buildDiffusersRequest(params: {
     correlationId?: string;
     request: StoredImageRequest;
     imageUri?: string;
+    controlImageUri?: string;
     resultPrefix: string;
 }): DiffusersRequest {
     const { request } = params;
@@ -160,6 +167,17 @@ export function buildDiffusersRequest(params: {
             case 'seed':
                 options.seed = integerIn(value, 'options.seed', 0, 2 ** 32 - 1);
                 break;
+            case 'controlMode':
+                options.controlMode = integerIn(value, 'options.controlMode', 0, 63);
+                break;
+            case 'controlnetConditioningScale':
+                options.controlnetConditioningScale = numberIn(
+                    value,
+                    'options.controlnetConditioningScale',
+                    0,
+                    2,
+                );
+                break;
             default:
                 throw new DiffusersContractError(
                     `options.${key} is not supported by the ${DIFFUSERS_ASYNC_PROFILE} profile`,
@@ -168,6 +186,21 @@ export function buildDiffusersRequest(params: {
     }
     if (input.strength !== undefined && !params.imageUri) {
         throw new DiffusersContractError('options.strength applies only to image-to-image');
+    }
+    const controlled = options.controlMode !== undefined || options.controlnetConditioningScale !== undefined;
+    if (controlled && !params.controlImageUri) {
+        throw new DiffusersContractError(
+            'options.controlMode and options.controlnetConditioningScale need input.controlImage',
+        );
+    }
+    if (params.controlImageUri) {
+        if (!params.controlImageUri.startsWith('s3://')) {
+            throw new DiffusersContractError('the control image must be staged to s3:// first');
+        }
+        if (params.imageUri) {
+            throw new DiffusersContractError('input.controlImage cannot be combined with input.image');
+        }
+        input.controlImageUri = params.controlImageUri;
     }
     if (params.imageUri) {
         if (!params.imageUri.startsWith('s3://')) {
@@ -206,6 +239,8 @@ export interface DiffusersResult {
     guidanceScale: number;
     strength?: number;
     computeSeconds?: number;
+    /** The machine the container ran on; absent from images that predate it. */
+    hardware?: ReportedHardware;
     provenance: Record<string, unknown>;
 }
 
@@ -285,6 +320,9 @@ export function parseDiffusersResult(raw: unknown, resultPrefix: string): Diffus
         ...(typeof r.strength === 'number' ? { strength: r.strength } : {}),
         ...(typeof r.computeSeconds === 'number' && r.computeSeconds >= 0
             ? { computeSeconds: r.computeSeconds }
+            : {}),
+        ...(parseReportedHardware(r.hardware)
+            ? { hardware: parseReportedHardware(r.hardware) }
             : {}),
         provenance:
             typeof r.provenance === 'object' && r.provenance !== null

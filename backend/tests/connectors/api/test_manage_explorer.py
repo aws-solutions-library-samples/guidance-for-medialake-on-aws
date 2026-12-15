@@ -330,6 +330,29 @@ class TestStorageRootSnapshotRoutes:
         with pytest.raises(mod.NotFoundError):
             mod.get_storage_root(CONNECTOR)
 
+    def test_the_copiers_of_a_connector_are_listed_with_their_paths(self, routes):
+        mod, captured = routes
+        mod.repository.copy_targets_registered.return_value = (
+            {"box-2": "in/b/", "box-1": "in/a/"},
+            2,
+        )
+        mod.get_copy_targets(CONNECTOR)
+        assert captured["data"] == {
+            "connectorId": CONNECTOR,
+            "copiers": [
+                {"connectorId": "box-1", "prefix": "in/a/"},
+                {"connectorId": "box-2", "prefix": "in/b/"},
+            ],
+        }
+        mod.repository.copy_targets_registered.assert_called_once_with(TENANT, CONNECTOR)
+
+    def test_the_copiers_of_another_tenants_connector_are_not_found(self, routes):
+        mod, _ = routes
+        mod.repository.get_connector.return_value = {"connector_id": CONNECTOR, "tenant_id": "x"}
+        with pytest.raises(mod.NotFoundError):
+            mod.get_copy_targets(CONNECTOR)
+        mod.repository.copy_targets_registered.assert_not_called()
+
     def test_a_record_from_before_revisions_is_snapshotted_at_revision_1(self, routes):
         # Connectors that predated config_rev: the snapshot said 0, the
         # assets projection refused it, and every upload was deferred ROOT_NOT_ACCEPTING.

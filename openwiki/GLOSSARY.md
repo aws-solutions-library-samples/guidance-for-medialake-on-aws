@@ -121,6 +121,97 @@ A **Representation** whose purpose is the original essence (`source/*`), as oppo
 *derived* one the platform rendered from it. Asset-level placement targets sources by default.
 _Avoid_: master (fine in conversation; not a catalog term), original (an ambiguous purpose name)
 
+### Collections
+
+**Collection**:
+A named set of **Items** in one tenant, with one **Owner**, optionally nested under one parent.
+Unrelated to the Rekognition collection behind `face-collection` in Entities.
+_Avoid_: folder, set, group, playlist
+
+**Item**:
+A reference to an asset, an asset segment or an entity held by a **Collection**, identified by its
+ref key. It is present while it has an **Inclusion** and no **Exclusion**.
+_Avoid_: member, entry
+
+**Inclusion**:
+One reason an **Item** is in a **Collection**: added by hand (manual) or added by a **Collection
+rule**.
+_Avoid_: source, origin
+
+**Exclusion**:
+A user's removal of a rule-included **Item**; the **Item** stays hidden until it is **Restored**.
+_Avoid_: tombstone, suppression
+
+**Restore** (collections):
+Reversing an **Exclusion** so the **Item** reappears while a rule still includes it. Not the storage
+**Restore** of bytes, and not **Recover**, which brings back a deleted **Collection**.
+_Avoid_: undo, re-include
+
+**Recover**:
+Bringing a soft-deleted **Collection** back within its 30-day retention, through
+`POST /collections/{id}/recover`. After the retention the **Purge** removes it for good.
+_Avoid_: restore (that word means reversing an **Exclusion**), undelete
+
+**Purge**:
+The permanent removal of a deleted **Collection** subtree, started by a one-shot schedule 30 days
+after the deletion. Nothing can **Recover** a purged **Collection**.
+_Avoid_: hard delete, cleanup
+
+**Collection rule**:
+A saved criterion on a **Collection** that includes matching assets or entities automatically.
+_Avoid_: dynamic rule, query
+
+**Saved match**:
+The Search-owned stored form of a **Collection rule**, which Search runs against changed documents.
+_Avoid_: percolator query, subscription
+
+**Backfill**:
+Search's one pass over existing documents that reports the matches of a new or changed **Saved
+match**.
+_Avoid_: evaluation, sync
+
+**Grant**:
+A share of a **Collection** with a **Grantee** at a permission level.
+_Avoid_: member, share record
+
+**Grantee**:
+A user, a team, or everyone in the tenant (a tenant-wide grant).
+_Avoid_: principal, recipient
+
+**Inherited access**:
+Access a caller holds through a **Grant** on an ancestor. A child can raise it, never lower it.
+_Avoid_: cascading share
+
+**Orphaned collection**:
+A **Collection** whose user or team owner no longer exists (the user was deleted or the team was
+deleted, or a removed member's collections had no usable new owner). The tenant owns it until a tenant
+admin reassigns it to a user or a team.
+_Avoid_: unowned, abandoned
+
+**Collection type**:
+A tenant-level template for a **Collection**: name, icon, color, allowed item kinds, one Schema
+block and its **Collection actions**.
+_Avoid_: template, category
+
+**Cover**:
+The poster, banner and square images of a **Collection**, each taken from an asset, an upload or the
+automatic choice.
+_Avoid_: thumbnail, cover art
+
+**Collection action**:
+A configured entry in a **Slot** that runs a pipeline or opens a route for a **Collection** or a
+selection of **Items**.
+_Avoid_: button, shortcut
+
+**Slot**:
+A named place in the interface for **Collection actions**: the collection toolbar, the item menu or
+the bulk bar.
+_Avoid_: menu
+
+**Relay**:
+The single reader of a table's change stream that turns its rows into events with the row's version.
+_Avoid_: outbox worker, stream consumer
+
 ## Placeholders
 
 The knowledge base never names a real deployment. Examples use these placeholders instead:

@@ -120,7 +120,7 @@ class AssetCreated:
 
 @dataclass
 class AssetUpdated:
-    """The asset's title changed after creation.
+    """The asset's title changed after creation, or its source facts changed.
 
     The carrier the graph and read-plane projections refresh from. Its consumers
     existed before it did: the entities graph-sync worker has always routed
@@ -131,7 +131,9 @@ class AssetUpdated:
     a projection displays.
 
     ``title`` is always the asset's current title (not just when it changed),
-    so a consumer can MERGE the display name without a read-back.
+    so a consumer can MERGE the display name without a read-back. ``updated_fields``
+    names what changed: ``["title"]``, or ``["source_facts"]`` for the facts a copying
+    connector reports (``domain.source_facts``), which only reindexes the asset.
     """
 
     asset_id: str = ""
@@ -1041,3 +1043,25 @@ class DownloadFailed:
     error_message: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DownloadFailed", init=False)
+
+
+@dataclass
+class TenantDataErased:
+    """Erasure ack for the tenant cascade delete.
+
+    Published by the assets tenant-erasure worker once the deleted tenant's rows in the
+    assets, duplicate-review and download-jobs tables are gone and the files Media Lake
+    itself holds for the tenant (the derived bucket's ``tenant/{t}/`` and the downloads
+    bucket's ``tenants/{t}/downloads/``) are deleted. Audit's erasure verification waits
+    for ``domain``. The tenant's connector buckets are never touched.
+    """
+
+    tenant_id: str = ""
+    domain: str = "assets"
+    items_deleted: int = 0
+    objects_deleted: int = 0
+    erasure_contract_version: str = "1"
+    #: The tenant is the aggregate: the erasure acks of one tenant stay in order.
+    event_group_by: ClassVar[str | None] = "tenant_id"
+    source: str = field(default=_SOURCE, init=False)
+    detail_type: str = field(default="TenantDataErased", init=False)

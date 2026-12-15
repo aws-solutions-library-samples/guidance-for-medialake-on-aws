@@ -11,7 +11,11 @@
 import { useState } from 'react';
 import { useI18n } from '@/i18n';
 import { Spinner } from '@/shared/components/ui/primitives';
+import { maskSecrets } from '@/shared/components/structured';
 import type { StepExecution } from '../types';
+
+/** Re-exported so existing importers keep working; the helper lives in the shared layer. */
+export { maskSecrets };
 
 /** Loader for a step's I/O manifest (by reference — fetched on demand). */
 export type StepManifestLoader = (step: StepExecution) => Promise<StepManifest>;
@@ -22,23 +26,6 @@ export interface StepManifest {
   representations?: Array<{ representationId: string; assetId: string; label?: string }>;
   components?: Array<{ componentId: string; label?: string }>;
   media?: Array<{ url?: string; representationId?: string; kind: string; label?: string }>;
-}
-
-const SECRET_RE =
-  /(secret|password|passwd|token|credential|api_?key|access_?key|private_?key|authorization)/i;
-
-/** Recursively mask secret-looking keys in a payload (defence-in-depth; the
- * backend also masks — see mask_secrets — but the UI must never render one). */
-export function maskSecrets(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(maskSecrets);
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = SECRET_RE.test(k) ? '***' : maskSecrets(v);
-    }
-    return out;
-  }
-  return value;
 }
 
 export interface NodeIoInspectorProps {

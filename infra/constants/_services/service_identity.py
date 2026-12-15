@@ -91,12 +91,19 @@ class ServiceIdentity:
     ROLE_TAG_PRIORITY: int = 200
 
     #: The only services that may name a human actor with ``X-On-Behalf-Of-User``.
+    #: ``collections-service`` does so to run a type's pipeline action as the caller
+    #: (``POST /pipelines/{id}/executions``); its ceiling holds ``pipelines:execute`` for that.
     #: Everything else acting for a user would be a service asserting a person it
     #: never authenticated. (The AgentCore Gateway no longer calls as a service: its
     #: actor comes from the run, through ``GatewayClientStrategy``.) Tenant-scoped
     #: runtime roles (pipeline nodes, triggers, connector workers) can never assert an
     #: actor, whatever this set says.
-    ON_BEHALF_OF_SERVICES: frozenset[str] = frozenset({"templates-service"})
+    #: ``collections-service`` acts for the calling user to start pipelines (collection actions).
+    #: ``search-service`` does so for the ``collectionId`` filter: it asks Collections whether
+    #: the searching user may read the collection (``GET /collections/{id}``).
+    ON_BEHALF_OF_SERVICES: frozenset[str] = frozenset(
+        {"templates-service", "collections-service", "search-service"}
+    )
 
     #: The S3 connector version whose Worker sends the identity proof. The
     #: service-identity migration upgrades Workers on the same major line below it.
@@ -116,7 +123,12 @@ class ServiceIdentity:
     BY_OPENSEARCH_CATEGORY: dict[str, str] = {
         "agents": "AgentsServiceStack",
         "assets": "AssetServiceStack",
-        "collections": "CollectionsServiceStack",
+        "collections-api": "CollectionsServiceStack",
+        "collections-erasure": "CollectionsServiceStack",
+        "collections-indexer": "CollectionsServiceStack",
+        "collections-path-rewrite": "CollectionsServiceStack",
+        "collections-purge": "CollectionsServiceStack",
+        "collections-saved-match": "CollectionsServiceStack",
         "connectors": "ConnectorServiceStack",
         "console": "PlatformConsoleServiceStack",
         "entities": "EntityServiceStack",
@@ -127,6 +139,11 @@ class ServiceIdentity:
         "reviews": "ReviewServiceStack",
         "search": "SearchServiceStack",
         "search-mapping": "SearchServiceStack",
+        "search-saved-match-backfill": "SearchServiceStack",
+        "search-saved-match-register": "SearchServiceStack",
+        "search-saved-match-reregister": "SearchServiceStack",
+        "search-saved-match-evaluate": "SearchServiceStack",
+        "search-saved-match-erasure": "SearchServiceStack",
         "templates": "TemplatesServiceStack",
     }
 

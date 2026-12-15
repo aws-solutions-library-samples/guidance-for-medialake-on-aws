@@ -16,13 +16,32 @@ import type { NodeFieldDescriptor } from '@/features/workflow-canvas/api/nodeTyp
 
 /** A connector type is catalog content (`s3`, …), not a closed list in code. */
 export type ConnectorType = string;
-export type ConnectorStatus = 'active' | 'inactive' | 'error' | 'syncing';
+export type ConnectorStatus = 'active' | 'inactive' | 'error' | 'syncing' | 'provisioning';
+
+/** `ConnectorSummary.provisioning`: where the asynchronous creation of a connector stands. */
+export type ProvisioningState = 'running' | 'succeeded' | 'failed';
+
+export interface ConnectorProvisioning {
+  state: ProvisioningState;
+  /** 1-based: the step in progress while running, the last step reached otherwise. */
+  step: number;
+  totalSteps: number;
+  /** Stable id of the step; the web app maps it to a label. */
+  stepKey?: string;
+  /** Every step key of the run, in order (`stepKeys[step - 1] === stepKey`). */
+  stepKeys?: string[];
+  startedAt?: string;
+  updatedAt?: string;
+  /** Only when `failed`. */
+  error?: { code: string; message: string };
+}
 export type IntegrationMethod = 'eventbridge' | 'polling' | 'webhook';
 export type DlqSource = 'SQS_DLQ' | 'LAMBDA_DLQ' | 'HUMAN_REVIEW' | 'WORKER_DIRECT';
 export type Retryability = 'retryable' | 'terminal';
 export type FailureOrigin = 'realtime' | 'sync';
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-export type SyncType = 'incremental' | 'full' | 'manual';
+// 'source': one watched source of a connector whose worker runs its own sync.
+export type SyncType = 'incremental' | 'full' | 'manual' | 'source';
 export type SyncStatus =
   'pending' | 'discovering' | 'processing' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type DeleteMode = 'keep_assets' | 'orphan_assets' | 'archive_assets';
@@ -44,7 +63,12 @@ export type Capability =
   // Publishes the connector's own events on the platform bus (TAMS's own events).
   | 'publish_events'
   // The remote system's sources can be previewed before a connector exists.
-  | 'source_preview';
+  | 'source_preview'
+  // The worker sweeps its own state when the connector is deleted; until it has, the
+  // delete answers 409 `CLEANUP_IN_PROGRESS` and is sent again.
+  | 'cleanup'
+  // The worker answers a read-only `stats` summary for the connector's own page.
+  | 'stats';
 
 /**
  * Who owns the remote system: `managed` when Media Lake does (the intake bucket) — such
@@ -81,6 +105,22 @@ export interface ConnectorDeclaration {
   defaults: Record<string, unknown>;
   /** The declared source defaults applied to `{}`. */
   sourceDefaults: Record<string, unknown>;
+  /**
+   * Set by a type that copies files into another connector's bucket: which two settings
+   * name the target connector and the path in its bucket, and the connector types that
+   * may receive the copies. Absent for a type that copies nothing.
+   */
+  copyTarget?: CopyTargetDeclaration | null;
+}
+
+/** The settings a copying connector type names its target with (`copy_target`). */
+export interface CopyTargetDeclaration {
+  /** The setting holding the target connector's id. */
+  connector: string;
+  /** The setting holding the path in the target's bucket (ends in `/`). */
+  prefix: string;
+  /** The connector types that may be a target. */
+  targetTypes: string[];
 }
 
 /**
@@ -210,6 +250,21 @@ export interface ConnectorSummary extends BaseEntity {
    * Review numbers exist only when it was; a polling connector has none to show.
    */
   hasQueue?: boolean;
+  /**
+   * Set while an integration the settings name needs a new sign-in
+   * (`state: 'lost'`); the connector cannot authenticate until it is reconnected.
+   */
+  authorization?: ConnectorAuthorization | null;
+  /** Progress of the asynchronous creation (`status: 'provisioning'`, or a failed one). */
+  provisioning?: ConnectorProvisioning | null;
+}
+
+/** `ConnectorSummary.authorization`: the integration whose sign-in was lost. */
+export interface ConnectorAuthorization {
+  state: 'lost' | string;
+  integrationId?: string;
+  /** When the sign-in was lost (ISO-8601). */
+  at?: string;
 }
 
 /** A connector as the detail serves it (`GET /connectors/{id}`, and POST / PATCH). */
@@ -268,6 +323,11 @@ export interface CreateConnectorInput {
   config: ConnectorSettings;
   versionRetention?: VersionRetention;
   importHistory?: boolean;
+  /**
+   * Client-only: sent as the `Idempotency-Key` header, never in the body. One per
+   * wizard open, so a re-send of the same create is answered with the first answer.
+   */
+  idempotencyKey?: string;
 }
 
 /**
@@ -697,6 +757,17 @@ export interface AvailableSource {
   label: string;
   description?: string | null;
   live?: boolean | null;
+  /**
+   * The parent this entry sits in, when the worker lists a tree (a folder store). Its
+   * presence is what makes the add-source dialog a tree instead of a flat list.
+   */
+  parent?: string | null;
+  /**
+   * Set on the store's root itself (Box's "All Files"): watching it copies the whole
+   * account. It has no `parent`, is never opened (its children are the other top-level
+   * entries) and is shown with its own translated label.
+   */
+  root?: boolean | null;
   /** Set when this deployment created the source for a derived asset. */
   createdByMediaLake?: CreatedByMediaLake | null;
 }

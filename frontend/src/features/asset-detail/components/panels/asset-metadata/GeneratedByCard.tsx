@@ -26,7 +26,7 @@ import { useI18n } from '@/i18n';
 import { useAssetPermissions } from '@/authorization';
 import { useDisclosureCommand, type DisclosureCommand } from '@/shared/components/panel';
 import { formatDateTime, formatTimestampFull } from '@/shared/utils';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import {
   generationContribution,
   providerId,

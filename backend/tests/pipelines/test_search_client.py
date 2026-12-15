@@ -715,9 +715,42 @@ class TestSearchExecutions:
             "body"
         )
         must = body["query"]["bool"]["must"]
-        multi_match = [c for c in must if "multi_match" in c]
+        text = [c for c in must if "should" in c.get("bool", {})]
+        assert len(text) == 1
+        assert text[0]["bool"]["minimum_should_match"] == 1
+        multi_match = [c["multi_match"] for c in text[0]["bool"]["should"] if "multi_match" in c]
         assert len(multi_match) == 1
-        assert multi_match[0]["multi_match"]["query"] == "failed upload"
+        assert multi_match[0]["query"] == "failed upload"
+        # The file name is searched as text alongside the pipeline and the error.
+        assert "subject_name^2" in multi_match[0]["fields"]
+
+    def test_full_text_query_finds_part_of_a_file_name(self):
+        """``hap`` must find ``hap.mov``: the analyzer keeps a file name as one token,
+        so only a substring match on the stored name can."""
+        resp = _os_search_response([{"execution_id": "e-1", "subject_name": "hap.mov"}])
+        client, mock_os = self._make_client(resp)
+        items, _ = client.search_executions(query="  Hap*?\\ ")
+
+        body = mock_os.search.call_args.kwargs.get("body") or mock_os.search.call_args[1].get(
+            "body"
+        )
+        (text,) = [c for c in body["query"]["bool"]["must"] if "should" in c.get("bool", {})]
+        (wildcard,) = [c["wildcard"] for c in text["bool"]["should"] if "wildcard" in c]
+        # Trimmed, and the query's own operators made literal: a typed `*` must not
+        # turn the search into "everything".
+        assert wildcard == {
+            "subject_name.keyword": {"value": "*Hap\\*\\?\\\\*", "case_insensitive": True}
+        }
+        assert items[0].subject_name == "hap.mov"
+
+    def test_a_row_carries_why_it_failed(self):
+        """The list shows a failed run's reason without a per-row read."""
+        resp = _os_search_response(
+            [{"execution_id": "e-1", "status": "failed", "error_message": "Node 'x' failed."}]
+        )
+        client, _ = self._make_client(resp)
+        items, _ = client.search_executions()
+        assert items[0].error_message == "Node 'x' failed."
 
     def test_filters_applied(self):
         resp = _os_search_response([])
@@ -1445,7 +1478,7 @@ class TestFacetExecutions:
         assert mock_os.search.call_count == 1
         assert set(self._body(mock_os)["aggs"]) == {
             "status",
-            "pipeline_id",
+            "pipeline",
             "trigger_source",
             "environment",
         }
@@ -1524,7 +1557,11 @@ class TestFacetExecutions:
 
         body = self._body(mock_os)
         for axis in body["aggs"]:
-            assert any("multi_match" in clause for clause in self._scope_filter(body, axis)), axis
+            assert any(
+                "multi_match" in should
+                for clause in self._scope_filter(body, axis)
+                for should in clause.get("bool", {}).get("should", [])
+            ), axis
 
     # --- the skip, which is the whole point -------------------------------
 
@@ -1535,18 +1572,18 @@ class TestFacetExecutions:
         pipe-1, the user must still see pipe-2 as available to add.
         """
         client, mock_os = self._make_client(_os_facet_response({}))
-        client.facet_executions(filters=ExecutionFilters(pipeline_id=["pipe-1"]))
+        client.facet_executions(filters=ExecutionFilters(pipeline=["pipe-1"]))
 
-        scope = self._scope_filter(self._body(mock_os), "pipeline_id")
-        assert not any("pipeline_id" in clause.get("terms", {}) for clause in scope)
+        scope = self._scope_filter(self._body(mock_os), "pipeline")
+        assert not any("pipeline_lineage_id" in clause.get("terms", {}) for clause in scope)
 
     def test_an_axis_still_narrows_by_every_other_selection(self):
         """Cross-axis narrowing is retained: with status=failed applied, the pipeline
         options are the pipelines that have FAILED runs, which is the question asked."""
         client, mock_os = self._make_client(_os_facet_response({}))
-        client.facet_executions(filters=ExecutionFilters(pipeline_id=["pipe-1"], status=["failed"]))
+        client.facet_executions(filters=ExecutionFilters(pipeline=["pipe-1"], status=["failed"]))
 
-        scope = self._scope_filter(self._body(mock_os), "pipeline_id")
+        scope = self._scope_filter(self._body(mock_os), "pipeline")
         assert {"terms": {"status": ["failed"]}} in scope
 
     def test_each_axis_skips_only_itself(self):
@@ -1554,7 +1591,7 @@ class TestFacetExecutions:
         client.facet_executions(
             filters=ExecutionFilters(
                 status=["failed"],
-                pipeline_id=["pipe-1"],
+                pipeline=["pipe-1"],
                 trigger_source=["scheduled"],
                 environment_slug=["prod"],
             )
@@ -1565,7 +1602,7 @@ class TestFacetExecutions:
         # in all three others.
         for axis, doc_field in [
             ("status", "status"),
-            ("pipeline_id", "pipeline_id"),
+            ("pipeline", "pipeline_lineage_id"),
             ("trigger_source", "trigger_source"),
             ("environment", "environment_slug"),
         ]:
@@ -1590,15 +1627,15 @@ class TestFacetExecutions:
 
     # --- the pipeline axis's label ----------------------------------------
 
-    def test_the_pipeline_axis_buckets_on_the_id_and_labels_with_the_name(self):
+    def test_the_pipeline_axis_buckets_on_the_lineage_and_labels_with_the_name(self):
         """Bucketing on the NAME would be wrong twice over: a name is not stable (a
         rename leaves older runs on the old name) and not unique (two pipelines may
         share one, and would merge into a single option)."""
         client, mock_os = self._make_client(_os_facet_response({}))
         client.facet_executions()
 
-        values = self._values_agg(self._body(mock_os), "pipeline_id")
-        assert values["terms"]["field"] == "pipeline_id"
+        values = self._values_agg(self._body(mock_os), "pipeline")
+        assert values["terms"]["field"] == "pipeline_lineage_id"
         assert values["aggs"]["label"]["terms"]["field"] == "pipeline_name.keyword"
 
     def test_the_label_is_taken_from_the_most_recent_run(self):
@@ -1607,7 +1644,7 @@ class TestFacetExecutions:
         client, mock_os = self._make_client(_os_facet_response({}))
         client.facet_executions()
 
-        label = self._values_agg(self._body(mock_os), "pipeline_id")["aggs"]["label"]
+        label = self._values_agg(self._body(mock_os), "pipeline")["aggs"]["label"]
         assert label["terms"]["size"] == 1
         assert label["terms"]["order"] == {"latest_run": "desc"}
         assert label["aggs"]["latest_run"] == {"max": {"field": "start_time"}}
@@ -1631,7 +1668,7 @@ class TestFacetExecutions:
 
         assert [f.axis for f in facets] == [
             "status",
-            "pipeline_id",
+            "pipeline",
             "trigger_source",
             "environment",
         ]
@@ -1650,12 +1687,12 @@ class TestFacetExecutions:
 
     def test_maps_the_pipeline_label(self):
         resp = _os_facet_response(
-            {"pipeline_id": {"buckets": [_bucket("pipe-1", 3, label="Ingest video")]}}
+            {"pipeline": {"buckets": [_bucket("pipe-1", 3, label="Ingest video")]}}
         )
         client, _ = self._make_client(resp)
         facets = {f.axis: f for f in client.facet_executions()}
 
-        value = facets["pipeline_id"].values[0]
+        value = facets["pipeline"].values[0]
         assert (value.value, value.label, value.count) == ("pipe-1", "Ingest video", 3)
 
     def test_a_value_with_no_label_sub_aggregation_reports_none(self):
@@ -1683,21 +1720,21 @@ class TestFacetExecutions:
         return, so truncation is a fact rather than the guess `len(buckets) == size`
         would be."""
         resp = _os_facet_response(
-            {"pipeline_id": {"buckets": [_bucket("pipe-1", 1)], "sum_other_doc_count": 12}}
+            {"pipeline": {"buckets": [_bucket("pipe-1", 1)], "sum_other_doc_count": 12}}
         )
         client, _ = self._make_client(resp)
         facets = {f.axis: f for f in client.facet_executions()}
 
-        assert facets["pipeline_id"].truncated is True
+        assert facets["pipeline"].truncated is True
 
     def test_a_complete_axis_is_not_marked_truncated(self):
         resp = _os_facet_response(
-            {"pipeline_id": {"buckets": [_bucket("pipe-1", 1)], "sum_other_doc_count": 0}}
+            {"pipeline": {"buckets": [_bucket("pipe-1", 1)], "sum_other_doc_count": 0}}
         )
         client, _ = self._make_client(resp)
         facets = {f.axis: f for f in client.facet_executions()}
 
-        assert facets["pipeline_id"].truncated is False
+        assert facets["pipeline"].truncated is False
 
     def test_a_missing_axis_degrades_to_no_options(self):
         """An alias pointing at an index projected before an axis existed must yield
@@ -1705,8 +1742,8 @@ class TestFacetExecutions:
         client, _ = self._make_client({"hits": {"hits": []}})
         facets = {f.axis: f for f in client.facet_executions()}
 
-        assert facets["pipeline_id"].values == []
-        assert facets["pipeline_id"].truncated is False
+        assert facets["pipeline"].values == []
+        assert facets["pipeline"].truncated is False
 
     def test_bucket_size_is_capped(self):
         """ "Tens of pipelines" is the expected scale; the cap is headroom, and when it
@@ -1715,7 +1752,7 @@ class TestFacetExecutions:
         client, mock_os = self._make_client(_os_facet_response({}))
         client.facet_executions()
 
-        values = self._values_agg(self._body(mock_os), "pipeline_id")
+        values = self._values_agg(self._body(mock_os), "pipeline")
         assert values["terms"]["size"] == 200
 
     def test_opensearch_error_raises_search_unavailable(self):
@@ -1727,6 +1764,16 @@ class TestFacetExecutions:
 
         with pytest.raises(SearchUnavailableError):
             client.facet_executions()
+
+    def test_the_exact_pipeline_filter_narrows_every_axis_and_is_not_one(self):
+        """``pipeline_id`` is one incarnation: a filter, never an option list."""
+        client, mock_os = self._make_client(_os_facet_response({}))
+        client.facet_executions(filters=ExecutionFilters(pipeline_id=["pipe-1"]))
+        body = self._body(mock_os)
+        assert "pipeline_id" not in body["aggs"]
+        for axis in ("status", "pipeline", "trigger_source", "environment"):
+            scope = self._scope_filter(body, axis)
+            assert {"terms": {"pipeline_id": ["pipe-1"]}} in scope, axis
 
 
 class TestExecutionSortByPipelineName:

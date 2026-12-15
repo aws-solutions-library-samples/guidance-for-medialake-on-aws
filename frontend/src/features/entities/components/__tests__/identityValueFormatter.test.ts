@@ -13,7 +13,7 @@ import { entityColumnValueFormatter } from '../identity-labels';
 /** A stand-in for `t`: returns a readable label for keys it knows, the key otherwise. */
 const CATALOG: Record<string, string> = {
   'IDENTITY.KIND.HUMAN_PERSON': 'Person',
-  'IDENTITY.KIND.FICTIONAL_CHARACTER': 'Character',
+  'IDENTITY.KIND.UNKNOWN_RECURRING_IDENTITY': 'Unidentified',
   'IDENTITY.VERIFICATION.UNVERIFIED': 'Unverified',
   'IDENTITY.VERIFICATION.HUMAN_CONFIRMED': 'Confirmed',
   'IDENTITY.LIFECYCLE.DRAFT': 'Draft',
@@ -24,7 +24,7 @@ const format = entityColumnValueFormatter(translate);
 describe('translating the identity vocabularies', () => {
   it('turns a raw identity kind into its friendly label', () => {
     expect(format('identityKind', 'human_person')).toBe('Person');
-    expect(format('identityKind', 'fictional_character')).toBe('Character');
+    expect(format('identityKind', 'unknown_recurring_identity')).toBe('Unidentified');
   });
 
   it('turns a raw verification state into its friendly label', () => {

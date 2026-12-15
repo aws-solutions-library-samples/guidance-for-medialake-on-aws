@@ -2,13 +2,10 @@
  * useCollectionCardActions — real actions for collection cards.
  *
  * Every action here is wired to a real mutation; none is stubbed. The set is
- * gated on what the caller may actually do, using the `permissions` block the API
- * returns per collection (`canEdit` / `canDelete` / `canShare`) rather than
- * guessing from ownership — the server already computed the answer, including
- * shares and team roles, and it is the only thing that will be enforced.
- *
- * One gate is not derived from permissions: **rules only exist for dynamic and
- * hybrid collections**, so a manual collection does not offer the action at all.
+ * gated on what the caller may actually do, using the caller's `myPermission` as the
+ * `CollectionSummary` mapper derived it (`canEdit` / `canDelete` / `canShare`) rather than
+ * guessing from ownership. The server computed the level, including shares, inheritance and
+ * team roles, and it is the only thing that will be enforced.
  *
  * Same shape as useAssetCardActions: { getActions, dialogs }.
  */
@@ -22,8 +19,7 @@ import {
   MoveCollectionDialog,
   ShareCollectionDialog,
 } from '@/features/collections/components';
-import { useToggleCollectionFavorite } from '@/features/collections/api';
-import type { Collection } from '@/features/collections/types';
+import { useSetCollectionFavorite } from '@/features/collections/api';
 import type { CollectionCardData, GenericCardAction } from '../types';
 
 export type CollectionCardAction = GenericCardAction<CollectionCardData>;
@@ -33,19 +29,8 @@ export interface UseCollectionCardActionsResult {
   dialogs: ReactNode;
 }
 
-/**
- * The card data is a projection of a Collection. The dialogs need the richer
- * shape, so carry the fields they read across rather than refetching.
- */
-function toCollection(data: CollectionCardData): Collection {
-  return {
-    ...(data as unknown as Collection),
-    collectionId: data.id,
-  };
-}
-
 export function useCollectionCardActions(): UseCollectionCardActionsResult {
-  const toggleFavorite = useToggleCollectionFavorite();
+  const setFavorite = useSetCollectionFavorite();
 
   const [editTarget, setEditTarget] = useState<CollectionCardData | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CollectionCardData | null>(null);
@@ -55,14 +40,7 @@ export function useCollectionCardActions(): UseCollectionCardActionsResult {
 
   const getActions = useCallback(
     (data: CollectionCardData): CollectionCardAction[] => {
-      const perms = data.permissions;
-      // Absent permissions means the API did not say — treat as read-only rather
-      // than assuming the caller may write.
-      const canEdit = perms?.canEdit ?? false;
-      const canDelete = perms?.canDelete ?? false;
-      const canShare = perms?.canShare ?? false;
-      const membership = (data as { membershipType?: string }).membershipType ?? 'manual';
-      const hasRules = membership === 'dynamic' || membership === 'hybrid';
+      const { canEdit, canDelete, canShare } = data;
 
       const actions: CollectionCardAction[] = [
         {
@@ -72,9 +50,9 @@ export function useCollectionCardActions(): UseCollectionCardActionsResult {
           placement: 'inline',
           isActive: (d) => Boolean(d.isFavorite),
           onAction: (d) =>
-            toggleFavorite.mutate({
+            setFavorite.mutate({
               collectionId: d.id,
-              isFavorite: Boolean(d.isFavorite),
+              favorite: !d.isFavorite,
             }),
         },
       ];
@@ -96,7 +74,7 @@ export function useCollectionCardActions(): UseCollectionCardActionsResult {
         });
       }
 
-      if (canEdit && hasRules) {
+      if (canEdit) {
         actions.push({
           id: 'rules',
           labelKey: 'CARD_ACTIONS.RULES',
@@ -129,7 +107,7 @@ export function useCollectionCardActions(): UseCollectionCardActionsResult {
 
       return actions;
     },
-    [toggleFavorite]
+    [setFavorite]
   );
 
   const dialogs = useMemo(
@@ -138,7 +116,7 @@ export function useCollectionCardActions(): UseCollectionCardActionsResult {
         <CollectionFormDialog
           isOpen={editTarget !== null}
           onClose={() => setEditTarget(null)}
-          collection={editTarget ? toCollection(editTarget) : null}
+          collection={editTarget}
         />
         <DeleteCollectionDialog
           isOpen={deleteTarget !== null}
@@ -158,15 +136,11 @@ export function useCollectionCardActions(): UseCollectionCardActionsResult {
           onClose={() => setRulesTarget(null)}
           collectionId={rulesTarget?.id ?? null}
           collectionName={rulesTarget?.name}
-          membershipType={
-            (rulesTarget as { membershipType?: 'manual' | 'dynamic' | 'hybrid' } | null)
-              ?.membershipType ?? 'manual'
-          }
         />
         <MoveCollectionDialog
           isOpen={moveTarget !== null}
           onClose={() => setMoveTarget(null)}
-          collection={moveTarget ? toCollection(moveTarget) : null}
+          collection={moveTarget}
         />
       </>
     ),

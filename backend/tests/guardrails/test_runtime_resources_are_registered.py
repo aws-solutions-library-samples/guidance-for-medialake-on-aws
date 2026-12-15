@@ -101,7 +101,6 @@ CREATION_APIS: dict[str, str] = {
     "put_metric_alarm": "cloudwatch_alarm",
     "create_log_group": "log_group",
     # Storage / data
-    "put_bucket_inventory_configuration": "s3_inventory_config",
     "put_bucket_lifecycle_configuration": "s3_lifecycle_rule",
     "create_secret": "secret",
     # ML / search
@@ -183,7 +182,7 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
     # S3 VECTOR indexes that share the create_index API are now registered, so
     # the pair is checked rather than exempted.)
     # --- 3. Cross-account satellites, deliberately deferred ---------------
-    # The satellite's own pipeline-data bucket gets its lifecycle rules at creation
+    # The satellite's own runtime-data bucket gets its lifecycle rules at creation
     # (async_job_provisioner); the bucket and its rules are decommissioned with the
     # satellite. Newly recognised as a creating call by the s3_lifecycle_rule mapping.
     ("config", "put_bucket_lifecycle_configuration"): _SATELLITE,

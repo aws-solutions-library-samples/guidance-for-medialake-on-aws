@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, beforeEach } from 'vitest';
-import { MAX_DEPTH, planFromDrop, validateMove } from '../tree-dnd-policy';
+import { TREE_DISPLAY_LIMIT, planFromDrop, validateMove } from '../tree-dnd-policy';
 import {
   ancestorsOf,
   countVisibleRows,
@@ -52,6 +52,8 @@ function state(): TreeState {
     expanded: new Set(),
     selected: new Set(),
     pending: new Set(),
+    creating: null,
+    showDeleted: false,
   };
 }
 
@@ -106,11 +108,11 @@ describe('validateMove', () => {
     expect(r).toMatchObject({ ok: false, reasonKey: 'TARGET_FORBIDDEN' });
   });
 
-  it('refuses a move that would exceed the depth limit', () => {
-    // A chain at the limit, plus a two-node subtree that cannot fit under it.
+  it('accepts a move under a chain deeper than the display limit: there is no depth cap', () => {
+    const depth = TREE_DISPLAY_LIMIT + 20;
     const entities: Record<string, TreeNodeEntity> = {};
     let previous: string | null = null;
-    for (let i = 0; i < MAX_DEPTH; i += 1) {
+    for (let i = 0; i < depth; i += 1) {
       const id = `n${i}`;
       entities[id] = node(id, { parentId: previous, childIds: [] });
       if (previous) entities[previous].childIds = [id];
@@ -123,14 +125,19 @@ describe('validateMove', () => {
       roots: ['n0', 'p'],
       rootsLoaded: true,
       expanded: new Set(),
-      selected: new Set(),
+      selected: [],
       pending: new Set(),
-    };
+    } as unknown as TreeState;
     const r = validateMove(
-      { sourceIds: ['p'], destinationParentId: previous!, insertIndex: 0, mode: 'move' },
+      {
+        sourceIds: ['p'],
+        destinationParentId: `n${depth - 1}`,
+        insertIndex: 0,
+        mode: 'move',
+      },
       s
     );
-    expect(r).toMatchObject({ ok: false, reasonKey: 'TOO_DEEP' });
+    expect(r).toEqual({ ok: true });
   });
 
   it('refuses a same-position drop as a no-op rather than calling the server', () => {

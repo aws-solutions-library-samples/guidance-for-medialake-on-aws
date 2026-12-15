@@ -107,6 +107,15 @@ EXTENSION_MAP: dict[str, tuple[str, str]] = {
     ".mts": ("video", "video/mp2t"),
     ".vob": ("video", "video/mpeg"),
     ".y4m": ("video", "video/x-yuv4mpeg"),
+    # Video — raw DV (DIF), NUT and RealMedia. libmagic calls them octet-stream or
+    # application/*, so the extension decides. ffmpeg reads all of them; the
+    # Default Video Pipeline sends what MediaConvert refuses through its ProRes
+    # mezzanine.
+    ".dv": ("video", "video/x-dv"),
+    ".dif": ("video", "video/x-dv"),
+    ".nut": ("video", "video/x-nut"),
+    ".rm": ("video", "application/vnd.rn-realmedia"),
+    ".rmvb": ("video", "application/vnd.rn-realmedia-vbr"),
     # Video — camera RAW (3.4.0). REDCODE RAW is NOT a MediaConvert/ffmpeg input:
     # the red-raw-video-pipeline decodes it with REDline into a ProRes mezzanine
     # first. The container format is normalised to "r3d" (see the R3D block in
@@ -308,6 +317,12 @@ EXTENSION_MAP: dict[str, tuple[str, str]] = {
     ".usdz": ("model", "model/vnd.usdz+zip"),
     ".usd": ("model", "model/vnd.usd"),
     ".ply": ("model", "model/ply"),
+    # COLLADA, 3MF (a zip container) and OFF meshes. Classified as "model" so they
+    # are not mistaken for documents/archives; model-proxy fails them explicitly
+    # (.dae/.3mf) or renders them (.off).
+    ".dae": ("model", "model/dae"),
+    ".3mf": ("model", "model/3mf"),
+    ".off": ("model", "model/off"),
     # OBJ material library — a 3D-asset companion, not a text document. It is
     # NOT mediaType "model": it carries materials only (no geometry), so the
     # model pipelines (which feed the mesh to the proxy renderer) must not
@@ -592,6 +607,40 @@ def _grouping_from(internal: dict[str, Any]) -> tuple[str, str | None]:
     return "standalone", None
 
 
+#: AppleSingle / AppleDouble magic numbers (RFC 1740). macOS writes an AppleDouble
+#: "._<name>" file beside every file it copies to a volume without resource forks, so a
+#: bucket filled from a Mac holds a "._clip.mov" next to each "clip.mov". It is a few KB
+#: of Finder metadata, not media: libmagic reports it as application/octet-stream, the
+#: extension fallback then typed it "video", and every one failed the video pipeline.
+APPLE_DOUBLE_MAGIC = b"\x00\x05\x16\x07"
+APPLE_SINGLE_MAGIC = b"\x00\x05\x16\x00"
+
+
+def _apple_resource_fork(filename: str, head_bytes: bytes | None) -> dict[str, Any] | None:
+    """The detection for an AppleDouble/AppleSingle file, or ``None``.
+
+    Decided from the magic number. With no bytes to read (S3 read failed), the
+    ``._`` name macOS always gives these files decides instead.
+    """
+    if head_bytes is not None:
+        if head_bytes.startswith(APPLE_DOUBLE_MAGIC):
+            mime = "multipart/appledouble"
+        elif head_bytes.startswith(APPLE_SINGLE_MAGIC):
+            mime = "application/applefile"
+        else:
+            return None
+    elif filename.startswith("._"):
+        mime = "multipart/appledouble"
+    else:
+        return None
+    return {
+        "major_type": "other",
+        "subtype": mime,
+        "mime_type": mime,
+        "confidence": "high",
+    }
+
+
 def _to_three_axis(internal: dict[str, Any]) -> dict[str, Any]:
     """Project the internal detection onto the three-axis classification.
 
@@ -750,6 +799,12 @@ def classify_object(
                 "S3 read failed, falling back to extension", extra={"error": str(e)}
             )
 
+    # An AppleDouble "._" file is Finder metadata whatever its extension says.
+    resource_fork = _apple_resource_fork(filename, head_bytes)
+    if resource_fork:
+        result.update(resource_fork)
+        return _to_three_axis(result)
+
     # Primary detection: python-magic (if available and we have bytes)
     magic_detected = False
     if head_bytes:
@@ -796,6 +851,10 @@ def classify_object(
                     result["major_type"] = "document"
                 elif mime_type.startswith("application/") and ext in EXTENSION_MAP:
                     result["major_type"] = EXTENSION_MAP[ext][0]
+                    if result["major_type"] == "model":
+                        # .3mf sniffs as application/zip and .dae as application/xml;
+                        # keep the model format ("3mf"/"dae"), not the container's.
+                        result["subtype"] = EXTENSION_MAP[ext][1]
                 if result.get("subtype") in (None, "binary/unknown"):
                     result["subtype"] = mime_type
         except ImportError:

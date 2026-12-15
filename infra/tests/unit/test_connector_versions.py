@@ -93,6 +93,14 @@ def test_every_shipped_connector_version_is_buildable():
     assert warnings == []
 
 
+def test_s3_ships_1_1_0_beside_1_0_0_and_both_build():
+    """S3 1.1.0 (the worker split into modules) sits next to 1.0.0: both are buildable, newest first."""
+    assert discover(REPO / "extensions" / "connectors" / "s3", 100, warn=pytest.fail) == [
+        "1.1.0",
+        "1.0.0",
+    ]
+
+
 def test_app_uses_the_shared_discovery():
     app_src = (REPO / "infra" / "app.py").read_text()
     assert "connector_versions.discover(" in app_src

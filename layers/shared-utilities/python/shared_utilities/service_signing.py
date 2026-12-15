@@ -46,14 +46,28 @@ from shared_utilities.identity_proof import (
 __all__ = [
     "EXECUTE_API_SERVICE",
     "IDENTITY_PROOF_HEADER",
+    "MAX_ON_BEHALF_OF_TEAMS",
+    "ON_BEHALF_OF_ADMIN_HEADER",
+    "ON_BEHALF_OF_TEAMS_HEADER",
     "IdentityProofError",
     "default_credentials",
     "execute_api_region",
+    "on_behalf_of_context_headers",
+    "parse_on_behalf_of_teams",
     "sign_platform_request",
     "signed_platform_headers",
 ]
 
 EXECUTE_API_SERVICE = "execute-api"
+
+#: The acting user's team ids, relayed by an on-behalf-of service (comma separated).
+ON_BEHALF_OF_TEAMS_HEADER = "X-On-Behalf-Of-Teams"
+#: ``true`` when the acting user is a tenant admin (holds ``collections:admin``).
+ON_BEHALF_OF_ADMIN_HEADER = "X-On-Behalf-Of-Admin"
+#: More team ids than this is refused by the authorizer; a header is not a membership store.
+MAX_ON_BEHALF_OF_TEAMS = 50
+
+_TEAM_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 
 _EXECUTE_API_HOST = re.compile(r"^[a-z0-9]+\.execute-api\.([a-z0-9-]+)\.amazonaws\.com$")
 
@@ -139,3 +153,47 @@ def signed_platform_headers(
     request = AWSRequest(method=method.upper(), url=url, data=body, headers=dict(headers or {}))
     sign_platform_request(request, credentials=credentials, region=region)
     return dict(request.headers.items())
+
+
+def on_behalf_of_context_headers(
+    teams: Any = None, *, is_tenant_admin: bool = False
+) -> dict[str, str]:
+    """The acting user's team ids and tenant-admin flag, for an on-behalf-of call.
+
+    Taken by the calling service from its OWN authenticated request context and set before
+    signing, so both headers sit inside the SigV4 signature. A service that relays its caller's
+    context is trusted to relay it truthfully; the authorizer only honors the headers from
+    services allowed to act on behalf of a user, and never beyond the service's ceiling.
+    Team ids that could not be carried safely (see :func:`parse_on_behalf_of_teams`) are dropped
+    here, so a bad id narrows the caller's reach instead of failing the call.
+    """
+    headers: dict[str, str] = {}
+    ids: list[str] = []
+    for team in teams or []:
+        if isinstance(team, str) and _TEAM_ID.match(team) and team not in ids:
+            ids.append(team)
+    if ids:
+        headers[ON_BEHALF_OF_TEAMS_HEADER] = ",".join(ids[:MAX_ON_BEHALF_OF_TEAMS])
+    if is_tenant_admin:
+        headers[ON_BEHALF_OF_ADMIN_HEADER] = "true"
+    return headers
+
+
+def parse_on_behalf_of_teams(raw: str) -> list[str]:
+    """The team ids of an ``X-On-Behalf-Of-Teams`` value.
+
+    Raises ``ValueError`` for an id outside the team-id alphabet or more than
+    :data:`MAX_ON_BEHALF_OF_TEAMS` ids: the authorizer refuses such a call rather than guess.
+    """
+    ids: list[str] = []
+    for part in (raw or "").split(","):
+        team = part.strip()
+        if not team:
+            continue
+        if not _TEAM_ID.match(team):
+            raise ValueError("team id outside the allowed alphabet")
+        if team not in ids:
+            ids.append(team)
+    if len(ids) > MAX_ON_BEHALF_OF_TEAMS:
+        raise ValueError("too many team ids")
+    return ids

@@ -108,6 +108,13 @@ class TestSanitizeHeaders:
         result = _sanitize_headers({"X-Api-Key": "key123"})
         assert result["X-Api-Key"] == "***REDACTED***"
 
+    def test_redacts_the_caller_proof(self):
+        # A bearer credential until it expires: never written to a log.
+        result = _sanitize_headers(
+            {"X-ML-Caller-Proof": "https://sts.amazonaws.com/?X-Amz-Signature=s"}
+        )
+        assert result["X-ML-Caller-Proof"] == "***REDACTED***"
+
     def test_redacts_the_identity_proof(self):
         # A bearer credential for its lifetime: never written to a log.
         result = _sanitize_headers(

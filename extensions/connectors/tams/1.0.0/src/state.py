@@ -393,7 +393,7 @@ class WebhookRow:
     #: The secret version id the store was last given, and when that key was made.
     key_version: str | None = None
     key_created_at: str | None = None
-    #: ``{phase, version_id, rotated_at}`` while a key rotation waits for its phase 2.
+    #: ``{phase, version_id, rotated_at}`` while a key rotation waits for its second step.
     rotation: dict[str, str] | None = None
     #: Set while the administrator has paused the connector.
     paused: bool = False

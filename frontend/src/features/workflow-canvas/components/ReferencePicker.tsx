@@ -20,6 +20,10 @@
 
 import { memo, useMemo, useState } from 'react';
 import { nodeReference } from '../utils/nodeReference';
+import { formatRelativeTime } from '@/shared/utils/format';
+import { useLastRunPipelineId } from '../context/lastRunContext';
+import { useLastRun, useLastRunSamples } from '../api/lastRunHooks';
+import { useCanvasPreferencesActions, useShowLastRunValues } from '../store/canvasPreferencesStore';
 import { CopyReferenceButton } from './CopyReferenceButton';
 import { clsx } from 'clsx';
 import { Braces, ChevronDown, ChevronRight, Search } from 'lucide-react';
@@ -124,8 +128,117 @@ export interface ReferencePickerProps {
   onClose: () => void;
 }
 
+interface UpstreamFieldsProps {
+  node: UpstreamNode;
+  fields: OutputFieldDescriptor[];
+  onInsert: (reference: string) => void;
+  /** `path → short value` from the last run, when the reader asked for it. */
+  samples?: Map<string, string> | null;
+}
+
+/** One upstream node's declared fields: click to insert, or copy. */
+function UpstreamFields({ node, fields, onInsert, samples }: UpstreamFieldsProps) {
+  const { t } = useI18n('workflows');
+  return (
+    <ul className="pl-4">
+      {fields.map((f) => {
+        const reference = node.reference
+          ? node.reference(f.path)
+          : nodeReference(node.alias, f.path);
+        const sample = samples?.get(f.path);
+        return (
+          <li key={f.path} className="flex items-center gap-0.5">
+            <Tooltip content={f.description}>
+              <button
+                type="button"
+                onClick={() => onInsert(reference)}
+                className="flex min-w-0 flex-1 items-baseline gap-1.5 rounded px-2 py-1 text-left hover:bg-[var(--surface-bg-hover)]"
+              >
+                <Braces className="h-3 w-3 flex-shrink-0 text-text-tertiary" />
+                <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-text">
+                  {f.path}
+                </code>
+                {/* What the last run actually produced here — the declaration
+                    says a field exists, this says what it looks like. */}
+                {sample !== undefined && (
+                  <span
+                    className="max-w-[45%] truncate font-mono text-[9px] text-text-secondary"
+                    title={t('CANVAS.REFERENCE_LAST_RUN_VALUE', { value: sample })}
+                    data-testid="reference-last-value"
+                  >
+                    {sample}
+                  </span>
+                )}
+                <span className="font-mono text-[9px] text-text-tertiary">{f.type}</span>
+              </button>
+            </Tooltip>
+            {/* Copy, for pasting into a field this picker is not attached to. */}
+            <CopyReferenceButton reference={reference} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The same list, with each field's value from the pipeline's last run. Its own
+ * component because it reads over the network: it is mounted only when the
+ * reader has asked for last-run values, for a group that is open.
+ */
+function UpstreamFieldsWithLastRun({
+  pipelineId,
+  ...props
+}: Omit<UpstreamFieldsProps, 'samples'> & { pipelineId: string }) {
+  const { t } = useI18n('workflows');
+  const { run } = useLastRun(pipelineId);
+  const { samples, isLoading } = useLastRunSamples(pipelineId, run?.executionId, props.node.alias);
+  return (
+    <>
+      <UpstreamFields {...props} samples={samples} />
+      {/* Fields with no values and no reason read as a broken feature. */}
+      {run && !isLoading && samples === null && (
+        <p
+          className="px-6 pb-1 text-[10px] leading-snug text-text-tertiary"
+          data-testid="reference-last-run-no-output"
+        >
+          {t('CANVAS.REFERENCE_LAST_RUN_NO_OUTPUT')}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Which run the values come from, so they are never read as "current". */
+function LastRunSource({ pipelineId }: { pipelineId: string }) {
+  const { t } = useI18n('workflows');
+  const { run, isLoading, isError } = useLastRun(pipelineId);
+  const text = isLoading
+    ? t('CANVAS.REFERENCE_LAST_RUN_LOADING')
+    : isError
+      ? t('CANVAS.REFERENCE_LAST_RUN_ERROR')
+      : run
+        ? t('CANVAS.REFERENCE_LAST_RUN_FROM', {
+            time: run.startTime ? formatRelativeTime(run.startTime) : run.executionId,
+            status: t(`PIPELINES.EXECUTIONS.STATUS.${run.status.toUpperCase()}`),
+          })
+        : t('CANVAS.REFERENCE_LAST_RUN_NONE');
+  return (
+    <p
+      className="mb-1.5 px-0.5 text-[10px] leading-snug text-text-secondary"
+      data-testid="reference-last-run-source"
+    >
+      {text}
+    </p>
+  );
+}
+
 export const ReferencePicker = memo(({ upstream, onInsert, onClose }: ReferencePickerProps) => {
   const { t } = useI18n('workflows');
+  // Last-run values are offered only where there is a saved pipeline to read.
+  const lastRunPipelineId = useLastRunPipelineId();
+  const showLastRun = useShowLastRunValues();
+  const { setShowLastRunValues } = useCanvasPreferencesActions();
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
@@ -174,6 +287,19 @@ export const ReferencePicker = memo(({ upstream, onInsert, onClose }: ReferenceP
             />
             <Search className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-secondary" />
           </div>
+          {lastRunPipelineId && (
+            <label className="mb-1.5 flex cursor-pointer items-center gap-1.5 px-0.5 text-[11px] text-text-secondary">
+              <input
+                type="checkbox"
+                checked={showLastRun}
+                onChange={(event) => setShowLastRunValues(event.target.checked)}
+                className="h-3 w-3 accent-[var(--color-primary)]"
+                data-testid="reference-last-run-toggle"
+              />
+              {t('CANVAS.REFERENCE_LAST_RUN_TOGGLE')}
+            </label>
+          )}
+          {lastRunPipelineId && showLastRun && <LastRunSource pipelineId={lastRunPipelineId} />}
           <div className="max-h-72 overflow-y-auto">
             {groups.map(({ node, fields }) => {
               const isCollapsed = collapsed.has(node.id);
@@ -210,35 +336,18 @@ export const ReferencePicker = memo(({ upstream, onInsert, onClose }: ReferenceP
                       <p className="px-6 pb-1 text-[10px] leading-snug text-text-tertiary">
                         {t('CANVAS.REFERENCE_UNDECLARED')}
                       </p>
+                    ) : lastRunPipelineId && showLastRun && !node.reference ? (
+                      // A step's own output is only read for a group that is open,
+                      // so the cost follows what the reader is looking at. The run's
+                      // subject (a custom `reference`) is not a step and has none.
+                      <UpstreamFieldsWithLastRun
+                        pipelineId={lastRunPipelineId}
+                        node={node}
+                        fields={fields}
+                        onInsert={onInsert}
+                      />
                     ) : (
-                      <ul className="pl-4">
-                        {fields.map((f) => {
-                          const reference = node.reference
-                            ? node.reference(f.path)
-                            : nodeReference(node.alias, f.path);
-                          return (
-                            <li key={f.path} className="flex items-center gap-0.5">
-                              <Tooltip content={f.description}>
-                                <button
-                                  type="button"
-                                  onClick={() => onInsert(reference)}
-                                  className="flex min-w-0 flex-1 items-baseline gap-1.5 rounded px-2 py-1 text-left hover:bg-[var(--surface-bg-hover)]"
-                                >
-                                  <Braces className="h-3 w-3 flex-shrink-0 text-text-tertiary" />
-                                  <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-text">
-                                    {f.path}
-                                  </code>
-                                  <span className="font-mono text-[9px] text-text-tertiary">
-                                    {f.type}
-                                  </span>
-                                </button>
-                              </Tooltip>
-                              {/* Copy, for pasting into a field this picker is not attached to. */}
-                              <CopyReferenceButton reference={reference} />
-                            </li>
-                          );
-                        })}
-                      </ul>
+                      <UpstreamFields node={node} fields={fields} onInsert={onInsert} />
                     ))}
                 </div>
               );

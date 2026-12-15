@@ -16,11 +16,11 @@
 
 import { clsx } from 'clsx';
 import type { PressEvent } from 'react-aria';
-import { FolderIcon, StarIcon, Share2Icon, SparklesIcon, PlusIcon } from 'lucide-react';
+import { FolderIcon, StarIcon, Share2Icon, PlusIcon } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { CardRoot, CardMedia, CardOverlay } from '../primitives';
 import { useCardConfig } from '../context/CardConfigContext';
-import { bandBackground, isSmartCollection, CHIP_CLASS } from './collection-visuals';
+import { bandBackground, CHIP_CLASS } from './collection-visuals';
 import type { CollectionCardData } from '../types';
 
 export interface CompactCollectionCardProps {
@@ -48,8 +48,7 @@ export function CompactCollectionCard({
   const { t } = useI18n('collections');
   const config = useCardConfig();
 
-  const assetCount = data.totalAssetCount ?? data.assetCount;
-  const isSmart = isSmartCollection(data.membershipType);
+  const assetCount = data.itemCount;
   const isEmpty = assetCount === 0 && !data.coverImage;
 
   return (
@@ -77,23 +76,13 @@ export function CompactCollectionCard({
               // chosen" — without it the two states are indistinguishable.
               isEmpty && 'border border-dashed border-[var(--card-media-icon)]/60'
             )}
-            style={{ backgroundColor: bandBackground(data.color) }}
+            style={{ backgroundColor: bandBackground() }}
             data-testid="compact-collection-cover-placeholder"
           >
             {isEmpty ? (
-              <PlusIcon
-                size={20}
-                className="text-[var(--card-media-icon)]"
-                style={{ color: data.color ?? undefined }}
-                aria-hidden="true"
-              />
+              <PlusIcon size={20} className="text-[var(--card-media-icon)]" aria-hidden="true" />
             ) : (
-              <FolderIcon
-                size={22}
-                className="text-[var(--card-media-icon)]"
-                style={{ color: data.color ?? undefined }}
-                aria-hidden="true"
-              />
+              <FolderIcon size={22} className="text-[var(--card-media-icon)]" aria-hidden="true" />
             )}
           </div>
         )}
@@ -117,15 +106,6 @@ export function CompactCollectionCard({
               data-testid="compact-collection-shared-indicator"
             >
               <Share2Icon size={10} aria-hidden="true" />
-            </span>
-          )}
-          {isSmart && (
-            <span
-              className={clsx(CHIP_CLASS, 'p-0.5')}
-              title={t('CARD.SMART_COLLECTION')}
-              data-testid="compact-collection-smart-indicator"
-            >
-              <SparklesIcon size={10} aria-hidden="true" />
             </span>
           )}
         </div>
@@ -163,7 +143,6 @@ export function CompactCollectionCard({
             {`, ${t('COUNTS.ITEMS', { count: assetCount })}`}
             {data.isShared ? `, ${t('CARD.SHARE_SCOPE.SHARED')}` : ''}
             {data.isFavorite ? `, ${t('CARD.FAVORITE')}` : ''}
-            {isSmart ? `, ${t('CARD.SMART_COLLECTION')}` : ''}
           </span>
         </div>
       )}

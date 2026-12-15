@@ -37,6 +37,7 @@ from aws_lambda_powertools.utilities.data_classes.sqs_event import SQSRecord
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from shared_utilities import background_middleware
+from shared_utilities.tenant_index import is_index_not_found
 
 logger = Logger()
 tracer = Tracer()
@@ -56,7 +57,19 @@ def record_handler(record: SQSRecord) -> None:
     if not tenant_id:
         raise ValueError(f"Missing tenant identifier in event {event_id}")
 
-    logic.process_event(event_id, tenant_id, detail_type, detail)
+    try:
+        logic.process_event(event_id, tenant_id, detail_type, detail)
+    except Exception as exc:  # noqa: BLE001 - re-raised unless the tenant's erasure removed the index
+        if not (is_index_not_found(exc) and logic.tenant_erasing(tenant_id)):
+            raise
+        # The tenant's index went with its erasure (the Indexes domain deletes it only
+        # after the entities erasure has acknowledged, so the lifecycle row is already
+        # ``deleted``). Nothing is left to project: no retry, no error. A missing index
+        # for a tenant that is not being erased still raises and reaches the DLQ.
+        logger.info(
+            "Index is gone because the tenant is erased; dropping the read-plane event",
+            extra={"tenant_id": tenant_id, "event_id": event_id, "detail_type": detail_type},
+        )
 
 
 @background_middleware(logger, tracer, metrics)

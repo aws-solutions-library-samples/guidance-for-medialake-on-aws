@@ -2519,27 +2519,18 @@ class SfnDefinitionGenerator:
         next_state: str | None,
         is_last: bool,
     ) -> dict:
-        """Build a Parallel state for concurrent branches.
+        """Build a Parallel state with a single Pass branch.
 
-        For V1.0, generates a simplified Parallel with branch stubs
-        from node configuration.
+        ``node.configuration`` comes from the request, so its ``branches`` are never
+        copied into the definition: a caller could embed any Task ``Resource``. Real
+        fan-out is built from the graph (``_build_wave_parallel_state``).
         """
-        branches = node.configuration.get("branches", [])
-        asl_branches = []
-        for branch in branches:
-            branch_states = branch.get("states", {})
-            start_at = branch.get("start_at", "")
-            if branch_states and start_at:
-                asl_branches.append({"StartAt": start_at, "States": branch_states})
-
-        # If no branches configured, create a single Pass branch
-        if not asl_branches:
-            asl_branches = [
-                {
-                    "StartAt": "PassThrough",
-                    "States": {"PassThrough": {"Type": "Pass", "End": True}},
-                }
-            ]
+        asl_branches = [
+            {
+                "StartAt": "PassThrough",
+                "States": {"PassThrough": {"Type": "Pass", "End": True}},
+            }
+        ]
 
         state: dict[str, Any] = {
             "Type": "Parallel",

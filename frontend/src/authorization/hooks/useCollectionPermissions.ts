@@ -2,7 +2,16 @@
  * useCollectionPermissions Hook
  *
  * Domain-specific hook for Collection permission checks.
- * Uses sub-resource subjects (CollectionMember, CollectionItem) instead of compound actions.
+ *
+ * Two layers answer every question, and both must say yes:
+ *
+ * 1. the TYPE level: the caller's permission sets (`collections.grants:add`,
+ *    `collections.items:add`, `collections.rules:write`, ...), and
+ * 2. the INSTANCE level: what the API reports about the caller on that one collection
+ *    (`myPermission.level` and `canDelete`), applied by `collection.restrictions`.
+ *
+ * Sub-resource questions (items, rules, grants) ask the ability with an instance re-typed
+ * as that subject, so the right permission set and the right level restriction both apply.
  */
 
 import { useMemo, useCallback } from 'react';
@@ -11,90 +20,92 @@ import { AbilityContext } from '../ability';
 import { Actions, Subjects } from '../constants';
 import type { AppAbility, CollectionInstance, UseCollectionPermissionsReturn } from '../types';
 
-/**
- * Ensures a collection object has __typename for CASL condition matching.
- */
-function ensureTypename(
-  collection: Partial<CollectionInstance> & { id: string }
-): CollectionInstance {
-  return {
-    __typename: 'Collection',
-    ...collection,
-  } as CollectionInstance;
+type SubResource =
+  | typeof Subjects.COLLECTION_ITEM
+  | typeof Subjects.COLLECTION_RULE
+  | typeof Subjects.COLLECTION_GRANT;
+
+/** The same collection facts, typed as another subject so CASL matches that subject's rules. */
+export function asSubject(collection: CollectionInstance, subject: SubResource) {
+  return { ...collection, __typename: subject };
 }
 
 /**
  * Hook for Collection-specific permission checks.
  *
- * @returns Collection permission flags and instance check functions
- *
  * @example
- * const { canRead, canCreate, canManageMembersOf } = useCollectionPermissions();
+ * const { canManageGrantsOf, canChangeItemsOf } = useCollectionPermissions();
  *
- * if (canManageMembersOf(collection)) {
- *   // Show member management UI
+ * if (canManageGrantsOf(instance)) {
+ *   // Show the sharing controls
  * }
  */
 export function useCollectionPermissions(): UseCollectionPermissionsReturn {
   const ability = useAbility(AbilityContext) as AppAbility;
 
-  // Type-based permission flags (memoized for stability)
   const typePermissions = useMemo(
     () => ({
       canRead: ability.can(Actions.READ, Subjects.COLLECTION),
       canCreate: ability.can(Actions.CREATE, Subjects.COLLECTION),
       canUpdate: ability.can(Actions.UPDATE, Subjects.COLLECTION),
       canDelete: ability.can(Actions.DELETE, Subjects.COLLECTION),
-      canAddMember: ability.can(Actions.ADD, Subjects.COLLECTION_MEMBER),
-      canRemoveMember: ability.can(Actions.REMOVE, Subjects.COLLECTION_MEMBER),
-      canAddAsset: ability.can(Actions.ADD, Subjects.COLLECTION_ITEM),
+      canAddGrant: ability.can(Actions.ADD, Subjects.COLLECTION_GRANT),
+      canRemoveGrant: ability.can(Actions.REMOVE, Subjects.COLLECTION_GRANT),
+      canAddItem: ability.can(Actions.ADD, Subjects.COLLECTION_ITEM),
+      canWriteRules: ability.can(Actions.WRITE, Subjects.COLLECTION_RULE),
+      canAdmin: ability.can(Actions.ADMIN, Subjects.COLLECTION),
     }),
     [ability]
   );
 
-  /**
-   * Check if can update specific collection instance.
-   */
   const canUpdateThis = useCallback(
-    (collection: Partial<CollectionInstance> & { id: string }): boolean => {
-      const typedCollection = ensureTypename(collection);
-      return ability.can(Actions.UPDATE, typedCollection as unknown as typeof Subjects.COLLECTION);
-    },
+    (collection: CollectionInstance): boolean =>
+      ability.can(Actions.UPDATE, collection as unknown as typeof Subjects.COLLECTION),
     [ability]
   );
 
-  /**
-   * Check if can delete specific collection instance.
-   */
   const canDeleteThis = useCallback(
-    (collection: Partial<CollectionInstance> & { id: string }): boolean => {
-      const typedCollection = ensureTypename(collection);
-      return ability.can(Actions.DELETE, typedCollection as unknown as typeof Subjects.COLLECTION);
-    },
+    (collection: CollectionInstance): boolean =>
+      ability.can(Actions.DELETE, collection as unknown as typeof Subjects.COLLECTION),
     [ability]
   );
 
-  /**
-   * Check if can manage members of specific collection.
-   */
-  const canManageMembersOf = useCallback(
-    (collection: Partial<CollectionInstance> & { id: string }): boolean => {
-      const typedCollection = ensureTypename(collection);
+  const canManageGrantsOf = useCallback(
+    (collection: CollectionInstance): boolean => {
+      const grant = asSubject(collection, Subjects.COLLECTION_GRANT);
       return (
-        ability.can(Actions.ADD, typedCollection as unknown as typeof Subjects.COLLECTION_MEMBER) &&
-        ability.can(Actions.REMOVE, typedCollection as unknown as typeof Subjects.COLLECTION_MEMBER)
+        ability.can(Actions.ADD, grant as unknown as typeof Subjects.COLLECTION_GRANT) &&
+        ability.can(Actions.REMOVE, grant as unknown as typeof Subjects.COLLECTION_GRANT)
       );
     },
     [ability]
   );
 
-  /**
-   * Check if can update specific field on collections.
-   */
-  const canUpdateField = useCallback(
-    (field: string): boolean => {
-      return ability.can(Actions.UPDATE, Subjects.COLLECTION, field);
+  const canChangeItemsOf = useCallback(
+    (collection: CollectionInstance): boolean => {
+      const item = asSubject(collection, Subjects.COLLECTION_ITEM);
+      return (
+        ability.can(Actions.ADD, item as unknown as typeof Subjects.COLLECTION_ITEM) &&
+        ability.can(Actions.REMOVE, item as unknown as typeof Subjects.COLLECTION_ITEM)
+      );
     },
+    [ability]
+  );
+
+  const canWriteRulesOf = useCallback(
+    (collection: CollectionInstance): boolean =>
+      ability.can(
+        Actions.WRITE,
+        asSubject(
+          collection,
+          Subjects.COLLECTION_RULE
+        ) as unknown as typeof Subjects.COLLECTION_RULE
+      ),
+    [ability]
+  );
+
+  const canUpdateField = useCallback(
+    (field: string): boolean => ability.can(Actions.UPDATE, Subjects.COLLECTION, field),
     [ability]
   );
 
@@ -102,7 +113,9 @@ export function useCollectionPermissions(): UseCollectionPermissionsReturn {
     ...typePermissions,
     canUpdateThis,
     canDeleteThis,
-    canManageMembersOf,
+    canManageGrantsOf,
+    canChangeItemsOf,
+    canWriteRulesOf,
     canUpdateField,
   };
 }

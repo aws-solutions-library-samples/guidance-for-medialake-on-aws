@@ -51,6 +51,8 @@ import {
   buildTabs,
   documentLabelKey,
   documentTabId,
+  fileName,
+  resolveActiveFile,
   resolveActiveTab,
 } from '../stepInspectorModel';
 import type { StepDocument } from '../../api/executions';
@@ -272,13 +274,34 @@ describe('buildTabs', () => {
     expect(tabs.map((tab) => tab.id)).toEqual(['doc:output:0', 'logs']);
   });
 
-  it('gives every artifact its own tab id even when the role repeats', () => {
+  it('puts every produced file under one Files tab, each with its own id', () => {
     const tabs = buildTabs({
-      documents: [doc({ role: 'artifact' }), doc({ role: 'artifact' })],
+      documents: [doc(), doc({ role: 'artifact' }), doc({ role: 'artifact' })],
       upstreamCount: 0,
-      canReadLogs: false,
+      canReadLogs: true,
     });
-    expect(new Set(tabs.map((tab) => tab.id)).size).toBe(2);
+    // One tab for the files however many there are, and Logs is not behind them.
+    expect(tabs.map((tab) => tab.id)).toEqual(['doc:output:0', 'files', 'logs']);
+    const files = tabs.find((tab) => tab.kind === 'files');
+    expect(files?.kind === 'files' && files.files.map((file) => file.id)).toEqual([
+      'doc:artifact:1',
+      'doc:artifact:2',
+    ]);
+  });
+
+  it("puts the host's overview first, only when the host supplies one", () => {
+    const base = { documents: [doc()], upstreamCount: 0, canReadLogs: true };
+    expect(buildTabs(base).map((tab) => tab.id)).toEqual(['doc:output:0', 'logs']);
+    expect(buildTabs({ ...base, hasOverview: true }).map((tab) => tab.id)).toEqual([
+      'overview',
+      'doc:output:0',
+      'logs',
+    ]);
+  });
+
+  it('has no Files tab for a step that produced no files', () => {
+    const tabs = buildTabs({ documents: [doc()], upstreamCount: 0, canReadLogs: false });
+    expect(tabs.some((tab) => tab.kind === 'files')).toBe(false);
   });
 
   it('appends Upstream only when there is an upstream step', () => {
@@ -321,6 +344,52 @@ describe('resolveActiveTab', () => {
   it('is undefined when there are no tabs at all', () => {
     expect(resolveActiveTab([], 'logs')).toBeUndefined();
   });
+
+  it('opens on the evidence, not the overview — which is a tab to go to', () => {
+    const withOverview = buildTabs({
+      documents: [doc()],
+      upstreamCount: 0,
+      canReadLogs: true,
+      hasOverview: true,
+    });
+    expect(resolveActiveTab(withOverview, undefined)).toBe('doc:output:0');
+    expect(resolveActiveTab(withOverview, 'overview')).toBe('overview');
+  });
+
+  it('opens the Files tab for a link that names one file', () => {
+    // A link made when each file was its own tab must still land on that file.
+    const withFiles = buildTabs({
+      documents: [doc(), doc({ role: 'artifact', label: 'a.jpg' })],
+      upstreamCount: 0,
+      canReadLogs: true,
+    });
+    expect(resolveActiveTab(withFiles, 'doc:artifact:1')).toBe('files');
+    // …and falls back like any other absent tab when the step has no files.
+    expect(resolveActiveTab(tabs, 'doc:artifact:1')).toBe('doc:output:0');
+  });
+});
+
+describe('resolveActiveFile', () => {
+  const files = [
+    { id: 'doc:artifact:1', document: doc({ role: 'artifact', label: 'a.jpg' }) },
+    { id: 'doc:artifact:2', document: doc({ role: 'artifact', label: 'b.jpg' }) },
+  ];
+
+  it('shows the file a link named', () => {
+    expect(resolveActiveFile(files, 'doc:artifact:2')?.document.label).toBe('b.jpg');
+  });
+
+  it('shows the first file when the link names none, or one this step lacks', () => {
+    expect(resolveActiveFile(files, undefined)?.document.label).toBe('a.jpg');
+    expect(resolveActiveFile(files, 'doc:artifact:9')?.document.label).toBe('a.jpg');
+  });
+});
+
+describe('fileName', () => {
+  it('uses the label, else the last segment of where the file is stored', () => {
+    expect(fileName(doc({ label: 'proxy.mp4' }))).toBe('proxy.mp4');
+    expect(fileName(doc({ label: '', uri: 's3://b/x/frame_0003.jpg' }))).toBe('frame_0003.jpg');
+  });
 });
 
 describe('documentTabId', () => {
@@ -329,11 +398,28 @@ describe('documentTabId', () => {
   });
 });
 
-describe('StepInspector artifact tab labels', () => {
-  // A step can produce dozens of artifacts (a proxy, a carrier, every extracted
-  // video frame). Labelling them all by their role gave 17 tabs reading "Artifact",
-  // which is unusable even though each one resolved correctly. Singular roles keep
-  // the role name; artifacts use the server's label, which is the filename.
+describe('StepInspector — Files tab', () => {
+  // A step can produce dozens of files (a proxy, a carrier, every extracted video
+  // frame). A tab each wrapped the strip over several rows and left Logs behind all
+  // of them. They are one tab now: a list by filename, and one preview.
+  const frame = (n: number) => ({
+    role: 'artifact',
+    label: `qa-videoframe_.000000${n}.jpg`,
+    kind: 'image',
+    uri: `s3://b/f${n}.jpg`,
+    url: `https://signed/f${n}.jpg`,
+    contentType: 'image/jpeg',
+    sizeBytes: 2048,
+  });
+
+  function withFiles(documents: unknown[]) {
+    useStepArtifactsMock.mockReturnValue({
+      data: { retained: true, upstream: [], documents },
+      isLoading: false,
+      error: null,
+    });
+  }
+
   beforeEach(() => {
     useStepArtifactsMock.mockReset();
     permissionsMock.mockReset();
@@ -341,83 +427,100 @@ describe('StepInspector artifact tab labels', () => {
     permissionsMock.mockReturnValue({ canReadLogs: true });
   });
 
-  it('names each artifact tab by its filename, not its role', () => {
-    useStepArtifactsMock.mockReturnValue({
-      data: {
-        retained: true,
-        upstream: [],
-        documents: [
-          { role: 'output', label: 'Output', kind: 'structured', uri: 's3://b/o.json', inline: {} },
-          {
-            role: 'artifact',
-            label: 'qa-video_proxy.mp4',
-            kind: 'video',
-            uri: 's3://b/p.mp4',
-            url: 'https://signed/p.mp4',
-          },
-          {
-            role: 'artifact',
-            label: 'qa-videoframe_.0000003.jpg',
-            kind: 'image',
-            uri: 's3://b/f3.jpg',
-            url: 'https://signed/f3.jpg',
-          },
-        ],
-      },
-      isLoading: false,
-      error: null,
-    });
-
+  it('gives many files one tab, not one tab each', () => {
+    withFiles([
+      { role: 'output', label: 'Output', kind: 'structured', uri: 's3://b/o.json', inline: {} },
+      ...[1, 2, 3, 4, 5].map(frame),
+    ]);
     renderInspector();
-    const labels = screen.getAllByRole('tab').map((t) => t.textContent);
-    expect(labels).toContain('qa-video_proxy.mp4');
-    expect(labels).toContain('qa-videoframe_.0000003.jpg');
-    // Two artifacts must not collapse to one repeated name.
-    const artifactLabels = labels.filter((l) => l?.includes('qa-'));
-    expect(new Set(artifactLabels).size).toBe(2);
+    // Output, Files, Logs — whatever the number of files.
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(screen.getByTestId('inspector-tab-files')).toHaveTextContent('5');
+  });
+
+  it('lists the files by filename and previews the first', async () => {
+    withFiles([frame(1), frame(2)]);
+    renderInspector();
+    await userEvent.click(screen.getByTestId('inspector-tab-files'));
+
+    const rows = screen.getAllByTestId('inspector-file');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('qa-videoframe_.0000001.jpg'),
+      expect.stringContaining('qa-videoframe_.0000002.jpg'),
+    ]);
+    expect(rows[0]).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('document-image')).toHaveAttribute('src', 'https://signed/f1.jpg');
+  });
+
+  it('previews the file the reader picks and reports it for the link', async () => {
+    const onTabChange = vi.fn();
+    withFiles([frame(1), frame(2)]);
+    renderInspector({ onTabChange });
+    await userEvent.click(screen.getByTestId('inspector-tab-files'));
+    // Opening the tab names the file on show, not just "files".
+    expect(onTabChange).toHaveBeenLastCalledWith('doc:artifact:0');
+
+    await userEvent.click(screen.getAllByTestId('inspector-file')[1]);
+    expect(screen.getByTestId('document-image')).toHaveAttribute('src', 'https://signed/f2.jpg');
+    expect(onTabChange).toHaveBeenLastCalledWith('doc:artifact:1');
+  });
+
+  it('opens straight on a linked file', () => {
+    withFiles([frame(1), frame(2)]);
+    renderInspector({ defaultTab: 'doc:artifact:1' });
+    expect(screen.getByTestId('document-image')).toHaveAttribute('src', 'https://signed/f2.jpg');
   });
 
   it('still uses the role name for singular document roles', () => {
-    useStepArtifactsMock.mockReturnValue({
-      data: {
-        retained: true,
-        upstream: [],
-        documents: [
-          {
-            role: 'output',
-            label: 'some-server-label.json',
-            kind: 'structured',
-            uri: 's3://b/o.json',
-            inline: {},
-          },
-        ],
+    withFiles([
+      {
+        role: 'output',
+        label: 'some-server-label.json',
+        kind: 'structured',
+        uri: 's3://b/o.json',
+        inline: {},
       },
-      isLoading: false,
-      error: null,
-    });
-
+    ]);
     renderInspector();
     const labels = screen.getAllByRole('tab').map((t) => t.textContent);
     // "output" appears once per step, so its role identifies it better than a filename.
     expect(labels).not.toContain('some-server-label.json');
   });
 
-  it('falls back to the label when an artifact has no filename', () => {
-    useStepArtifactsMock.mockReturnValue({
-      data: {
-        retained: true,
-        upstream: [],
-        documents: [
-          { role: 'artifact', label: '', kind: 'other', uri: 's3://b/x.bin', url: 'https://s/x' },
-        ],
-      },
-      isLoading: false,
-      error: null,
-    });
-
+  it('names a file that has no label by where it is stored', async () => {
+    withFiles([
+      { role: 'artifact', label: '', kind: 'other', uri: 's3://b/x.bin', url: 'https://s/x' },
+    ]);
     renderInspector();
-    // Must not crash or render an empty tab with no accessible name at all.
-    expect(screen.getAllByRole('tab').length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByTestId('inspector-tab-files'));
+    // Must not render a nameless row.
+    expect(screen.getByTestId('inspector-file')).toHaveTextContent('x.bin');
+  });
+});
+
+describe('StepInspector — upstream links', () => {
+  beforeEach(() => {
+    useStepArtifactsMock.mockReset();
+    permissionsMock.mockReset();
+    permissionsMock.mockReturnValue({ canReadLogs: false });
+    useStepArtifactsMock.mockReturnValue(
+      artifacts({ upstream: [{ alias: 'fetch_asset', stepName: 'fetch_asset' }] })
+    );
+  });
+
+  it('goes to the upstream step when the container can take the reader there', async () => {
+    const onSelectStep = vi.fn();
+    renderInspector({ onSelectStep });
+    await userEvent.click(screen.getByTestId('inspector-tab-upstream'));
+    await userEvent.click(screen.getByTestId('upstream-link'));
+    expect(onSelectStep).toHaveBeenCalledWith('fetch_asset');
+  });
+
+  it('shows a plain label, not a dead link, when it cannot', async () => {
+    renderInspector();
+    await userEvent.click(screen.getByTestId('inspector-tab-upstream'));
+    expect(screen.queryByTestId('upstream-link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('inspector-upstream')).toHaveTextContent('fetch_asset');
   });
 });
 
@@ -425,6 +528,27 @@ describe('StepInspector — use in another node', () => {
   beforeEach(() => {
     useStepArtifactsMock.mockReset();
     permissionsMock.mockReturnValue({ canReadLogs: false });
+  });
+
+  it('shows the output as JSON first, with the field list one switch away', async () => {
+    const user = userEvent.setup();
+    useStepArtifactsMock.mockReturnValue(
+      artifacts({
+        alias: 'transcribe',
+        documents: [doc({ inline: { transcript: { text: 'hi' } } })],
+      })
+    );
+    renderInspector();
+    // The run's output is what the screen is for: the authoring aid is not
+    // on screen until it is asked for.
+    expect(screen.getByTestId('document-renderer')).toBeInTheDocument();
+    expect(screen.queryByTestId('referenceable-fields')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('output-view-fields'));
+    // One view of the output at a time — the list replaces the JSON, it does
+    // not sit under it.
+    expect(screen.getByTestId('referenceable-fields')).toBeInTheDocument();
+    expect(screen.queryByTestId('document-renderer')).not.toBeInTheDocument();
   });
 
   it('lists the output fields, each copying the exact reference', async () => {
@@ -437,6 +561,7 @@ describe('StepInspector — use in another node', () => {
       })
     );
     renderInspector();
+    await user.click(screen.getByTestId('output-view-fields'));
     expect(screen.getByTestId('referenceable-fields')).toHaveTextContent('"hi"');
     await user.click(screen.getByRole('button', { name: /transcribe\.output\.transcript\.text/ }));
     expect(writeText).toHaveBeenCalledWith('{{nodes.transcribe.output.transcript.text}}');
@@ -445,6 +570,8 @@ describe('StepInspector — use in another node', () => {
   it('offers nothing when the alias is unknown — never a guessed reference', () => {
     useStepArtifactsMock.mockReturnValue(artifacts({ alias: null }));
     renderInspector();
+    // No switch at all: there is nothing honest to put behind it.
+    expect(screen.queryByTestId('output-view-fields')).not.toBeInTheDocument();
     expect(screen.queryByTestId('referenceable-fields')).not.toBeInTheDocument();
   });
 
@@ -453,6 +580,7 @@ describe('StepInspector — use in another node', () => {
       artifacts({ alias: 'x', documents: [doc({ role: 'config', label: 'Config' })] })
     );
     renderInspector();
+    expect(screen.queryByTestId('output-view-fields')).not.toBeInTheDocument();
     expect(screen.queryByTestId('referenceable-fields')).not.toBeInTheDocument();
   });
 });
@@ -481,5 +609,41 @@ describe('StepInspector — calls', () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId('inspector-tab-doc:calls:1'));
     expect(screen.getByTestId('calls-renderer')).toHaveTextContent('GetObject');
+  });
+});
+
+describe('StepInspector — overview tab', () => {
+  beforeEach(() => {
+    useStepArtifactsMock.mockReset();
+    permissionsMock.mockReset();
+    permissionsMock.mockReturnValue({ canReadLogs: false });
+    useStepArtifactsMock.mockReturnValue(artifacts());
+  });
+
+  it('has no Overview tab unless the host supplies one', () => {
+    renderInspector();
+    expect(screen.queryByTestId('inspector-tab-overview')).not.toBeInTheDocument();
+  });
+
+  it("shows the host's summary as a tab, and opens on the output", async () => {
+    renderInspector({ overview: <p data-testid="the-overview">ran at noon</p> });
+    expect(screen.getByTestId('inspector-tab-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('the-overview')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId('inspector-tab-overview'));
+    expect(screen.getByTestId('the-overview')).toHaveTextContent('ran at noon');
+  });
+
+  it('shows the summary even when the step recorded nothing', () => {
+    useStepArtifactsMock.mockReturnValue(artifacts({ documents: [] }));
+    renderInspector({ overview: <p data-testid="the-overview">ran at noon</p> });
+    expect(screen.getByTestId('the-overview')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-nothing')).toBeInTheDocument();
+  });
+
+  it('shows the summary while the documents are still loading', () => {
+    useStepArtifactsMock.mockReturnValue({ data: undefined, isLoading: true, error: null });
+    renderInspector({ overview: <p data-testid="the-overview">ran at noon</p> });
+    expect(screen.getByTestId('the-overview')).toBeInTheDocument();
   });
 });

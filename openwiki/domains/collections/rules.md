@@ -1,193 +1,231 @@
 ---
 type: Domain Topic
-title: Collections dynamic rules
-description: How rules select assets for a dynamic or hybrid collection, how a preview and an evaluation run, and how the rule evaluator reconciles membership.
+title: Collections rules
+description: How a collection rule is stored and registered as a saved match in Search, how hits, misses and backfills become item inclusions, and how a rule is synced, changed and deleted.
 status: draft
 owners:
 - media-platform
 sources:
-- id: collections-services
-  title: backend/src/collections/domain/services.py
-  resource: ../../../backend/src/collections/domain/services.py
-- id: collections-rule-matching
-  title: backend/src/collections/domain/rule_matching.py
-  resource: ../../../backend/src/collections/domain/rule_matching.py
-- id: collections-validation
-  title: backend/src/collections/domain/validation.py
-  resource: ../../../backend/src/collections/domain/validation.py
-- id: collections-rule-evaluator
-  title: backend/src/collections/workers/rule_evaluator/handler.py
-  resource: ../../../backend/src/collections/workers/rule_evaluator/handler.py
-- id: collections-manage-rules
-  title: backend/src/collections/api/routes/manage_rules_and_types.py
-  resource: ../../../backend/src/collections/api/routes/manage_rules_and_types.py
-- id: collections-sweep
-  title: backend/src/collections/infra/sweep.py
-  resource: ../../../backend/src/collections/infra/sweep.py
+- id: collections-rules-service
+  title: backend/src/collections/domain/rules_service.py
+  resource: ../../../backend/src/collections/domain/rules_service.py
+- id: collections-rules-consumer
+  title: backend/src/collections/domain/rules_consumer.py
+  resource: ../../../backend/src/collections/domain/rules_consumer.py
+- id: collections-rules-routes
+  title: backend/src/collections/api/routes/rules.py
+  resource: ../../../backend/src/collections/api/routes/rules.py
+- id: collections-saved-match-worker
+  title: backend/src/collections/workers/saved_match/handler.py
+  resource: ../../../backend/src/collections/workers/saved_match/handler.py
+- id: collections-search-client
+  title: backend/src/collections/infra/search_client.py
+  resource: ../../../backend/src/collections/infra/search_client.py
+- id: collections-rule-job-queue
+  title: backend/src/collections/infra/rule_job_queue.py
+  resource: ../../../backend/src/collections/infra/rule_job_queue.py
+- id: collections-aux-repositories
+  title: backend/src/collections/infra/aux_repositories.py
+  resource: ../../../backend/src/collections/infra/aux_repositories.py
+- id: collections-item-transitions
+  title: backend/src/collections/domain/item_transitions.py
+  resource: ../../../backend/src/collections/domain/item_transitions.py
 - id: collections-stack
   title: infra/stacks/collections_service_stack.py
   resource: ../../../infra/stacks/collections_service_stack.py
 ---
 
-# Collections dynamic rules
+# Collections rules
 
 ## Overview
 
-A collection with membership type `dynamic` or `hybrid` fills itself from rules. A rule is a list
-of conditions on fields of the asset search document. The service compiles the active rules of a
-collection into asset index queries, collects the matching asset ids, and reconciles the
-collection's items against that set. A caller can preview a rule, evaluate a collection on demand,
-or leave evaluation to the rule evaluator worker.
+A [collection rule](../../GLOSSARY.md) lets a collection fill itself. The rule document, a
+condition on assets or entities, belongs to Search. Collections stores it unchanged on a rule row
+and never interprets it. Search stores the rule as a saved match, runs it against every document
+that changes, and reports hits and misses as events. Collections turns each report into an
+inclusion on an item row. A collection can hold items added by hand and items added by rules at
+the same time.
 
 ## Rules and behaviour
 
-### Rules
+### The rule row and its states
 
-- **Shape.** A rule has a name (at most 255 characters), a `rule_type`, a list of one to 20
-  conditions, a logical operator (`AND` or `OR`, default `AND`) and an `is_active` flag (default
-  true). A collection holds at most 20 rules.
-- **Conditions.** A condition is `{field, operator, value}`. The field is an asset search
-  document field, used as written. Operators are `equals`, `not_equals`, `contains`, `in`,
-  `not_in`, `gt`, `gte`, `lt`, `lte` and `exists`. Every operator except `exists` requires a
-  value. `in` and `not_in` accept a list or a single value.
-- **Rule types.** `metadata`, `tag`, `type`, `date` and `composite` are accepted and behave the
-  same: the conditions alone decide the match. `composite` is the default. `semantic` is a known
-  type that the service refuses to create, update to or preview, with `VALIDATION_ERROR` and the
-  message "Semantic rules are not available yet".
-- **Compilation.** The operators map to these queries.
+A rule row holds the document, a `ruleVersion` that rises when the document changes, a state, and
+the saved match and backfill that Search reported. Search stores the saved match under the handle
+`collection:{collectionId}:rule:{ruleId}`.
 
-  | Operator | Query |
-  |---|---|
-  | `equals` | `term` on the field. |
-  | `not_equals` | `must_not` of a `term`. |
-  | `contains` | `match` on the field. |
-  | `in` | `terms` on the field. |
-  | `not_in` | `must_not` of a `terms`. |
-  | `gt`, `gte`, `lt`, `lte` | `range` on the field. |
-  | `exists` | `exists` on the field. |
+```mermaid
+stateDiagram-v2
+    [*] --> pending: create
+    pending --> backfilling: Search accepts the saved match
+    pending --> failed: Search is unreachable or fails
+    backfilling --> ready: the backfill completes
+    ready --> pending: document change or sync now
+    failed --> pending: sync now
+    backfilling --> pending: document change or sync now
+    pending --> deleting: delete
+    backfilling --> deleting: delete
+    ready --> deleting: delete
+    failed --> deleting: delete
+    deleting --> [*]: the items are released
+```
 
-  `AND` puts the clauses in `must`. `OR` puts them in `should` with a minimum of one. A rule
-  whose conditions all fail to compile matches nothing.
-- **Scope of a match.** The query runs against the tenant's asset documents of kind `asset`
-  through the shared `content_indexes` helper. Segment documents never match. The helper adds no
-  lifecycle filter, so an archived or trashed asset can match.
-- **Update.** `PUT` `/collections/{collectionId}/rules/{ruleId}` changes the name, type, active flag,
-  conditions or operator. A new `conditions` list replaces the old one. A change takes effect at the
-  next evaluation. The call does not evaluate.
-- **Delete.** Deleting a rule removes the rule record only.
+The diagram shows the states of a rule row. The relay publishes `CollectionRuleStateChanged` on
+each change of state or version, and a final event with state `deleted` when the row goes.
 
-### Preview
-
-`POST` `/collections/{collectionId}/rules/preview` takes conditions, an operator, a type and a
-`limit` (1 to 100, default 20). It requires the capability to read the collection. It changes
-nothing. The response holds:
-
-| Field | Meaning |
+| State | Meaning |
 |---|---|
-| `total_matches` | The matching asset ids that are not excluded. |
-| `sample` | Up to `limit` of those ids, sorted. |
-| `excluded_count` | The matches that an exclusion blocks. |
-| `evaluated` | False when no search backend is configured. Then the counts are zero. |
+| `pending` | The row is saved and Search has not yet accepted it. |
+| `backfilling` | Search accepted it and is reporting matches of existing documents. |
+| `ready` | The last backfill completed and its sweep ran. Later changes arrive as hits and misses. |
+| `failed` | Search refused or could not be reached. `error` names the cause. A sync retries. |
+| `deleting` | The saved match is gone and a job is releasing the items. |
 
-A preview reads at most 10,000 matches, so `total_matches` never exceeds 10,000.
+### Creating a rule
 
-### Reconciliation
+`POST /collections/{id}/rules` takes a `name` (at most 255 characters) and a `document`. The
+caller needs the `editor` level and the collection must be active.
 
-Reconciliation takes the set of matched asset ids and brings the collection in line with it.
+1. The service writes the rule row in state `pending` with `ruleVersion` 1. The same transaction
+   raises the collection's `rule_count`, and it refuses the write at 20 rules with
+   `RULE_LIMIT_EXCEEDED`, so concurrent creates cannot pass the limit.
+2. It calls Search, `PUT /search/saved-matches/{ownerRef}`, signed as the Collections service. Search
+   validates the document, stores the saved match, starts a backfill and answers with the saved
+   match id and the backfill id.
+3. The row becomes `backfilling` and the response is 201 with the row.
 
-1. Each matched asset id becomes the item key `ASSET#{assetId}`. A rule adds whole assets only.
-2. Keys that are excluded are dropped from the matches.
-3. Matched keys that are not items are added, in sorted order, at the next positions, with
-   `added_via` set to `rule` and `added_by` set to the actor.
-4. Items with `added_via` of `rule` that are not matched are removed.
-5. Items added by hand, by a pipeline or by another source are never removed. A segment item is
-   never touched.
-6. The service adjusts `asset_count` by the net change, emits one `CollectionItemAdded` per added
-   item and one `CollectionItemsRemoved` for the removals, and pushes
-   `collections.rule_evaluated` when anything changed.
+If Search rejects the document, the call fails with `VALIDATION_ERROR` and `details.violations`
+names each path, and the row is not kept. If Search answers with another client error, such as
+`SAVED_MATCH_LIMIT_EXCEEDED` for a tenant at its limit, the row is marked `failed` and the call
+fails with Search's own code. If Search cannot be reached or answers with a server error, the row
+is marked `failed` with the cause and the response is still 201, showing the failed rule.
 
-Removing a rule does not remove the items it added. The next evaluation does remove them when
-another active rule exists and does not match them. When no active rule remains, evaluation
-returns without reconciling, and rule-added items stay.
+The field catalog that a document may use is Search's: `GET /search/rule-fields`. A rule matches
+assets and entities. It never matches a segment of an asset.
 
-### Evaluation on demand
+### Previewing a rule
 
-`POST` `/collections/{collectionId}/rules/evaluate` requires the capability to edit the collection.
+`POST /collections/{id}/rules/preview` takes a `document` and answers with the target and the count
+of documents it matches now. Search counts and nothing is stored. The caller needs `editor`,
+because a count over the whole tenant is not something a reader of the collection is entitled to.
+A Search failure that is not a rejection gives `SEARCH_UNAVAILABLE`.
 
-- A `manual` collection fails with `VALIDATION_ERROR`.
-- A collection with no active rule returns `{added: 0, removed: 0, total_matches: 0, evaluated: false}`.
-- The call takes the evaluation lease. When another evaluation holds it, the call fails with
-  `RULE_EVALUATION_IN_PROGRESS` (429). The lease expires after 300 seconds, and the call always
-  releases it.
-- The call returns `evaluated: false` and reconciles nothing when no search backend is
-  configured, when an active rule is `semantic`, or when any rule matches more than 10,000 assets.
-  A partial match set would otherwise delete every match beyond the cap.
-- Otherwise it reconciles, writes `last_evaluated_at` and its own `match_count` on each rule, emits
-  `DynamicRuleEvaluated` with `triggered_by` set to `manual`, and returns `added`, `removed`,
-  `total_matches` and `evaluated: true`.
-- When more than one rule is active, the event names no rule and sets the rule name to the count,
-  for example `3 rules`.
+### Changing a rule
 
-### The rule evaluator worker
+`PATCH /collections/{id}/rules/{ruleId}` takes a `name`, a `document`, or both, and an optional
+`expectedRuleVersion`. A rename writes the row and nothing else. A document that differs from the
+stored one raises `ruleVersion`, registers the saved match again and starts a backfill, as a
+create does. A rule in state `deleting` fails with `RULE_DELETING`.
 
-The worker `collections-rule-evaluator` has two triggers:
+### Syncing a rule
 
-| Trigger | Payload | Scope |
-|---|---|---|
-| A schedule every 15 minutes | No tenant | Every non-manual, active collection of every tenant. |
-| `AssetMetadataUpdated` from `media-lake.assets` | `tenant_id` in the detail | Every non-manual collection of that tenant. |
+`POST /collections/{id}/rules/{ruleId}/backfill` answers 202 and runs a new backfill, which repairs
+drift and retries a failed rule. The row goes to `pending` with no backfill id while the request is
+in flight. If Search does not hold the saved match (404), or the rule never registered, the
+service registers it again.
 
-- The scheduled path lists collections through `infra/sweep.py`. That scan reads the whole table
-  in pages of 200 rows examined, for at most 500 pages per run, and logs a warning when the
-  budget ends. It always starts at the beginning of the table.
-- The event path ignores which asset changed. Every metadata update of any asset triggers an
-  evaluation of every dynamic and hybrid collection of its tenant, which lists the tenant's
-  collections by scanning the table.
-- A direct invocation may name `collection_ids` together with a tenant. Collection ids without a
-  tenant are refused and counted as `RuleEvaluationMissingTenant`.
-- For each collection the worker applies the same checks as an evaluation on demand and takes
-  the same lease. When another evaluation holds the lease, it skips the collection without error.
-- A failed rule query raises an error for that collection and reconciles nothing, because a
-  partial match set would remove items that still match. The batch continues with the next
-  collection, counts `RuleEvaluationFailed`, and reports `status` as `partial`.
-- A semantic rule or a rule over the cap skips reconciliation for the collection, counts
-  `RuleEvaluationSkipped` and is not an error.
-- Each evaluation records `DynamicRuleEvaluated` with `triggered_by` set to `scheduler`,
-  `asset_metadata_updated` or `event`, and the duration in milliseconds.
+### Deleting a rule
 
-### Paging a large match
+`DELETE /collections/{id}/rules/{ruleId}?items=keep|remove` (`keep` by default) answers 202.
 
-A match of more than 1,000 assets spans pages of 1,000 sorted by `doc_id`. The second page opens a
-point-in-time view and the scan restarts under it. When a caller reconciles from the result and the
-point-in-time view is unavailable, the scan fails instead of continuing without a snapshot.
+1. The service deregisters the saved match in Search first. If that fails, nothing has changed and
+   the call fails with `SEARCH_UNAVAILABLE`.
+2. It sets the row to `deleting` with the mode and a checkpoint, and queues a delete job on the
+   saved-match queue with a delay of 15 seconds, so a hit read just before the change finishes its
+   write inside the window.
+3. The job pages the collection's item rows, 100 at a time. With `keep`, each item that the rule
+   included gets `manual` in the write that removes the rule inclusion, so the item stays and its
+   presence does not change. An item the person excluded does not become manual. With `remove`,
+   the rule inclusion goes and a row with nothing left is deleted.
+4. The job saves its checkpoint on the rule row after every page, queues its own continuation when
+   the invocation runs out of time, and deletes the rule row when the last page is done.
+
+Calling delete again on a `deleting` rule deregisters again and queues the job again, which
+resumes from the checkpoint.
+
+### Applying Search's events
+
+Search publishes `SavedMatchHit`, `SavedMatchMiss`, `SavedMatchBackfillCompleted` and `SavedMatchFailed` with source
+`media-lake.search`. A rule on the event bus delivers them to the saved-match queue, and the
+consumer applies them for the tenant that each event names.
+
+- **Hit.** Set `rule:{ruleId}` on the item, creating the row if needed, with the event's `docSeq`.
+  A hit older than the stored inclusion keeps the newer sequence number. A hit never clears an
+  exclusion. A new item takes a time-ordered [order key](membership.md#order).
+- **Failed.** Search could not validate the stored rule. The rule moves to `failed` with
+  `failureReason` (`FIELD_REMOVED`, or `RULE_INVALID`) and `failedFields`, which the rules API
+  returns. While a rule is failed this way, its hits, misses and backfill completions are ignored, so
+  it adds no items and cannot become `ready`. The UI shows "Fix or delete this rule" and no retry.
+  Editing the rule to valid fields registers a new version and clears the failure; deleting it
+  removes it.
+- **Miss.** Drop `rule:{ruleId}` unless its stored sequence number is newer than the miss's `docSeq`.
+- **Fencing.** An event is ignored when the rule row does not exist, when the rule is `deleting`,
+  or when its `savedMatchVersion` is older than the row's `ruleVersion`. A document that is neither
+  an asset nor an entity makes the record fail rather than disappear.
+- **Completion.** The completion counts only when its version equals the row's and its `backfillId`
+  is the one the row waits for. A completion that arrives while the row is still `pending`, or for
+  a version the row has not reached, fails the record so that it is redelivered. A counted
+  completion sets `ready`, records the hit count and the time, and starts the sweep.
+- **Sweep.** The sweep pages the item rows and removes every `rule:{ruleId}` inclusion written for
+  an older rule version, so only what the new backfill confirmed remains. A partial read of the
+  backfill therefore never removes an item. The sweep saves a checkpoint after every page and queues
+  its own continuation when time runs out. At the end it records `inclusionCount` and `drift`, the
+  absolute difference between the reported hit count and the inclusions found. A failed backfill
+  sweeps nothing.
+
+Every write is a conditional transition of one row, so a duplicate or reordered event is harmless.
+
+### Repair
+
+A rule shows its state, `lastBackfill` and, while a job runs, `progress` with the counts of items
+processed, removed and kept. "Sync now" is the repair. The consumer reports `RuleDriftCount`, and
+nothing runs on a schedule.
 
 ## Interfaces
 
-| Route | Permission |
-|---|---|
-| `GET` `/collections/{collectionId}/rules` | `collections:read` |
-| `POST` `/collections/{collectionId}/rules` | `collections:update` |
-| `PUT` `/collections/{collectionId}/rules/{ruleId}` | `collections:update` |
-| `DELETE` `/collections/{collectionId}/rules/{ruleId}` | `collections:update` |
-| `POST` `/collections/{collectionId}/rules/preview` | `collections:read` |
-| `POST` `/collections/{collectionId}/rules/evaluate` | `collections:update` |
+| Route | Permission | Collection level |
+|---|---|---|
+| `GET /collections/{id}/rules` | `collections.rules:list` | `viewer` |
+| `POST /collections/{id}/rules` | `collections.rules:write` | `editor` |
+| `POST /collections/{id}/rules/preview` | `collections.rules:list` | `editor` |
+| `PATCH /collections/{id}/rules/{ruleId}` | `collections.rules:write` | `editor` |
+| `DELETE /collections/{id}/rules/{ruleId}` | `collections.rules:write` | `editor` |
+| `POST /collections/{id}/rules/{ruleId}/backfill` | `collections.rules:write` | `editor` |
 
-The routes are in [API](api.md). The `DynamicRuleEvaluated` event is in [events](events.md).
+A rule response carries `ruleId`, `collectionId`, `name`, `document`, `ruleVersion`, `state`,
+`savedMatchId`, `backfillId`, `error`, `lastBackfill`, the audit fields and, when set,
+`deleteItems` and `progress`. The routes are in [API](api.md). Search's saved-match routes are in
+the [Search API](../search/api.md), and the events in [events](events.md).
+
+## Errors
+
+| Code | Status | Condition |
+|---|---|---|
+| `COLLECTION_NOT_FOUND` | 404 | The collection does not exist, is deleted, or the caller cannot read it. |
+| `FORBIDDEN` | 403 | The caller can read the collection and is below `editor`. |
+| `RULE_NOT_FOUND` | 404 | The collection has no such rule. |
+| `RULE_LIMIT_EXCEEDED` | 409 | The collection holds 20 rules. |
+| `RULE_DELETING` | 409 | The rule is being deleted. |
+| `VERSION_CONFLICT` | 409 | `expectedRuleVersion` is stale, or the rule changed during the call. |
+| `VALIDATION_ERROR` | 400 | Search rejected the document (`details.violations`), the name is too long, a patch names nothing, or `items` is neither `keep` nor `remove`. |
+| `SAVED_MATCH_LIMIT_EXCEEDED` | 409 | Search refuses a new saved match because the tenant is at its limit. |
+| `SEARCH_UNAVAILABLE` | 502 | Search could not be reached for a preview, or to deregister a rule being deleted. |
 
 ## Limits
 
 | Limit | Value |
 |---|---|
 | Rules per collection | 20 |
-| Conditions per rule | 20 |
-| Matches read per rule | 10,000 (`RULE_MATCH_LIMIT`) |
-| Preview sample | 1 to 100, default 20 |
-| Evaluation lease | 300 seconds |
-| Scheduled sweep | 500 pages of 200 rows per run |
+| Rule name | 255 characters |
+| Delay before the first slice of a delete job | 15 seconds |
+| Item rows per page of a sweep or delete job | 100 |
+| Time kept back from the function timeout to save a checkpoint | 30 seconds |
+
+Search enforces the limits of the document and the number of saved matches per tenant.
 
 ## Related
 
 - [Overview](overview.md)
 - [Items and ordering](membership.md)
+- [Events](events.md)
 - [Search](../search/overview.md)
-- [Assets](../assets/overview.md)

@@ -636,3 +636,71 @@ describe('StorageConnectorCard — a connector without a queue', () => {
     expect(screen.queryByTestId('connector-card-dlq')).toBeNull();
   });
 });
+
+describe('StorageConnectorCard — a connector being created', () => {
+  const provisioning = () =>
+    makeConnector({
+      status: 'provisioning',
+      provisioning: { state: 'running', step: 4, totalSteps: 9, stepKey: 'queue_worker_role' },
+    });
+
+  it('shows a small progress bar and "Setting up… step N of M" in place of the stats', () => {
+    render(
+      <StorageConnectorCard
+        connector={provisioning()}
+        onSync={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onUpgrade={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33');
+    expect(screen.getByTestId('connector-card-provisioning')).toBeInTheDocument();
+    expect(screen.queryByTestId('connector-card-dlq')).toBeNull();
+  });
+
+  it('offers none of the actions the API refuses', () => {
+    render(
+      <StorageConnectorCard
+        connector={provisioning()}
+        onSync={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onUpgrade={vi.fn()}
+        canUpgrade
+        onToggleActive={vi.fn()}
+      />
+    );
+
+    for (const name of ['Sync', 'Upgrade', 'Pause', 'Resume', 'Edit', 'Delete']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
+  });
+
+  it('says "Setup failed" for a creation that failed, and still lets it be deleted', () => {
+    render(
+      <StorageConnectorCard
+        connector={makeConnector({
+          status: 'error',
+          provisioning: {
+            state: 'failed',
+            step: 4,
+            totalSteps: 9,
+            error: { code: 'X', message: 'broke' },
+          },
+        })}
+        onSync={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onUpgrade={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('connector-card-setup-failed')).toHaveTextContent(
+      'CONNECTORS.PROVISIONING.LIST_FAILED'
+    );
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+});

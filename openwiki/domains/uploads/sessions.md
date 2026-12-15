@@ -36,9 +36,9 @@ sources:
 - id: uploads-stack
   title: infra/stacks/uploads_service_stack.py
   resource: ../../../infra/stacks/uploads_service_stack.py
-- id: media-assets-bucket
-  title: infra/constructs/domain/mediaconvert_infra.py
-  resource: ../../../infra/constructs/domain/mediaconvert_infra.py
+- id: uploads-bucket
+  title: infra/constructs/data/uploads_bucket.py
+  resource: ../../../infra/constructs/data/uploads_bucket.py
 - id: assets-storage-roots
   title: backend/src/assets/domain/storage_roots.py
   resource: ../../../backend/src/assets/domain/storage_roots.py
@@ -52,7 +52,7 @@ An upload begins when a caller asks for a presigned URL. The service validates t
 chooses the destination, records an upload session and returns either one presigned `PUT` URL or
 the identifiers of a multipart upload. The caller sends the bytes to S3 directly. A call to
 complete the upload then checks the object in S3, closes the session and, for the contexts that
-mint an asset, starts registration.
+mint an asset, leaves registration to the connector.
 
 A session is private to the user who created it. Its status moves through a small set of
 states, and the two transitions that end a session are conditional writes, so that a
@@ -67,10 +67,10 @@ omitted or empty value means `asset`, and any other unknown value answers `VALID
 
 | Context | Key layout | Accepted types | Registrant | Directly selectable |
 |---|---|---|---|---|
-| `asset` | `assets/{tenantId}/{userId}/{uuid8}/{name}` | `image/`, `audio/`, `video/` | `core` | Yes |
+| `asset` | `{USER_MEDIA_KEY_PREFIX}/{tenantId}/{userId}/{uuid8}/{name}` | `image/`, `audio/`, `video/` | `connector` | Yes |
 | `scratch` | `{SCRATCH_KEY_PREFIX}/{tenantId}/{userId}/{uuid8}/{name}` | Any | `none` | Yes |
-| `shared_media` | `{SHARED_MEDIA_KEY_PREFIX}/{tenantId}/{uuid8}/{name}` | `image/`, `audio/`, `video/` | `core` | No |
-| `user_media` | `{USER_MEDIA_KEY_PREFIX}/{tenantId}/{userId}/{uuid8}/{name}` | `image/`, `audio/`, `video/` | `core` | No |
+| `shared_media` | `{SHARED_MEDIA_KEY_PREFIX}/{tenantId}/{uuid8}/{name}` | `image/`, `audio/`, `video/` | `connector` | No |
+| `user_media` | `{USER_MEDIA_KEY_PREFIX}/{tenantId}/{userId}/{uuid8}/{name}` | `image/`, `audio/`, `video/` | `connector` | No |
 | `connector` | `{destination}{name}`, inside the connector's prefix | `image/`, `audio/`, `video/` | `connector` | No, use the connector route |
 | `alias` | `{destination}{name}`, from the alias | The alias's list, else `image/`, `audio/`, `video/` | `connector` | No, use the alias route |
 
@@ -110,9 +110,11 @@ dot, hyphen and underscore become underscores, runs of underscores collapse, lea
 spaces are removed, and a name longer than 200 characters is cut while keeping an extension of up to 10
 characters. An empty result becomes `unnamed_file`.
 
-A completed `asset` upload is registered with the storage root `managed:media-assets`. That root
-of the Assets service admits only keys of the form `{area}/{tenantId}/…`, which is why every key
-of a managed context contains the tenant as its second segment.
+Every managed context lands in the uploads bucket, under `user/`, `shared/` or `scratch/`. The
+managed intake connector watches the bucket (excluding `scratch/`) and registers each landed
+object under its own storage root, so a UI upload is registered once and raises `ObjectIngested`,
+which starts the default pipelines. Every key of a managed context contains the tenant as its
+second segment.
 
 ### Single-part and multipart
 
@@ -148,20 +150,13 @@ multipart upload, and the `key` in the body to equal the session's key.
 7. Set the session to `completed` and return `s3Key`, `fileName`, `fileSize`, `fileType` and
    `eTag`.
 
-After step 7, a context that mints an asset (every context except `scratch`) stamps these object
-tags: `medialake-upload-session`, `medialake-uploaded-by` and `medialake-context`. An S3 client error while
-tagging is logged and does not fail the upload. The registrant then decides what happens next.
+A context that mints an asset (every context except `scratch`) carries these object tags from the
+moment the object exists: `medialake-upload-session`, `medialake-uploaded-by` and `medialake-context`.
+The presign step signs them into the single-part `PUT` as the `x-amz-tagging` header, which the
+response returns in `headers` and the client must send unchanged, and sets them as `Tagging` on
+`CreateMultipartUpload`. Completion writes no tags. The registrant then decides what happens next.
 
-- **`core` registrant** (`asset`, `shared_media`, `user_media`). The service sends a SigV4-signed `POST` to `/assets` on the shared
-  API, as the `uploads-service` identity, with `source` set to `upload`, the storage location
-  (`managed:media-assets`, the key and the class `STANDARD`), a media type derived from the content
-  type (`image`, `video`, `audio` or `other`), `grouping` set to `standalone`, the file name as title,
-  the object tags, the verified size and the verified entity tag. The call times out after 10
-  seconds by default. When the Assets service answers with an asset identifier, the response gains
-  `resourceId`, `resourceUrl` (`/assets/{assetId}`) and `registrationDecision`, and the session stores
-  `assetId` and `registrationStatus` `registered`. When the base URL is not configured or the call
-  fails, the response carries `registrationStatus` `pending` and the session stores the same value.
-- **`connector` registrant** (`connector`, `alias`). The service makes no registration call. The
+- **`connector` registrant** (`asset`, `shared_media`, `user_media`, `connector`, `alias`). The service makes no registration call. The
   connector that watches the bucket registers the object when it ingests it, and the tags let
   that registration carry the upload session identifier.
 - **No registrant** (`scratch`). Nothing registers the object.
@@ -216,8 +211,8 @@ requests make; every status ends when the session's time-to-live passes.
 | `aborted` | The transfer was cancelled. | Expiry. |
 | `failed` | The object exceeded its declared size and was deleted. | Expiry. |
 
-`registrationStatus` is separate from `status`. It is `pending` when the inline registration call
-produced no asset identifier, and `registered` once an asset identifier is recorded.
+`registrationStatus` is separate from `status`. It is `pending` until the correlation worker records
+an asset identifier, and `registered` once one is recorded.
 
 ## Interfaces
 
@@ -260,12 +255,10 @@ Failure modes without a dedicated code:
   completion, a `HeadObject` error other than 404, or a failed delete of an oversized object. Only
   the absent-object branch releases the claim, so the session stays `completing` until its
   time-to-live removes it, and further complete and abort requests answer `CONFLICT`.
-- A failed or skipped registration call leaves `registrationStatus` as `pending`. The service does
-  not retry the call, so only an `AssetCreated` event that carries the session identifier, emitted
-  by another source, changes it.
-- A tag that cannot be written is logged. A `core` registration still sends the tags in its request,
-  but a connector reads them from the object, so a connector registration then lacks the session
-  identifier and the worker cannot link the session.
+- `registrationStatus` stays `pending` until an `AssetCreated` event that carries the session
+  identifier arrives from the connector.
+- A single-part `PUT` that omits or changes the signed `x-amz-tagging` header is refused by S3, so a
+  client cannot strip the tags. The connector reads them on its first read of the object.
 
 ## Limits
 
@@ -280,9 +273,8 @@ Failure modes without a dedicated code:
 | Session retention | 86,400 seconds; `SCRATCH_TTL` sets the `scratch` context |
 | Sessions returned by `GET /uploads` | 50 |
 | `metadata` | 50 top-level keys, 32 KiB serialized |
-| Registration call timeout | 10 seconds, `ASSET_SERVICE_TIMEOUT` |
-| Incomplete multipart uploads in the media-assets bucket | Aborted by bucket lifecycle after 7 days |
-| Objects under the `scratch/` prefix of the media-assets bucket | Expire after 1 day |
+| Incomplete multipart uploads in the uploads bucket | Aborted by bucket lifecycle after 1 day |
+| Objects under the `scratch/` prefix of the uploads bucket | Expire after 1 day, with their noncurrent versions |
 
 The bucket lifecycle rule for scratch names the literal prefix `scratch/`, so a different
 `SCRATCH_KEY_PREFIX` is not covered by it.

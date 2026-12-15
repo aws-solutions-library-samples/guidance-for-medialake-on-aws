@@ -79,7 +79,7 @@ lines in `MediaLake/Nodes`; the first two carry the dimension `Deployment`
 
 ## 1.2.0 — failure injection
 
-Phase 4 of the live-hour rollout proves the pipeline converges after the failures it is
+The fault-injection stage of the live-hour rollout proves the pipeline converges after the failures it is
 built to survive. A new `faultInjection` setting (pipeline variable
 `live_hour_fault_injection`) is off when empty; each entry is
 `{"point": …, "hourAssetId": …, "times": N}` and names the one hour asset it disturbs;

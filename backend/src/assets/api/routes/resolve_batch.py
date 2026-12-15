@@ -150,6 +150,16 @@ class RefResolveRequest(BaseRequest):
         return value
 
 
+def _may_read_assets(ctx) -> bool:
+    """The caller's ``assets:read``. The edge already requires it for this route, so this
+    is the same check made per ref: an unknown authority reads nothing."""
+    check = getattr(ctx, "has_permission", None)
+    try:
+        return bool(check("assets:read")) if callable(check) else False
+    except Exception:  # noqa: BLE001 - unknown authority fails closed
+        return False
+
+
 def _resolve_refs(body: RefResolveRequest, ctx) -> list[dict]:
     if len(body.refs) > MAX_RESOLVE_REFS:
         raise BadRequestError(
@@ -165,6 +175,7 @@ def _resolve_refs(body: RefResolveRequest, ctx) -> list[dict]:
     else:
         raise BadRequestError("namespaces must be 'all' or a list of namespace ids")
     include = set(body.include)
+    can_read = _may_read_assets(ctx)
 
     results: list[dict] = []
     for raw in body.refs:
@@ -191,6 +202,7 @@ def _resolve_refs(body: RefResolveRequest, ctx) -> list[dict]:
                 versions=body.versions,
                 max_lanes=MAX_RESOLVE_LANES_PER_REF,
                 max_rows=MAX_RESOLVE_ROWS_PER_LANE,
+                can_read=can_read,
             )
         except Exception:
             logger.exception(

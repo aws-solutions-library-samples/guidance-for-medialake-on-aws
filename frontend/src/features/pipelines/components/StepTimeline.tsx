@@ -5,7 +5,9 @@
  * a compact duration bar (proportional to the node's share of total; decorative,
  * duration also in text). Choice → "branch taken: X" chip AND explicit muted
  * "not taken" branch items (full graph parity with the canvas); Map → "N items".
- * Virtualized for large runs (only windowed rows rendered).
+ * Large runs render a page of rows at a time, and say so: "showing N of M", with
+ * buttons to reveal the rest in either direction. The list used to stop at 60
+ * rows with no sign that it had, so the steps past it could not be reached.
  *
  * Waves: the ASL compiler batches independent nodes at the same topological
  * level into a synthetic `Parallel` container (`Wave_{i}`); the API annotates
@@ -18,18 +20,40 @@
  * bar + branch/map chips + the failure-first anchor hook.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { clsx } from 'clsx';
 import { RefreshCcw } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { Button } from '@/shared/components/ui/primitives';
+import { formatElapsed } from '@/shared/utils/format';
 import { StatusPill } from './StatusPill';
+import type { RunStepMeta } from './runStepModel';
 import type { TimelineEntry } from '../types';
 
-const MAX_NONVIRTUAL = 60; // above this, window the list (simple windowing)
+/** Rows rendered at first, and revealed per "show more" press. */
+const PAGE_SIZE = 60;
+
+/** A step to bring into view. A new `nonce` re-runs it for the same step. */
+export interface TimelineFocus {
+  stepName: string;
+  nonce: number;
+}
 
 export interface StepTimelineProps {
   steps: TimelineEntry[];
   /** step_name to auto-anchor/expand (failure-first). */
   anchorStepName?: string;
+  /**
+   * A step the reader asked to go to (an Upstream link). It is revealed if it
+   * is outside the rendered page, scrolled into view and marked.
+   */
+  focus?: TimelineFocus | null;
+  /**
+   * What each step is called in the run's as-ran definition, keyed by step name.
+   * With it a row leads with the node's label (what the canvas shows) and keeps
+   * the alias beside it; without it the row reads as it always did.
+   */
+  stepMeta?: ReadonlyMap<string, RunStepMeta>;
   renderRowBody?: (step: TimelineEntry) => React.ReactNode;
 }
 
@@ -40,12 +64,7 @@ interface TimelineUnit {
 }
 
 function durationText(ms?: number): string {
-  if (ms == null) return '—';
-  if (ms < 1000) return `${ms}ms`;
-  const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(s < 10 ? 1 : 0)}s`;
-  const m = Math.floor(s / 60);
-  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  return formatElapsed(ms) || '—';
 }
 
 /** "Wave_1" / "Wave_1_2" → the wave number for display; null when not wave-shaped. */
@@ -78,11 +97,73 @@ function groupTimeline(steps: TimelineEntry[]): TimelineUnit[] {
   return units;
 }
 
-export function StepTimeline({ steps, anchorStepName, renderRowBody }: StepTimelineProps) {
+/** How many steps a run of units holds — a wave counts as its members. */
+function countSteps(units: TimelineUnit[]): number {
+  return units.reduce((total, unit) => total + (unit.entry.isWave ? unit.members.length : 1), 0);
+}
+
+function unitIndexOf(units: TimelineUnit[], stepName: string | undefined): number {
+  if (!stepName) return -1;
+  return units.findIndex(
+    (u) => u.entry.stepName === stepName || u.members.some((m) => m.stepName === stepName)
+  );
+}
+
+export function StepTimeline({
+  steps,
+  anchorStepName,
+  focus,
+  stepMeta,
+  renderRowBody,
+}: StepTimelineProps) {
   const { t } = useI18n('workflows');
+  const listRef = useRef<HTMLOListElement>(null);
+  // Rows the reader asked for beyond the first page, in each direction.
+  const [revealed, setRevealed] = useState({ before: 0, after: 0 });
 
   const maxDuration = useMemo(() => Math.max(1, ...steps.map((s) => s.durationMs ?? 0)), [steps]);
   const units = useMemo(() => groupTimeline(steps), [steps]);
+
+  // The rendered page starts at the top, unless the step being pointed at (a
+  // followed link, else the deep-linked anchor) lies beyond it — then the page
+  // is taken around that step, so it is on screen without rendering the whole run.
+  const targetIndex = unitIndexOf(units, focus?.stepName ?? anchorStepName);
+  const pageStart = targetIndex >= PAGE_SIZE ? targetIndex - Math.floor(PAGE_SIZE / 2) : 0;
+  const start = Math.max(0, pageStart - revealed.before);
+  const end = Math.min(units.length, pageStart + PAGE_SIZE + revealed.after);
+  const windowed = units.slice(start, end);
+
+  // Bring a followed link's step into view. `scrollIntoView` is optional-called
+  // because not every environment implements it.
+  const focusStepName = focus?.stepName;
+  const focusNonce = focus?.nonce;
+  useEffect(() => {
+    if (!focusStepName) return;
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-step]') ?? [];
+    for (const row of rows) {
+      if (row.dataset.step === focusStepName) {
+        row.scrollIntoView?.({ block: 'center' });
+        break;
+      }
+    }
+  }, [focusStepName, focusNonce]);
+
+  // A deep link (`?step=`) opens its step already expanded, but the drawer
+  // opened at the top, so the reader landed on the run summary with the step
+  // far below. Bring it to the top of the view once, when its row first exists.
+  const anchorScrolledRef = useRef<string | null>(null);
+  const windowedCount = windowed.length;
+  useEffect(() => {
+    if (!anchorStepName || focusStepName || anchorScrolledRef.current === anchorStepName) return;
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-step]') ?? [];
+    for (const row of rows) {
+      if (row.dataset.step === anchorStepName) {
+        row.scrollIntoView?.({ block: 'start' });
+        anchorScrolledRef.current = anchorStepName;
+        break;
+      }
+    }
+  }, [anchorStepName, focusStepName, windowedCount]);
 
   if (steps.length === 0) {
     return (
@@ -92,65 +173,97 @@ export function StepTimeline({ steps, anchorStepName, renderRowBody }: StepTimel
     );
   }
 
-  // Simple windowing over top-level units: render around the anchor when the
-  // list is large so a ~1000-step run stays responsive.
-  const windowed =
-    units.length > MAX_NONVIRTUAL && anchorStepName
-      ? windowAround(units, anchorStepName, MAX_NONVIRTUAL)
-      : units.slice(0, MAX_NONVIRTUAL);
+  const earlier = units.slice(Math.max(0, start - PAGE_SIZE), start);
+  const later = units.slice(end, end + PAGE_SIZE);
+  const partial = start > 0 || end < units.length;
 
   return (
-    <ol className="space-y-2" role="list" data-testid="step-timeline">
-      {windowed.map(({ entry, members }) =>
-        entry.isWave ? (
-          <li
-            key={`${entry.stepName}#${entry.attempt}`}
-            role="listitem"
-            data-step={entry.stepName}
-            data-testid="wave-container"
-            className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-bg)]/40 p-2"
-          >
-            {/* Wave header — name top-center, like an SFN Parallel container. */}
-            <div className="flex items-center justify-center gap-2 px-1 pb-2 pt-1">
-              <StatusPill status={entry.status} />
-              <span className="text-sm font-semibold tracking-wide text-text">
-                {waveNumber(entry.stepName) != null
-                  ? t('PIPELINES.EXECUTIONS.DETAIL.WAVE_LABEL', {
-                      number: waveNumber(entry.stepName),
-                    })
-                  : entry.stepName}
-              </span>
-              <span className="rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-secondary">
-                {t('PIPELINES.EXECUTIONS.DETAIL.WAVE_PARALLEL_HINT')}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-text-secondary">
-                {durationText(entry.durationMs)}
-              </span>
-            </div>
-            {/* Members stacked inside the container, flowing down. */}
-            <ol className="space-y-2" role="list">
-              {members.map((member) => (
-                <StepRow
-                  key={`${member.stepName}#${member.attempt}`}
-                  step={member}
-                  maxDuration={maxDuration}
-                  anchorStepName={anchorStepName}
-                  renderRowBody={renderRowBody}
-                />
-              ))}
-            </ol>
-          </li>
-        ) : (
-          <StepRow
-            key={`${entry.stepName}#${entry.attempt}`}
-            step={entry}
-            maxDuration={maxDuration}
-            anchorStepName={anchorStepName}
-            renderRowBody={renderRowBody}
-          />
-        )
+    <div className="space-y-2">
+      {/* Never a silent cut-off: when rows are held back, say how many. */}
+      {partial && (
+        <p className="text-xs text-text-secondary" data-testid="timeline-showing">
+          {t('PIPELINES.EXECUTIONS.DETAIL.STEPS_SHOWING', {
+            shown: countSteps(windowed),
+            total: countSteps(units),
+          })}
+        </p>
       )}
-    </ol>
+      {earlier.length > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          onPress={() => setRevealed((r) => ({ ...r, before: r.before + PAGE_SIZE }))}
+          data-testid="timeline-show-earlier"
+        >
+          {t('PIPELINES.EXECUTIONS.DETAIL.STEPS_SHOW_EARLIER', { n: countSteps(earlier) })}
+        </Button>
+      )}
+      <ol ref={listRef} className="space-y-2" role="list" data-testid="step-timeline">
+        {windowed.map(({ entry, members }) =>
+          entry.isWave ? (
+            <li
+              key={`${entry.stepName}#${entry.attempt}`}
+              role="listitem"
+              data-step={entry.stepName}
+              data-testid="wave-container"
+              className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-bg)]/40 p-2"
+            >
+              {/* Wave header — name top-center, like an SFN Parallel container. */}
+              <div className="flex items-center justify-center gap-2 px-1 pb-2 pt-1">
+                <StatusPill status={entry.status} />
+                <span className="text-sm font-semibold tracking-wide text-text">
+                  {waveNumber(entry.stepName) != null
+                    ? t('PIPELINES.EXECUTIONS.DETAIL.WAVE_LABEL', {
+                        number: waveNumber(entry.stepName),
+                      })
+                    : entry.stepName}
+                </span>
+                <span className="rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-secondary">
+                  {t('PIPELINES.EXECUTIONS.DETAIL.WAVE_PARALLEL_HINT')}
+                </span>
+                <span className="font-mono text-xs tabular-nums text-text-secondary">
+                  {durationText(entry.durationMs)}
+                </span>
+              </div>
+              {/* Members stacked inside the container, flowing down. */}
+              <ol className="space-y-2" role="list">
+                {members.map((member) => (
+                  <StepRow
+                    key={`${member.stepName}#${member.attempt}`}
+                    step={member}
+                    maxDuration={maxDuration}
+                    anchorStepName={anchorStepName}
+                    focusStepName={focusStepName}
+                    meta={stepMeta?.get(member.stepName)}
+                    renderRowBody={renderRowBody}
+                  />
+                ))}
+              </ol>
+            </li>
+          ) : (
+            <StepRow
+              key={`${entry.stepName}#${entry.attempt}`}
+              step={entry}
+              maxDuration={maxDuration}
+              anchorStepName={anchorStepName}
+              focusStepName={focusStepName}
+              meta={stepMeta?.get(entry.stepName)}
+              renderRowBody={renderRowBody}
+            />
+          )
+        )}
+      </ol>
+      {later.length > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          onPress={() => setRevealed((r) => ({ ...r, after: r.after + PAGE_SIZE }))}
+          data-testid="timeline-show-more"
+        >
+          {t('PIPELINES.EXECUTIONS.DETAIL.STEPS_SHOW_MORE', { n: countSteps(later) })}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -158,26 +271,52 @@ interface StepRowProps {
   step: TimelineEntry;
   maxDuration: number;
   anchorStepName?: string;
+  focusStepName?: string;
+  meta?: RunStepMeta;
   renderRowBody?: (step: TimelineEntry) => React.ReactNode;
 }
 
-function StepRow({ step, maxDuration, anchorStepName, renderRowBody }: StepRowProps) {
+function StepRow({
+  step,
+  maxDuration,
+  anchorStepName,
+  focusStepName,
+  meta,
+  renderRowBody,
+}: StepRowProps) {
   const { t } = useI18n('workflows');
+  const focused = step.stepName === focusStepName;
   return (
     <li
       role="listitem"
       data-step={step.stepName}
       data-anchored={step.stepName === anchorStepName ? 'true' : undefined}
-      className="rounded-md border border-border bg-surface p-3"
+      data-focused={focused ? 'true' : undefined}
+      className={clsx(
+        'rounded-md border bg-surface p-3',
+        // The step a link brought the reader to is marked, so it is found on arrival.
+        focused ? 'border-primary ring-1 ring-primary' : 'border-border'
+      )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <StatusPill status={step.status} />
-        <span className="min-w-0 truncate font-medium text-text">{step.stepName}</span>
-        {step.nodeVersion && (
-          // A long node-instance id must truncate inside the row, not push the
-          // row past the modal edge (min-w-0 + truncate; the row wraps first).
+        {/* The node's label when the definition gives one — the name the canvas
+            shows — with the alias kept beside it, since logs and references use it. */}
+        <span className="min-w-0 truncate font-medium text-text" data-testid="step-name">
+          {meta?.label ?? step.stepName}
+        </span>
+        {meta?.label && meta.label !== step.stepName && (
           <span className="min-w-0 max-w-full truncate font-mono text-xs text-text-secondary">
-            {step.nodeInstanceId ?? step.stepName}@{step.nodeVersion}
+            {step.stepName}
+          </span>
+        )}
+        {(step.nodeVersion || meta?.nodeType) && (
+          // A long id must truncate inside the row, not push the row past the
+          // modal edge (min-w-0 + truncate; the row wraps first). The node TYPE
+          // when known, matching the canvas; the instance id only as a fallback.
+          <span className="min-w-0 max-w-full truncate font-mono text-xs text-text-secondary">
+            {meta?.nodeType ?? step.nodeInstanceId ?? step.stepName}
+            {(step.nodeVersion ?? meta?.version) ? `@${step.nodeVersion ?? meta?.version}` : ''}
           </span>
         )}
         <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-text-secondary">
@@ -232,14 +371,4 @@ function StepRow({ step, maxDuration, anchorStepName, renderRowBody }: StepRowPr
       {renderRowBody?.(step)}
     </li>
   );
-}
-
-function windowAround(units: TimelineUnit[], anchor: string, size: number): TimelineUnit[] {
-  const idx = units.findIndex(
-    (u) => u.entry.stepName === anchor || u.members.some((m) => m.stepName === anchor)
-  );
-  if (idx < 0) return units.slice(0, size);
-  const half = Math.floor(size / 2);
-  const start = Math.max(0, idx - half);
-  return units.slice(start, start + size);
 }

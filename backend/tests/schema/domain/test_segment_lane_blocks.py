@@ -58,7 +58,7 @@ _LANES = (
     "text.subtitles",
 )
 
-#: The seeded reframe crop lanes (social reframe phase 2), video only. Their namespace is
+#: The seeded reframe crop lanes (social reframe), video only. Their namespace is
 #: three levels deep and carries a ratio, so they are kept apart from `_LANES`, whose
 #: `{group}.{name}` shape test does not apply to them.
 _CROP_LANES = tuple(

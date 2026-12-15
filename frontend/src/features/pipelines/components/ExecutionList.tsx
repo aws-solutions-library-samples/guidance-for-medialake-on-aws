@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { SortingState } from '@tanstack/react-table';
-import { Surface, Input, Dialog, Switch, toast } from '@/shared/components/ui/primitives';
+import { Surface, Input, Dialog, Switch, Button, toast } from '@/shared/components/ui/primitives';
 import {
   AppliedFilterChips,
   CUSTOM_RANGE_ID,
@@ -34,7 +34,7 @@ import {
 } from '@/shared/components/filters';
 import { useI18n } from '@/i18n';
 import { usePipelinePermissions } from '@/authorization/hooks/usePipelinePermissions';
-import { Activity, RefreshCw, WifiOff, XCircle } from 'lucide-react';
+import { Activity, RefreshCw, SearchX, WifiOff, XCircle } from 'lucide-react';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   DataGrid,
@@ -55,6 +55,7 @@ import { useExecutionWebSocket } from '../hooks/useExecutionWebSocket';
 import { buildExecutionColumns, EXECUTION_TIEBREAK_COLUMN } from './execution-columns';
 import { ExecutionDetail } from './ExecutionDetail';
 import { RedriveDialog } from './RedriveDialog';
+import { formatTriggerSource } from './triggerSourceLabel';
 import { AbortDialog } from './AbortDialog';
 import type { Execution, ExecutionStatus } from '../types';
 
@@ -94,6 +95,34 @@ const RANGE_PRESETS: readonly DateRangePreset[] = [
 ];
 
 const DEFAULT_RANGE = 'all';
+
+/** What the list keeps in the address, so a filtered view can be shared or reloaded. */
+interface ExecutionsUrlState {
+  executionId?: string;
+  step?: string;
+  tab?: string;
+  fanOutGroupId?: string;
+  q?: string;
+  status?: string;
+  pipelines?: string;
+  trigger?: string;
+  environment?: string;
+  range?: string;
+  test?: boolean;
+}
+
+/** A comma-separated URL value as a list; an absent or empty value is no selection. */
+function splitParam(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** The reverse: no selection leaves the parameter out of the address entirely. */
+function joinParam(values: string[]): string | undefined {
+  return values.length > 0 ? values.join(',') : undefined;
+}
 
 /**
  * Turn a server facet into popover options, unioned with whatever is selected.
@@ -217,42 +246,41 @@ function sortToParams(
 
 export function ExecutionList() {
   const { t } = useI18n(['workflows', 'common']);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string[]>([]);
+  // The address the page opened with. Read ONCE: after that the controls own the
+  // state and the address mirrors them (see the sync effect below), so a filtered
+  // view — or the run that is open — survives a reload and can be sent as a link.
+  const urlSearch = useSearch({ strict: false }) as ExecutionsUrlState;
+  const [opened] = useState<ExecutionsUrlState>(() => urlSearch);
+  const [search, setSearch] = useState(opened.q ?? '');
+  const [statusFilter, setStatusFilter] = useState<string[]>(() =>
+    splitParam(opened.status)
+      .map((value) => value.toLowerCase())
+      .filter((value) => (STATUS_VALUES as string[]).includes(value))
+  );
   const [sorting, setSorting] = useState<SortingState>(DEFAULT_SORTING);
   // Facets + test toggle. All of them live in the always-visible filter
   // row now: they used to sit behind a "More filters" disclosure, which meant a set
   // filter kept narrowing the list after the panel closed with nothing on screen
   // saying so — the collapsed trigger even highlighted when the panel was OPEN,
   // which is the inverse of the signal a hidden filter needs.
-  const [triggerFilter, setTriggerFilter] = useState<string[]>([]);
-  const [environmentFilter, setEnvironmentFilter] = useState<string[]>([]);
+  const [triggerFilter, setTriggerFilter] = useState<string[]>(() => splitParam(opened.trigger));
+  const [environmentFilter, setEnvironmentFilter] = useState<string[]>(() =>
+    splitParam(opened.environment)
+  );
   // Which pipelines' runs to show. A MULTI-select on the main filter row rather than
   // inside "More": "compare these two pipelines" is a first-order triage question, and
   // the list already renders a Pipeline column so a mixed result set stays readable.
-  // Seeded from `?pipelineId=` (the canvas Runs dock's "Open in Executions"), then
-  // removed from the URL: after that the filter is the user's to change, and a reload
-  // must not bring back a pipeline they have since cleared.
-  const { pipelineId: initialPipelineId } = useSearch({ strict: false }) as {
-    pipelineId?: string;
-  };
+  // The values are pipeline LINEAGE ids. Seeded from `?pipelines=`, this page's own
+  // mirror of the control, which is also what the canvas Runs dock's "Open in
+  // Executions" links with.
   const [pipelineFilter, setPipelineFilter] = useState<string[]>(() =>
-    initialPipelineId ? [initialPipelineId] : []
+    splitParam(opened.pipelines)
   );
   const navigate = useNavigate();
-  useEffect(() => {
-    if (!initialPipelineId) return;
-    void navigate({
-      to: '/workflows/executions',
-      search: (prev) => ({ ...prev, pipelineId: undefined }),
-      replace: true,
-    });
-  }, [initialPipelineId, navigate]);
-  // `?fanOutGroupId=` (a Publish Event per Item step's output links here). Unlike
-  // `pipelineId` it stays in the URL: it is the subject of the page, not a seed for
-  // a filter the user then edits, and a shared link must show the same group. The
-  // chip removes it.
-  const { fanOutGroupId } = useSearch({ strict: false }) as { fanOutGroupId?: string };
+  // `?fanOutGroupId=` (a Publish Event per Item step's output links here). It is the
+  // subject of the page, not a seed for a filter the user then edits, and a shared
+  // link must show the same group. The chip removes it.
+  const fanOutGroupId = urlSearch.fanOutGroupId;
   const clearFanOutGroup = useCallback(() => {
     void navigate({
       to: '/workflows/executions',
@@ -260,22 +288,20 @@ export function ExecutionList() {
       replace: true,
     });
   }, [navigate]);
-  const [range, setRange] = useState<string>(DEFAULT_RANGE);
+  const [range, setRange] = useState<string>(() =>
+    RANGE_PRESETS.some((preset) => preset.id === opened.range)
+      ? (opened.range as string)
+      : DEFAULT_RANGE
+  );
   const [customRange, setCustomRange] = useState<CustomDateRange>({});
-  const [includeTest, setIncludeTest] = useState(false);
+  const [includeTest, setIncludeTest] = useState(opened.test === true);
   // Deep-link support: `?executionId=…` (e.g. from the dashboard workflow-status
   // widget) opens that execution's detail drawer on mount. `step` and `tab`
   // narrow it further — a shared link lands on the exact step and view the
   // sender was looking at, instead of leaving the recipient to hunt for it.
-  const {
-    executionId: initialExecutionId,
-    step: initialStepName,
-    tab: initialTab,
-  } = useSearch({ strict: false }) as {
-    executionId?: string;
-    step?: string;
-    tab?: string;
-  };
+  const initialExecutionId = opened.executionId;
+  const initialStepName = opened.step;
+  const initialTab = opened.tab;
   // Clicking a row opens the execution detail in a right-side drawer.
   const [openExecutionId, setOpenExecutionId] = useState<string | null>(initialExecutionId ?? null);
   // Row-action targets for the re-drive / abort dialogs.
@@ -291,6 +317,44 @@ export function ExecutionList() {
   // `useDebouncedValue`. Every other filter is a discrete selection, so it applies
   // immediately and needs no debounce.
   const debouncedSearch = useDebouncedValue(search);
+
+  // Mirror the controls into the address. `replace`: changing a filter or opening
+  // a run is not a page of history. The step/tab deep link is kept only while the
+  // run it named is the one open — it belongs to that run and no other. A custom
+  // date range is not mirrored (it is two timestamps, not a named choice).
+  useEffect(() => {
+    const keepDeepLink = openExecutionId !== null && openExecutionId === initialExecutionId;
+    void navigate({
+      to: '/workflows/executions',
+      search: (prev) => ({
+        ...prev,
+        q: debouncedSearch || undefined,
+        status: joinParam(statusFilter),
+        pipelines: joinParam(pipelineFilter),
+        trigger: joinParam(triggerFilter),
+        environment: joinParam(environmentFilter),
+        range: range !== DEFAULT_RANGE && range !== CUSTOM_RANGE_ID ? range : undefined,
+        test: includeTest ? true : undefined,
+        executionId: openExecutionId ?? undefined,
+        step: keepDeepLink ? initialStepName : undefined,
+        tab: keepDeepLink ? initialTab : undefined,
+      }),
+      replace: true,
+    });
+  }, [
+    navigate,
+    debouncedSearch,
+    statusFilter,
+    pipelineFilter,
+    triggerFilter,
+    environmentFilter,
+    range,
+    includeTest,
+    openExecutionId,
+    initialExecutionId,
+    initialStepName,
+    initialTab,
+  ]);
 
   // Declared before `filters`: the sort→params translation reads `meta.sortField`
   // off these columns, so the column set is now an input to the query key.
@@ -317,7 +381,7 @@ export function ExecutionList() {
       ...(debouncedSearch ? { q: debouncedSearch } : {}),
       // Comma-joined because the API ORs the listed values.
       ...(statusFilter.length > 0 ? { status: statusFilter.join(',') } : {}),
-      ...(pipelineFilter.length > 0 ? { pipeline_id: pipelineFilter.join(',') } : {}),
+      ...(pipelineFilter.length > 0 ? { pipeline: pipelineFilter.join(',') } : {}),
       ...(triggerFilter.length > 0 ? { trigger_source: triggerFilter.join(',') } : {}),
       ...(environmentFilter.length > 0 ? { environment: environmentFilter.join(',') } : {}),
       ...rangeBounds,
@@ -427,12 +491,21 @@ export function ExecutionList() {
   );
   // Options for the open-ended axes come from the facet, unioned with the current
   // selection — see `toOptions` for why the union is load-bearing.
+  //
+  // The pipeline axis is the pipeline LINEAGE, not the pipeline id: the server groups
+  // runs by it, so a default pipeline that was installed again is still one option.
   const pipelineOptions = useMemo(
-    () => toOptions(facets?.pipeline_id, pipelineFilter),
+    () => toOptions(facets?.pipeline, pipelineFilter),
     [facets, pipelineFilter]
   );
+  // Labelled the way the Trigger column reads ("Connectors — Object ingested"),
+  // not by the stored token: the filter and the column name the same thing.
   const triggerOptions = useMemo(
-    () => toOptions(facets?.trigger_source, triggerFilter),
+    () =>
+      toOptions(facets?.trigger_source, triggerFilter).map((option) => ({
+        ...option,
+        label: option.label ?? (formatTriggerSource(option.value).label || option.value),
+      })),
     [facets, triggerFilter]
   );
   const environmentOptions = useMemo(
@@ -466,12 +539,12 @@ export function ExecutionList() {
     }
     for (const value of pipelineFilter) {
       chips.push(
-        // Named by the pipeline, not by its id: the id is what filters, but a chip is
-        // for reading. An unknown value falls back to the id rather than showing blank.
+        // Named by the pipeline, not by its lineage id: the id is what filters, but a
+        // chip is for reading. An unknown value falls back to the id rather than blank.
         axis(
           'PIPELINES.EXECUTIONS.TABLE.PIPELINE',
           value,
-          facetLabel(facets?.pipeline_id, value),
+          facetLabel(facets?.pipeline, value),
           () => setPipelineFilter((prev) => prev.filter((v) => v !== value))
         )
       );
@@ -488,8 +561,11 @@ export function ExecutionList() {
     }
     for (const value of triggerFilter) {
       chips.push(
-        axis('PIPELINES.FILTERS.TRIGGER_LABEL', value, value, () =>
-          setTriggerFilter((prev) => prev.filter((v) => v !== value))
+        axis(
+          'PIPELINES.FILTERS.TRIGGER_LABEL',
+          value,
+          formatTriggerSource(value).label || value,
+          () => setTriggerFilter((prev) => prev.filter((v) => v !== value))
         )
       );
     }
@@ -649,9 +725,32 @@ export function ExecutionList() {
     ],
     [t, handleBulkRedrive]
   );
+  // Whether anything is narrowing the list. Search counts although it has no chip:
+  // an empty result under a search is "nothing matches", not "nothing has run".
+  const isNarrowed = appliedChips.length > 0 || debouncedSearch.length > 0;
   const stateRenderers = useMemo(
     () => ({
-      empty: (
+      empty: isNarrowed ? (
+        // Runs exist, the filters hide them. The "no executions yet" copy here told
+        // a user with thousands of runs that none had ever started.
+        <div
+          className="flex flex-col items-center justify-center px-4 py-12"
+          data-testid="executions-no-match"
+        >
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+            <SearchX className="h-6 w-6 text-primary" aria-hidden="true" />
+          </div>
+          <h3 className="mb-1 text-base font-semibold text-text">
+            {t('PIPELINES.EXECUTIONS.NO_MATCH.TITLE')}
+          </h3>
+          <p className="mb-3 max-w-md text-center text-sm text-text-secondary">
+            {t('PIPELINES.EXECUTIONS.NO_MATCH.DESCRIPTION')}
+          </p>
+          <Button size="sm" variant="outline" onPress={clearAllFilters}>
+            {t('PIPELINES.EXECUTIONS.NO_MATCH.CLEAR')}
+          </Button>
+        </div>
+      ) : (
         <div className="flex flex-col items-center justify-center py-12 px-4">
           <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-3">
             <Activity className="w-6 h-6 text-primary" />
@@ -665,7 +764,7 @@ export function ExecutionList() {
         </div>
       ),
     }),
-    [t]
+    [t, isNarrowed, clearAllFilters]
   );
 
   // Row actions: Re-drive on terminal runs, Abort on running runs. The
@@ -713,7 +812,10 @@ export function ExecutionList() {
     // Execution ID is prefixed with the (identical) pipeline id, so it's noise
     // in the default view — hide it by default; users opt in via the column
     // manager. Persist their choice across reloads.
-    initialColumnVisibility: { executionId: false },
+    // Ended and the bare asset count are hidden too: Started plus Duration already
+    // say when a run ended, and the File column names the asset the count stood
+    // for. Both stay one click away in the column manager.
+    initialColumnVisibility: { executionId: false, endTime: false, assets: false },
     persistViewState: true,
     // Virtualized from the first row rather than after a threshold: switching
     // scroll containers mid-session (page scroll → inner scroller) moves the list
@@ -789,7 +891,7 @@ export function ExecutionList() {
             // back, so on a truncated axis a pipeline can be missing AND unfindable,
             // and silence there would read as "that pipeline has never run".
             hint={
-              facets?.pipeline_id?.truncated
+              facets?.pipeline?.truncated
                 ? t('PIPELINES.EXECUTIONS.FILTERS.TRUNCATED_FACET')
                 : undefined
             }
@@ -911,13 +1013,14 @@ export function ExecutionList() {
         isOpen={openExecutionId !== null}
         onClose={() => setOpenExecutionId(null)}
         placement="right"
-        size="xl"
+        size="wide"
         aria-label={t('PIPELINES.EXECUTIONS.DETAIL.TITLE')}
       >
         {openExecutionId && (
           <ExecutionDetail
             executionId={openExecutionId}
             layout="drawer"
+            onClose={() => setOpenExecutionId(null)}
             // The step/tab deep link belongs to the execution the URL named. A
             // row the user clicked afterwards is a different run, so re-applying
             // the step name there would open an unrelated (or absent) step.

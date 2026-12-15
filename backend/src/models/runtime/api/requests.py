@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from aws_lambda_powertools.event_handler import APIGatewayRestResolver
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic import ValidationError as PydanticValidationError
 
 from shared_utilities.exceptions import ValidationError
@@ -82,6 +82,21 @@ class HubInstallSourceBody(BaseRequest):
     #: A larger instance than the fitted one (``instanceChoices`` in the Hub catalog); the
     #: preview and the install must name the same one.
     instance_type: str | None = Field(default=None, pattern=r"^ml\.[a-z0-9]+\.[a-z0-9]+$")
+    #: Several instances in priority order (first is tried first): SageMaker InstancePools
+    #: falls back to the next on InsufficientInstanceCapacity. Exclusive with ``instanceType``;
+    #: the preview and the install must name the same list in the same order.
+    instance_types: list[Annotated[str, Field(pattern=r"^ml\.[a-z0-9]+\.[a-z0-9]+$")]] | None = (
+        Field(default=None, min_length=1, max_length=5)
+    )
+
+    @model_validator(mode="after")
+    def _one_instance_form(self) -> HubInstallSourceBody:
+        if self.instance_types is not None:
+            if self.instance_type is not None:
+                raise ValueError("name instanceType or instanceTypes, not both")
+            if len(set(self.instance_types)) != len(self.instance_types):
+                raise ValueError("instanceTypes must not repeat an instance type")
+        return self
 
 
 InstallSource = Annotated[PackageSourceBody | HubInstallSourceBody, Field(discriminator="type")]

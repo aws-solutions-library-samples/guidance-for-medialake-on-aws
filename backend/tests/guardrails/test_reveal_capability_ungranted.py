@@ -29,7 +29,7 @@ _ALLOWED_MENTIONS = {
     "backend/src/auth/custom_authorizer/route_permissions.py",
     "backend/src/auth/custom_authorizer/permissions.py",
     "backend/src/integrations/api/routes/reveal_credential.py",
-    "backend/tests/integrations/test_phase3_reveal_capability.py",
+    "backend/tests/integrations/test_reveal_capability.py",
     "backend/tests/integrations/test_api_routes.py",
     "backend/tests/guardrails/test_reveal_capability_ungranted.py",
     "layers/shared-utilities/python/shared_utilities/permissions.py",

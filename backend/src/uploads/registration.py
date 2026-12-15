@@ -1,49 +1,37 @@
-"""Registration-core handoff for the asset upload context.
+"""Provenance tags for an uploaded object.
 
-For an ``asset`` upload, Uploads is an *intake adapter* over the shared
-registration core: on completion it stamps origin/provenance object tags on the
-landed object and calls ``POST /assets`` (``source=upload``). It never mints an
-asset itself — the core runs the deterministic decision rule and returns the
-``assetId``.
-
-The call is a **SigV4-signed execute-api request** (the pattern every internal
-Media Lake service uses); the custom authorizer's IAM strategy resolves the caller
-from the ``X-Source-Service`` header and scopes it to the
-``SERVICE#uploads-service`` registry item's ``allowedActions``.
-
-Connector-targeted uploads do NOT use this path — they land in the connector
-bucket and the connector worker registers them via S3-event ingest. Scratch
-uploads never register at all.
+Uploads never registers an asset. On completion it stamps ``medialake-*`` object
+tags on the landed object; the connector worker that watches the bucket registers
+the object from its S3 event and reads these tags to attribute ``CREATED_BY`` and
+to carry the upload session id into ``AssetCreated``. The same connector raises
+``ObjectIngested``, which starts the default pipelines, so there is one registrant
+and nothing to reconcile. Scratch uploads never register.
 """
 
 from __future__ import annotations
 
-import json
-import os
-import urllib.error
-import urllib.request
+import base64
 from dataclasses import dataclass
-from typing import Any
 
-from aws_lambda_powertools import Logger
-
-from config import (
-    ASSET_SERVICE_TIMEOUT,
-    UPLOADS_SOURCE_SERVICE,
-)
-from shared_utilities.service_urls import base_url_configured, get_base_url
-
-logger = Logger(child=True)
-
-# medialake-* object tags carried into the register call as provenance. The core
+# medialake-* object tags carried through registration as provenance. The registrar
 # captures object tags as the asset's source_tags; medialake-uploaded-by is what
 # lets the asset be attributed to the uploading user (CREATED_BY → User).
 TAG_UPLOAD_SESSION = "medialake-upload-session"
 TAG_UPLOADED_BY = "medialake-uploaded-by"
 TAG_CONTEXT = "medialake-context"
+# The file name the uploader chose. The S3 key is a sanitized copy (ASCII letters,
+# digits, ``_ . -`` only), so without this tag an upload named ``Réunion (1).mov``
+# would be registered as ``R_union_1_.mov`` with the original gone for good. S3 tag
+# values allow neither brackets nor most punctuation, so the value is base64 (whose
+# alphabet S3 accepts) behind a ``b64:`` marker. The registrar decodes it into the
+# asset title; ``assets/domain/upload_origin.py`` mirrors this encoding.
+TAG_ORIGINAL_NAME = "medialake-original-name"
+ORIGINAL_NAME_PREFIX = "b64:"
+#: S3 caps a tag value at 256 characters.
+_TAG_VALUE_MAX = 256
 
 # Generation provenance. Present only for media a model produced, and carried the
-# same way as the tags above — as object tags the core captures into source_tags —
+# same way as the tags above — as object tags the registrar captures into source_tags —
 # so lineage survives registration without a second write path or a new event.
 #
 # The job id is the durable handle: it outlives the working artifact and carries
@@ -59,18 +47,29 @@ TAG_MODEL_ID = "medialake-model-id"
 TAG_SOURCE_ASSET = "medialake-source-asset"
 TAG_DERIVATION = "medialake-derivation"
 
-# MIME primary type → registration-core media_type. The core's ClassificationIn
-# takes the closed MediaType vocabulary (video|audio|image|timed_text|document|
-# project|model|data|archive|other; legacy "caption" is normalized to timed_text).
-_MEDIA_TYPE_BY_PREFIX = {
-    "image/": "image",
-    "video/": "video",
-    "audio/": "audio",
-}
 
+def encode_original_name(file_name: str) -> str | None:
+    """The ``medialake-original-name`` tag value for ``file_name``, or None.
 
-#: The assets domain's reserved storage root for the platform upload bucket (S3_BUCKET).
-MANAGED_MEDIA_ASSETS_ROOT = "managed:media-assets"
+    A name too long for one tag value is shortened at a character boundary, keeping
+    its extension, so the title stays readable and still says what kind of file it
+    is. A blank name gives None: S3 refuses blank tag values, and absent means "use
+    the key", which is the old behaviour.
+    """
+    name = (file_name or "").strip()
+    if not name:
+        return None
+    budget = (_TAG_VALUE_MAX - len(ORIGINAL_NAME_PREFIX)) // 4 * 3  # raw bytes that fit
+    raw = name.encode("utf-8")
+    if len(raw) > budget:
+        stem, dot, ext = name.rpartition(".")
+        if not dot or not stem or len(ext.encode("utf-8")) > 16:
+            stem, ext = name, ""
+        suffix = ("." + ext) if ext else ""
+        keep = budget - len(suffix.encode("utf-8"))
+        stem_bytes = stem.encode("utf-8")[:keep]
+        raw = stem_bytes.decode("utf-8", errors="ignore").encode("utf-8") + suffix.encode("utf-8")
+    return ORIGINAL_NAME_PREFIX + base64.b64encode(raw).decode("ascii")
 
 
 def build_origin_tags(
@@ -79,6 +78,7 @@ def build_origin_tags(
     user_id: str,
     context: str,
     generation: GenerationOrigin | None = None,
+    original_name: str | None = None,
 ) -> dict[str, str]:
     """The small fixed provenance tag set stamped on an uploaded object.
 
@@ -88,14 +88,20 @@ def build_origin_tags(
     distinguishing "generated by nothing" from "not generated" would otherwise have
     to guess.
 
-    S3 caps an object at 10 tags. This tops out at 8 (3 origin + 5 generation),
-    which leaves room but is worth remembering before adding more.
+    ``original_name`` adds ``medialake-original-name`` so the registrar can title the
+    asset with the name the uploader chose rather than the sanitized key.
+
+    S3 caps an object at 10 tags. This tops out at 9 (3 origin + 1 name + 5
+    generation), which leaves room but is worth remembering before adding more.
     """
     tags = {
         TAG_UPLOAD_SESSION: upload_id,
         TAG_UPLOADED_BY: user_id,
         TAG_CONTEXT: context,
     }
+    encoded = encode_original_name(original_name) if original_name else None
+    if encoded:
+        tags[TAG_ORIGINAL_NAME] = encoded
     if generation is not None:
         tags.update(generation.as_tags())
     return tags
@@ -131,159 +137,3 @@ class GenerationOrigin:
             if value:
                 tags[key] = value
         return tags
-
-
-def derive_media_type(file_type: str | None) -> str:
-    """Map a MIME type to the core's media_type; unknown → 'other'."""
-    reported = (file_type or "").strip().lower()
-    for prefix, media_type in _MEDIA_TYPE_BY_PREFIX.items():
-        if reported.startswith(prefix):
-            return media_type
-    return "other"
-
-
-def _asset_service_request(
-    method: str,
-    path: str,
-    tenant_id: str,
-    body: dict | None = None,
-    timeout: int = ASSET_SERVICE_TIMEOUT,
-) -> tuple[int, dict]:
-    """SigV4-signed execute-api request to the Asset Service (mirrors the connector worker).
-
-    Returns ``(status_code, response_body_dict)``; ``(0, {})`` on connection
-    failure so the caller can treat it as transient.
-    """
-    if not base_url_configured():
-        return 0, {}
-
-    from botocore.awsrequest import AWSRequest
-    from botocore.session import Session as BotocoreSession
-
-    from shared_utilities.service_signing import sign_platform_request
-
-    url = f"{get_base_url()}{path}"
-    data = json.dumps(body).encode() if body else b""
-    headers: dict[str, str] = {
-        "Content-Type": "application/json",
-        "X-Tenant-ID": tenant_id,
-        # The custom authorizer is a REQUEST authorizer, so the caller's IAM ARN is
-        # not in requestContext.identity; the IAM strategy resolves the service from
-        # this trusted header and scopes it to SERVICE#uploads-service allowedActions.
-        "X-Source-Service": UPLOADS_SOURCE_SERVICE,
-    }
-
-    try:
-        aws_request = AWSRequest(method=method, url=url, data=data, headers=headers)
-        session = BotocoreSession()
-        credentials = session.get_credentials().get_frozen_credentials()
-        sign_platform_request(
-            aws_request, credentials=credentials, region=os.environ.get("AWS_REGION", "us-east-1")
-        )
-
-        req = urllib.request.Request(
-            url,
-            data=data if data else None,
-            headers=dict(aws_request.headers),
-            method=method,
-        )
-        resp = urllib.request.urlopen(req, timeout=timeout)  # noqa: S310  # nosec B310
-        body_bytes = resp.read()
-        resp_body = json.loads(body_bytes.decode()) if body_bytes else {}
-        return resp.status, resp_body
-    except urllib.error.HTTPError as e:
-        try:
-            err_bytes = e.read()
-            resp_body = json.loads(err_bytes.decode()) if err_bytes else {}
-        except Exception:
-            resp_body = {}
-        return e.code, resp_body
-    except (urllib.error.URLError, ConnectionError, OSError) as e:
-        logger.warning(
-            "Asset Service unavailable during upload registration",
-            extra={"method": method, "path": path, "error": str(e)},
-        )
-        return 0, {}
-    except Exception as e:  # noqa: BLE001 — must not escape into the upload path
-        # Credential resolution, SigV4 signing and JSON decoding can all raise
-        # outside the HTTP error families above. An escape here would turn a
-        # COMPLETED upload into a 500 for the caller even though the object
-        # landed, so degrade to the documented transient result instead.
-        logger.warning(
-            "Unexpected failure calling the Asset Service",
-            extra={"method": method, "path": path, "error": str(e)},
-        )
-        return 0, {}
-
-
-def register_uploaded_asset(
-    session: dict[str, Any],
-    *,
-    tenant_id: str,
-    object_tags: dict[str, str],
-    verified_size: int | None = None,
-    verified_etag: str | None = None,
-) -> tuple[str | None, str]:
-    """Register a completed ``asset`` upload with the core (``POST /assets``).
-
-    Args:
-        session: the completed upload-session record (carries s3Key, fileName,
-            fileType, fileSize).
-        tenant_id: caller tenant, sent as ``X-Tenant-ID``.
-        object_tags: the medialake-* provenance tags stamped on the object.
-
-    Returns:
-        ``(asset_id, decision)`` — the minted/matched asset id (or ``None`` when the
-        handoff is disabled or failed) and the core's decision string
-        (``"disabled"`` when PLATFORM_API_BASE_URL is unconfigured).
-    """
-    if not base_url_configured():
-        return None, "disabled"
-
-    s3_key = session.get("s3Key", "")
-    file_type = session.get("fileType")
-    body: dict[str, Any] = {
-        "source": "upload",
-        # The platform upload bucket is the assets domain's reserved root; the key is
-        # tenant-scoped ({context}/{tenant}/…), which the root checks.
-        "storageLocation": {
-            "rootId": MANAGED_MEDIA_ASSETS_ROOT,
-            "key": s3_key,
-            "storageClass": "STANDARD",
-        },
-        "classification": {
-            "mediaType": derive_media_type(file_type),
-            "grouping": "standalone",
-        },
-        "title": session.get("fileName"),
-        "objectTags": object_tags,
-    }
-    # Prefer the completion-time VERIFIED values (head_object) over the
-    # client-declared session attributes: the core should record
-    # what actually landed.
-    size = verified_size if verified_size else session.get("fileSize")
-    if size is not None:
-        body["size"] = size
-    etag = verified_etag or session.get("eTag")
-    if etag:
-        body["eTag"] = etag
-    if file_type:
-        body["contentType"] = file_type
-
-    status, resp = _asset_service_request("POST", "/assets", tenant_id, body)
-    data = resp.get("data", {}) if isinstance(resp, dict) else {}
-    asset_id = data.get("assetId") or data.get("asset_id") or data.get("id")
-    decision = data.get("decision", "")
-
-    if status and 200 <= status < 300 and asset_id:
-        logger.info(
-            "Uploaded asset registered",
-            extra={"asset_id": asset_id, "decision": decision, "s3_key": s3_key},
-        )
-        return asset_id, decision
-
-    logger.warning(
-        "Upload registration did not return an asset id",
-        extra={"status": status, "decision": decision, "s3_key": s3_key},
-    )
-    return None, decision or "failed"

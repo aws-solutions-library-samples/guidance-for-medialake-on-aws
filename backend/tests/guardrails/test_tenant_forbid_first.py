@@ -220,8 +220,11 @@ def _count_effect(statement: str, effect: str) -> int:
 
 
 class TestPolicySetUnchanged:
-    def test_exactly_eight_policies(self):
-        """The permit-only set stays at exactly 8 policies (1 forbid + 7 permits).
+    def test_exactly_nine_policies(self):
+        """The set is exactly 9 policies (2 forbids + 7 permits). The second forbid is the
+        Collection no-access forbid; see ``CollectionNoAccessForbidPolicy``.
+
+        Before it: 8 policies (1 forbid + 7 permits).
 
         Arming the forbid added no Cedar policy (the original 5). Sharing and
         team ownership later added two ADDITIVE permits:
@@ -236,18 +239,19 @@ class TestPolicySetUnchanged:
         name the story and confirm the new policy is a permit.
         """
         statements = _cedar_statements()
-        assert len(statements) == 8, (
-            f"expected exactly 8 Cedar policies (1 forbid + 7 permits; "
+        assert len(statements) == 9, (
+            f"expected exactly 9 Cedar policies (2 forbids + 7 permits; "
             f"5 tenant permits + 2 share/ownership permits + "
             f"UploadTargetAccessPolicy), found {len(statements)}"
         )
 
-    def test_exactly_one_forbid_and_it_is_tenant_isolation(self):
-        """Exactly ONE forbid across the set, and it keys off a tenant_id mismatch."""
+    def test_exactly_two_forbids_and_one_is_tenant_isolation(self):
+        """Two forbids: the tenant_id mismatch deny and the Collection no-access deny."""
         statements = _cedar_statements()
         forbids = [s for s in statements if _count_effect(s, "forbid") >= 1]
-        assert len(forbids) == 1, f"expected exactly 1 forbid, found {len(forbids)}"
-        forbid = forbids[0]
+        assert len(forbids) == 2, f"expected exactly 2 forbids, found {len(forbids)}"
+        assert any("resource is MediaLake::Collection" in f for f in forbids)
+        forbid = next(f for f in forbids if "resource is MediaLake::Collection" not in f)
         assert "tenant_id" in forbid and "!=" in forbid, (
             "the single forbid must be the cross-tenant deny "
             "(principal.tenant_id != resource.tenant_id)"

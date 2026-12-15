@@ -440,7 +440,7 @@ class S3Helpers:
           inspector shows nothing for the step that produced it. Staging is
           what makes "show me what this step produced" answerable after the
           execution has finished.
-        * **It costs nothing durable.** The pipeline-data bucket expires every
+        * **It costs nothing durable.** The runtime-data bucket expires every
           object after 90 days, so the staged copy self-cleans while the
           Derived copy remains canonical and permanent.
         * **It keeps the prefix invariant real.** The staged write goes through
@@ -517,7 +517,7 @@ class S3Helpers:
         staged write is prefix-enforced, the managed copy is a
         server-side ``CopyObject`` from that verified object, and the staged
         copy is what keeps the output inspectable in step evidence after the
-        run (it expires with the pipeline-data bucket's 90-day lifecycle).
+        run (it expires with the runtime-data bucket's 90-day lifecycle).
 
         Args:
             instance_id: This node's instance id — the step folder to stage in.

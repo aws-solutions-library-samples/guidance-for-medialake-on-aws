@@ -18,7 +18,7 @@ Read-only: no mutation of any kind.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -37,7 +37,10 @@ from .clients import SageMakerClients
 __all__ = [
     "QUOTA_SERVICE",
     "SageMakerQuotaCost",
+    "endpoint_headroom",
+    "endpoint_instances_in_use",
     "endpoint_quota_name",
+    "usable_pool",
     "hourly_price",
 ]
 
@@ -87,6 +90,96 @@ def hourly_price(price_list: Iterable[str | dict[str, Any]]) -> float | None:
                 if price > 0:
                     return price
     return None
+
+
+_LIVE_STATUSES = ("InService", "Creating", "Updating")
+
+
+def endpoint_instances_in_use(sagemaker: Any) -> dict[str, int]:
+    """Instances per type that live endpoints hold against the ``for endpoint usage`` quotas.
+
+    Endpoints that are InService, Creating or Updating count. A pooled variant counts per
+    pool by ``CurrentInstanceCount``; while it holds none yet (starting from zero), its
+    desired count is charged to the first pool, the one SageMaker tries first. Raises on any
+    read failure: the caller decides that a usage it cannot read is unknown.
+    """
+    used: dict[str, int] = {}
+    configs: dict[str, dict[str, Any]] = {}
+    for status in _LIVE_STATUSES:
+        for ep in _all_pages(sagemaker.list_endpoints, "Endpoints", StatusEquals=status):
+            described = sagemaker.describe_endpoint(EndpointName=ep["EndpointName"])
+            cfg_name = described["EndpointConfigName"]
+            if cfg_name not in configs:
+                configs[cfg_name] = {
+                    v["VariantName"]: v
+                    for v in sagemaker.describe_endpoint_config(EndpointConfigName=cfg_name)[
+                        "ProductionVariants"
+                    ]
+                }
+            for variant in described.get("ProductionVariants", []):
+                spec = configs[cfg_name].get(variant.get("VariantName"), {})
+                held = max(
+                    int(variant.get("CurrentInstanceCount") or 0),
+                    int(variant.get("DesiredInstanceCount") or 0),
+                )
+                pools = variant.get("InstancePools") or []
+                running = {
+                    p["InstanceType"]: int(p.get("CurrentInstanceCount") or 0)
+                    for p in pools
+                    if p.get("InstanceType")
+                }
+                if any(running.values()):
+                    for t, n in running.items():
+                        used[t] = used.get(t, 0) + n
+                elif spec.get("InstancePools"):
+                    first = min(spec["InstancePools"], key=lambda p: p.get("Priority", 0))
+                    used[first["InstanceType"]] = used.get(first["InstanceType"], 0) + held
+                elif spec.get("InstanceType"):
+                    used[spec["InstanceType"]] = used.get(spec["InstanceType"], 0) + held
+    return used
+
+
+def endpoint_headroom(
+    service_quotas: Any,
+    sagemaker: Any,
+    instance_types: Iterable[str],
+    *,
+    quotas: Mapping[str, dict[str, Any]] | None = None,
+) -> dict[str, int | None]:
+    """Per instance type: endpoint-quota limit minus instances in use (None: unknown).
+
+    SageMaker refuses a whole InstancePools endpoint (ResourceLimitExceeded) when any listed
+    type has no headroom, so callers drop the types whose answer is 0. ``quotas`` is the
+    already-listed ``QuotaName -> quota`` map, to skip a second listing.
+    """
+    types = list(instance_types)
+    try:
+        if quotas is None:
+            quotas = {
+                q.get("QuotaName"): q
+                for q in _all_pages(
+                    service_quotas.list_service_quotas,
+                    "Quotas",
+                    ServiceCode=QUOTA_SERVICE,
+                    MaxResults=_QUOTAS_PAGE_SIZE,
+                )
+            }
+        used = endpoint_instances_in_use(sagemaker)
+    except Exception:  # noqa: BLE001 - unreadable quota or usage is unknown, never a refusal
+        return dict.fromkeys(types)
+    out: dict[str, int | None] = {}
+    for t in types:
+        quota = quotas.get(endpoint_quota_name(t))
+        if quota is None or quota.get("Value") is None:
+            out[t] = None
+        else:
+            out[t] = max(int(float(quota["Value"])) - used.get(t, 0), 0)
+    return out
+
+
+def usable_pool(types: list[str], headroom: Mapping[str, int | None]) -> list[str]:
+    """``types`` in order without the ones known to have no headroom."""
+    return [t for t in types if headroom.get(t) != 0]
 
 
 class SageMakerQuotaCost(QuotaCostAdapter):

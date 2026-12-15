@@ -17,7 +17,7 @@ import { History, Lock } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
 import type { DecisionRecord } from '../../types/review';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { formatDateTime } from '../../utils/review-formatters';
 
 interface RevisionHistoryPanelProps {

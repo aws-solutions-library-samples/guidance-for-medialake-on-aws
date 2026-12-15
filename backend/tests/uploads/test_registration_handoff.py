@@ -1,4 +1,4 @@
-"""Tests for the registration-core handoff (asset context) and its wiring in complete."""
+"""Completion stamps provenance tags and never registers: the connector is the registrant."""
 
 from __future__ import annotations
 
@@ -11,12 +11,7 @@ os.environ["AWS_REGION"] = os.environ.get("AWS_REGION") or "us-east-1"
 os.environ.setdefault("S3_BUCKET", "test-bucket")
 os.environ.setdefault("ASSET_UPLOADS_TABLE", "test-uploads-table")
 
-from uploads import registration  # noqa: E402
-from uploads.registration import (  # noqa: E402
-    build_origin_tags,
-    derive_media_type,
-    register_uploaded_asset,
-)
+from uploads.registration import build_origin_tags  # noqa: E402
 
 USER = "u-1"
 TENANT = "t-1"
@@ -26,22 +21,10 @@ SESSION = {
     "fileName": "clip.mp4",
     "fileType": "video/mp4",
     "fileSize": 1234,
-    "s3Key": "assets/t-1/u-1/abcd1234/clip.mp4",
+    "s3Key": "user/t-1/u-1/abcd1234/clip.mp4",
     "context": "asset",
     "eTag": "etag-1",
 }
-
-
-class TestDeriveMediaType:
-    def test_known_prefixes(self):
-        assert derive_media_type("image/jpeg") == "image"
-        assert derive_media_type("video/mp4") == "video"
-        assert derive_media_type("audio/wav") == "audio"
-
-    def test_unknown_is_other(self):
-        assert derive_media_type("application/pdf") == "other"
-        assert derive_media_type("") == "other"
-        assert derive_media_type(None) == "other"
 
 
 class TestOriginTags:
@@ -50,55 +33,6 @@ class TestOriginTags:
         assert tags["medialake-upload-session"] == "up-1"
         assert tags["medialake-uploaded-by"] == USER
         assert tags["medialake-context"] == "asset"
-
-
-class TestRegisterUploadedAsset:
-    def test_disabled_when_no_service_url(self):
-        with patch.object(registration, "base_url_configured", lambda: False):
-            asset_id, decision = register_uploaded_asset(SESSION, tenant_id=TENANT, object_tags={})
-        assert asset_id is None
-        assert decision == "disabled"
-
-    def test_success_returns_asset_id_and_builds_upload_source_body(self):
-        captured: dict = {}
-
-        def fake_req(method, path, tenant_id, body=None, timeout=10):
-            captured["method"] = method
-            captured["path"] = path
-            captured["tenant_id"] = tenant_id
-            captured["body"] = body
-            return 201, {"data": {"assetId": "a-9", "decision": "new_asset"}}
-
-        with (
-            patch.object(registration, "base_url_configured", lambda: True),
-            patch.object(registration, "_asset_service_request", fake_req),
-        ):
-            asset_id, decision = register_uploaded_asset(
-                SESSION, tenant_id=TENANT, object_tags={"medialake-uploaded-by": USER}
-            )
-
-        assert (asset_id, decision) == ("a-9", "new_asset")
-        assert captured["method"] == "POST" and captured["path"] == "/assets"
-        assert captured["tenant_id"] == TENANT
-        body = captured["body"]
-        assert body["source"] == "upload"
-        # The platform upload bucket is a reserved storage root; no bucket or URI is sent.
-        assert body["storageLocation"]["rootId"] == "managed:media-assets"
-        assert body["storageLocation"]["key"] == "assets/t-1/u-1/abcd1234/clip.mp4"
-        assert "uri" not in body["storageLocation"]
-        assert body["classification"]["mediaType"] == "video"
-        assert body["objectTags"] == {"medialake-uploaded-by": USER}
-        assert body["size"] == 1234 and body["eTag"] == "etag-1"
-        assert body["contentType"] == "video/mp4"
-
-    def test_failure_returns_no_asset_id(self):
-        with (
-            patch.object(registration, "base_url_configured", lambda: True),
-            patch.object(registration, "_asset_service_request", lambda *a, **k: (500, {})),
-        ):
-            asset_id, decision = register_uploaded_asset(SESSION, tenant_id=TENANT, object_tags={})
-        assert asset_id is None
-        assert decision == "failed"
 
 
 class _CompleteBody:
@@ -116,7 +50,7 @@ def _complete_mod():
 
 
 class TestCompleteHandlerHandoff:
-    def _run(self, session, register_calls, tag_calls):
+    def _run(self, session, tag_calls):
         mod = _complete_mod()
         with patch.multiple(
             mod,
@@ -129,10 +63,6 @@ class TestCompleteHandlerHandoff:
                 "contentLength": 1234,
                 "contentType": "video/mp4",
             },
-            put_object_tags=lambda key, tags, **_kw: tag_calls.append((key, tags)),
-            register_uploaded_asset=lambda *a, **k: (
-                register_calls.append(k) or ("a-9", "new_asset")
-            ),
         ):
             resp = mod.complete_upload()
         payload = getattr(resp, "body", resp)
@@ -140,19 +70,15 @@ class TestCompleteHandlerHandoff:
             payload = payload.decode()
         return str(payload)
 
-    def test_asset_context_registers_and_returns_resource_id(self):
-        register_calls: list = []
-        tag_calls: list = []
-        body = self._run(dict(SESSION, status="pending"), register_calls, tag_calls)
-        assert "a-9" in body and "resourceId" in body
-        assert len(register_calls) == 1
-        assert len(tag_calls) == 1  # origin tags stamped
+    def test_asset_context_does_not_register_or_tag_at_completion(self):
+        mod = _complete_mod()
+        body = self._run(dict(SESSION, status="pending"), [])
+        # One registrant per object: the connector watching the bucket, not Uploads.
+        assert not hasattr(mod, "register_uploaded_asset")
+        # Tags travel with the upload itself now; completion writes none.
+        assert not hasattr(mod, "put_object_tags")
+        assert "resourceId" not in body
 
     def test_scratch_context_does_not_register(self):
-        register_calls: list = []
-        tag_calls: list = []
-        scratch_session = dict(SESSION, status="pending", context="scratch")
-        body = self._run(scratch_session, register_calls, tag_calls)
-        assert register_calls == []  # no registration-core handoff for scratch
-        assert tag_calls == []
+        body = self._run(dict(SESSION, status="pending", context="scratch"), [])
         assert "resourceId" not in body

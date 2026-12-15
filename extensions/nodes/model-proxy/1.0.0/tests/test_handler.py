@@ -191,7 +191,7 @@ def fake_trimesh(monkeypatch) -> _FakeTrimesh:
 
 
 class TestFormatGating:
-    @pytest.mark.parametrize("ext", ["fbx", "usdz", "blend", "max"])
+    @pytest.mark.parametrize("ext", ["fbx", "usdz", "blend", "max", "dae", "3mf"])
     def test_proprietary_formats_raise_clear_error(self, fake_trimesh, ext):
         ctx = _ctx({"asset_id": "a-1"}, subject_uri=f"s3://src/model.{ext}")
         with pytest.raises(h.UnsupportedModelFormatError, match="proprietary"):

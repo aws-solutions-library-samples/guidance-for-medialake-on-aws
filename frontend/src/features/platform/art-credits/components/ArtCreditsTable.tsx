@@ -34,10 +34,10 @@ import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { useI18n } from '@/i18n';
+import { COLLECTION_DETAIL_ROUTE } from '@/features/collections/paths';
 import { Button, Checkbox, Skeleton } from '@/shared/components/ui/primitives';
 import { useArtCredits } from '@/features/entities/api';
 import { useEntityNameMap } from '@/features/entities/api/relationshipPages';
-import { useCollectionArtCredits } from '@/features/collections/api';
 
 /** A credit row, normalized across the two owning domains. */
 interface CreditRow {
@@ -63,7 +63,6 @@ export function ArtCreditsTable() {
   const [attributedOnly, setAttributedOnly] = useState(true);
 
   const entityCredits = useArtCredits({ attributedOnly });
-  const collectionCredits = useCollectionArtCredits({ attributedOnly });
 
   // Entity art rows carry only an entityId — the provenance row has no name on it.
   // Without this the "Used on" column printed a raw
@@ -100,38 +99,23 @@ export function ArtCreditsTable() {
       });
     }
 
-    for (const item of collectionCredits.data?.items ?? []) {
-      merged.push({
-        key: `collection-${item.collectionId}-${item.slot}`,
-        mediaPath: item.mediaPath,
-        slot: item.slot,
-        ownerKind: 'collection',
-        ownerId: item.collectionId,
-        // Name where we have one: a collection id is opaque, and this register is
-        // read by a person deciding whether a credit is being honoured.
-        ownerLabel: item.collectionName ?? item.collectionId,
-        attribution: item.attribution,
-      });
-    }
-
     // Newest first where a timestamp exists. Collection covers carry none (the
     // record rides the collection row, whose own updated_at is not the art's), so
     // they sort last rather than being interleaved on a value we would have to
     // invent.
     return merged.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
-  }, [entityRows, entityNames, collectionCredits.data]);
+  }, [entityRows, entityNames]);
 
-  const isLoading = entityCredits.isLoading || collectionCredits.isLoading;
-  // Both failing is a failed read. One failing is a partial register, which is
-  // reported inline so the page still discharges the half it could load.
-  const allFailed = entityCredits.isError && collectionCredits.isError;
-  const partial = !allFailed && (entityCredits.isError || collectionCredits.isError);
+  const isLoading = entityCredits.isLoading;
+  // The register reads entity art only: collection covers have no tenant-wide credits
+  // endpoint (credits are per collection, `collections/{id}/cover/credits`).
+  const allFailed = entityCredits.isError;
+  const partial = false;
   // Distinct from `partial`: nothing failed, but a read hit its bound, so rows
   // exist that are not on this page. Both reads are bounded server-side, and a
   // register that shows a capped page as the whole set understates what the tenant
   // displays — which is the single claim this surface has to get right.
-  const truncated =
-    Boolean(entityCredits.data?.hasMore) || Boolean(collectionCredits.data?.hasMore);
+  const truncated = Boolean(entityCredits.data?.hasMore);
 
   if (isLoading) {
     return (
@@ -152,7 +136,6 @@ export function ArtCreditsTable() {
           size="sm"
           onPress={() => {
             void entityCredits.refetch();
-            void collectionCredits.refetch();
           }}
         >
           {t('common:ACTIONS.RETRY')}
@@ -322,11 +305,7 @@ function OwnerLink({ row }: { row: CreditRow }) {
     );
   }
   return (
-    <Link
-      to="/collections/$collectionId"
-      params={{ collectionId: row.ownerId }}
-      className="underline"
-    >
+    <Link to={COLLECTION_DETAIL_ROUTE} params={{ collectionId: row.ownerId }} className="underline">
       {row.ownerLabel}
     </Link>
   );

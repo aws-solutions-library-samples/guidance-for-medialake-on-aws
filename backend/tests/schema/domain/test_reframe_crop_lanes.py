@@ -1,4 +1,4 @@
-"""The seeded reframe crop lanes (social reframe phase 2).
+"""The seeded reframe crop lanes (social reframe).
 
 One lane per preset ratio, one row per span, each holding a crop box in source pixels from
 its start until the next span. A namespace is one block, so each ratio is its own block over

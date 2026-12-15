@@ -58,6 +58,7 @@ import {
   type RelationshipSectionRow,
 } from '../../api';
 import type { Entity } from '../../types';
+import { isSectionPublished } from '../compositionShape';
 import type { ViewRelationshipProfile, ViewSectionDefinition } from '../types';
 import {
   decideDirection,
@@ -102,6 +103,14 @@ export interface RelationshipSectionState {
    */
   isEmpty: boolean;
   isError: boolean;
+  /**
+   * The relationship-type catalog was READ and does not publish the bound type (or the
+   * `via` hop's). Nothing is read and nothing could be linked: a platform page binding a
+   * package's contract on a tenant without the package. The reader leaves such a section
+   * out of the page entirely (`visibleSectionsOf`); the builder's preview draws the
+   * authoring gap that says why.
+   */
+  isUnpublished: boolean;
   refetch: () => void;
   footer: OverflowFooter;
 }
@@ -118,32 +127,66 @@ export interface RelationshipSectionOptions {
   direction?: EdgeDirection;
   /** Test seam for the per-section abort budget (see `sectionTimeoutSignal`). */
   timeoutMs?: number;
+  /**
+   * `false` keeps the hook entirely QUIET: no catalog read, no direction derivation (and
+   * so no "could not derive" warning), no section read. Defaults to `true`, so every
+   * relationship component is unchanged.
+   *
+   * For a component whose relationship source is OPTIONAL — a `map` or a `timeline` reads
+   * a profile when one is authored and otherwise draws the
+   * page entity's own fields with zero requests. The hook still has to be CALLED either
+   * way (hook order cannot depend on the definition), and without this a profile-less
+   * map would add `entities/relationship-types` to the page-open read set.
+   */
+  enabled?: boolean;
 }
 
 export function useRelationshipSection(
   options: RelationshipSectionOptions
 ): RelationshipSectionState {
-  const { section, entityId, entity, summary, previewSize, direction: forced, timeoutMs } = options;
+  const {
+    section,
+    entityId,
+    entity,
+    summary,
+    previewSize,
+    direction: forced,
+    timeoutMs,
+    enabled = true,
+  } = options;
   const [expanded, setExpanded] = useState(false);
-  const catalog = useRelationshipTypes();
+  const catalog = useRelationshipTypes({ enabled });
 
   const profile = relationshipProfileOf(section);
+  // Read and found wanting — never "not read yet" and never "the read failed", both of
+  // which keep today's derive-or-fall-back behaviour.
+  const isUnpublished =
+    enabled &&
+    profile !== null &&
+    catalog.isSuccess &&
+    !isSectionPublished(
+      section,
+      new Set(catalog.data.map((option) => option.id.trim().toLowerCase()))
+    );
   const decision =
-    forced === undefined
-      ? decideDirection({
-          section,
-          // Either page-open read teaches the type and neither is a dependency of
-          // the other.
-          entityTypeId: entity?.entityTypeId || summary?.entityType || null,
-          relationshipTypes: catalog.data,
-          // `!isPending` covers success and error; `fetchStatus === 'idle'` covers
-          // the never-going-to-fetch observer. Both mean "the catalog has said
-          // everything it is going to say", which is when a fallback becomes honest.
-          catalogSettled: !catalog.isPending || catalog.fetchStatus === 'idle',
-        })
-      : // The sequence strip forces both halves, so it needs no derivation and must
-        // never wait for one.
-        { direction: forced, decided: true };
+    !enabled || isUnpublished
+      ? // Quiet: nothing is read, so nothing is decided — and nothing is reported.
+        { direction: 'outgoing' as const, decided: false }
+      : forced === undefined
+        ? decideDirection({
+            section,
+            // Either page-open read teaches the type and neither is a dependency of
+            // the other.
+            entityTypeId: entity?.entityTypeId || summary?.entityType || null,
+            relationshipTypes: catalog.data,
+            // `!isPending` covers success and error; `fetchStatus === 'idle'` covers
+            // the never-going-to-fetch observer. Both mean "the catalog has said
+            // everything it is going to say", which is when a fallback becomes honest.
+            catalogSettled: !catalog.isPending || catalog.fetchStatus === 'idle',
+          })
+        : // The sequence strip forces both halves, so it needs no derivation and must
+          // never wait for one.
+          { direction: forced, decided: true };
   const { direction, decided } = decision;
   const sort = resolveSort(profile, section.id);
   const pageSize = expanded ? (profile?.pageSize ?? RELATIONSHIP_PAGE_SIZE) : previewSize;
@@ -159,6 +202,16 @@ export function useRelationshipSection(
       // interview reaches people AND places; the People section wants the former.
       ...(profile?.counterpartTypes && profile.counterpartTypes.length > 0
         ? { counterpartTypes: profile.counterpartTypes }
+        : {}),
+      // The second hop, when the profile authors one: the rows become its edges, read
+      // from each counterpart of the first hop (server-side, one bounded query).
+      ...(profile?.via?.relationshipType
+        ? {
+            via: {
+              relationshipType: profile.via.relationshipType,
+              direction: profile.via.direction,
+            },
+          }
         : {}),
       pageSize,
       ...sort,
@@ -186,13 +239,15 @@ export function useRelationshipSection(
     total,
     // A disabled query sits at `pending` forever in React Query v5, so an unbound
     // section must not report itself as loading. A section whose direction is still
-    // being decided IS loading — it just has nothing to show yet.
-    isPending: profile !== null && query.isPending,
+    // being decided IS loading — it just has nothing to show yet. An unpublished one is
+    // not: nothing will ever be read for it.
+    isPending: profile !== null && !isUnpublished && query.isPending,
     // `isSuccess` is the only signal that means "the server answered". It is false
     // while the read is held and false while it is in flight, which is exactly when
     // "there is nothing linked here" would be a lie.
     isEmpty: profile !== null && decided && query.isSuccess && rows.length === 0,
     isError: query.isError,
+    isUnpublished,
     refetch: () => void query.refetch(),
     footer: overflowFooter(rows.length, total, previewSize),
   };

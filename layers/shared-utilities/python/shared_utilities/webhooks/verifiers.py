@@ -9,7 +9,7 @@ except the fal verifier's JWKS lookup, which goes through an injected
 Adding a verifier
 -----------------
 Implement :class:`Verifier`, give it a pydantic config model, and register it in
-:data:`REGISTRY`. A **preset** (``jira``, ``github``) is not a new verifier: it is a
+:data:`REGISTRY`. A **preset** (``jira``, ``github``, ``box``) is not a new verifier: it is a
 fixed ``hmac`` configuration, expanded by :func:`expand_preset` before validation so the
 stored policy names the preset and the evaluated policy is plain ``hmac``.
 
@@ -163,6 +163,8 @@ class HmacConfig(_Config):
     #: ``{body}`` and optionally ``{timestamp}``; e.g. ``"{timestamp}.{body}"``.
     signed_payload: str = Field(default="{body}", alias="signedPayload", max_length=64)
     timestamp_header: str | None = Field(default=None, alias="timestampHeader", max_length=128)
+    #: How ``timestamp_header`` is written: integer epoch seconds, or an RFC 3339 date-time.
+    timestamp_format: Literal["epoch", "rfc3339"] = Field(default="epoch", alias="timestampFormat")
     tolerance_seconds: int = Field(
         default=DEFAULT_TOLERANCE_SECONDS, alias="toleranceSeconds", ge=30, le=3600
     )
@@ -207,6 +209,7 @@ class HmacVerifier:
                     timestamp or request.header(config.timestamp_header) or "",
                     now=request.now,
                     tolerance_seconds=config.tolerance_seconds,
+                    rfc3339=config.timestamp_format == "rfc3339",
                 )
             except SignatureError as exc:
                 return _fail(self.type, exc.code)
@@ -715,6 +718,26 @@ PRESETS: dict[str, dict[str, Any]] = {
     # Jira Cloud webhook secret: WebSub-style ``X-Hub-Signature: sha256=<hex>``.
     "jira": {"header": "X-Hub-Signature", "prefix": "sha256=", "encoding": "hex"},
     "github": {"header": "X-Hub-Signature-256", "prefix": "sha256=", "encoding": "hex"},
+    # Box V2 webhooks: base64 HMAC-SHA256 over the body bytes followed by the bytes of the
+    # ``BOX-DELIVERY-TIMESTAMP`` header (RFC 3339), refused when more than ten minutes
+    # from now. Box signs with two keys at once; each has its own header, so a policy
+    # lists ``box`` (primary key) and ``box_secondary`` (secondary key) in ``any`` mode.
+    "box": {
+        "header": "BOX-SIGNATURE-PRIMARY",
+        "encoding": "base64",
+        "signedPayload": "{body}{timestamp}",
+        "timestampHeader": "BOX-DELIVERY-TIMESTAMP",
+        "timestampFormat": "rfc3339",
+        "toleranceSeconds": 600,
+    },
+    "box_secondary": {
+        "header": "BOX-SIGNATURE-SECONDARY",
+        "encoding": "base64",
+        "signedPayload": "{body}{timestamp}",
+        "timestampHeader": "BOX-DELIVERY-TIMESTAMP",
+        "timestampFormat": "rfc3339",
+        "toleranceSeconds": 600,
+    },
 }
 
 

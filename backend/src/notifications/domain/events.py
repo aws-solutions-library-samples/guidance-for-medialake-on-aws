@@ -1,6 +1,7 @@
 """Notifications domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -59,3 +60,22 @@ class NotificationPreferencesUpdated:
     user_id: str = ""
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="NotificationPreferencesUpdated", init=False)
+
+
+@dataclass
+class TenantDataErased:
+    """Erasure ack for the tenant cascade delete.
+
+    Published by the notifications tenant-erasure worker once every notification row of a
+    deleted tenant (the ``NOTIF#`` rows, their ``CLAIM#`` shadows, preferences and
+    subscriptions) is gone. Audit's erasure verification waits for ``domain``.
+    """
+
+    tenant_id: str = ""
+    domain: str = "notifications"
+    items_deleted: int = 0
+    erasure_contract_version: str = "1"
+    #: The tenant is the aggregate: the erasure acks of one tenant stay in order.
+    event_group_by: ClassVar[str | None] = "tenant_id"
+    source: str = field(default="media-lake.notifications", init=False)
+    detail_type: str = field(default="TenantDataErased", init=False)

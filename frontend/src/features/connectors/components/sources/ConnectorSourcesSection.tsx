@@ -22,14 +22,23 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AlertTriangle, ExternalLink, History, Plus, Settings2, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ExternalLink,
+  History,
+  Plus,
+  RefreshCw,
+  Settings2,
+  Trash2,
+} from 'lucide-react';
+import { ApiError } from '@/shared/api';
 import { useI18n } from '@/i18n';
 import { PermissionGate } from '@/authorization';
 import { Button, Dialog, Spinner, toast } from '@/shared/components/ui/primitives';
 import { LivenessBadge } from '@/shared/components/live/LivenessBadge';
 import { isLiveness } from '@/shared/components/live/liveness';
 import { formatRelativeTime } from '@/features/asset-detail/utils/metadata-formatters';
-import { useConnectorSources, useUnwatchSource } from '../../api/sources';
+import { useConnectorSources, useTriggerSourceSync, useUnwatchSource } from '../../api/sources';
 import type { Capability, ConnectorSource } from '../../types';
 import { eventPackageFor } from '../../config/eventPackages';
 import { useEventPackageState, type EventPackageState } from '../../api/eventPackage';
@@ -40,6 +49,7 @@ import { AddSourceDialog } from './AddSourceDialog';
 import { AvailableFrom } from './AvailableFrom';
 import { SourceSettingsDialog } from './SourceSettingsDialog';
 import { sourceFormParameters, type SourceDeclaration } from './sourceDeclaration';
+import { sourcesKeys } from '../../model/typePages';
 import { nsToEpochMs } from './sourceTime';
 import { durationParts } from './sourceStats';
 import {
@@ -61,6 +71,13 @@ export interface ConnectorSourcesSectionProps {
    * source can preview a source before watching it; absent otherwise.
    */
   previewIntegrationId?: string | null;
+  /**
+   * Offer "Sync" on each source (a type that runs its own sync in its worker). The
+   * parent turns it off while the connector cannot sync (paused, or already syncing).
+   */
+  canSyncSources?: boolean;
+  /** Called with the sync's id once a source's sync has started. */
+  onSyncStarted?: (syncId: string) => void;
 }
 
 /** Relative time with the absolute one on the tooltip; '-' when absent. */
@@ -210,10 +227,32 @@ export function ConnectorSourcesSection({
   connectorType,
   capabilities,
   previewIntegrationId,
+  canSyncSources = false,
+  onSyncStarted,
 }: ConnectorSourcesSectionProps) {
   const { t } = useI18n(['settings', 'common']);
+  const words = sourcesKeys(connectorType);
   const { data: sources, isLoading, isError } = useConnectorSources(connectorId);
   const unwatchSource = useUnwatchSource();
+  const syncSource = useTriggerSourceSync();
+  const handleSyncSource = (source: ConnectorSource) => {
+    const label = source.label || source.sourceRef;
+    syncSource.mutate(
+      { connectorId, sourceRef: source.sourceRef },
+      {
+        onSuccess: ({ syncId }) => {
+          toast.success(t('CONNECTORS.SOURCES.TOAST.SYNC_STARTED', { label }));
+          onSyncStarted?.(syncId);
+        },
+        onError: (error) =>
+          toast.error(
+            ApiError.isApiError(error) && error.message
+              ? error.message
+              : t('CONNECTORS.SOURCES.TOAST.SYNC_FAILED')
+          ),
+      }
+    );
+  };
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<ConnectorSource | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<ConnectorSource | null>(null);
@@ -264,13 +303,13 @@ export function ConnectorSourcesSection({
     <section className="space-y-4 pt-4" data-testid="connector-sources">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium text-text">{t('CONNECTORS.SOURCES.TITLE')}</h3>
-          <p className="text-xs text-text-secondary">{t('CONNECTORS.SOURCES.DESC')}</p>
+          <h3 className="text-sm font-medium text-text">{t(words.title)}</h3>
+          <p className="text-xs text-text-secondary">{t(words.desc)}</p>
         </div>
         <PermissionGate action="update" subject="Connector">
           <Button size="sm" onPress={() => setIsAddOpen(true)} data-testid="add-source-btn">
             <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-            {t('CONNECTORS.SOURCES.ADD')}
+            {t(words.add)}
           </Button>
         </PermissionGate>
       </div>
@@ -283,11 +322,11 @@ export function ConnectorSourcesSection({
         </div>
       ) : isError ? (
         <p className="py-6 text-center text-sm text-danger" role="alert">
-          {t('CONNECTORS.SOURCES.LOAD_FAILED')}
+          {t(words.loadFailed)}
         </p>
       ) : !sources || sources.length === 0 ? (
         <div className="py-10 text-center">
-          <p className="text-sm text-text-secondary">{t('CONNECTORS.SOURCES.EMPTY')}</p>
+          <p className="text-sm text-text-secondary">{t(words.empty)}</p>
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -295,32 +334,42 @@ export function ConnectorSourcesSection({
             <thead>
               <tr className="border-b border-border text-left">
                 <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
-                  {t('CONNECTORS.SOURCES.COL_SOURCE')}
+                  {t(words.colSource)}
                 </th>
-                <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
-                  {t('CONNECTORS.SOURCES.COL_STATE')}
-                </th>
-                <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
-                  {t('CONNECTORS.SOURCES.COL_HEAD')}
-                </th>
-                <th
-                  className="pb-2 pr-4 text-xs font-medium text-text-secondary"
-                  title={t('CONNECTORS.SOURCES.LAG_HINT')}
-                >
-                  {t('CONNECTORS.SOURCES.COL_LAG')}
-                </th>
+                {words.liveColumns && (
+                  <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
+                    {t('CONNECTORS.SOURCES.COL_STATE')}
+                  </th>
+                )}
+                {words.liveColumns && (
+                  <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
+                    {t('CONNECTORS.SOURCES.COL_HEAD')}
+                  </th>
+                )}
+                {words.liveColumns && (
+                  <th
+                    className="pb-2 pr-4 text-xs font-medium text-text-secondary"
+                    title={t('CONNECTORS.SOURCES.LAG_HINT')}
+                  >
+                    {t('CONNECTORS.SOURCES.COL_LAG')}
+                  </th>
+                )}
                 <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
                   {t('CONNECTORS.SOURCES.COL_OBSERVED')}
                 </th>
                 <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
                   {t('CONNECTORS.SOURCES.COL_SUCCEEDED')}
                 </th>
-                <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
-                  {t('CONNECTORS.SOURCES.COL_DERIVED')}
-                </th>
-                <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
-                  {t('CONNECTORS.SOURCES.COL_ANALYSED')}
-                </th>
+                {words.liveColumns && (
+                  <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
+                    {t('CONNECTORS.SOURCES.COL_DERIVED')}
+                  </th>
+                )}
+                {words.liveColumns && (
+                  <th className="pb-2 pr-4 text-xs font-medium text-text-secondary">
+                    {t('CONNECTORS.SOURCES.COL_ANALYSED')}
+                  </th>
+                )}
                 <th className="pb-2 text-xs font-medium text-text-secondary">
                   {t('common:LABELS.ACTIONS')}
                 </th>
@@ -363,38 +412,44 @@ export function ConnectorSourcesSection({
                       </p>
                     )}
                   </td>
-                  <td className="py-3 pr-4">
-                    {isLiveness(source.liveness) ? (
-                      <LivenessBadge liveness={source.liveness} size="xs" />
-                    ) : (
-                      <span className="text-xs text-text-secondary">
-                        {t('CONNECTORS.SOURCES.PENDING')}
-                      </span>
-                    )}
-                  </td>
-                  <td
-                    className="py-3 pr-4 text-xs text-text-secondary"
-                    data-testid="connector-source-head"
-                  >
-                    <HeadCell source={source} />
-                  </td>
-                  <td
-                    className="py-3 pr-4 text-xs text-text-secondary"
-                    data-testid="connector-source-lag"
-                  >
-                    {source.headLagSeconds != null ? (
-                      <span className="text-text">{formatDuration(source.headLagSeconds)}</span>
-                    ) : (
-                      <span>-</span>
-                    )}
-                    {source.storeAgeSeconds != null && (
-                      <p className="text-[11px]" data-testid="connector-source-store-age">
-                        {t('CONNECTORS.SOURCES.LAG_STORE_AGE', {
-                          age: formatDuration(source.storeAgeSeconds),
-                        })}
-                      </p>
-                    )}
-                  </td>
+                  {words.liveColumns && (
+                    <td className="py-3 pr-4">
+                      {isLiveness(source.liveness) ? (
+                        <LivenessBadge liveness={source.liveness} size="xs" />
+                      ) : (
+                        <span className="text-xs text-text-secondary">
+                          {t('CONNECTORS.SOURCES.PENDING')}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  {words.liveColumns && (
+                    <td
+                      className="py-3 pr-4 text-xs text-text-secondary"
+                      data-testid="connector-source-head"
+                    >
+                      <HeadCell source={source} />
+                    </td>
+                  )}
+                  {words.liveColumns && (
+                    <td
+                      className="py-3 pr-4 text-xs text-text-secondary"
+                      data-testid="connector-source-lag"
+                    >
+                      {source.headLagSeconds != null ? (
+                        <span className="text-text">{formatDuration(source.headLagSeconds)}</span>
+                      ) : (
+                        <span>-</span>
+                      )}
+                      {source.storeAgeSeconds != null && (
+                        <p className="text-[11px]" data-testid="connector-source-store-age">
+                          {t('CONNECTORS.SOURCES.LAG_STORE_AGE', {
+                            age: formatDuration(source.storeAgeSeconds),
+                          })}
+                        </p>
+                      )}
+                    </td>
+                  )}
                   <td className="py-3 pr-4 text-xs text-text-secondary">
                     <When epochMs={source.observedAt ? Date.parse(source.observedAt) : null} />
                   </td>
@@ -409,21 +464,25 @@ export function ConnectorSourcesSection({
                       </p>
                     )}
                   </td>
-                  <td
-                    className="py-3 pr-4 text-xs text-text-secondary"
-                    data-testid="connector-source-derived-until"
-                  >
-                    <DerivedUntilCell
-                      source={source}
-                      packageState={eventPackage ? packageState : null}
-                    />
-                  </td>
-                  <td
-                    className="py-3 pr-4 text-xs text-text-secondary"
-                    data-testid="connector-source-analysed-until"
-                  >
-                    <AnalysedUntilCell assetId={source.assetId} />
-                  </td>
+                  {words.liveColumns && (
+                    <td
+                      className="py-3 pr-4 text-xs text-text-secondary"
+                      data-testid="connector-source-derived-until"
+                    >
+                      <DerivedUntilCell
+                        source={source}
+                        packageState={eventPackage ? packageState : null}
+                      />
+                    </td>
+                  )}
+                  {words.liveColumns && (
+                    <td
+                      className="py-3 pr-4 text-xs text-text-secondary"
+                      data-testid="connector-source-analysed-until"
+                    >
+                      <AnalysedUntilCell assetId={source.assetId} />
+                    </td>
+                  )}
                   <td className="py-3">
                     <div className="flex items-center gap-1">
                       {source.assetId && (
@@ -447,6 +506,22 @@ export function ConnectorSourcesSection({
                           />
                         </PermissionGate>
                       )}
+                      {canSyncSources && (
+                        <PermissionGate action="update" subject="Connector">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onPress={() => handleSyncSource(source)}
+                            isDisabled={syncSource.isPending}
+                            aria-label={t('CONNECTORS.SOURCES.SYNC_ARIA', {
+                              label: source.label || source.sourceRef,
+                            })}
+                            data-testid="connector-source-sync-btn"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </PermissionGate>
+                      )}
                       {sourceParameters.length > 0 && (
                         <PermissionGate action="update" subject="Connector">
                           <Button
@@ -468,7 +543,7 @@ export function ConnectorSourcesSection({
                           variant="ghost"
                           onPress={() => setRemoveTarget(source)}
                           className="text-danger"
-                          aria-label={t('CONNECTORS.SOURCES.REMOVE_ARIA', {
+                          aria-label={t(words.removeAria, {
                             label: source.label || source.sourceRef,
                           })}
                         >
@@ -492,6 +567,7 @@ export function ConnectorSourcesSection({
           watchedRefs={watchedRefs}
           availableFromByRef={availableFromByRef}
           declaration={declaration}
+          wording={words}
           integrationId={previewIntegrationId}
         />
       )}
@@ -510,6 +586,7 @@ export function ConnectorSourcesSection({
           connectorId={connectorId}
           declaration={declaration}
           source={settingsTarget}
+          wording={words}
           isOpen
           onClose={() => setSettingsTarget(null)}
         />
@@ -519,13 +596,11 @@ export function ConnectorSourcesSection({
         isOpen={removeTarget !== null}
         onClose={() => setRemoveTarget(null)}
         size="md"
-        aria-label={t('CONNECTORS.SOURCES.REMOVE_TITLE')}
+        aria-label={t(words.removeTitle)}
       >
-        <h2 className="mb-2 text-lg font-semibold text-text">
-          {t('CONNECTORS.SOURCES.REMOVE_TITLE')}
-        </h2>
+        <h2 className="mb-2 text-lg font-semibold text-text">{t(words.removeTitle)}</h2>
         <p className="text-sm text-text-secondary">
-          {t('CONNECTORS.SOURCES.REMOVE_DESC', {
+          {t(words.removeDesc, {
             label: removeTarget?.label || removeTarget?.sourceRef || '',
           })}
         </p>
@@ -543,7 +618,7 @@ export function ConnectorSourcesSection({
             isDisabled={unwatchSource.isPending}
             data-testid="confirm-remove-source"
           >
-            {t('CONNECTORS.SOURCES.REMOVE_CONFIRM')}
+            {t(words.removeConfirm)}
           </Button>
         </div>
       </Dialog>

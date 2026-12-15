@@ -75,8 +75,10 @@
     "ASSET_COMMENTS": "Commentaires des ressources",
     "SCHEMAS": "Schémas",
     "COLLECTIONS": "Collections",
-    "COLLECTION_MEMBERS": "Membres des collections",
+    "COLLECTION_GRANTS": "Droits d’accès aux collections",
     "COLLECTION_ITEMS": "Éléments des collections",
+    "COLLECTION_RULES": "Règles des collections",
+    "COLLECTION_TYPES": "Types de collection",
     "ENTITIES": "Entités",
     "PIPELINES": "Pipelines",
     "PIPELINE_EXECUTIONS": "Exécutions de pipelines",
@@ -142,7 +144,9 @@
     "DISCARD": "Rejeter",
     "EXPORT": "Exporter",
     "VIEW_AUDIT": "Voir l'audit",
-    "READ_LOGS": "Lire les journaux"
+    "READ_LOGS": "Lire les journaux",
+    "WRITE": "Écrire",
+    "ADMIN": "Administrer"
   },
   "TEAMS": {
     "TITLE": "Affectations d'équipes",

@@ -64,11 +64,13 @@ from infra.entity_writes import (
     EntityWrite,
     ensure_metadata_fits,
 )
+from infra.identity_keys import SYSTEM_TENANTS_PK, TENANTLIFECYCLE
 
 from shared_utilities import entity_keys as ek
+from shared_utilities.collection_membership import ITEMS_ATTRIBUTE, collection_ids_of
 from shared_utilities.dynamo_utils import strip_dynamo_keys
 from shared_utilities.entity_redirects import follow_redirects
-from shared_utilities.exceptions import ConflictError
+from shared_utilities.exceptions import ConflictError, RateLimitedError
 
 logger = Logger(child=True)
 
@@ -153,6 +155,12 @@ _TYPE_DISPLAY_SK_PREFIX = "TYPEDISPLAY#"
 # Relationship-type projection rows (``begins_with("ENTITYTYPE#")`` does not match
 # ``RELTYPE#...``).
 _RELATIONSHIP_TYPE_SK_PREFIX = "RELTYPE#"
+
+#: One row per (location, narrative-location) pair the depiction derivation manages
+#: (``workers/derive_depictions``): which derived ``depicts`` edge currently stands for the
+#: pair and what it carries. It is the reconciler's memory: the edge ids are derived from
+#: dates, so without it a moved shoot day could not find the edge it must retire.
+_DEPICTION_PAIR_SK_PREFIX = "DEPICTPAIR#"
 
 # Reserved tenant partition for platform-owned ("system") entity types. The
 # Schema Service seeds + publishes system types (currently just ``person``)
@@ -391,6 +399,116 @@ class EntityRepository:
     #: Re-reads allowed when a write without an ``expected_version`` loses a race.
     _UPDATE_ATTEMPTS = 3
 
+    def next_doc_seq(self, tenant_id: str, entity_id: str) -> int:
+        """Atomically allocate the entity's next search projection sequence.
+
+        Every (re)index allocates one BEFORE it reads the CORE row, and writes the
+        document with that value as its OpenSearch external version, so a rebuild that
+        read older state can never overwrite a newer one.
+        """
+        resp = _table().update_item(
+            Key={"PK": ek.entity_pk(tenant_id, entity_id), "SK": ek.SEQ},
+            UpdateExpression="SET #s = if_not_exists(#s, :zero) + :one",
+            ExpressionAttributeNames={"#s": "doc_seq"},
+            ExpressionAttributeValues={":zero": 0, ":one": 1},
+            ReturnValues="UPDATED_NEW",
+        )
+        return int(resp["Attributes"]["doc_seq"])
+
+    def discard_doc_seq(self, tenant_id: str, entity_id: str) -> None:
+        """Delete the entity's SEQ row, whatever it holds.
+
+        For an index event that names an entity with no ``CORE`` row (purged or erased):
+        the allocation made for it would otherwise leave a SEQ row with nothing to order.
+        Overlapping events leave the counter past 1, so the value is not a test.
+        """
+        _table().delete_item(Key={"PK": ek.entity_pk(tenant_id, entity_id), "SK": ek.SEQ})
+
+    def tenant_erasing(self, tenant_id: str) -> bool:
+        """Whether the tenant is deleted or being erased (one consistent GetItem).
+
+        Reads the tenant lifecycle row the entities erasure worker flips to ``deleted``
+        before it removes anything (``TenantDeletionRequested``). The row stays after the
+        erasure, so the answer holds for a late event too.
+        """
+        item = (
+            _control()
+            .get_item(
+                Key={"PK": SYSTEM_TENANTS_PK, "SK": f"{TENANTLIFECYCLE}{tenant_id}"},
+                ConsistentRead=True,
+            )
+            .get("Item")
+        )
+        return bool(item) and item.get("status") == "deleted"
+
+    def current_doc_seq(self, tenant_id: str, entity_id: str) -> int | None:
+        """The entity's last allocated search sequence, or None before the first index.
+
+        A read, never an allocation: a delete announced after a purge must not recreate
+        the SEQ row the purge removed.
+        """
+        item = (
+            _table()
+            .get_item(
+                Key={"PK": ek.entity_pk(tenant_id, entity_id), "SK": ek.SEQ}, ConsistentRead=True
+            )
+            .get("Item")
+        )
+        return int(item["doc_seq"]) if item and item.get("doc_seq") is not None else None
+
+    def apply_collection_item(
+        self, tenant_id: str, entity_id: str, key: str, entry: dict[str, Any]
+    ) -> bool:
+        """Record one collection item on the entity's ``COLLECTIONS`` row (last-writer-wins).
+
+        ``entry`` is ``{"c": collection_id, "v": itemVersion, "p": present}`` under ``key``
+        (``shared_utilities.collection_membership``). It is written only when the entity has
+        no entry for ``key`` yet or the stored version is lower, so a redelivered or
+        out-of-order event changes nothing. Returns whether the row changed. An entity whose
+        ``CORE`` is gone gets no row (a purged entity keeps nothing); a purge that lands
+        between the check and the write leaves one orphan row, which the next purge pass
+        removes with the rest of the partition.
+        """
+        if (
+            _table()
+            .get_item(Key=_core_key(tenant_id, entity_id), ProjectionExpression="PK")
+            .get("Item")
+            is None
+        ):
+            return False
+        row_key = {"PK": ek.entity_pk(tenant_id, entity_id), "SK": ek.COLLECTIONS}
+        _table().update_item(
+            Key=row_key,
+            UpdateExpression="SET #ci = if_not_exists(#ci, :empty), tenant_id = :t",
+            ExpressionAttributeNames={"#ci": ITEMS_ATTRIBUTE},
+            ExpressionAttributeValues={":empty": {}, ":t": tenant_id},
+        )
+        try:
+            _table().update_item(
+                Key=row_key,
+                UpdateExpression="SET #ci.#k = :e",
+                ConditionExpression="attribute_not_exists(#ci.#k) OR #ci.#k.#v < :v",
+                ExpressionAttributeNames={"#ci": ITEMS_ATTRIBUTE, "#k": key, "#v": "v"},
+                ExpressionAttributeValues={":e": entry, ":v": entry["v"]},
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
+
+    def collection_ids(self, tenant_id: str, entity_id: str) -> list[str]:
+        """The collections that hold the entity, from its local copy (sorted, distinct)."""
+        item = (
+            _table()
+            .get_item(
+                Key={"PK": ek.entity_pk(tenant_id, entity_id), "SK": ek.COLLECTIONS},
+                ConsistentRead=True,
+            )
+            .get("Item")
+        )
+        return collection_ids_of((item or {}).get(ITEMS_ATTRIBUTE))
+
     def get(
         self, tenant_id: str, entity_id: str, *, with_metadata: bool = True
     ) -> dict[str, Any] | None:
@@ -409,6 +527,53 @@ class EntityRepository:
         if with_metadata:
             core["metadata"] = self.assemble_metadata(tenant_id, entity_id)
         return core
+
+    #: DynamoDB's ``BatchGetItem`` ceiling: 100 keys per request.
+    _BATCH_GET_LIMIT = 100
+
+    #: Rounds of ``UnprocessedKeys`` retry before a batched read gives up.
+    _BATCH_GET_ATTEMPTS = 3
+
+    def get_many(self, tenant_id: str, entity_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+        """The ``CORE`` rows among ``entity_ids`` that exist, keyed by id (no metadata).
+
+        Batched (100 keys a request) for a caller that has to ask about many ids at
+        once: the OMC import resolves every identifier in a payload before writing.
+        A soft-deleted entity is returned like any other; what its status means is the
+        caller's decision.
+
+        ``UnprocessedKeys`` is retried a bounded number of times and then RAISES. The
+        caller mints whatever this read says is absent, so a silently short answer
+        would turn throttling into duplicate entities.
+        """
+        keys = [
+            _core_key(tenant_id, entity_id)
+            for entity_id in dict.fromkeys(e for e in entity_ids if e)
+        ]
+        table_name = ek.data_table_name()
+        client = _table().meta.client
+        found: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(keys), self._BATCH_GET_LIMIT):
+            pending: Any = {
+                table_name: {
+                    "Keys": keys[start : start + self._BATCH_GET_LIMIT],
+                    "ConsistentRead": True,
+                }
+            }
+            for _ in range(self._BATCH_GET_ATTEMPTS):
+                response = client.batch_get_item(RequestItems=pending)
+                for item in (response.get("Responses") or {}).get(table_name, []):
+                    row = _strip(item)
+                    found[str(row.get("entity_id"))] = row
+                pending = response.get("UnprocessedKeys") or {}
+                if not pending.get(table_name):
+                    break
+            else:
+                raise RateLimitedError(
+                    "the entities table is throttling reads; retry the request",
+                    retry_after=5,
+                )
+        return found
 
     def assemble_metadata(self, tenant_id: str, entity_id: str) -> dict[str, Any]:
         """``{namespace: production value}`` for every namespace with a production value."""
@@ -1615,13 +1780,16 @@ class EntityRepository:
         title_field: str | None = None,
         subtitle_field: str | None = None,
         thumbnail_field: str | None = None,
+        geo_field: str | None = None,
         color: str | None = None,
         list_columns: list[str] | None = None,
+        ontology_refs: list[str] | None = None,
         status: str = "active",
         origin: str = "tenant",
         source_updated_at: str | None = None,
         major_statuses: dict[str, str] | None = None,
         majors_revision: int | None = None,
+        fields: list[dict[str, Any]] | None = None,
     ) -> bool:
         """Create/replace an entity-type projection row.
 
@@ -1702,12 +1870,26 @@ class EntityRepository:
             item["subtitle_field"] = subtitle_field
         if thumbnail_field:
             item["thumbnail_field"] = thumbnail_field
+        if geo_field:
+            # The geo display role (the type's geoPoint); read by the read-plane
+            # display builder exactly as it reads `thumbnail_field`.
+            item["geo_field"] = geo_field
         if color:
             item["color"] = color
         if list_columns:
             # Written as a list of strings. Order is the whole point — it is the order the
             # author put the columns in, and the card renders the first N in that order.
             item["list_columns"] = [str(column) for column in list_columns if column]
+        if ontology_refs:
+            # Interop annotation (`omc:NarrativeLocation`); absent rather than `[]`
+            # when the type names none, like `list_columns`.
+            item["ontology_refs"] = [str(ref) for ref in ontology_refs if ref]
+        if fields is not None:
+            # The type's field summary (`domain.field_summary`): what the view validator and
+            # the wizard judge bindings against, read here instead of resolving the compiled
+            # artifact. Absent, never `[]`, when the event carried none, which reads back
+            # as UNKNOWN; `[]` would claim the type declares no fields.
+            item["fields"] = fields
         if major_statuses:
             item["major_statuses"] = dict(major_statuses)
             resolvable = resolvable_major_of(major_statuses)
@@ -1934,8 +2116,11 @@ class EntityRepository:
         allow_circular: bool = False,
         endpoint_constraints: dict[str, Any] | None = None,
         hierarchy: bool = False,
+        endpoint_pairs: list[dict[str, Any]] | None = None,
+        ontology_refs: list[str] | None = None,
         status: str = "active",
         origin: str = "tenant",
+        fields: list[dict[str, Any]] | None = None,
     ) -> None:
         """Create/replace a relationship-type projection row.
 
@@ -1953,26 +2138,38 @@ class EntityRepository:
         contract to permit everything.
         else ``tenant``. ``hierarchy`` is the hierarchy-contract classification
         (target-is-parent) the context-summary ancestry walker keys on.
+
+        ``endpoint_pairs`` is the contract's legal ``(source, target)`` pairings and the edge
+        values each determines, verbatim: the enforcement copy. An empty list means the cross
+        product of the two type lists.
+
+        ``fields`` is the contract's EDGE field summary (``domain.field_summary``): what the
+        link path checks an edge's values against and what the relationship-type wire
+        offers the link dialog. Absent when the event carried none, which reads back as
+        unknown and skips the edge-value rules.
         """
-        _control().put_item(
-            Item={
-                "PK": f"TENANT#{tenant_id}",
-                "SK": f"{_RELATIONSHIP_TYPE_SK_PREFIX}{schema_id}",
-                "relationship_type_id": name,
-                "display_name": display_name,
-                "reverse_label": reverse_label,
-                "source_types": source_types or [],
-                "target_types": target_types or [],
-                "cardinality": cardinality,
-                "allow_circular": allow_circular,
-                "endpoint_constraints": endpoint_constraints or {},
-                "hierarchy": hierarchy,
-                "status": status,
-                "origin": origin,
-                "source_schema_id": schema_id,
-                "updated_at": datetime.now(UTC).isoformat(),
-            }
-        )
+        item: dict[str, Any] = {
+            "PK": f"TENANT#{tenant_id}",
+            "SK": f"{_RELATIONSHIP_TYPE_SK_PREFIX}{schema_id}",
+            "relationship_type_id": name,
+            "display_name": display_name,
+            "reverse_label": reverse_label,
+            "source_types": source_types or [],
+            "target_types": target_types or [],
+            "cardinality": cardinality,
+            "allow_circular": allow_circular,
+            "endpoint_constraints": endpoint_constraints or {},
+            "hierarchy": hierarchy,
+            "endpoint_pairs": list(endpoint_pairs or []),
+            "ontology_refs": [str(ref) for ref in (ontology_refs or []) if ref],
+            "status": status,
+            "origin": origin,
+            "source_schema_id": schema_id,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        if fields is not None:
+            item["fields"] = fields
+        _control().put_item(Item=item)
 
     def remove_relationship_type(self, tenant_id: str, schema_id: str) -> None:
         """Delete a tenant relationship-type projection row by its source schema id."""
@@ -2152,6 +2349,59 @@ class EntityRepository:
             ConsistentRead=True,
         )
         return [_strip(r) for r in rows]
+
+    # -- derived depictions ---------------------------------------------------------
+
+    def get_depiction_pair(
+        self, tenant_id: str, location_id: str, narrative_location_id: str
+    ) -> dict[str, Any] | None:
+        """The derivation's record for one (location, narrative-location) pair, if any."""
+        response = _control().get_item(
+            Key={
+                "PK": f"TENANT#{tenant_id}",
+                "SK": f"{_DEPICTION_PAIR_SK_PREFIX}{location_id}#{narrative_location_id}",
+            },
+        )
+        item = response.get("Item")
+        return strip_dynamo_keys(item) if item else None
+
+    def put_depiction_pair(
+        self,
+        tenant_id: str,
+        location_id: str,
+        narrative_location_id: str,
+        *,
+        relationship_id: str | None,
+        metadata: dict[str, Any],
+        shadowed_by: str | None = None,
+    ) -> None:
+        """Record which derived edge stands for the pair (``None`` when a hand-made edge
+        with the same identity already does; ``shadowed_by`` names it)."""
+        item: dict[str, Any] = {
+            "PK": f"TENANT#{tenant_id}",
+            "SK": f"{_DEPICTION_PAIR_SK_PREFIX}{location_id}#{narrative_location_id}",
+            "tenant_id": tenant_id,
+            "location_id": location_id,
+            "narrative_location_id": narrative_location_id,
+            "metadata": metadata,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        if relationship_id:
+            item["relationship_id"] = relationship_id
+        if shadowed_by:
+            item["shadowed_by"] = shadowed_by
+        _control().put_item(Item=item)
+
+    def delete_depiction_pair(
+        self, tenant_id: str, location_id: str, narrative_location_id: str
+    ) -> None:
+        """Forget a pair no production scene connects any more."""
+        _control().delete_item(
+            Key={
+                "PK": f"TENANT#{tenant_id}",
+                "SK": f"{_DEPICTION_PAIR_SK_PREFIX}{location_id}#{narrative_location_id}",
+            },
+        )
 
     def list_asset_relationships(self, tenant_id: str, asset_id: str) -> list[dict[str, Any]]:
         """An asset's copies of its asset-to-entity links — one query on its partition."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 from shared_utilities.directory import MentionCandidate, search_mentionable
 
 _USERS = [
@@ -72,6 +73,35 @@ def test_list_team_member_ids_extracts_user_ids():
     assert ids == ["m1", "m2", "m3"]
 
 
+class TestTenantAdminIds:
+    def _call(self, body, url="https://x/permissions/tenant-admins"):
+        from shared_utilities.directory import list_tenant_admin_ids
+
+        with (
+            patch("shared_utilities.directory._service_url_or_none", return_value=url),
+            patch("shared_utilities.directory._signed_get", return_value=body) as signed,
+        ):
+            return list_tenant_admin_ids("t1", source_service="NotificationsService"), signed
+
+    def test_returns_the_user_ids(self):
+        ids, signed = self._call({"data": {"userIds": ["u1", "u2"]}})
+        assert ids == ["u1", "u2"]
+        assert signed.call_args.kwargs == {
+            "tenant_id": "t1",
+            "source_service": "NotificationsService",
+        }
+
+    def test_no_administrator_is_an_empty_list(self):
+        assert self._call({"data": {"userIds": []}})[0] == []
+
+    @pytest.mark.parametrize("body", [None, {}, {"data": {}}, {"data": {"userIds": "u1"}}])
+    def test_a_failed_or_unreadable_lookup_is_none_not_empty(self, body):
+        assert self._call(body)[0] is None
+
+    def test_no_base_url_is_none(self):
+        assert self._call({"data": {"userIds": ["u1"]}}, url=None)[0] is None
+
+
 def test_candidate_to_dict_is_camel():
     c = MentionCandidate(kind="user", id="u1", display_name="Jane Doe", secondary="jane@x.com")
     assert c.to_dict() == {
@@ -80,3 +110,58 @@ def test_candidate_to_dict_is_camel():
         "displayName": "Jane Doe",
         "secondary": "jane@x.com",
     }
+
+
+def _signed_get_failing_with(error):
+    """Run ``_signed_get`` with credentials present and the HTTP call raising ``error``."""
+    import logging
+
+    from shared_utilities import directory
+
+    class Creds:
+        def get_frozen_credentials(self):
+            return object()
+
+    class Session:
+        def get_credentials(self):
+            return Creds()
+
+    records: list[logging.LogRecord] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    handler = Capture()
+    directory.logger.addHandler(handler)
+    try:
+        with (
+            patch.object(directory, "base_url_configured", return_value=True),
+            patch("botocore.session.Session", return_value=Session()),
+            patch("shared_utilities.service_signing.sign_platform_request"),
+            patch.object(directory.urllib.request, "urlopen", side_effect=error),
+        ):
+            result = directory._signed_get(
+                "https://api.example/teams/t/members", tenant_id="t1", source_service="X"
+            )
+    finally:
+        directory.logger.removeHandler(handler)
+    return result, records
+
+
+def test_a_missing_directory_entry_is_a_warning_not_an_error():
+    import urllib.error
+
+    error = urllib.error.HTTPError("https://api.example/x", 404, "Not Found", {}, None)
+    result, records = _signed_get_failing_with(error)
+    assert result is None
+    assert [r.levelname for r in records] == ["WARNING"]
+
+
+def test_a_failing_directory_call_is_still_an_error():
+    import urllib.error
+
+    error = urllib.error.HTTPError("https://api.example/x", 500, "Server Error", {}, None)
+    result, records = _signed_get_failing_with(error)
+    assert result is None
+    assert [r.levelname for r in records] == ["ERROR"]

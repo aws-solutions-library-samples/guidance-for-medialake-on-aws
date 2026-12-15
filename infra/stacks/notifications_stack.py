@@ -260,6 +260,24 @@ class NotificationsStack(Stack):
             ),
         )
 
+        # Create the integration-authorization → tenant-administrator bridge and
+        # attach its rule. An OAuth integration whose sign-in was lost leaves the
+        # connectors that use it to stop working; the connectors worker publishes
+        # ``IntegrationReconnectRequired`` once per loss (carrying those connectors),
+        # and the bridge tells each tenant administrator, with a link to reconnect.
+        self._integration_authorization_bridge_lambda = (
+            self._create_integration_authorization_bridge_lambda()
+        )
+        self._subscribe(
+            "IntegrationAuthorizationBridgeSubscription",
+            name="notification-integration-authorization-bridge",
+            function=self._integration_authorization_bridge_lambda,
+            event_pattern=events.EventPattern(
+                source=["media-lake.connectors"],
+                detail_type=["IntegrationReconnectRequired"],
+            ),
+        )
+
         # Create the comment → mention-notification bridge and attach its rule.
         # It listens for ``CommentCreated`` from the shared comment engine
         # (asset comments now, entity comments later) and mints a
@@ -276,6 +294,42 @@ class NotificationsStack(Stack):
                 detail_type=["CommentCreated"],
             ),
         )
+
+        # Create the collection grant → grantee-notification bridge and attach its
+        # rule. ``CollectionGranted`` names the single grantee (user or team) and the
+        # collection, so no call back to Collections is needed; a team grantee is
+        # expanded to its members (capped at 200). Revocations are deliberately not
+        # matched. Buffered like every consumer: failures retry, then wait in the DLQ.
+        self._collection_grants_bridge_lambda = self._create_collection_grants_bridge_lambda()
+        self._subscribe(
+            "CollectionGrantsBridgeSubscription",
+            name="notification-collection-grants-bridge",
+            function=self._collection_grants_bridge_lambda,
+            event_pattern=events.EventPattern(
+                source=["media-lake.collections"],
+                detail_type=["CollectionGranted"],
+            ),
+        )
+
+        # Tenant erasure: deletes a deleted tenant's notification rows and acknowledges
+        # with TenantDataErased (domain notifications) for audit's erasure verification.
+        self._tenant_erasure_lambda = self._create_tenant_erasure_lambda()
+        self._tenant_erasure_subscription = self._subscribe(
+            "TenantErasureSubscription",
+            name="notification-tenant-erasure",
+            function=self._tenant_erasure_lambda,
+            event_pattern=events.EventPattern(
+                source=["media-lake.tenants"],
+                detail_type=["TenantDeletionRequested"],
+            ),
+            max_concurrency=2,
+        )
+        # A long erasure continues itself: it queues the same event again when the
+        # invocation runs short of time (its position is saved in the table).
+        self._tenant_erasure_lambda.add_environment(
+            "ERASURE_QUEUE_URL", self._tenant_erasure_subscription.queue.queue_url
+        )
+        self._tenant_erasure_subscription.queue.grant_send_messages(self._tenant_erasure_lambda)
 
         # dashboard-realtime, and the generic RealtimePublishRequested fan-out)
         # moved to WebsocketTransportStack (WST-3). Per-domain realtime is now
@@ -383,6 +437,75 @@ class NotificationsStack(Stack):
             ),
         )
         return table_construct.table
+
+    def _create_tenant_erasure_lambda(self) -> lambda_.Function:
+        """Create the tenant-erasure worker Lambda.
+
+        Reads the notifications table by key prefix, a page at a time, and deletes the
+        rows of one deleted tenant (``backend/src/notifications/tenant_erasure_handler.py``).
+        It has its own role: it is the only function here that scans the table and the
+        only one that may delete from it, which the bridges' shared role must not gain.
+        """
+        prefix = self._props.resource_prefix
+        function_name = f"{prefix}-{self._props.environment}-notification-tenant-erasure"
+
+        log_group = logs.LogGroup(
+            self,
+            "TenantErasureLogGroup",
+            log_group_name=f"/aws/lambda/{function_name}",
+            retention=self._log_retention,
+            removal_policy=self._props.removal_policy,
+        )
+
+        fn = lambda_.Function(
+            self,
+            "TenantErasureFunction",
+            function_name=function_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="tenant_erasure_handler.handler",
+            code=lambda_.Code.from_asset(
+                "backend/src/notifications",
+                exclude=[
+                    "**/__pycache__",
+                    "**/*.pyc",
+                    "**/tests/**",
+                    "**/.venv/**",
+                    ".venv/**",
+                    "**/.pytest_cache/**",
+                    "uv.lock",
+                ],
+            ),
+            timeout=Duration.minutes(5),
+            memory_size=Lambda.Memory.API_LIGHT,
+            layers=[self._powertools_layer, self._shared_utils_layer],
+            tracing=lambda_.Tracing.ACTIVE,
+            environment={
+                "NOTIFICATIONS_TABLE_NAME": self._table.table_name,
+                **self._bus_env,
+                "POWERTOOLS_SERVICE_NAME": "notification-tenant-erasure",
+                "POWERTOOLS_METRICS_NAMESPACE": f"{prefix}/Notifications",
+                "POWERTOOLS_LOG_LEVEL": "INFO",
+                "LOG_LEVEL": "INFO",
+            },
+            log_group=log_group,
+        )
+
+        # Scan (the tenant-prefix sweep), BatchWriteItem/DeleteItem (the erasure) and
+        # PutItem/GetItem (the checkpoint row).
+        self._table.grant_read_write_data(fn)
+        # The ack. publish_event swallows an AccessDenied, so the grant is pinned by a
+        # stack test.
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["events:PutEvents"],
+                resources=[
+                    f"arn:aws:events:{self.region}:{self.account}:event-bus/"
+                    f"{self._event_bus.event_bus_name}"
+                ],
+            )
+        )
+        return fn
 
     def _create_pipeline_bridge_lambda(self) -> lambda_.Function:
         """Create the pipeline → notifications bridge Lambda.
@@ -602,6 +725,100 @@ class NotificationsStack(Stack):
 
         return fn
 
+    def _create_integration_authorization_bridge_lambda(self) -> lambda_.Function:
+        """Create the integration-authorization → tenant-administrator bridge Lambda.
+
+        Translates ``media-lake.connectors`` ``IntegrationReconnectRequired`` events
+        into one notification per tenant administrator. The connectors ride on the
+        event; the administrators are read from the Permissions service
+        (``GET /permissions/tenant-admins``, SigV4, as ``NotificationsService``)
+        rather than from the Users, Permissions and Teams tables, which this domain
+        does not own.
+        """
+        prefix = self._props.resource_prefix
+        function_name = (
+            f"{prefix}-{self._props.environment}-notification-integration-authorization-bridge"
+        )
+
+        # The shared REST API endpoint, kept VERBATIM (stage suffix included): the
+        # directory client appends a bare path (see the comment-mention bridge).
+        api_gateway_endpoint = ssm.StringParameter.value_for_string_parameter(
+            self,
+            SSMPaths.api_gateway_rest_api_endpoint(prefix, self._props.environment),
+        )
+
+        log_group = logs.LogGroup(
+            self,
+            "IntegrationAuthorizationBridgeLogGroup",
+            log_group_name=f"/aws/lambda/{function_name}",
+            retention=self._log_retention,
+            removal_policy=self._props.removal_policy,
+        )
+
+        fn = lambda_.Function(
+            self,
+            "IntegrationAuthorizationBridgeFunction",
+            role=shared_function_role(self, "notification-bridges"),
+            function_name=function_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="integration_authorization_bridge_handler.handler",
+            code=lambda_.Code.from_asset(
+                "backend/src/notifications",
+                exclude=[
+                    "**/__pycache__",
+                    "**/*.pyc",
+                    "**/tests/**",
+                    "**/.venv/**",
+                    ".venv/**",
+                    "**/.pytest_cache/**",
+                    "uv.lock",
+                ],
+            ),
+            timeout=Duration.seconds(60),
+            memory_size=Lambda.Memory.API_LIGHT,
+            layers=[self._powertools_layer, self._shared_utils_layer],
+            tracing=lambda_.Tracing.ACTIVE,
+            environment={
+                "NOTIFICATIONS_TABLE_NAME": self._table.table_name,
+                **self._bus_env,
+                # The administrator lookup calls GET /permissions/tenant-admins over SigV4.
+                "PLATFORM_API_BASE_URL": api_gateway_endpoint,
+                "POWERTOOLS_SERVICE_NAME": "notification-integration-authorization-bridge",
+                "POWERTOOLS_METRICS_NAMESPACE": f"{prefix}/Notifications",
+                "POWERTOOLS_LOG_LEVEL": "INFO",
+                "LOG_LEVEL": "INFO",
+            },
+            log_group=log_group,
+        )
+
+        # Reads preferences and writes the recipient's inbox: the bridge delivers
+        # in process (no NotificationRequested hop). The realtime toast still
+        # travels the bus (RealtimePublishRequested → websocket transport).
+        self._table.grant_read_write_data(fn)
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["events:PutEvents"],
+                resources=[
+                    f"arn:aws:events:{self.region}:{self.account}:event-bus/"
+                    f"{self._event_bus.event_bus_name}"
+                ],
+            )
+        )
+
+        # Reachability for the administrator lookup; the authorizer then narrows the
+        # caller to the SERVICE#notifications-service ceiling (permissions:list).
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["execute-api:Invoke"],
+                resources=[
+                    f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/permissions/tenant-admins"
+                ],
+            )
+        )
+
+        return fn
+
     def _create_comment_mention_bridge_lambda(self) -> lambda_.Function:
         """Create the comment → mention-notification bridge Lambda.
 
@@ -620,7 +837,7 @@ class NotificationsStack(Stack):
         # pattern collections/entities use) rather than threaded through props —
         # NotificationsStack takes no API dependency otherwise.
         #
-        # The bridge needs it to expand a TEAM @mention into its members over
+        # The bridge needs it to expand a TEAM grantee into its members over
         # SigV4 (GET /teams/{id}/members). Without it the directory client
         # short-circuits, team mentions resolve to zero recipients, and the
         # mention is silently skipped — observed live on a test deployment. USER
@@ -645,6 +862,7 @@ class NotificationsStack(Stack):
         fn = lambda_.Function(
             self,
             "CommentMentionBridgeFunction",
+            role=shared_function_role(self, "notification-team-bridges"),
             function_name=function_name,
             runtime=lambda_.Runtime.PYTHON_3_13,
             architecture=lambda_.Architecture.ARM_64,
@@ -666,6 +884,9 @@ class NotificationsStack(Stack):
             layers=[self._powertools_layer, self._shared_utils_layer],
             tracing=lambda_.Tracing.ACTIVE,
             environment={
+                # The bridge delivers in process (delivery.deliver reads preferences and
+                # writes the inbox), so it needs the table like the other bridges.
+                "NOTIFICATIONS_TABLE_NAME": self._table.table_name,
                 **self._bus_env,
                 # Team-mention expansion calls GET /teams/{id}/members over SigV4.
                 "PLATFORM_API_BASE_URL": api_gateway_endpoint,
@@ -691,7 +912,101 @@ class NotificationsStack(Stack):
             )
         )
 
-        # Call the shared REST API to expand a TEAM @mention into its members
+        # Call the shared REST API to expand a TEAM grantee into its members
+        # (GET /teams/{id}/members, SigV4). Scoped to this account's APIs; the
+        # authorizer then narrows authority to the SERVICE#notifications-service
+        # ceiling (teams.members:list), so this grant conveys reachability only.
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["execute-api:Invoke"],
+                resources=[f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/teams/*"],
+            )
+        )
+
+        return fn
+
+    def _create_collection_grants_bridge_lambda(self) -> lambda_.Function:
+        """Create the collection grant → grantee-notification bridge Lambda.
+
+        Translates ``media-lake.collections`` ``CollectionGranted`` events into
+        ``collection_granted`` notifications for the single grantee on the event
+        (a user, or the members of a team). Like the comment-mention bridge it
+        expands a team over SigV4 (``GET /teams/{id}/members``), so the two share
+        the ``notification-team-bridges`` execution role rather than minting one each.
+        """
+        prefix = self._props.resource_prefix
+        function_name = f"{prefix}-{self._props.environment}-notification-collection-grants-bridge"
+
+        # Team expansion needs the shared REST API endpoint, kept VERBATIM (stage
+        # suffix included): the directory client appends a bare path. Without it a
+        # team grant resolves to zero recipients. A user grantee never needs it.
+        api_gateway_endpoint = ssm.StringParameter.value_for_string_parameter(
+            self,
+            SSMPaths.api_gateway_rest_api_endpoint(prefix, self._props.environment),
+        )
+
+        log_group = logs.LogGroup(
+            self,
+            "CollectionGrantsBridgeLogGroup",
+            log_group_name=f"/aws/lambda/{function_name}",
+            retention=self._log_retention,
+            removal_policy=self._props.removal_policy,
+        )
+
+        fn = lambda_.Function(
+            self,
+            "CollectionGrantsBridgeFunction",
+            role=shared_function_role(self, "notification-team-bridges"),
+            function_name=function_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="collection_grants_bridge_handler.handler",
+            code=lambda_.Code.from_asset(
+                "backend/src/notifications",
+                exclude=[
+                    "**/__pycache__",
+                    "**/*.pyc",
+                    "**/tests/**",
+                    "**/.venv/**",
+                    ".venv/**",
+                    "**/.pytest_cache/**",
+                    "uv.lock",
+                ],
+            ),
+            timeout=Duration.seconds(60),
+            memory_size=Lambda.Memory.API_LIGHT,
+            layers=[self._powertools_layer, self._shared_utils_layer],
+            tracing=lambda_.Tracing.ACTIVE,
+            environment={
+                # The bridge delivers in process (delivery.deliver reads preferences and
+                # writes the inbox), so it needs the table like the other bridges.
+                "NOTIFICATIONS_TABLE_NAME": self._table.table_name,
+                **self._bus_env,
+                # Team expansion calls GET /teams/{id}/members over SigV4.
+                "PLATFORM_API_BASE_URL": api_gateway_endpoint,
+                "POWERTOOLS_SERVICE_NAME": "notification-collection-grants-bridge",
+                "POWERTOOLS_METRICS_NAMESPACE": f"{prefix}/Notifications",
+                "POWERTOOLS_LOG_LEVEL": "INFO",
+                "LOG_LEVEL": "INFO",
+            },
+            log_group=log_group,
+        )
+
+        # Reads preferences and writes the recipient's inbox: the bridge delivers
+        # in process now (no NotificationRequested hop). The realtime toast still
+        # travels the bus (RealtimePublishRequested → websocket transport).
+        self._table.grant_read_write_data(fn)
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["events:PutEvents"],
+                resources=[
+                    f"arn:aws:events:{self.region}:{self.account}:event-bus/"
+                    f"{self._event_bus.event_bus_name}"
+                ],
+            )
+        )
+
+        # Call the shared REST API to expand a TEAM grantee into its members
         # (GET /teams/{id}/members, SigV4). Scoped to this account's APIs; the
         # authorizer then narrows authority to the SERVICE#notifications-service
         # ceiling (teams.members:list), so this grant conveys reachability only.

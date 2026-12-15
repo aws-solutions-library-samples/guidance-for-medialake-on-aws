@@ -13,8 +13,14 @@ import yaml
 from pydantic import ValidationError as PydanticValidationError
 
 from config.config_manager import ConfigManager
-from config.models.network_models import ENDPOINT_SERVICES, EndpointsConfig, NetworkConfig
+from config.models.network_models import (
+    ENDPOINT_SERVICES,
+    EXTRA_ENDPOINT_SERVICES,
+    EndpointsConfig,
+    NetworkConfig,
+)
 from config.models.yaml_models import DeploymentConfigYAML
+from constants import Regions, VpcEndpoints
 from tests.unit.config.test_config_manager import create_deploy_config
 
 INFRA = Path(__file__).resolve().parents[3]
@@ -158,11 +164,97 @@ class TestEndpoints:
 
     def test_unknown_service_rejected(self):
         with pytest.raises(PydanticValidationError, match="unknown service"):
-            EndpointsConfig.model_validate({"sqs": True})
+            EndpointsConfig.model_validate({"kafka": True})
 
     def test_through_network_config(self):
         net = _net(existing_vpc=_existing(), endpoints={"s3": False, "dynamodb": False})
         assert net.endpoints.enabled() == ["secrets_manager", "eventbridge", "eventbridge_v2"]
+
+
+class TestAdditionalEndpoints:
+    """The additional interface endpoints: off by default, ``all`` or one by one."""
+
+    def test_table_is_the_constants_table(self):
+        assert list(EXTRA_ENDPOINT_SERVICES) == list(VpcEndpoints.EXTRA)
+        assert not set(EXTRA_ENDPOINT_SERVICES) & set(ENDPOINT_SERVICES)
+
+    @pytest.mark.parametrize("value", [True, False, {}, {"s3": False}])
+    def test_off_by_default_in_every_existing_form(self, value):
+        assert EndpointsConfig.model_validate(value).enabled_extra() == []
+
+    @pytest.mark.parametrize("value", ["all", "ALL", {"all": True}])
+    def test_all_turns_every_one_on_and_keeps_the_standard_ones(self, value):
+        cfg = EndpointsConfig.model_validate(value)
+        assert cfg.enabled_extra() == list(EXTRA_ENDPOINT_SERVICES)
+        assert cfg.enabled() == list(ENDPOINT_SERVICES)
+
+    def test_all_with_overrides(self):
+        cfg = EndpointsConfig.model_validate({"all": True, "cost_explorer": False, "s3": False})
+        assert cfg.enabled_extra() == [s for s in EXTRA_ENDPOINT_SERVICES if s != "cost_explorer"]
+        assert "s3" not in cfg.enabled()
+
+    def test_chosen_one_by_one(self):
+        cfg = EndpointsConfig.model_validate({"kms": True, "sqs": True, "sts": False})
+        assert cfg.enabled_extra() == ["sqs", "kms"]  # table order
+        assert cfg.enabled() == list(ENDPOINT_SERVICES)
+
+    def test_value_must_be_a_bool(self):
+        with pytest.raises(PydanticValidationError, match="must be true or false"):
+            EndpointsConfig.model_validate({"sqs": "yes"})
+
+    @pytest.mark.parametrize("value", ["all", {"all": True, "ecs": False}, {"sqs": True}])
+    def test_allowed_in_a_created_vpc(self, value):
+        net = _net(endpoints=value)
+        assert not net.uses_existing_vpc
+        assert net.endpoints.enabled_extra()
+
+    @pytest.mark.parametrize("value", [True, False, {"s3": False, "sqs": True}])
+    def test_a_created_vpc_cannot_configure_the_standard_endpoints(self, value):
+        with pytest.raises(PydanticValidationError, match="only apply with network.existing_vpc"):
+            _net(endpoints=value)
+
+    def test_in_an_existing_vpc_beside_the_standard_ones(self):
+        net = _net(existing_vpc=_existing(), endpoints={"s3": False, "all": True, "kms": False})
+        assert "s3" not in net.endpoints.enabled()
+        assert "kms" not in net.endpoints.enabled_extra()
+        assert "sqs" in net.endpoints.enabled_extra()
+
+    def test_survives_the_merge_round_trip(self):
+        net = _net(endpoints={"all": True, "ecs": False})
+        again = NetworkConfig.model_validate(net.model_dump(exclude_unset=True))
+        assert again.endpoints.enabled_extra() == net.endpoints.enabled_extra()
+
+
+class TestEndpointRegions:
+    """``VpcEndpoints``: where each additional endpoint service is offered."""
+
+    def test_every_gap_names_a_known_key_and_a_deployable_region(self):
+        for table in (VpcEndpoints.NOT_OFFERED, VpcEndpoints.ONLY_IN):
+            assert set(table) <= set(VpcEndpoints.EXTRA)
+            for regions in table.values():
+                assert set(regions) <= set(Regions.DEPLOYABLE)
+
+    def test_offered_follows_the_tables(self):
+        assert VpcEndpoints.offered("sqs", "eu-west-1")
+        assert not VpcEndpoints.offered("rekognition", "eu-west-3")
+        assert VpcEndpoints.offered("cost_explorer", "us-east-1")
+        assert not VpcEndpoints.offered("cost_explorer", "eu-west-1")
+
+    def test_an_unknown_region_or_a_token_offers_nothing(self):
+        assert not VpcEndpoints.offered("sqs", "xx-nowhere-1")
+        assert not VpcEndpoints.offered("sqs", "${Token[AWS.Region.4]}")
+
+    def test_split_by_offer_keeps_table_order(self):
+        offered, skipped = VpcEndpoints.split_by_offer(
+            ["rekognition", "kms", "sqs", "cost_explorer"], "eu-west-3"
+        )
+        assert offered == ["sqs", "kms"]
+        assert skipped == ["rekognition", "cost_explorer"]
+
+    def test_no_endpoint_that_would_break_the_platform(self):
+        # execute-api: private DNS stops calls to the public REST API. cognito-idp:
+        # does not serve a user pool that has a domain.
+        assert not {"execute-api", "cognito-idp"} & set(VpcEndpoints.EXTRA.values())
 
 
 class TestMergedConfig:

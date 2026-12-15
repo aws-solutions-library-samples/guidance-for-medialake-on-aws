@@ -15,6 +15,7 @@ import {
   MAX_TYPE_FIELDS,
   TIMELINE_FIELD_TYPES,
   counterpartTypes,
+  edgeFieldOptionsFor,
   fieldOptionsFor,
   fieldOptionsForTypes,
   narrowToTypes,
@@ -186,5 +187,32 @@ describe('the 200-field cap', () => {
     };
     // Exactly at the cap is an ordinary answer: a full list, no marker, no claim.
     expect(fieldOptionsFor(wide, 'person')).toHaveLength(MAX_TYPE_FIELDS);
+  });
+});
+
+describe('edgeFieldOptionsFor', () => {
+  it('is null — cannot say — when the catalog carries no field summary', () => {
+    expect(edgeFieldOptionsFor(undefined)).toBeNull();
+    expect(edgeFieldOptionsFor({})).toBeNull();
+  });
+
+  it('says none when the contract declares none', () => {
+    expect(edgeFieldOptionsFor({ edgeFields: [] })).toEqual([]);
+  });
+
+  it('keeps declared order and reports a closed vocabulary as enum', () => {
+    expect(
+      edgeFieldOptionsFor({
+        edgeFields: [
+          { name: 'depictionScope', type: 'string', allowedValues: ['exterior', 'interior'] },
+          { name: 'startDate', type: 'date', allowedValues: null },
+          { name: 'note', type: 'string', allowedValues: [] },
+        ],
+      })
+    ).toEqual([
+      { name: 'depictionScope', type: 'enum' },
+      { name: 'startDate', type: 'date' },
+      { name: 'note', type: 'string' },
+    ]);
   });
 });

@@ -151,7 +151,7 @@ def _get_state_repository() -> PipelineStateRepository:
     if _state_repository is None:
         _state_repository = PipelineStateRepository(
             os.environ.get("TRIGGER_STATE_TABLE", ""),
-            bucket=os.environ.get("PIPELINE_DATA_BUCKET", ""),
+            bucket=os.environ.get("RUNTIME_DATA_BUCKET", ""),
         )
     return _state_repository
 
@@ -549,7 +549,7 @@ def register_pipeline_state_routes(app: APIGatewayRestResolver) -> None:
         elif item.get("overflow_uri"):
             if not in_overflow_scope(
                 str(item["overflow_uri"]),
-                bucket=os.environ.get("PIPELINE_DATA_BUCKET", ""),
+                bucket=os.environ.get("RUNTIME_DATA_BUCKET", ""),
                 tenant_id=tenant_id,
                 pipeline_id=pipelineId,
             ):

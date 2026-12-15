@@ -105,6 +105,32 @@ AVP/Cedar integration, resource-attribute resolution and route-specific checks a
 A positive coarse route capability is not necessarily the final resource authorization decision.
 For example, some routes enforce tenant-admin, ownership or state checks in-handler.
 
+### Collection access
+
+A collection is the one resource whose access level the authorizer computes itself. It reads the
+collection's row and the rows of its ancestors from Auth's `authz-projection` table (one `GetItem`
+and one `BatchGetItem`), and decides the caller's level with the shared pure function in
+`shared_utilities.collection_access`, which handles inheritance down the path, grant expiry, the
+tenant-wide grant (only while the tenant setting `collections.tenant_wide_grants_enabled` is on),
+deleted ancestors and the owner's level by team role. Cedar receives only `access_level`
+(and `route_scoped` on a route that names no collection instance), and a Cedar forbid denies any
+action on a collection instance whose level is `none` or absent. A caller is a collections tenant
+admin when their permissions grant `collections:admin` by the platform grammar (`*:*`,
+`collections:*` and `*:admin` included), the same predicate the Collections service uses. A
+missing row is not found, with one exception: when a row on the path (the collection or an
+ancestor) has not arrived yet (a create answers about a second before it does, so a parent and a
+child created together both lack one), the authorizer makes one strongly consistent `GetItem` on
+the Collections table for each missing row, at most 5 per decision, and runs the same decision
+over all the rows. A tenant with an erasure marker gets no fallback, a collection or ancestor that
+is missing or deleted in the Collections table too is denied as before, so is a path with more
+than 5 missing rows, the decision is never cached and each use emits the
+`CollectionAccessProjectionFallback` metric (see
+[the fallback](../domains/auth/authorizer.md#collection-access-fallback)). The decision cache
+key holds the id, `version` and `path_version` of every row used, so a revoke is visible at the next
+request once the row projects. The WebSocket subscribe check and the access-revocation function use the same reader and
+function. See [Auth authorizer](../domains/auth/authorizer.md#collection-access) and
+[Collections sharing](../domains/collections/sharing.md).
+
 ## Service callers on CUSTOM methods
 
 A SigV4 call reaches the IAM strategy when its `Authorization` header starts with

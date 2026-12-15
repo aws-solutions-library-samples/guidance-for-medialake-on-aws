@@ -3,25 +3,25 @@ set -uo pipefail
 
 # Recovery helper for a wedged DataPlaneStack destroy: removes orphaned rules
 # from the custom event bus and grants the S3 auto-delete custom-resource role
-# the permissions it needs to finish emptying the pipeline-data bucket.
+# the permissions it needs to finish emptying the runtime-data bucket.
 #
 # DESTRUCTIVE — all deployment-specific inputs are REQUIRED; there are no
 # hardcoded bus/bucket/role names. AWS_PROFILE selects credentials.
 #
 # Usage:
 #   EVENT_BUS=<prefix>-dev-events \
-#   PIPELINE_DATA_BUCKET=<bucket-name> \
+#   RUNTIME_DATA_BUCKET=<bucket-name> \
 #   AUTODELETE_ROLE=<CustomS3AutoDeleteObjects role name> \
 #   ./recover_dataplane_destroy.sh
 
 REGION="${AWS_REGION:-us-east-1}"
 
 : "${EVENT_BUS:?EVENT_BUS is required (e.g. {prefix}-{env}-events)}"
-: "${PIPELINE_DATA_BUCKET:?PIPELINE_DATA_BUCKET is required (pipeline-data bucket name)}"
+: "${RUNTIME_DATA_BUCKET:?RUNTIME_DATA_BUCKET is required (runtime-data bucket name)}"
 : "${AUTODELETE_ROLE:?AUTODELETE_ROLE is required (CustomS3AutoDeleteObjects role name)}"
 
 BUS="$EVENT_BUS"
-BUCKET="$PIPELINE_DATA_BUCKET"
+BUCKET="$RUNTIME_DATA_BUCKET"
 ROLE="$AUTODELETE_ROLE"
 
 echo "=== 1. Delete orphaned rules on custom event bus ${BUS} ==="

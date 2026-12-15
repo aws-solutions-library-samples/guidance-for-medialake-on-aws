@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/saved-match-miss.schema.json",
+  "title": "SavedMatchMiss",
+  "description": "Emitted by Search when a document that matched a saved match no longer does. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "SavedMatchMiss"
+    },
+    "source": {
+      "const": "media-lake.search"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "saved_match_id",
+        "owner_ref",
+        "savedMatchVersion",
+        "document_kind",
+        "document_id",
+        "docSeq"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "saved_match_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "collection:{collectionId}:rule:{ruleId}."
+        },
+        "savedMatchVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The saved match's version when the evaluation ran. Collections ignores a result older than the rule's ruleVersion."
+        },
+        "document_kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "asset or entity."
+        },
+        "document_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "docSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The document's sequence (its external index version). Last-writer-wins key per (collection, item, rule)."
+        }
+      }
+    }
+  }
+}

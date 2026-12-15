@@ -59,6 +59,12 @@ _VENDORED_DIR_NAMES: frozenset[str] = frozenset(
 #: ``test_allowlist_entries_still_violate``. Each reason says why the whole partition is
 #: the right unit, or which spec task removes the read.
 ALLOWLIST: dict[str, str] = {
+    # --- Asset identifiers ----------------------------------------------------------
+    "backend/src/assets/infra/repositories.py::lookup_identifiers": (
+        "Lookup: the partition is one (tenant, scope, normalised value) pointer, with one "
+        "row per asset that carries that name. It is as small as the number of assets "
+        "sharing one filename or clip name."
+    ),
     # --- Asset downloads (main's download-jobs table; merged into this guardrail) -----
     "backend/src/assets/infra/download_jobs_repository.py::delete_job": (
         "Delete: the partition is one download job (its header, file and render rows), "
@@ -109,6 +115,16 @@ ALLOWLIST: dict[str, str] = {
     "backend/src/assets/infra/repositories.py::find_components_by_hash": (
         "GSI1 lookup of the components sharing one content hash: the duplicates of one "
         "file. Bounded by how many copies of a file a tenant holds."
+    ),
+    "backend/src/connectors/api/tenant_erasure_worker.py::_connector_ids": (
+        "Tenant erasure: the ids of one deleted tenant's connectors (GSI1 TENANT# "
+        "partition), read once per erasure. A tenant has a handful of connectors; the "
+        "deletion needs every one of them."
+    ),
+    "backend/src/connectors/api/tenant_erasure_worker.py::_delete_partition": (
+        "Tenant erasure: deletes every row under one connector's own partition (its INFO, "
+        "source and state rows), then reads again until it is empty. The point is to read "
+        "all of it; the partition is one connector's."
     ),
     "backend/src/connectors/api/repository.py::get_latest_version": (
         "The published versions of one connector type (GSI1 TYPE# partition): a handful "

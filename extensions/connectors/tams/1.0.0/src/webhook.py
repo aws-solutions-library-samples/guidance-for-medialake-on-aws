@@ -12,8 +12,8 @@ store webhook:
   is enabled): anonymous denial checked first, then the key, then ``POST``, read back,
   and the row written ``pending``;
 * :meth:`Hooks.check` — repair it (``check`` messages): missing, ``error``, ``disabled``
-  while not paused, any expected field changed; rotation phase 2; automatic rotation;
-* :meth:`Hooks.start_rotation` — rotation phase 1 (``rotate`` messages, and a ``check``
+  while not paused, any expected field changed; the rotation's second step; automatic rotation;
+* :meth:`Hooks.start_rotation` — the rotation's first step (``rotate`` messages, and a ``check``
   that finds the key 30 days old): the new key and the grace for the old one in one
   ``PutSecretValue``;
 * :meth:`Hooks.sync` — the filters, after a watched source's reported scope names a
@@ -92,7 +92,7 @@ RECEIVING = frozenset({TamsWebhookStatus.CREATED, TamsWebhookStatus.STARTED})
 
 #: Rotate the key automatically once it is this old.
 ROTATION_AGE = timedelta(days=30)
-#: Phase 2 of a rotation waits this long after phase 1: one ingress cache lifetime (60 s)
+#: The second step of a rotation waits this long after the first: one ingress cache lifetime (60 s)
 #: with margin, so every ingress instance knows the new key before the store sends it.
 SWITCH_AFTER_SECONDS = 90
 ROTATION_PHASE = "secret_rotated"
@@ -144,7 +144,7 @@ def dedupe_id(*parts: str) -> str:
 
 
 def grace_seconds(reconcile_interval_minutes: int) -> int:
-    """How long the old key stays valid after phase 1: one cache lifetime
+    """How long the old key stays valid after the first step: one cache lifetime
     with margin, two sweeps so one failed ``PUT`` can be retried, and 30 minutes for the
     store's retries."""
     return 90 + 2 * reconcile_interval_minutes * 60 + 1800
@@ -337,7 +337,7 @@ class Hooks:
         return _document(response.get("SecretString"))[0]
 
     def _key_for_store(self, row: WebhookRow, now: datetime) -> tuple[Key, str, bool]:
-        """``(current, key to send, completes the rotation)``. While a rotation's phase 2
+        """``(current, key to send, completes the rotation)``. While a rotation's second step
         is not yet due, the store keeps the old key, so a repair sends the old one: an
         ingress instance may not know the new one yet."""
         current = self.read_key()
@@ -529,7 +529,7 @@ class Hooks:
         states: Iterable[SourceState],
         reconcile_minutes: int,
     ) -> dict[str, Any]:
-        """``check``: repair the store webhook, then rotation phase 2 or an
+        """``check``: repair the store webhook, then the rotation's second step or an
         automatic rotation. The outcome goes on the row; two failures in a row make it
         ``degraded``, a repair ``repairing`` and a clean check ``active``."""
         row = self.row()
@@ -610,7 +610,7 @@ class Hooks:
         reconcile_minutes: int,
     ) -> WebhookRow:
         if row.paused:
-            return row  # no phase 2 and no automatic rotation while paused
+            return row  # no second step and no automatic rotation while paused
         rotation = row.rotation or {}
         if rotation.get("phase") == ROTATION_PHASE:
             rotated = _parse(rotation.get("rotated_at"))
@@ -696,8 +696,8 @@ class Hooks:
         )
 
     def rotate(self, *, reconcile_minutes: int) -> dict[str, Any]:
-        """A ``rotate`` message: phase 1 now; the next check at least 90 s later runs
-        phase 2. Runs while paused too (an explicit request); phase 2 then waits for the
+        """A ``rotate`` message: the first step now; the next check at least 90 s later runs
+        the second step. Runs while paused too (an explicit request); the second step then waits for the
         resume."""
         row = self.row()
         if row is None or row.state not in EFFECTIVE_STATES:
@@ -754,7 +754,7 @@ class Hooks:
 
     def resume(self, *, client: Callable[[], tuple[Any, str]], states: Iterable[SourceState]):
         """A ``resume`` message: ``PUT`` ``created`` with the current key (which also
-        completes a rotation waiting for its phase 2), then clear ``paused``."""
+        completes a rotation waiting for its second step), then clear ``paused``."""
         row = self.row()
         if row is None or row.state not in EFFECTIVE_STATES:
             return {"skipped": "not active"}

@@ -38,7 +38,7 @@ import {
 } from '../../../api/metadata';
 import { useEffectiveEditability } from '@/shared/api/capabilities';
 import { useWorkflowWriter } from '../../../api/writer-label';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import {
   useNamespaceFieldLabels,
   useNamespaceGovernance,

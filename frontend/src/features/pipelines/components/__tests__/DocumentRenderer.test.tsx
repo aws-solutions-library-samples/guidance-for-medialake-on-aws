@@ -60,11 +60,19 @@ function doc(overrides: Partial<StepDocument> = {}): StepDocument {
 describe('DocumentRenderer', () => {
   it('pretty-prints an inline structured payload in a read-only JSON editor', () => {
     render(<DocumentRenderer document={doc({ inline: { a: 1 } })} />);
-    const body = screen.getByTestId('document-json');
-    expect(body.textContent).toBe('{\n  "a": 1\n}');
+    expect(screen.getByTestId('document-json')).toBeInTheDocument();
     const editor = screen.getByTestId('code-editor');
+    expect(editor.textContent).toBe('{\n  "a": 1\n}');
     expect(editor).toHaveAttribute('data-language', 'json');
     expect(editor).toHaveAttribute('data-readonly', 'true');
+  });
+
+  it('offers copy and download of the masked text on a structured document', () => {
+    render(<DocumentRenderer document={doc({ inline: { a: 1, apiKey: 'sk-live' } })} />);
+    expect(screen.getByTestId('document-copy')).toBeInTheDocument();
+    expect(screen.getByTestId('document-download')).toBeInTheDocument();
+    // What is offered for copy is what is shown: the secret is already masked.
+    expect(screen.getByTestId('code-editor').textContent).not.toContain('sk-live');
   });
 
   it('honors a caller maxHeight below the editor floor', () => {

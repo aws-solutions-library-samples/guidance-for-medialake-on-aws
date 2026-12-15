@@ -18,14 +18,25 @@ from domain.content_index_events import (
 )
 from infra.content_index_baselines import BASELINE_REVISION
 
+from shared_utilities.content_indexes import DocumentKind
+from shared_utilities.document_events import (
+    DOCUMENT_KINDS,
+    document_indexed,
+    publish_document_events,
+)
 from shared_utilities.events import publish_event
 from shared_utilities.exceptions import MediaLakeError
 from shared_utilities.tenant_index import (
+    ERASURE_ACK_TRIGGER,
+    ERASURE_OWNERS,
     MAX_EVENT_DETAIL_BYTES,
+    BackfilledScope,
     ReconcileMessage,
     ReconcileResult,
+    backfilled_documents,
     erase_tenant,
     reconcile,
+    tombstone_tenant,
 )
 from shared_utilities.time_utils import from_iso, to_iso, utc_now
 
@@ -41,6 +52,7 @@ __all__ = [
     "TOTAL_FIELDS_REFUSED_METRIC",
     "PendingSchemasError",
     "process_message",
+    "publish_backfilled_documents",
     "run_reconcile",
     "run_tombstone",
 ]
@@ -119,16 +131,68 @@ def _publish_reconciled(message: ReconcileMessage, result: ReconcileResult) -> N
         )
 
 
+def publish_backfilled_documents(
+    message: ReconcileMessage, scopes: tuple[BackfilledScope, ...], *, client: Any | None = None
+) -> int:
+    """Announce every document a finished mapping backfill may have rewritten.
+
+    The backfill is an ``update_by_query`` and cannot say which documents it touched, so
+    each is read back by the backfill's own query and announced with ``DocumentIndexed``
+    under its family's source (Assets or Entities), carrying the ``doc_seq`` it already
+    holds. Search then re-evaluates its saved matches against the newly mapped fields.
+    A kind that carries no document events (segments) is skipped. Returns the number
+    published; a publish failure is logged and does not fail the run.
+    """
+    family = wiring.family()
+    sent = 0
+    opensearch = client or wiring.opensearch()
+    for scope in scopes:
+        if scope.kind.value not in DOCUMENT_KINDS:
+            continue
+        batch = []
+        for doc_id, doc_seq in backfilled_documents(opensearch, family, message.tenant, scope):
+            batch.append(
+                document_indexed(message.tenant, DocumentKind(scope.kind), doc_id, doc_seq)
+            )
+            if len(batch) >= PUBLISH_BATCH:
+                sent += publish_document_events(batch)
+                batch = []
+        sent += publish_document_events(batch)
+    return sent
+
+
+#: Document events published per call; the publisher splits to the bus limit itself.
+PUBLISH_BATCH = 100
+
+
 def run_tombstone(message: ReconcileMessage, *, client: Any | None = None) -> list[str]:
-    """Tombstone the row, delete the family's indexes and acknowledge the erasure (7.7).
+    """Tombstone the row, then delete the family's indexes, the row, and acknowledge (7.7).
+
+    Two steps for a family with an owning domain (``ERASURE_OWNERS``): the request only
+    tombstones, and the owner's ``TenantDataErased`` deletes the indexes. A family with no
+    owner does both on the request.
 
     The ack is published last and a failed publish fails the run: an unacknowledged erasure
     is indistinguishable from one that never ran. The run is idempotent, so a retry is free.
     """
     family = wiring.family()
+    owned = family in ERASURE_OWNERS
+    if owned and message.detail_type != ERASURE_ACK_TRIGGER:
+        # The request of a family whose owner has not acknowledged yet: stop reconciling,
+        # keep the indexes. The owner's ack (``TenantDataErased``) deletes them, so a write
+        # still in flight finds its index and no erasure signal is needed yet.
+        tombstone_tenant(family, message.tenant, store=wiring.row_store(family))
+        logger.info(
+            "Tombstoned the content index row; the indexes stay until the owner acknowledges",
+            extra={"family": family.value, "tenant_id": message.tenant},
+        )
+        return []
     erased = erase_tenant(
         client or wiring.opensearch(), family, message.tenant, store=wiring.row_store(family)
     )
+    # The tombstone has done its job (a run queued behind this one drops on a missing row too),
+    # and the erased tenant keeps no row of its own in the table.
+    wiring.row_store(family).delete(message.tenant)
     ack = TenantDataErased(
         tenant_id=message.tenant,
         family=family.value,
@@ -236,6 +300,7 @@ def process_message(
             "CONTENT_INDEX_INCOMPLETE",
         )
     _publish_reconciled(message, result)
+    announced = publish_backfilled_documents(message, result.backfilled, client=client)
     logger.info(
         "Reconciled a content index",
         extra={
@@ -247,6 +312,7 @@ def process_message(
             "loops": result.loops,
             "added": len(result.added_paths),
             "ready": len(result.ready_paths),
+            "documents_announced": announced,
         },
     )
     return {

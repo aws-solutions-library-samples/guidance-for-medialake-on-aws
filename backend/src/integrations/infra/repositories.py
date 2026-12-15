@@ -45,6 +45,11 @@ _dynamodb = boto3.resource("dynamodb")
 
 AUDIT_TTL_DAYS = 180
 
+#: The sparse refresh-schedule index keys; ``domain.oauth_providers`` owns the meaning.
+#: Repeated here because this module is imported both flat (Lambda) and as a package
+#: (tests), and a flat ``domain`` import does not resolve in the second.
+_REFRESH_SCHEDULE_KEYS = ("GSI4PK", "GSI4SK")
+
 
 # --- Custom Exceptions ---
 
@@ -322,6 +327,7 @@ class IntegrationRepository:
         integration_id: str,
         updates: dict[str, Any],
         expected_version: int,
+        remove: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Update an integration record with optimistic locking.
 
@@ -333,6 +339,7 @@ class IntegrationRepository:
             integration_id: Integration identifier.
             updates: Dict of field names to new values.
             expected_version: The version the caller expects (for optimistic lock).
+            remove: Attributes to delete in the same write.
 
         Returns:
             The full updated item dict.
@@ -403,6 +410,10 @@ class IntegrationRepository:
                     expr_parts.append("#gsi1sk = :gsi1sk")
 
         update_expr = "SET " + ", ".join(expr_parts)
+        if remove:
+            for idx, key in enumerate(remove):
+                attr_names[f"#r{idx}"] = key
+            update_expr += " REMOVE " + ", ".join(f"#r{idx}" for idx in range(len(remove)))
 
         try:
             resp = self._table.update_item(
@@ -455,6 +466,8 @@ class IntegrationRepository:
             integration_id=integration_id,
             updates={"status": "deleted"},
             expected_version=expected_version,
+            # A deleted integration has nothing for the refresher to renew.
+            remove=_REFRESH_SCHEDULE_KEYS,
         )
         logger.info(
             "Integration soft-deleted",

@@ -1,7 +1,8 @@
 /**
  * After creating a connector that watches sources, the reader lands on its Sources tab
- * — such a connector does nothing until it is given sources. Any other connector stays
- * on the list. Decided by the created connector's capabilities, never its type.
+ * — such a connector does nothing until it is given sources. Any other connector opens
+ * on its page too (the create is accepted, not finished: the page shows the setup
+ * progress). Decided by the created connector's capabilities, never its type.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -129,7 +130,7 @@ describe('after creating a connector', () => {
     expect(mocks.closeCreateModal).toHaveBeenCalled();
   });
 
-  it('stays on the list for a connector that does not', async () => {
+  it('opens the page of a connector that does not, on its default tab', async () => {
     const user = userEvent.setup();
     pending.input = { name: 'Media', connectorType: 's3', config: { bucketName: 'media' } };
     mocks.mutateAsync.mockResolvedValue(s3Connector());
@@ -138,6 +139,9 @@ describe('after creating a connector', () => {
     await user.click(screen.getByText('create-it'));
 
     await waitFor(() => expect(mocks.closeCreateModal).toHaveBeenCalled());
-    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/settings/connectors/$connectorId',
+      params: { connectorId: s3Connector().connectorId },
+    });
   });
 });

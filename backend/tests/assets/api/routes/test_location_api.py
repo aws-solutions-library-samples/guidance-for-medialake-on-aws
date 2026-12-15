@@ -16,8 +16,8 @@ from domain.representation_request import LocationIn, LocationNotResolved
 from domain.storage_roots import (
     LOCATION_OUTSIDE_ROOT,
     MANAGED_DERIVED,
-    MANAGED_MEDIA_ASSETS,
     MANAGED_PIPELINE_DATA,
+    MANAGED_UPLOADS,
     ROOT_NOT_FOUND,
     ROOT_NOT_READABLE,
     LocationRefused,
@@ -106,7 +106,7 @@ class TestResolution:
     def test_only_the_derived_bucket_is_managed_delivery(self):
         for root_id, key, origin in (
             (MANAGED_DERIVED, "tenant/t1/a/p.mp4", "managed"),
-            (MANAGED_MEDIA_ASSETS, "assets/t1/u/x.mov", "connector"),
+            (MANAGED_UPLOADS, "shared/t1/x.mov", "connector"),
             (MANAGED_PIPELINE_DATA, "executions/t1/p/e/out.mp4", "connector"),
         ):
             root = managed_root(root_id, TENANT, bucket="bkt", region="us-east-1")

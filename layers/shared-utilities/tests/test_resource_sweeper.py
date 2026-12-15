@@ -533,40 +533,6 @@ class TestIamPolicyDeletion:
         iam.delete_policy.assert_not_called()
 
 
-class TestS3InventoryConfigDeletion:
-    def test_deletes_with_bucket_from_extra(self):
-        s3 = MagicMock()
-        ResourceDeleter(clients={"s3": s3}).delete(
-            _item(
-                "s3_inventory_config",
-                "ml2-dev-connector-abc-inventory",
-                62,
-                extra={"bucket_name": "customer-media"},
-            )
-        )
-        s3.delete_bucket_inventory_configuration.assert_called_once_with(
-            Bucket="customer-media", Id="ml2-dev-connector-abc-inventory"
-        )
-
-    def test_missing_bucket_raises_instead_of_reporting_success(self):
-        """It used to return silently, which sweep_items counted as deleted."""
-        s3 = MagicMock()
-        with pytest.raises(ValueError, match=r"extra\.bucket_name"):
-            ResourceDeleter(clients={"s3": s3}).delete(
-                _item("s3_inventory_config", "ml2-dev-connector-abc-inventory", 62)
-            )
-        s3.delete_bucket_inventory_configuration.assert_not_called()
-
-    def test_missing_bucket_is_recorded_as_a_sweep_failure(self):
-        s3 = MagicMock()
-        result = sweep_items(
-            [_item("s3_inventory_config", "ml2-dev-connector-abc-inventory", 62)],
-            deleter=ResourceDeleter(clients={"s3": s3}),
-        )
-        assert result.failed_count == 1
-        assert result.deleted_count == 0
-
-
 class TestVectorIndexDeletion:
     """The only runtime resource whose omission BLOCKS a stack delete."""
 
@@ -1187,3 +1153,82 @@ class TestLifecycleRuleDeletion:
         )
         with pytest.raises(ValueError):
             sweeper._delete_s3_lifecycle_rule({}, "ml-dev-tier-GLACIER", {})
+
+    def test_a_deleted_bucket_is_already_absent(self):
+        """A connector bucket removed before teardown must not fail the sweep."""
+        s3 = MagicMock()
+        s3.get_bucket_lifecycle_configuration.side_effect = ClientError(
+            {"Error": {"Code": "NoSuchBucket"}}, "GetBucketLifecycleConfiguration"
+        )
+        result = sweep_items(
+            [_item("s3_lifecycle_rule", "ml-dev-tier-GLACIER", 63, extra={"bucket_name": "gone"})],
+            deleter=ResourceDeleter(clients={"s3": s3}),
+        )
+        assert result.failed_count == 0
+        assert result.already_absent_count == 1
+
+    def test_probe_reports_a_deleted_bucket_as_absent(self):
+        s3 = MagicMock()
+        s3.get_bucket_lifecycle_configuration.side_effect = ClientError(
+            {"Error": {"Code": "NoSuchBucket"}}, "GetBucketLifecycleConfiguration"
+        )
+        verdict = ResourceProbe(clients={"s3": s3}).probe(
+            _item("s3_lifecycle_rule", "ml-dev-tier-GLACIER", 63, extra={"bucket_name": "gone"})
+        )
+        assert verdict == "absent"
+
+
+class TestLegacyS3InventoryConfig:
+    """Rows of the retired ``s3_inventory_config`` type still live on older deployments.
+
+    Before this handler came back, every such row raised "Unknown resource_type",
+    which failed the sweep and so the DeprovisionStack delete.
+    """
+
+    def _row(self, **extra):
+        return _item("s3_inventory_config", "ml2-dev-connector-abc-inventory", 62, extra=extra)
+
+    def test_deletes_with_bucket_from_extra(self):
+        s3 = MagicMock()
+        assert ResourceDeleter(clients={"s3": s3}).delete(self._row(bucket_name="customer-media"))
+        s3.delete_bucket_inventory_configuration.assert_called_once_with(
+            Bucket="customer-media", Id="ml2-dev-connector-abc-inventory"
+        )
+
+    @pytest.mark.parametrize("code", ["NoSuchBucket", "NoSuchConfiguration"])
+    def test_a_gone_bucket_or_configuration_is_already_absent(self, code):
+        s3 = MagicMock()
+        s3.delete_bucket_inventory_configuration.side_effect = ClientError(
+            {"Error": {"Code": code}}, "DeleteBucketInventoryConfiguration"
+        )
+        result = sweep_items(
+            [self._row(bucket_name="gone")], deleter=ResourceDeleter(clients={"s3": s3})
+        )
+        assert result.failed_count == 0
+        assert result.already_absent_count == 1
+
+    def test_access_denied_is_still_a_failure(self):
+        s3 = MagicMock()
+        s3.delete_bucket_inventory_configuration.side_effect = ClientError(
+            {"Error": {"Code": "AccessDenied"}}, "DeleteBucketInventoryConfiguration"
+        )
+        result = sweep_items(
+            [self._row(bucket_name="b")], deleter=ResourceDeleter(clients={"s3": s3})
+        )
+        assert result.failed_count == 1
+
+    def test_missing_bucket_name_is_a_sweep_failure(self):
+        s3 = MagicMock()
+        result = sweep_items([self._row()], deleter=ResourceDeleter(clients={"s3": s3}))
+        assert result.failed_count == 1
+        assert "extra.bucket_name" in result.failed[0]["error"]
+        s3.delete_bucket_inventory_configuration.assert_not_called()
+
+    def test_probe(self):
+        s3 = MagicMock()
+        probe = ResourceProbe(clients={"s3": s3})
+        assert probe.probe(self._row(bucket_name="b")) == "exists"
+        s3.get_bucket_inventory_configuration.side_effect = ClientError(
+            {"Error": {"Code": "NoSuchConfiguration"}}, "GetBucketInventoryConfiguration"
+        )
+        assert probe.probe(self._row(bucket_name="b")) == "absent"

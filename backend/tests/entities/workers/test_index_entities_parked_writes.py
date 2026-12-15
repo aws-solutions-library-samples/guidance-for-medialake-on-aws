@@ -41,6 +41,7 @@ def sqs(monkeypatch) -> FakeSqs:
     fake = FakeSqs()
     monkeypatch.setenv(parked_writes.PARKED_QUEUE_ENV, PARKED_QUEUE)
     monkeypatch.setattr(parked_writes, "_client", lambda: fake)
+    monkeypatch.setattr(parked_writes, "_tenant_erasing", lambda _tenant: False)
     return fake
 
 
@@ -108,3 +109,60 @@ def test_any_other_failure_is_raised_unchanged(sqs, monkeypatch):
     with pytest.raises(RuntimeError, match="mapper_parsing"):
         indexer.record_handler(_record(ENVELOPE))
     assert not sqs.sent
+
+
+def test_a_missing_index_for_an_erasing_tenant_is_dropped_quietly(sqs, monkeypatch, caplog):
+    """The erasure removed the index on purpose: no park, no raise, nothing above INFO."""
+    seen: list[str] = []
+
+    def fail(*_a, **_k):
+        raise NotFound()
+
+    monkeypatch.setattr(indexer.logic, "process_event", fail)
+    monkeypatch.setattr(parked_writes, "_tenant_erasing", lambda t: seen.append(t) or True)
+    with caplog.at_level("INFO"):
+        indexer.record_handler(_record(ENVELOPE))
+    assert seen == ["default"]
+    assert sqs.sent == []
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+
+
+def test_a_parked_redelivery_for_an_erasing_tenant_is_dropped_not_raised(sqs, monkeypatch):
+    """The dev20 shape: the first write parked, the redelivery then found the index gone."""
+
+    def fail(*_a, **_k):
+        raise NotFound()
+
+    monkeypatch.setattr(indexer.logic, "process_event", fail)
+    monkeypatch.setattr(parked_writes, "_tenant_erasing", lambda _t: True)
+    parked = json.loads(
+        shared.parked_body(ENVELOPE, tenant="default", family="entities", error=NotFound())
+    )
+    indexer.record_handler(_record(parked))  # no raise
+    assert sqs.sent == []
+
+
+def test_a_missing_index_for_a_tenant_not_erasing_still_parks_and_a_redelivery_raises(
+    sqs, monkeypatch
+):
+    def fail(*_a, **_k):
+        raise NotFound()
+
+    monkeypatch.setattr(indexer.logic, "process_event", fail)
+    indexer.record_handler(_record(ENVELOPE))
+    assert len(sqs.sent) == 1
+    parked = json.loads(
+        shared.parked_body(ENVELOPE, tenant="default", family="entities", error=NotFound())
+    )
+    with pytest.raises(NotFound):
+        indexer.record_handler(_record(parked))
+
+
+def test_a_failure_that_is_not_a_missing_index_raises_even_while_erasing(sqs, monkeypatch):
+    def fail(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(indexer.logic, "process_event", fail)
+    monkeypatch.setattr(parked_writes, "_tenant_erasing", lambda _t: True)
+    with pytest.raises(RuntimeError):
+        indexer.record_handler(_record(ENVELOPE))

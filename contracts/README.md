@@ -29,7 +29,7 @@ plane. This library is the single source of truth for:
 | `events/representation-registered.schema.json` | `RepresentationRegistered` | `media-lake.assets` |
 | `events/path-removal-requested.schema.json` | `PathRemovalRequested` (carries the path-removal plan of a profile mount delete) | `media-lake.schema` |
 | `events/content-index-reconciled.schema.json` | `ContentIndexReconciled` (one reconcile run of a per-tenant content index family finished) | `media-lake.indexes` |
-| `events/tenant-data-erased.schema.json` | `TenantDataErased` (a domain finished erasing a deleted tenant) | `media-lake.templates`, `media-lake.indexes` |
+| `events/tenant-data-erased.schema.json` | `TenantDataErased` (a domain finished erasing a deleted tenant) | `media-lake.templates`, `media-lake.indexes`, `media-lake.auth`, `media-lake.collections`, `media-lake.tenants`, `media-lake.search` |
 | `events/tenant-activated.schema.json` | `TenantActivated` (a provisioning tenant's content indexes are all reconciled) | `media-lake.tenants` |
 | `events/block-presentation-updated.schema.json` | `BlockPresentationUpdated` (a block's presentation PATCH, with the previous presentation) | `media-lake.schema` |
 | `events/webhook-received.schema.json` | `WebhookReceived` | `media-lake.webhooks` (ingress) |
@@ -38,9 +38,34 @@ plane. This library is the single source of truth for:
 | `events/resource-deleted.schema.json` | `ResourceDeleted` | every owner service, from its DynamoDB stream (tombstone row) |
 | `events/relationship-updated.schema.json` | `RelationshipUpdated` (an open-identity link's description rewritten in place) | `media-lake.entities` |
 | `events/face-purge-requested.schema.json` | `FacePurgeRequested` (a tenant's face switch left `persistent`) | `media-lake.entities` |
+| `events/collection-created.schema.json` | `CollectionCreated` | `media-lake.collections` |
+| `events/collection-updated.schema.json` | `CollectionUpdated` | `media-lake.collections` |
+| `events/collection-moved.schema.json` | `CollectionMoved` | `media-lake.collections` |
+| `events/collection-deleted.schema.json` | `CollectionDeleted` | `media-lake.collections` |
+| `events/collection-recovered.schema.json` | `CollectionRecovered` | `media-lake.collections` |
+| `events/collection-purged.schema.json` | `CollectionPurged` | `media-lake.collections` |
+| `events/collection-access-changed.schema.json` | `CollectionAccessChanged` | `media-lake.collections` |
+| `events/collection-granted.schema.json` | `CollectionGranted` | `media-lake.collections` |
+| `events/collection-grant-revoked.schema.json` | `CollectionGrantRevoked` | `media-lake.collections` |
+| `events/collection-owner-changed.schema.json` | `CollectionOwnerChanged` | `media-lake.collections` |
+| `events/collection-item-added.schema.json` | `CollectionItemAdded` | `media-lake.collections` |
+| `events/collection-item-removed.schema.json` | `CollectionItemRemoved` | `media-lake.collections` |
+| `events/collection-rule-state-changed.schema.json` | `CollectionRuleStateChanged` | `media-lake.collections` |
+| `events/saved-match-hit.schema.json` | `SavedMatchHit` | `media-lake.search` |
+| `events/saved-match-miss.schema.json` | `SavedMatchMiss` | `media-lake.search` |
+| `events/saved-match-backfill-completed.schema.json` | `SavedMatchBackfillCompleted` | `media-lake.search` |
+| `events/saved-match-failed.schema.json` | `SavedMatchFailed` | `media-lake.search` |
+| `events/document-indexed.schema.json` | `DocumentIndexed` | `media-lake.assets`/`media-lake.entities` |
+| `events/document-deleted.schema.json` | `DocumentDeleted` | `media-lake.assets`/`media-lake.entities` |
+| `events/entity-deleted.schema.json` | `EntityDeleted` | `media-lake.entities` |
+| `events/member-removed.schema.json` | `MemberRemoved` | `media-lake.tenants` |
+| `events/user-deleted.schema.json` | `UserDeleted` | `media-lake.users` |
+| `events/team-deleted.schema.json` | `TeamDeleted` | `media-lake.teams` |
 | `events/identity-proposal-opened.schema.json` | `IdentityProposalOpened` (an identity proposal for the review queue) | `media-lake.entities` |
 | `events/identity-proposal-closed.schema.json` | `IdentityProposalClosed` (decided, expired, purged or subject erased) | `media-lake.entities` |
 | `events/identity-proposal-apply-failed.schema.json` | `IdentityProposalApplyFailed` (a reviewer's decision could not be applied) | `media-lake.entities` |
+| `events/integration-authorization-lost.schema.json` | `IntegrationAuthorizationLost` (an OAuth integration's refresh token was refused for good, or its new tokens could not be stored; the user must sign in again) | `media-lake.integrations` (token refresh worker) |
+| `events/integration-reconnect-required.schema.json` | `IntegrationReconnectRequired` (an integration lost its sign-in; carries the connectors that use it so an administrator is told what to reconnect) | `media-lake.connectors` (integration authorization worker) |
 | `events/identity-name-scan-requested.schema.json` | `IdentityNameScanRequested` (a one-off name-variant scan) | `media-lake.entities` |
 
 **Entity lifecycle.** `EntityDeleted` stays the projection-removal trigger: it is committed with every Trash and published again by the purge, and the
@@ -188,7 +213,9 @@ copy: the script derives its git pathspecs from it (`:(glob)` semantics, so `*`
 does not cross `/`), and `--print-watch` shows exactly what it will match:
 
 ```bash
-# In CI (diffs against origin/main; runs suites only when contracts changed):
+# Locally: diffs against origin/main; runs suites only when contracts changed.
+# In CI: an MR pipeline diffs against the MR's diff base; main, beta and
+# release/* pipelines run every suite, the same set a promotion MR runs.
 contracts/scripts/validate-consumers.sh
 
 # Force-run everything locally:

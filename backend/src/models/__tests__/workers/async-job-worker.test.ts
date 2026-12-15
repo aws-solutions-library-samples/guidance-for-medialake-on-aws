@@ -229,13 +229,13 @@ describe('Async Job Lifecycle', () => {
             const succeededJob = makeJob({
                 status: 'succeeded',
                 result: { imageCount: 1 },
-                mediaOutputs: [{ index: 0, s3Key: 'tenants/t/jobs/j/image-0.png' }],
+                mediaOutputs: [{ index: 0, s3Key: 'models/t/jobs/j/image-0.png' }],
             });
             ddbMock.on(UpdateCommand).resolves({ Attributes: succeededJob });
 
             const result = await markSucceeded(TENANT_ID, 'job-test-001', {
                 result: { imageCount: 1 },
-                mediaOutputs: [{ index: 0, s3Key: 'tenants/t/jobs/j/image-0.png' }],
+                mediaOutputs: [{ index: 0, s3Key: 'models/t/jobs/j/image-0.png' }],
                 completedAt: '2025-01-15T10:30:30Z',
             });
 

@@ -270,6 +270,13 @@ class BaseLambdaConstruct(Construct):
             "POWERTOOLS_METRICS_NAMESPACE": self._props.metrics_namespace,
             # Tracing configuration (enabled by default)
             "POWERTOOLS_TRACE_DISABLED": "false" if self._props.enable_tracing else "true",
+            # Never record handler return values or exceptions in X-Ray segments.
+            # Responses carry presigned/signed URLs (bearer credentials until they
+            # expire) and error messages can echo them; a large response also
+            # overflows the 64 KB segment datagram. Traces keep timing and the
+            # error flag. A function may override either via environment_variables.
+            "POWERTOOLS_TRACER_CAPTURE_RESPONSE": "false",
+            "POWERTOOLS_TRACER_CAPTURE_ERROR": "false",
             # Development mode — driven by debug_mode config, not environment name
             "POWERTOOLS_DEV": "true" if self._props.debug_mode else "false",
         }

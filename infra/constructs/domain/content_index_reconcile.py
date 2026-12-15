@@ -34,6 +34,7 @@ from aws_cdk import aws_events as events
 from aws_cdk import aws_events_targets as events_targets
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
+from aws_cdk import aws_lambda_destinations as lambda_destinations
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_sqs as sqs
 
@@ -230,6 +231,13 @@ class ContentIndexReconcile(Construct):
                 removal_policy=props.removal_policy,
             ),
         ).dlq
+        # The target's DLQ catches only a failure to DELIVER. A router run that raised
+        # (the FIFO queue refused the send) would be retried by Lambda twice and dropped,
+        # and a lost TenantDeletionRequested is not healed by the sweep, which reads rows.
+        self._router.function.configure_async_invoke(
+            on_failure=lambda_destinations.SqsDestination(router_target_dlq),
+            retry_attempts=2,
+        )
         router_target = events_targets.LambdaFunction(
             self._router.function, retry_attempts=2, dead_letter_queue=router_target_dlq
         )
@@ -244,6 +252,23 @@ class ContentIndexReconcile(Construct):
             description=f"Tenant lifecycle triggers for the {family} content index",
             targets=[router_target],
         )
+        owner = ContentIndexConst.ERASURE_OWNERS.get(family)
+        if owner is not None:
+            # The owning domain's erasure ack releases the index deletion (the request only
+            # tombstones), so no write in flight meets a missing index before the owner has
+            # recorded that the tenant is being erased.
+            events.Rule(
+                self,
+                "ReconcileErasureAck",
+                event_bus=bus,
+                event_pattern=events.EventPattern(
+                    source=[owner[0]],
+                    detail_type=[ContentIndexConst.OWNER_ACK_DETAIL_TYPE],
+                    detail={"domain": [owner[1]]},
+                ),
+                description=f"The {owner[1]} domain's erasure ack: delete the {family} indexes",
+                targets=[router_target],
+            )
         # A second rule: an EventBridge pattern ANDs its fields, so one rule naming both
         # sources and all detail types would match neither pair.
         if props.api_gateway_endpoint is not None:

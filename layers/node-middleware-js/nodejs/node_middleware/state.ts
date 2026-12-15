@@ -462,7 +462,7 @@ const THROTTLE_CODES = new Set([
 /**
  * The DynamoDB answers that mean the partition or the table refused the request rate
  * (`PipelineStateThrottled`): a hot partition, an on-demand table's maximum throughput,
- * and the account limit. Same set as the Python peer (Phase 4).
+ * and the account limit. Same set as the Python peer.
  */
 const THROTTLED_METRIC_CODES = new Set([
     "ProvisionedThroughputExceededException",

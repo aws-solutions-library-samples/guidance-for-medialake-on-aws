@@ -121,16 +121,28 @@ def _endpoint(status: int, data: dict[str, Any]) -> ConnectorEndpoint:
 
 
 def create_endpoint(
-    tenant_id: str, *, connector_id: str, queue_url: str, secret_arn: str
+    tenant_id: str,
+    *,
+    connector_id: str,
+    queue_url: str,
+    secret_arn: str,
+    profile: str | None = None,
 ) -> ConnectorEndpoint:
-    """Mint (or return) the connector's endpoint for its hooks queue and key secret."""
-    status, data = _call(
-        "POST",
-        tenant_id,
-        "",
-        {"connectorId": connector_id, "queueUrl": queue_url, "secretArn": secret_arn},
-        timeout=CREATE_TIMEOUT_SECONDS,
-    )
+    """Mint (or return) the connector's endpoint for its hooks queue and key secret.
+
+    ``profile`` names the type's endpoint profile in the webhooks service; left out, the
+    service's default applies (the profile every caller used before profiles existed).
+    ``secret_arn`` is the secret the profile reads its key from: the connector's own key
+    secret, or the integration's when the type's keys live there.
+    """
+    body: dict[str, Any] = {
+        "connectorId": connector_id,
+        "queueUrl": queue_url,
+        "secretArn": secret_arn,
+    }
+    if profile:
+        body["profile"] = profile
+    status, data = _call("POST", tenant_id, "", body, timeout=CREATE_TIMEOUT_SECONDS)
     return _endpoint(status, data)
 
 

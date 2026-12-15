@@ -69,7 +69,7 @@ def registry():
 
 def test_registry_is_populated(registry):
     assert "tenant-config" in registry.registered_seed_resources()
-    assert "collection-types" in registry.registered_seed_resources()
+    assert "collection-types" not in registry.registered_seed_resources()  # Collections owns types
 
 
 def test_delegation_capabilities_are_known_to_the_model(registry):
@@ -105,8 +105,7 @@ def test_both_paths_drive_the_same_registry():
     """Neither the deploy CR nor the runtime worker carries its own seed data.
 
     We assert both handlers import the shared registry's ``seed_tenant`` and the
-    provider-registration module, so the collection-type / tenant-config
-    definitions exist in exactly one place.
+    provider-registration module, so the tenant-config definitions exist in exactly one place.
     """
     deploy_src = _DEPLOY_HANDLER.read_text()
     worker_src = _WORKER_HANDLER.read_text()
@@ -114,8 +113,3 @@ def test_both_paths_drive_the_same_registry():
     for src, who in ((deploy_src, "deploy CR"), (worker_src, "runtime worker")):
         assert "system_seed_registry" in src, f"{who} does not use the seed registry"
         assert "system_config_seeds" in src, f"{who} does not register providers"
-
-    # The deploy CR and worker must NOT hand-roll collection-type ids inline
-    # (the drift class this refactor removed). The ids live only in the registry.
-    assert "ct-system-general" not in deploy_src, "deploy CR still inlines collection-type data"
-    assert "ct-system-general" not in worker_src, "worker still inlines collection-type data"

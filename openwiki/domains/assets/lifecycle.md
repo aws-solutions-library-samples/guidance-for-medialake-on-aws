@@ -56,6 +56,10 @@ the same asset cannot overwrite each other. Named **holds** keep an asset from b
   (`source_delete_marker`). A delete marker is reversible: it schedules no purge, and the asset is
   restored automatically if the marker is removed. A later trash by a person or a definitive
   source delete replaces it and schedules the purge.
+  A trash caused by the system the bytes were copied from (`source_removed`, set by
+  `PUT /assets/<asset_id>/source-facts` with `onRemoved: trash`) is reversible in the same way:
+  no purge is scheduled, and a restore reported by the source restores the asset only if that is
+  still the cause. A person's trash replaces it, and the source's restore then leaves it alone.
 - **Holds.** A hold has a kind (`legal`, `compliance`, `investigation` or `retention`) and a
   reason. An asset carries at most 20 active holds. A held asset is never purged. Releasing the
   last hold re-arms the purge no sooner than 24 hours later. Each hold keeps its history.

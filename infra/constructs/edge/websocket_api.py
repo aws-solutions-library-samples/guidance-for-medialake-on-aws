@@ -13,6 +13,7 @@ from aws_cdk import aws_apigatewayv2 as apigwv2
 from aws_cdk import aws_apigatewayv2_authorizers as apigwv2_authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
 from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_ssm as ssm
@@ -73,6 +74,22 @@ class WebSocketApiProps:
     #: Tables the ``$default`` Lambda may READ for subscribe authorization.
     #: Read-only on purpose: a subscribe decision never mutates domain data.
     subscribe_authz_read_tables: list[dynamodb.ITable] = field(default_factory=list)
+    #: Auth's ``authz-projection`` table(s) the ``$default`` Lambda may read for subscribe
+    #: authorization. Narrower than ``subscribe_authz_read_tables``: ``GetItem`` and
+    #: ``BatchGetItem`` only (the resource row, then its path), no Query or Scan, and no
+    #: write — the projection consumer is the only writer. The collections subscribe hook
+    #: reads it, and the access-revocation worker (same stack) reads it too.
+    subscribe_authz_projection_tables: list[dynamodb.ITable] = field(default_factory=list)
+    #: The Collections table the ``$default`` Lambda reads for ONE thing: the collection's own
+    #: row when the projection has none yet (a collection created a moment ago). ``GetItem``
+    #: only, no Query or Scan, no write. The table is encrypted with the core key, so the
+    #: Lambda also gets ``kms:Decrypt`` on ``subscribe_collections_key_arns``.
+    subscribe_collections_tables: list[dynamodb.ITable] = field(default_factory=list)
+    subscribe_collections_key_arns: list[str] = field(default_factory=list)
+    #: The tenant config table (``TENANT#{t}`` / ``CONFIG``) the ``$default`` Lambda reads
+    #: for tenant settings the subscribe hooks obey (the collections tenant-wide grant
+    #: setting). ``GetItem`` only.
+    subscribe_tenant_config_tables: list[dynamodb.ITable] = field(default_factory=list)
 
 
 class WebSocketApi(Construct):
@@ -130,6 +147,26 @@ class WebSocketApi(Construct):
         # channel. READ only — a subscribe decision never mutates domain data.
         for table in props.subscribe_authz_read_tables:
             table.grant_read_data(default_fn)
+        for table in props.subscribe_authz_projection_tables:
+            iam.Grant.add_to_principal(
+                grantee=default_fn,
+                actions=["dynamodb:GetItem", "dynamodb:BatchGetItem"],
+                resource_arns=[table.table_arn],
+            )
+        for table in props.subscribe_collections_tables:
+            iam.Grant.add_to_principal(
+                grantee=default_fn, actions=["dynamodb:GetItem"], resource_arns=[table.table_arn]
+            )
+        if props.subscribe_collections_tables and props.subscribe_collections_key_arns:
+            default_fn.add_to_role_policy(
+                iam.PolicyStatement(
+                    actions=["kms:Decrypt"], resources=props.subscribe_collections_key_arns
+                )
+            )
+        for table in props.subscribe_tenant_config_tables:
+            iam.Grant.add_to_principal(
+                grantee=default_fn, actions=["dynamodb:GetItem"], resource_arns=[table.table_arn]
+            )
 
         # Create WebSocket API
         prefix = props.resource_prefix
@@ -562,6 +599,11 @@ def handler(event, context):
             "userId": user_id,
             "email": claims.get("email", ""),
             "tenantId": claims.get("custom:tenant_id", ""),
+            # The user's team ids in the active tenant (comma-separated, from the
+            # verified access token, like the REST authorizer's custom:teams). The
+            # collections subscribe check needs them for team ownership and team shares.
+            # Absent from the token, it is "" and the user has no team access.
+            "teams": claims.get("custom:teams", ""),
         },
     )
 '''

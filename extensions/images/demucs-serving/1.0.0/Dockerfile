@@ -74,7 +74,7 @@ COPY extensions/images/demucs-serving/1.0.0/src/serve.py /opt/program/serve.py
 COPY layers/model-serving/python/model_bundle.py /opt/program/model_bundle.py
 
 # The DLC's entrypoint expects a model server; this container serves the contract
-# directly, the same shape as the phase-0 stub, so the interface is one thing across
+# directly, the same shape as the stub, so the interface is one thing across
 # every audio model.
 #
 # TORCH_HOME is a backstop only (see the header): serve.py passes `--repo` so demucs never

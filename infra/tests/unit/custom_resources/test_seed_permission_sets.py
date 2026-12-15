@@ -54,6 +54,20 @@ class TestSystemPermissionSetDefinitions:
         assert "assets:list" not in viewer
         assert viewer["collections:read"] is True
         assert viewer["collections:list"] is True
+        assert viewer["collections.grants:list"] is True
+        assert not {
+            k
+            for k in viewer
+            if k.startswith(
+                (
+                    "collection-types:",
+                    "collections.rules:",
+                    "collections.grants:a",
+                    "collections.grants:r",
+                )
+            )
+        }
+        assert "collections:admin" not in viewer
         assert viewer["search:read"] is True
         assert viewer["teams:read"] is True
         assert viewer["teams:list"] is True
@@ -80,6 +94,11 @@ class TestSystemPermissionSetDefinitions:
         assert editor["assets:download"] is True
         assert editor["collections:create"] is True
         assert editor["collections:update"] is True
+        assert editor["collections.grants:add"] is True
+        assert editor["collections.grants:remove"] is True
+        assert not any(k.startswith("collections.members") for k in editor)
+        assert not any(k.startswith("collection-types:") for k in editor)
+        assert "collections:admin" not in editor
         assert editor["pipelines:execute"] is True
         assert editor["uploads:create"] is True
         assert editor["chat:create"] is True

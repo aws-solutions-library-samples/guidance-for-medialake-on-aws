@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,8 +15,10 @@ import pytest
 from infra import content_index_baselines as baselines
 from workers.content_index_reconcile import deploy_handler, logic, router, wiring
 
+from shared_utilities.content_indexes import DocumentKind
 from shared_utilities.content_mapping import Family
 from shared_utilities.tenant_index import (
+    BackfilledScope,
     ContentIndexRow,
     EnsureOutcome,
     EnsureResult,
@@ -24,6 +27,8 @@ from shared_utilities.tenant_index import (
     ReconcileMessage,
     ReconcileResult,
 )
+
+pytest_plugins = ["tests._support.document_events"]
 
 TENANT = "tnt_0123456789abcdef"
 _REPO = Path(__file__).resolve().parents[4]
@@ -66,6 +71,46 @@ class TestRouter:
         }
         [message] = router.messages_for(event, tenants=[])
         assert message.tombstones
+
+    def _ack(self, source: str, domain: str) -> dict[str, Any]:
+        return {
+            "id": "ack-1",
+            "source": source,
+            "detail-type": "TenantDataErased",
+            "detail": {"tenant_id": TENANT, "domain": domain},
+        }
+
+    @pytest.mark.parametrize(
+        ("family", "source", "domain"),
+        [
+            ("assets", "media-lake.assets", "assets"),
+            ("entities", "media-lake.entities", "entities"),
+        ],
+    )
+    def test_the_owners_ack_routes_the_index_deletion(
+        self, monkeypatch: pytest.MonkeyPatch, family: str, source: str, domain: str
+    ) -> None:
+        monkeypatch.setenv("CONTENT_INDEX_FAMILY", family)
+        [message] = router.messages_for(self._ack(source, domain), tenants=[])
+        assert message.tombstones
+        assert message.detail_type == "TenantDataErased"
+        assert message.dedupe_id == f"ack-1#{TENANT}"
+
+    @pytest.mark.parametrize(
+        ("source", "domain"),
+        [
+            ("media-lake.indexes", "indexes"),  # this plane's own ack
+            ("media-lake.audit", "audit"),
+            ("media-lake.entities", "entities"),  # the other family's owner
+            ("media-lake.assets", "audit"),  # right source, wrong domain
+        ],
+    )
+    def test_another_acknowledgement_routes_nothing(self, source: str, domain: str) -> None:
+        assert router.messages_for(self._ack(source, domain), tenants=[]) == []
+
+    def test_vectors_have_no_owner_so_no_ack_routes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("CONTENT_INDEX_FAMILY", "vectors")
+        assert router.messages_for(self._ack("media-lake.assets", "assets"), tenants=[]) == []
 
     def test_a_tenant_publish_routes_to_that_tenant(self) -> None:
         [message] = router.messages_for(_publish("asset", "asset"), tenants=["default"])
@@ -125,7 +170,9 @@ class TestRun:
         published = _Published()
         monkeypatch.setattr(logic, "reconcile", lambda *a, **k: result)
         monkeypatch.setattr(logic, "publish_event", published)
-        monkeypatch.setattr(wiring, "row_store", lambda fam=None: object())
+        self.deleted: list[str] = []
+        store = SimpleNamespace(delete=self.deleted.append)
+        monkeypatch.setattr(wiring, "row_store", lambda fam=None: store)
         monkeypatch.setattr(wiring, "schema_client", lambda: object())
         return published
 
@@ -146,6 +193,38 @@ class TestRun:
         assert event.paths_added == ["metadata.x.y.a"]
         assert event.mapped_fields == 140
         assert out["created"] is True
+
+    def test_a_finished_backfill_announces_each_document_it_covered(
+        self, monkeypatch: pytest.MonkeyPatch, published: list[dict[str, Any]]
+    ) -> None:
+        scope = BackfilledScope("descriptive.base", DocumentKind.ASSET, "2026-11-10T12:00:00Z")
+        self._wire(monkeypatch, ReconcileResult(row=_row(), backfilled=(scope,)))
+        monkeypatch.setattr(
+            logic, "backfilled_documents", lambda *a, **k: iter([("a1", 3), ("a2", 9)])
+        )
+        out = logic.process_message({"family": "assets", "tenant_id": TENANT}, client=object())
+        assert out["tenant_id"] == TENANT
+        assert [(e["source"], e["detail-type"]) for e in published] == [
+            ("media-lake.assets", "DocumentIndexed")
+        ] * 2
+        assert [(e["detail"]["id"], e["detail"]["docSeq"]) for e in published] == [
+            ("a1", 3),
+            ("a2", 9),
+        ]
+        assert {e["detail"]["tenant_id"] for e in published} == {TENANT}
+
+    def test_a_segment_backfill_announces_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, published: list[dict[str, Any]]
+    ) -> None:
+        scope = BackfilledScope("audio.transcript", DocumentKind.SEGMENT, "2026-11-10T12:00:00Z")
+        self._wire(monkeypatch, ReconcileResult(row=_row(), backfilled=(scope,)))
+
+        def fail(*a: Any, **k: Any) -> Any:  # a segment scope must not even be read back
+            raise AssertionError("segment documents carry no document events")
+
+        monkeypatch.setattr(logic, "backfilled_documents", fail)
+        logic.process_message({"family": "assets", "tenant_id": TENANT}, client=object())
+        assert published == []
 
     def test_an_unpublished_announcement_fails_the_run(
         self, monkeypatch: pytest.MonkeyPatch
@@ -180,7 +259,53 @@ class TestRun:
         with pytest.raises(logic.MediaLakeError, match="reached the assets reconciler"):
             logic.process_message({"family": "entities", "tenant_id": TENANT}, client=object())
 
-    def test_a_deletion_erases_and_acknowledges(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _no_index_deletion(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        tombstoned: list[str] = []
+
+        def refuse(*a: Any, **k: Any) -> Any:
+            raise AssertionError("an index was deleted before the owner acknowledged")
+
+        monkeypatch.setattr(logic, "erase_tenant", refuse)
+        monkeypatch.setattr(
+            logic, "tombstone_tenant", lambda fam, tenant, **k: tombstoned.append(tenant)
+        )
+        return tombstoned
+
+    @pytest.mark.parametrize("family", ["assets", "entities"])
+    def test_the_request_only_tombstones_while_an_owner_has_not_acknowledged(
+        self, monkeypatch: pytest.MonkeyPatch, family: str
+    ) -> None:
+        # The race: the indexes used to go with the request, before the owner's erasure had
+        # recorded that the tenant is being erased, so a write in flight met a missing index.
+        monkeypatch.setenv("CONTENT_INDEX_FAMILY", family)
+        published = self._wire(monkeypatch, ReconcileResult(row=_row()))
+        tombstoned = self._no_index_deletion(monkeypatch)
+        out = logic.process_message(
+            {"tenant_id": TENANT, "detail_type": "TenantDeletionRequested"}, client=object()
+        )
+        assert tombstoned == [TENANT]
+        assert out["indexes_deleted"] == []
+        assert published.events == []  # no ack: the indexes are still there
+        assert self.deleted == []  # the row stays tombstoned until the indexes go
+
+    def test_vectors_erase_on_the_request_there_is_no_owner_to_wait_for(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("CONTENT_INDEX_FAMILY", "vectors")
+        published = self._wire(monkeypatch, ReconcileResult(row=_row()))
+        monkeypatch.setattr(
+            logic,
+            "erase_tenant",
+            lambda *a, **k: EraseResult(row=_row(IndexState.TOMBSTONED), deleted=("vectors_x",)),
+        )
+        logic.process_message(
+            {"tenant_id": TENANT, "detail_type": "TenantDeletionRequested"}, client=object()
+        )
+        [ack] = published.events
+        assert ack.family == "vectors"
+        assert self.deleted == [TENANT]
+
+    def test_the_owners_ack_erases_and_acknowledges(self, monkeypatch: pytest.MonkeyPatch) -> None:
         published = self._wire(monkeypatch, ReconcileResult(row=_row()))
         monkeypatch.setattr(
             logic,
@@ -190,7 +315,7 @@ class TestRun:
             ),
         )
         out = logic.process_message(
-            {"tenant_id": TENANT, "detail_type": "TenantDeletionRequested"}, client=object()
+            {"tenant_id": TENANT, "detail_type": "TenantDataErased"}, client=object()
         )
         [ack] = published.events
         assert (ack.detail_type, ack.domain, ack.family) == (
@@ -200,6 +325,8 @@ class TestRun:
         )
         assert ack.erased == [f"assets_{TENANT}_r001"]
         assert out["tombstoned"] is True
+        # The tombstone is removed once the indexes are gone: no row outlives the tenant.
+        assert self.deleted == [TENANT]
 
     def test_vectors_read_no_catalog(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("CONTENT_INDEX_FAMILY", "vectors")
@@ -219,7 +346,7 @@ class TestBaselines:
         settings = baselines.index_body(family)["settings"]
         assert settings["auto_expand_replicas"] == "0-1"
         assert settings["number_of_shards"] == 1
-        assert settings["index.mapping.total_fields.limit"] == 3000
+        assert settings["index.mapping.total_fields.limit"] == 12000
         assert "number_of_replicas" not in settings
 
     def test_the_assets_body_unions_both_kinds(self) -> None:

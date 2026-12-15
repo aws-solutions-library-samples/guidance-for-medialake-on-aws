@@ -253,6 +253,9 @@ class ArtifactSet(_Item):
     status: ArtifactSetStatus = ArtifactSetStatus.QUEUED
     deadline_at: UtcDateTime | None = None
     registry_refs: list[RegistryRef] = Field(default_factory=list)
+    #: An earlier installation of the same source and version whose bundle and images this
+    #: set may adopt when its receipts still hold, instead of staging the weights again.
+    reuse_from: str | None = None
 
     @model_validator(mode="after")
     def _check(self) -> ArtifactSet:
@@ -445,6 +448,8 @@ class MemberEvaluation(InternalModel):
     refusal_code: str | None = None
     message: str | None = None
     estimates: dict[str, Any] = Field(default_factory=dict)
+    #: Preview warnings this member raises (``POOL_TYPE_DROPPED:<instance type>``).
+    warnings: list[str] = Field(default_factory=list)
 
 
 class PlacementPreview(InternalModel):

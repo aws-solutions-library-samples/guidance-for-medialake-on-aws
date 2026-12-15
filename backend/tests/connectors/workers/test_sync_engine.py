@@ -47,7 +47,7 @@ class TestGenerateListManifest:
     a chunk, so the same sync needs about 51.
     """
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "SYNC_CHUNK_SIZE", 100)
     @patch.object(engine, "s3_client")
     def test_writes_chunk_files_and_a_manifest_of_chunks(self, mock_s3):
@@ -62,18 +62,18 @@ class TestGenerateListManifest:
         assert result["count"] == 250
         assert result["chunks"] == 3
         assert result["chunk_size"] == 100
-        assert result["key"] == "sync-manifests/conn-1/job-1/manifest.csv"
+        assert result["key"] == "connector-sync/sync-manifests/conn-1/job-1/manifest.csv"
         assert result["etag"] == "abc123"
         written = _written(mock_s3)
         chunk_keys = sorted(k for k in written if "/chunks/" in k)
         assert chunk_keys == [
-            "sync-manifests/conn-1/job-1/chunks/000000.txt",
-            "sync-manifests/conn-1/job-1/chunks/000001.txt",
-            "sync-manifests/conn-1/job-1/chunks/000002.txt",
+            "connector-sync/sync-manifests/conn-1/job-1/chunks/000000.txt",
+            "connector-sync/sync-manifests/conn-1/job-1/chunks/000001.txt",
+            "connector-sync/sync-manifests/conn-1/job-1/chunks/000002.txt",
         ]
         sizes = [len([x for x in written[k].split("\n") if x]) for k in chunk_keys]
         assert sizes == [100, 100, 50]
-        # The manifest names the chunks, on the infrastructure bucket.
+        # The manifest names the chunks, on the reports bucket.
         rows = [r for r in written[result["key"]].split("\n") if r.strip()]
         assert rows == [f"infra-bkt,{k}" for k in chunk_keys]
         # Each chunk line carries the object's current version id after a tab.
@@ -82,7 +82,7 @@ class TestGenerateListManifest:
         # Prefix scoping forwarded to the LIST.
         assert paginator.paginate.call_args.kwargs["Prefix"] == "media/"
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "s3_client")
     def test_url_encodes_keys_so_one_bad_filename_cannot_split_a_chunk(self, mock_s3):
         """One key per line, whatever the filename.
@@ -114,7 +114,7 @@ class TestGenerateListManifest:
             assert " " not in line and "\r" not in line and "," not in line, line
             assert line.count("\t") == 1, line
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "s3_client")
     def test_encoded_keys_round_trip_back_to_the_original(self, mock_s3):
         """Encode/decode must be lossless, or a special-character object would be
@@ -140,7 +140,7 @@ class TestGenerateListManifest:
 
         assert [unquote(line.split("\t")[0]) for line in _chunk_lines(mock_s3)] == originals
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "s3_client")
     def test_ordinary_keys_are_left_readable(self, mock_s3):
         """`safe="/"`: path separators must not become %2F, or every chunk becomes
@@ -154,7 +154,7 @@ class TestGenerateListManifest:
 
         assert _chunk_lines(mock_s3) == ["media/nested/plain-file.png\tv-0"]
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "s3_client")
     def test_skips_folder_placeholders_and_handles_empty_scope(self, mock_s3):
         paginator = MagicMock()
@@ -166,7 +166,7 @@ class TestGenerateListManifest:
         assert (result["key"], result["etag"], result["count"], result["chunks"]) == ("", "", 0, 0)
         mock_s3.put_object.assert_not_called()
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "LIST_ENUMERATION_MAX_OBJECTS", 1)
     @patch.object(engine, "s3_client")
     def test_cap_exceeded_raises_explicitly(self, mock_s3):
@@ -177,14 +177,14 @@ class TestGenerateListManifest:
         with pytest.raises(RuntimeError, match="enumeration cap"):
             engine._generate_list_manifest("src-bkt", None, "job-1", "conn-1")
 
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "")
-    def test_missing_infrastructure_bucket_raises(self):
-        with pytest.raises(RuntimeError, match="INFRASTRUCTURE_BUCKET"):
+    @patch.object(engine, "REPORTS_BUCKET", "")
+    def test_missing_reports_bucket_raises(self):
+        with pytest.raises(RuntimeError, match="REPORTS_BUCKET"):
             engine._generate_list_manifest("src-bkt", None, "job-1", "conn-1")
 
 
 class TestCreateBatchJob:
-    @patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt")
+    @patch.object(engine, "REPORTS_BUCKET", "infra-bkt")
     @patch.object(engine, "PROCESSOR_LAMBDA_ARN", "arn:aws:lambda:us-east-1:1:function:proc")
     @patch.object(engine, "BATCH_ROLE_ARN", "arn:aws:iam::1:role/batch")
     @patch.object(engine, "ACCOUNT_ID", "111122223333")
@@ -194,7 +194,7 @@ class TestCreateBatchJob:
 
         job_id = engine._create_batch_job(
             manifest={
-                "key": "sync-manifests/c/j/manifest.csv",
+                "key": "connector-sync/sync-manifests/c/j/manifest.csv",
                 "etag": "e1",
                 "count": 2,
                 "chunks": 1,
@@ -216,10 +216,13 @@ class TestCreateBatchJob:
         assert op["UserArguments"]["tenantId"] == "tenant-1"
         spec = kwargs["Manifest"]["Spec"]
         assert spec["Format"] == "S3BatchOperations_CSV_20180820"
-        # Rows name chunk files on the infrastructure bucket (version ids are inside).
+        # Rows name chunk files on the reports bucket (version ids are inside).
         assert spec["Fields"] == ["Bucket", "Key"]
         loc = kwargs["Manifest"]["Location"]
-        assert loc["ObjectArn"] == "arn:aws:s3:::infra-bkt/sync-manifests/c/j/manifest.csv"
+        assert (
+            loc["ObjectArn"]
+            == "arn:aws:s3:::infra-bkt/connector-sync/sync-manifests/c/j/manifest.csv"
+        )
         assert loc["ETag"] == "e1"
         # The processor is told each task names a chunk of keys, not one object.
         assert op["UserArguments"]["manifestMode"] == "chunks"
@@ -233,7 +236,7 @@ class TestHandlerRecordsChunkMode:
         Batch results back into object counts."""
         repo = MagicMock()
         manifest = {
-            "key": "sync-manifests/conn-1/job-1/manifest.csv",
+            "key": "connector-sync/sync-manifests/conn-1/job-1/manifest.csv",
             "etag": "e",
             "count": 250,
             "chunks": 3,
@@ -271,7 +274,7 @@ class TestGeneratedManifestMode:
         repo = MagicMock()
         with (
             patch.object(engine, "SYNC_MANIFEST_MODE", "generated"),
-            patch.object(engine, "INFRASTRUCTURE_BUCKET", "infra-bkt"),
+            patch.object(engine, "REPORTS_BUCKET", "infra-bkt"),
             patch.object(
                 engine, "PROCESSOR_LAMBDA_ARN", "arn:aws:lambda:us-east-1:1:function:proc"
             ),
@@ -332,7 +335,7 @@ class TestGeneratedManifestMode:
         assert gen["Filter"] == {"KeyNameConstraint": {"MatchAnyPrefix": ["media/"]}}
         assert gen["EnableManifestOutput"] is True
         loc = gen["ManifestOutputLocation"]
-        assert loc["ManifestPrefix"] == "sync-manifests/conn-1/job-1/generated"
+        assert loc["ManifestPrefix"] == "connector-sync/sync-manifests/conn-1/job-1/generated"
         assert loc["ManifestFormat"] == "S3InventoryReport_CSV_20211130"
         assert kw["ConfirmationRequired"] is False
         final = repo.update_status.call_args_list[-1].kwargs["metadata"]

@@ -64,6 +64,15 @@ consumes two of its own events to drive its workers, plus the tenant and schema 
 | `ContentIndexReconciled` | Content index reconciler | A reconcile run of one family and tenant completes, whether or not anything changed. | `tenant_id`, `family`, `state`, `revision`, `mapped_fields`, `paths_added`, `paths_ready`, `flagged_paths` | `content-index-reconciled` |
 | `TenantDataErased` | Content index reconciler | One family's indexes of a deleted tenant are erased. | `tenant_id`, `family`, `erased`, `erased_at`, `domain` (`indexes`) | `tenant-data-erased` |
 
+After a run in which a mapping backfill finished, the reconciler also publishes one `DocumentIndexed`
+for each asset or entity document the backfill covered, under the Assets or Entities source and with the
+document's stored `doc_seq`. It reads them back with the backfill's own query, so the set is the
+documents written since the path was published. Segment documents carry no document events. See the
+audit of document writers in the Collections redesign records. Search consumes both events: it
+re-registers the tenant's saved matches on an active `assets` or `entities` `ContentIndexReconciled`,
+and its match worker evaluates each announced document against the new mapping (see
+[saved matches](../search/saved-matches.md)).
+
 `ContentIndexReconciled` and `TenantDataErased` group on `tenant_id`. `flagged_paths` maps `namespace.path` to the kind, type and the searchable, filterable and sortable flags of every flagged block path, so a consumer derives bindings without a schema call. See [content indexes](content-indexes.md).
 
 The workers publish `SearchIndexCreated`, `SearchIndexFailed` and `SearchIndexDeleted` from definitions
@@ -81,6 +90,7 @@ of the event classes inside their own modules, with the same fields as the class
 | `SearchIndexDeleteRequested` | `media-lake.indexes` | Delete worker, through the rule `{resource_prefix}-{environment}-index-delete-requested`. |
 | Every event with a source that starts with `media-lake.` | The application bus | [Audit](../audit/overview.md), which records the events and maps the source `media-lake.indexes` to the resource type `search-index`. |
 | `TenantCreated`, `TenantReactivated`, `TenantDeletionRequested` | `media-lake.tenants` | Each family's router. |
+| `TenantDataErased` with `domain` `assets` or `entities` | `media-lake.assets`, `media-lake.entities` | The router of that family only (rule `ReconcileErasureAck`); it releases the index deletion. |
 | `BlockVersionPublished` | `media-lake.schema` | The routers of the `assets` and `entities` families. |
 | Sweep tick, every 15 minutes | EventBridge schedule | Each family's router. |
 

@@ -117,31 +117,58 @@ def list_asset_relationships(asset_id: str):
         except (ValueError, TypeError):
             raise BadRequestError("cursor is not a page cursor from this route") from None
         rels = [
-            {
-                "sourceAssetId": r.get("source_asset_id"),
-                "targetAssetId": asset_id,
-                "type": r.get("edge_type"),
-                "metadata": r.get("metadata", {}),
-            }
+            _wire(r, source_asset_id=r.get("source_asset_id"), target_asset_id=asset_id)
             for r in rows
         ]
+        _name_counterparts(ctx.tenant_id, rels, side="sourceAssetId")
         return json_response(data={"relationships": rels, "nextCursor": next_cursor})
     else:
         rows = _repository.list_relationships(ctx.tenant_id, asset_id)
         rels = [
-            {
-                "sourceAssetId": asset_id,
-                "targetAssetId": r.get("target_asset_id"),
-                "type": r.get("edge_type"),
-                "metadata": r.get("metadata", {}),
-            }
+            _wire(r, source_asset_id=asset_id, target_asset_id=r.get("target_asset_id"))
             for r in rows
         ]
 
     if type_filter:
         rels = [r for r in rels if r["type"] == type_filter]
 
+    _name_counterparts(ctx.tenant_id, rels, side="targetAssetId")
     return json_response(data={"relationships": rels})
+
+
+def _name_counterparts(tenant_id: str, rels: list[dict], *, side: str) -> None:
+    """Stamp ``counterpartName`` — the title of the asset at the other end — on each edge.
+
+    Edge metadata names only what its producer wrote, and an EDL's clip name names the
+    SOURCE: on the source's own page that is the wrong end, so a reader that labelled rows
+    from metadata showed a cut under its clip's name, and every unlabelled edge as a bare id
+    (seen live on an imported cut). The title is read from the asset itself, in one batched
+    read, so it is never stale; a counterpart that no longer exists gets no name rather than
+    one it no longer has.
+    """
+    if not rels:
+        return
+    cores = _repository.find_meta_cores(tenant_id, [str(r.get(side) or "") for r in rels])
+    for rel in rels:
+        title = (cores.get(str(rel.get(side) or "")) or {}).get("title")
+        if isinstance(title, str) and title:
+            rel["counterpartName"] = title
+
+
+def _wire(row: dict, *, source_asset_id: str | None, target_asset_id: str | None) -> dict:
+    """One edge on the wire. ``producer`` names the document that owns an edge of a
+    producer-owned set (``edl:{asset id}``) — absent on a hand-made edge — so a reader can
+    tell the two apart, and ``relationshipId`` is the identity the events carry."""
+    rel = {
+        "relationshipId": row.get("relationship_id"),
+        "sourceAssetId": source_asset_id,
+        "targetAssetId": target_asset_id,
+        "type": row.get("edge_type"),
+        "metadata": row.get("metadata", {}),
+    }
+    if row.get("producer"):
+        rel["producer"] = row["producer"]
+    return rel
 
 
 @app.delete("/assets/<asset_id>/relationships/<target_asset_id>")

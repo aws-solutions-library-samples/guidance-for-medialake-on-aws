@@ -407,8 +407,8 @@ class TestShippedEntityViewSeedsValidate:
             and isinstance(b, dict)
             and b.get("scope") == "entity"
         }
-        # The two types the Schema service's system seeder plants on every deployment.
-        seeded = {"person", "location"}
+        # The types the Schema service's system seeder plants on every deployment.
+        seeded = {"person", "location", "narrative-location", "character", "production-location"}
 
         assert entity_type_id in (shipped_type_names | seeded), (
             f"{entry_id} binds entity type {entity_type_id!r}, which no shipped "

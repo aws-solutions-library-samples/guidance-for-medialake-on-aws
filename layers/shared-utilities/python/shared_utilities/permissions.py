@@ -284,6 +284,11 @@ RESOURCES: set[str] = {
     # Its one action, ``write``, is held only by the connector-worker service
     # identity; no human role holds it.
     "assets.source-renditions",
+    # What the connector that copied a file reports about it (PUT
+    # /assets/{id}/source-facts): name, path, owner, dates, and whether the source
+    # removed or restored it. Its one action, ``write``, is held only by the
+    # connector-worker service identity; no human role holds it.
+    "assets.source-facts",
     # What a live-source pipeline node may write for the connector it acts for:
     # the media timelines, the renditions snapshot and a derived asset's own
     # store Source. ``write`` only, held only by the live-source-node service
@@ -291,8 +296,11 @@ RESOURCES: set[str] = {
     "assets.live-sources",
     # Collections
     "collections",
-    "collections.members",
+    "collections.grants",
     "collections.items",
+    "collections.rules",
+    # Collection types are their own noun; ordinary collection rights never imply them.
+    "collection-types",
     # Teams
     "teams",
     "teams.members",
@@ -338,6 +346,11 @@ RESOURCES: set[str] = {
     # renditions read (PUT /connectors/{id}/sources/{ref}/scope). ``write`` only,
     # held only by the live-source-node service identity.
     "connectors.source-scope",
+    # A sync the connector's own worker runs (worker engine): the worker reports its
+    # progress, failures and end (POST /connectors/{id}/sync/{syncId}/report).
+    # ``write`` only, held only by the connector-worker service identity; the route
+    # also refuses any Worker that is not the connector's own.
+    "connectors.sync",
     # Integrations — a DISTINCT resource from ``connectors`` (they are enforced
     # at separate route prefixes: /connectors/* and /integrations/*). Kept
     # separate deliberately; do NOT collapse the two.
@@ -430,6 +443,9 @@ RESOURCES: set[str] = {
     # to the `users-service` identity so a user can read the display fields of tenants they belong
     # to, which is deliberately narrower than the cross-tenant `platform.tenants` authority.
     "tenants.display",
+    # ``tenants.settings`` — the tenant's per-domain settings (``GET /tenants/{id}/settings``).
+    # Tenant-plane, like ``tenants.display``, and granted to ``collections-service`` only.
+    "tenants.settings",
     "platform.members",
     # Platform service console (cross-tenant infra ops — service health probes
     # + Neptune/OpenSearch tool/query execution). Gates the ``/platform/*``
@@ -557,6 +573,10 @@ RESOURCES: set[str] = {
     # evaluates).
     "uploads.aliases",
     "search",
+    # Registering a collection rule's saved match with Search
+    # (PUT/DELETE /search/saved-matches/{ownerRef}). Its one action, ``write``, is
+    # held only by the collections-service identity; no human role holds it.
+    "search.saved-matches",
     "dashboards",
     "entities",
     # Entity metadata-versioning alias moves (mirrors assets.metadata):

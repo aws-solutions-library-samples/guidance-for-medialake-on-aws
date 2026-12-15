@@ -1,0 +1,148 @@
+{
+  "node_id": "screenplay-parse",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "data_transformation",
+  "title": "Parse Screenplay",
+  "description": "Reads a Fountain or Final Draft screenplay and writes its narrative graph (scenes, characters, story places and their links) through the OMC import; stages the dialogue for script-align.",
+  "icon": "scroll-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "consumes": {
+    "subject": "optional",
+    "accepts": ["source/original"],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": ["any"],
+        "label": "Script",
+        "description": "The upstream step. The script is located by Asset ID (or the payload's asset id), so this wire only orders the step.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "screenplay",
+        "kinds": ["data"],
+        "label": "Screenplay",
+        "description": "output.screenplay.uri is the staged screenplay — every scene with its dialogue and the entity id it landed on — for Align Script to Cut. output.scenes lists the scenes without their dialogue; output.import is what the OMC import wrote.",
+        "required": false,
+        "output_schema": [
+          {"path": "asset_id", "type": "string", "description": "The script asset that was parsed."},
+          {"path": "source_uri", "type": "string", "description": "The script file that was read."},
+          {"path": "format", "type": "string", "description": "The screenplay format.", "example": "fountain"},
+          {"path": "title", "type": "string", "description": "The title from the title page, when the script has one."},
+          {"path": "screenplay", "type": "object", "description": "The staged screenplay, by reference — a feature is thousands of dialogue lines, which do not belong in Step Functions state."},
+          {"path": "screenplay.uri", "type": "string", "description": "S3 URI of the staged screenplay JSON."},
+          {"path": "screenplay.scene_count", "type": "number", "description": "Scenes in the script."},
+          {"path": "screenplay.dialogue_line_count", "type": "number", "description": "Speeches across every scene."},
+          {"path": "scenes", "type": "array", "description": "Every scene, in script order, without its dialogue."},
+          {"path": "scenes[].key", "type": "string", "description": "The scene's OMC identifier value."},
+          {"path": "scenes[].number", "type": "string", "description": "The script's scene number, when it has one.", "example": "12A"},
+          {"path": "scenes[].heading", "type": "string", "description": "The heading as written.", "example": "INT. LANTERN HOUSE - KITCHEN - DAY"},
+          {"path": "scenes[].int_ext", "type": "string", "description": "INT, EXT, INT-EXT or EST."},
+          {"path": "scenes[].time_of_day", "type": "string", "description": "The heading's time of day, normalised.", "example": "DAY"},
+          {"path": "scenes[].location", "type": "string", "description": "The story place the heading names.", "example": "LANTERN HOUSE"},
+          {"path": "scenes[].entity_id", "type": "string", "description": "The narrative scene entity it landed on (null when the import was off)."},
+          {"path": "scenes[].line_count", "type": "number", "description": "Speeches in the scene."},
+          {"path": "import", "type": "object", "description": "What the OMC import did."},
+          {"path": "import.mode", "type": "string", "description": "write, dry_run or off."},
+          {"path": "import.batches", "type": "number", "description": "Import requests the screenplay was split into."},
+          {"path": "import.entities", "type": "object", "description": "Entity outcomes by count (created, existing, skipped …)."},
+          {"path": "import.links", "type": "object", "description": "Link outcomes by count."},
+          {"path": "import.problems", "type": "array", "description": "The first problems the import reported."},
+          {"path": "summary", "type": "object", "description": "The run's headline numbers."},
+          {"path": "summary.format", "type": "string", "description": "The screenplay format."},
+          {"path": "summary.scene_count", "type": "number", "description": "Scenes in the script."},
+          {"path": "summary.numbered_scene_count", "type": "number", "description": "Scenes the script numbers."},
+          {"path": "summary.character_count", "type": "number", "description": "Distinct speaking characters."},
+          {"path": "summary.location_count", "type": "number", "description": "Distinct story places."},
+          {"path": "summary.dialogue_line_count", "type": "number", "description": "Speeches across every scene."}
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": ["error"],
+        "label": "Failure",
+        "description": "The script could not be read, parsed or imported.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Script Asset ID",
+      "description": "The script asset to parse. Defaults to the upstream payload's asset id, else the run's single subject. In a pipeline that runs on a cut, set it to the script's id (a trigger form value).",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "production_entity_id",
+      "type": "text",
+      "label": "Feature or Episode",
+      "description": "Optional entity id of the feature or episode the script is for. Its scenes are linked to it (part-of-production), and identities are anchored on it so every draft of the production converges.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "import_mode",
+      "type": "select",
+      "label": "Import",
+      "description": "write imports the narrative graph; dry_run reports what it would write without storing anything; off only parses.",
+      "default": "write",
+      "face": true,
+      "options": [
+        {"value": "write", "label": "Write the narrative graph"},
+        {"value": "dry_run", "label": "Dry run (report only)"},
+        {"value": "off", "label": "Parse only"}
+      ]
+    },
+    {
+      "name": "format",
+      "type": "select",
+      "label": "Format",
+      "description": "The screenplay format. Auto reads the file extension (.fountain, .spmd, .fdx), then the bytes.",
+      "default": "auto",
+      "face": false,
+      "options": [
+        {"value": "auto", "label": "Auto-detect"},
+        {"value": "fountain", "label": "Fountain"},
+        {"value": "fdx", "label": "Final Draft (FDX)"}
+      ]
+    },
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the script file. Leave blank to resolve the script asset's source/original.",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/script.fountain",
+      "face": false
+    },
+    {
+      "name": "max_source_bytes",
+      "type": "number",
+      "label": "Max Source Size (bytes)",
+      "description": "Refuse a source larger than this. A feature-length script is well under a megabyte.",
+      "default": 10485760,
+      "integer": true,
+      "min": 1,
+      "face": false
+    }
+  ],
+  "tags": ["screenplay", "script", "fountain", "fdx", "omc", "narrative", "scenes", "characters", "entities"]
+}

@@ -29,6 +29,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from domain.lifecycle import LifecycleState, state_of
+from domain.source_location import in_trash
+
 from shared_utilities.refs import (
     AssetRef,
     AssetSegmentRef,
@@ -128,6 +131,9 @@ class RefResolution:
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"decision": self.decision}
+        result = _RESULTS.get(self.decision)
+        if result:
+            out["result"] = result
         if self.reason:
             out["error"] = {"code": _FAILURE_CODES[self.decision], "reason": self.reason}
         if self.asset is not None:
@@ -138,6 +144,14 @@ class RefResolution:
             out["segmentMetadata"] = [lane.as_dict() for lane in self.segment_metadata]
         return out
 
+
+#: decision -> the per-ref ``result`` a hydrating caller keys off. ``unsupported`` has none:
+#: the ref is not an asset ref at all, so "found" and "not found" would both be untrue.
+_RESULTS = {
+    "resolved": "found",
+    "no_match": "not_found",
+    "denied": "no_access",
+}
 
 _FAILURE_CODES = {
     "no_match": "ASSET_NOT_FOUND",
@@ -174,15 +188,17 @@ def _us_to_ms_ceil(microseconds: int) -> int:
     return -(-microseconds // 1000)
 
 
-def _display(core: dict, rows: list[dict]) -> dict[str, Any]:
+def _display(core: dict, rows: list[dict], kind: str) -> dict[str, Any]:
     from domain.segment_service import resolve_asset_duration_seconds
     from domain.summary_media import proxy_path_from_rows, thumbnail_path_from_rows
 
     out: dict[str, Any] = {
         "id": core.get("asset_id"),
+        "kind": kind,
         "title": core.get("title") or core.get("name") or core.get("asset_id"),
         "type": core.get("asset_type") or core.get("type"),
         "status": core.get("status"),
+        "trashed": in_trash(core),
     }
     thumb = thumbnail_path_from_rows(rows)
     if thumb:
@@ -304,19 +320,27 @@ def resolve_ref(
     versions: dict[str, int] | None = None,
     max_lanes: int = DEFAULT_MAX_LANES_PER_REF,
     max_rows: int = DEFAULT_MAX_ROWS_PER_LANE,
+    can_read: bool = True,
 ) -> RefResolution:
-    """Resolve one reference. Never raises for a bad ref; the decision says what happened."""
+    """Resolve one reference. Never raises for a bad ref; the decision says what happened.
+
+    ``can_read`` is the caller's ``assets:read``. Without it nothing is looked up, so a
+    caller who may not read assets cannot tell a missing asset from an existing one. A
+    purging asset is reported as not found, as the entity activity feed does.
+    """
     if isinstance(ref, EntityRef):
         return RefResolution(
             "unsupported",
             "entity refs resolve through the Entities service, not the Assets service",
         )
+    if not can_read:
+        return RefResolution("denied", f"no access to asset {ref.asset_id}")
     core = repo.find_meta_core(tenant_id, ref.asset_id)
-    if core is None:
+    if core is None or state_of(core) is LifecycleState.PURGING:
         return RefResolution("no_match", f"asset {ref.asset_id} not found")
 
     rows = repo.get_asset_tree(tenant_id, ref.asset_id) if "display" in include else []
-    asset = _display(core, rows) if "display" in include else None
+    asset = _display(core, rows, ref.kind) if "display" in include else None
     asset_metadata = _asset_metadata(core, namespaces) if "assetMetadata" in include else None
     segment_metadata = None
     if "segmentMetadata" in include and isinstance(ref, AssetSegmentRef):

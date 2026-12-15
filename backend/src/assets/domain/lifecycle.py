@@ -54,11 +54,20 @@ HIDDEN_STATES: frozenset[str] = frozenset(
 
 
 class TrashCause(StrEnum):
-    """Why an asset is in trash. Only ``source_delete_marker`` is undone automatically."""
+    """Why an asset is in trash. A ``source_delete_marker`` and a ``source_removed`` trash
+    are each undone automatically, and only by their own source event."""
 
     USER = "user"
     SOURCE_DELETED = "source_deleted"
     SOURCE_DELETE_MARKER = "source_delete_marker"
+    #: The system the bytes were copied from removed the file (``domain.source_facts``).
+    SOURCE_REMOVED = "source_removed"
+
+
+#: Causes whose trash is reversible, so it sets no ``purge_after``.
+REVERSIBLE_CAUSES: frozenset[TrashCause] = frozenset(
+    {TrashCause.SOURCE_DELETE_MARKER, TrashCause.SOURCE_REMOVED}
+)
 
 
 class HoldKind(StrEnum):
@@ -254,13 +263,12 @@ def plan_trash(
 ) -> Transition:
     """Move an active or archived asset to trash.
 
-    A source delete marker is reversible, so it sets no ``purge_after``: the asset
-    stays in trash until the marker goes away or a person trashes it themselves.
+    A source delete marker or a removal at the source is reversible, so it sets no
+    ``purge_after``: the asset stays in trash until the source brings it back or a
+    person trashes it themselves.
     """
     purge_after = (
-        None
-        if cause is TrashCause.SOURCE_DELETE_MARKER
-        else int(now_epoch) + int(retention_days) * _DAY_SECONDS
+        None if cause in REVERSIBLE_CAUSES else int(now_epoch) + int(retention_days) * _DAY_SECONDS
     )
     transition = _move(
         core,
@@ -278,8 +286,8 @@ def plan_trash(
         # reversible delete-marker trash to a purgeable one.
         current = lifecycle_of(core)
         if (
-            current.get("cause") == TrashCause.SOURCE_DELETE_MARKER
-            and cause is not TrashCause.SOURCE_DELETE_MARKER
+            current.get("cause") in {c.value for c in REVERSIBLE_CAUSES}
+            and cause not in REVERSIBLE_CAUSES
         ):
             details = {**current, "cause": cause.value, "purge_after": purge_after}
             if reason:

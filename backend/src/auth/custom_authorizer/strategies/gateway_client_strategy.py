@@ -35,7 +35,8 @@ from strategies.base import BaseAuthStrategy
 logger = Logger(child=True)
 
 #: Both gateways' ceiling (the 12 core scopes, six collection, two comment, four
-#: prompt, two run-troubleshooting, template and review-type reads, and pipeline delete).
+#: prompt, two run-troubleshooting, template list and read, review-type reads, and
+#: pipeline delete).
 GATEWAY_CEILING: frozenset[str] = frozenset(
     {
         "search:read",
@@ -79,9 +80,12 @@ GATEWAY_CEILING: frozenset[str] = frozenset(
         # through the assistant either.
         "pipelines.executions:list",
         "pipelines:read_logs",
-        # Building pipelines from proven parts: read the shipped pipeline templates
-        # (templates:read) and the review types a human-review step needs
+        # Building pipelines from proven parts: search the shipped pipeline templates
+        # (templates:list; the catalog listing handlers check it even though the
+        # route table maps GET /templates/resources to templates:read), read one
+        # (templates:read), and read the review types a human-review step needs
         # (reviews:read). Read-only, intersected with the user's own permissions.
+        "templates:list",
         "templates:read",
         "reviews:read",
         # delete_pipeline: approval-gated (always), and intersected with the user's

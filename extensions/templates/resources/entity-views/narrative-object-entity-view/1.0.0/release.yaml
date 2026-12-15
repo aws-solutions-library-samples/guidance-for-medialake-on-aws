@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Default Entity Page for Narrative Object — the scenes it appears in, and the props and models that stood in for it.

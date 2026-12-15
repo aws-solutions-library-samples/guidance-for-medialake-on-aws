@@ -112,6 +112,7 @@ def _viewer_permissions() -> dict[str, bool]:
         # admins could open a collection's items. The Collections service still
         # checks the caller's role on the collection itself.
         "collections.items:list": True,
+        "collections.grants:list": True,
         "search:read": True,
         "teams:read": True,
         "teams:list": True,
@@ -235,8 +236,9 @@ def _editor_permissions() -> dict[str, bool]:
         "collections:read": True,
         "collections:list": True,
         "collections:update": True,
-        "collections.members:add": True,
-        "collections.members:remove": True,
+        "collections.grants:list": True,
+        "collections.grants:add": True,
+        "collections.grants:remove": True,
         # Adding and removing items (assets and clips); see the Viewer set.
         "collections.items:list": True,
         "collections.items:add": True,
@@ -434,7 +436,14 @@ def _editor_permissions() -> dict[str, bool]:
         "schemas:publish": True,
         "schemas:deprecate": True,
         "schemas:archive": True,
+        # Uploading needs a destination. The upload dialog lists them with
+        # ``GET /uploads/targets`` (``uploads:list``) and recalls recent folders with
+        # ``GET /uploads/locations`` (``uploads:read``). Holding only ``uploads:create``
+        # left an Editor with an Upload button and "No upload destinations
+        # available" — verified on a deployed environment.
         "uploads:create": True,
+        "uploads:list": True,
+        "uploads:read": True,
         "integrations:list": True,
         "integrations:read": True,
         "integrations:create": True,

@@ -36,10 +36,10 @@ sources:
   resource: ../../../infra/constants/_infrastructure.py
 provenance:
   extracted:
-  - '18 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '20 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '7 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, injected_publisher, private_publish_helper, custom_event_publisher.'
-  - '2 worker directory/directories with handler.py.'
+  - '3 worker directory/directories with handler.py.'
   inferred:
   - The components, triggers and stores of the Integrations service.
 ---
@@ -63,6 +63,9 @@ flowchart LR
     refresh --> table
     refresh --> sm
     refresh --> bus
+    refreshschedule[5-minute schedule] --> scheduler[Token refresh scheduler]
+    scheduler -- due tokens, GSI4 --> table
+    scheduler --> queue
     schedule[Daily schedule] --> reminder[Rotation reminder worker]
     reminder --> table
     reminder --> bus
@@ -86,6 +89,7 @@ and `backend/src/integrations/infra`. Each function's own bundle excludes those 
 | Integrations API | `backend/src/integrations/api` | 512 MB, 30 seconds | API Gateway, all methods under `/integrations` and `/integrations/{proxy+}` |
 | Token refresh worker | `backend/src/integrations/workers/token_refresh` | 1,024 MB, 5 minutes | The `integration-token-refresh` queue, batch size 1 |
 | Rotation reminder worker | `backend/src/integrations/workers/rotation_reminder` | 1,024 MB, 5 minutes | An EventBridge schedule, once a day |
+| Token refresh scheduler | `backend/src/integrations/workers/token_refresh_scheduler` | 1,024 MB, 5 minutes | An EventBridge schedule, every 5 minutes |
 
 The queue has a visibility timeout of 6 minutes and a dead-letter queue with a depth alarm that
 publishes to the platform alarm topic.
@@ -104,7 +108,7 @@ The table's keys and indexes are in [overview](overview.md#data-model).
 
 | Function | Grant |
 |---|---|
-| API | Read and write on the table and query on its indexes. |
+| API | Read and write on the table and query on its indexes. The table also holds pending OAuth sign-ins (see [OAuth sign-in](oauth-sign-in.md)). |
 | API | `secretsmanager` create, get, put, update, delete, describe and tag on secrets under `{prefix}-{environment}/*/integration/*`. |
 | API | `events:PutEvents` on the event bus, and `sqs:SendMessage` on the token refresh queue. |
 | API | `execute-api:Invoke` on the platform REST API, for the provider reference check on delete. |
@@ -112,6 +116,7 @@ The table's keys and indexes are in [overview](overview.md#data-model).
 | API | `iam:CreateRole` on roles named `{prefix}-{environment}-ext-sfn-invoker*`, only when the request carries the invoker boundary. |
 | API | `iam:GetRole`, `iam:TagRole`, `iam:PutRolePolicy`, `iam:DeleteRolePolicy` and `iam:GetRolePolicy` on the same role names. |
 | Token refresh worker | Read and write on the table, query on its indexes, get, put and update on integration secrets, and `events:PutEvents`. |
+| Token refresh scheduler | `dynamodb:Query` on index `GSI4` only, and `sqs:SendMessage` on the token refresh queue. |
 | Rotation reminder worker | Read on the table, query on its indexes, and `events:PutEvents`. |
 | API and token refresh worker | When a customer-managed key is set, use of that key through Secrets Manager only. |
 
@@ -139,10 +144,10 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (18 routes, verified from decorators)
+## HTTP API (20 routes, verified from decorators)
 
 - **GET** (7): `/integrations`, `/integrations/<integration_id>`, `/integrations/<integration_id>/audit`, `/integrations/audit`, `/integrations/sfn-targets`, `/integrations/sfn-targets/<target_id>`, `/integrations/sfn-targets/candidates`
-- **POST** (8): `/integrations`, `/integrations/<integration_id>/resolve`, `/integrations/<integration_id>/reveal`, `/integrations/<integration_id>/rotate`, `/integrations/<integration_id>/test`, `/integrations/resolve`, `/integrations/sfn-targets`, `/integrations/sfn-targets/ensure`
+- **POST** (10): `/integrations`, `/integrations/<integration_id>/oauth/authorize`, `/integrations/<integration_id>/resolve`, `/integrations/<integration_id>/reveal`, `/integrations/<integration_id>/rotate`, `/integrations/<integration_id>/test`, `/integrations/oauth/complete`, `/integrations/resolve`, `/integrations/sfn-targets`, `/integrations/sfn-targets/ensure`
 - **PATCH** (1): `/integrations/<integration_id>`
 - **DELETE** (2): `/integrations/<integration_id>`, `/integrations/sfn-targets/<target_id>`
 
@@ -154,15 +159,19 @@ Confirmed emitted via direct `publish_event(Class(...))` (4): `CredentialRotated
 
 > Emission also uses indirection (injected_publisher, private_publish_helper, custom_event_publisher), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 
-## Worker directories with handler.py (2)
+## Consumed events (registry)
 
-`rotation_reminder`, `token_refresh`
+`contracts/consumers.json` registers this domain as consuming: `integration-authorization-lost`. Corroborate with the domain CDK rule before treating as live.
+
+## Worker directories with handler.py (3)
+
+`rotation_reminder`, `token_refresh`, `token_refresh_scheduler`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (7)
+## Python domain modules (9)
 
-`events`, `integration_name`, `models`, `probes`, `services`, `sfn_slug`, `validation`
+`events`, `integration_name`, `models`, `oauth_providers`, `oauth_signin`, `probes`, `services`, `sfn_slug`, `validation`
 
 ## shared_utilities imports (AST)
 

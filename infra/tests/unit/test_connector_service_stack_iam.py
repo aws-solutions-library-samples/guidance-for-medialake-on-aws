@@ -238,7 +238,7 @@ class TestScheduledFullSync:
         (engine_id,) = [
             rid
             for rid, f in api_template.find_resources("AWS::Lambda::Function").items()
-            if {"INFRASTRUCTURE_BUCKET", "BATCH_ROLE_ARN"}
+            if {"REPORTS_BUCKET", "BATCH_ROLE_ARN"}
             <= set(f["Properties"].get("Environment", {}).get("Variables", {}))
         ]
         return {"Fn::GetAtt": [engine_id, "Arn"]}
@@ -284,7 +284,13 @@ class TestScheduledFullSync:
         # The API (PATCH, create) and the provisioning worker (create, settings
         # migration) both run apply_full_sync_schedule.
         handlers = sorted(f["Handler"] for f in functions)
-        assert handlers == ["handler.handler", "provisioning_worker.handler"]
+        # The tenant erasure worker tears connectors down with the same code, so it
+        # carries the same provisioning environment.
+        assert handlers == [
+            "handler.handler",
+            "provisioning_worker.handler",
+            "tenant_erasure_worker.handler",
+        ]
         for function in functions:
             env = function["Environment"]["Variables"]
             assert env["SCHEDULER_ROLE_ARN"] == {"Fn::GetAtt": [role_id, "Arn"]}
@@ -373,6 +379,7 @@ class TestPollConnectors:
         assert sorted(f["Handler"] for f in functions) == [
             "handler.handler",
             "provisioning_worker.handler",
+            "tenant_erasure_worker.handler",
         ]
         for function in functions:
             env = function["Environment"]["Variables"]
@@ -508,6 +515,7 @@ class TestWebhookModeKeyIsolation:
         assert sorted(f["Handler"] for f in functions) == [
             "handler.handler",
             "provisioning_worker.handler",
+            "tenant_erasure_worker.handler",
         ]
         for function in functions:
             assert function["Environment"]["Variables"]["WEBHOOKS_INGRESS_ROLE_NAME"] == expected

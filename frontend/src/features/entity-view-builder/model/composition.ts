@@ -41,6 +41,7 @@ import type {
   ViewGroup,
   ViewGroupPlacement,
   ViewHeader,
+  ViewMapSize,
   ViewRelationshipProfile,
   ViewSectionDefinition,
   ViewSectionStyle,
@@ -862,7 +863,11 @@ export function setSectionHelpText(
 export function setSectionStyle(
   body: ViewDefinitionBody,
   sectionId: string,
-  patch: { density?: 'compact' | 'comfortable' | null; aspect?: ViewAspect | null }
+  patch: {
+    density?: 'compact' | 'comfortable' | null;
+    aspect?: ViewAspect | null;
+    size?: ViewMapSize | null;
+  }
 ): ViewDefinitionBody {
   return withSection(body, sectionId, (section) => {
     const current = section.style;
@@ -897,6 +902,24 @@ export function setSectionInlineEditing(
     if (enabled)
       return section.inlineEditing === true ? section : { ...section, inlineEditing: true };
     return section.inlineEditing === undefined ? section : omit(section, 'inlineEditing');
+  });
+}
+
+/**
+ * Put a section on the page's link bus, or take it off.
+ *
+ * The contract's `linking` defaults to `true` (defaulted IN CODE by the renderer), so the
+ * round-trip rule runs the other way from `inlineEditing`: ON deletes the key — an absent
+ * key IS linked — and only OFF writes a value, `false`.
+ */
+export function setSectionLinking(
+  body: ViewDefinitionBody,
+  sectionId: string,
+  enabled: boolean
+): ViewDefinitionBody {
+  return withSection(body, sectionId, (section) => {
+    if (enabled) return section.linking === undefined ? section : omit(section, 'linking');
+    return section.linking === false ? section : { ...section, linking: false };
   });
 }
 

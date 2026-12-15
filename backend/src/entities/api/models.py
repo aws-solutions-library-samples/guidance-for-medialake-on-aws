@@ -236,6 +236,8 @@ class EntityTypePresentationResponse(BaseResponse):
     thumbnail_field: str | None = None
     color: str | None = None
     list_columns: list[str] = Field(default_factory=list)
+    #: The geo display role (the type's ``geoPoint``); a pointer, never a value.
+    geo_field: str | None = None
 
 
 class EntityTypeResponse(BaseResponse):
@@ -259,6 +261,8 @@ class EntityTypeResponse(BaseResponse):
     status: str
     source_schema_id: str | None = None
     presentation: EntityTypePresentationResponse | None = None
+    #: External ontology CURIEs (``omc:NarrativeLocation``) — informational.
+    ontology_refs: list[str] = []
 
     @classmethod
     def from_domain(cls, entity_type: Any) -> EntityTypeResponse:
@@ -272,6 +276,7 @@ class EntityTypeResponse(BaseResponse):
             origin=entity_type.origin,
             status=entity_type.status,
             source_schema_id=entity_type.source_schema_id,
+            ontology_refs=list(getattr(entity_type, "ontology_refs", ()) or ()),
             presentation=(
                 EntityTypePresentationResponse(
                     title_field=presentation.title_field,
@@ -282,6 +287,7 @@ class EntityTypeResponse(BaseResponse):
                     # the wire model holds a list. The ORDER survives that conversion,
                     # which is the only property of this field that matters.
                     list_columns=list(getattr(presentation, "list_columns", ()) or ()),
+                    geo_field=getattr(presentation, "geo_field", None),
                 )
                 if presentation is not None
                 else None
@@ -359,10 +365,25 @@ class RelationshipTypeResponse(BaseResponse):
     origin: str
     status: str
     source_schema_id: str | None = None
+    #: Legal ``(source, target)`` pairings, each ``{source, target, edgeValues}``.
+    #: A picker narrows its candidate types by the PAIR, not by the two lists
+    #: independently — otherwise ``depicts`` from a location would offer characters.
+    #:
+    #: The pair's own keys are spelled for the wire HERE because the list route skips the
+    #: recursive snake→camel converter (``convert_case=False``) — deliberately, so the
+    #: authored field names inside ``edgeValues`` arrive exactly as declared.
+    endpoint_pairs: list[dict[str, Any]] = []
+    ontology_refs: list[str] = []
+    #: The contract's EDGE fields, each ``{name, displayName, type, allowedValues,
+    #: required, editable, systemDefined}``, spelled for the wire here for the same reason
+    #: as ``endpointPairs``. ``null`` — not ``[]`` — when the projection carries no summary,
+    #: so a client tells "declares no edge fields" from "not known".
+    edge_fields: list[dict[str, Any]] | None = None
 
     @classmethod
     def from_domain(cls, relationship_type: Any) -> RelationshipTypeResponse:
         """Convert a :class:`domain.relationship_types.RelationshipType` into a response."""
+        summaries = getattr(relationship_type, "edge_fields", None)
         return cls(
             id=relationship_type.id,
             display_name=relationship_type.display_name,
@@ -376,6 +397,33 @@ class RelationshipTypeResponse(BaseResponse):
             origin=relationship_type.origin,
             status=relationship_type.status,
             source_schema_id=relationship_type.source_schema_id,
+            endpoint_pairs=[
+                {
+                    "source": pair.get("source"),
+                    "target": pair.get("target"),
+                    "edgeValues": dict(pair.get("edge_values") or {}),
+                }
+                for pair in (relationship_type.endpoint_pairs or [])
+            ],
+            ontology_refs=list(relationship_type.ontology_refs or ()),
+            edge_fields=(
+                None
+                if summaries is None
+                else [
+                    {
+                        "name": summary.name,
+                        "displayName": summary.display_name or summary.name,
+                        "type": summary.type,
+                        "allowedValues": (
+                            list(summary.allowed_values) if summary.allowed_values else None
+                        ),
+                        "required": summary.required,
+                        "editable": summary.editable,
+                        "systemDefined": summary.system_defined,
+                    }
+                    for summary in summaries
+                ]
+            ),
         )
 
 

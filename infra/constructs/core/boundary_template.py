@@ -40,7 +40,47 @@ def _template_text(relative_path: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def render_boundary_json(relative_path: str, values: Mapping[str, str]) -> dict[str, Any]:
+def _expand_lists(relative_path: str, text: str, lists: Mapping[str, list[str]]) -> str:
+    """Replace a list element that is exactly ``"{{Name}}"`` with the values of ``Name``.
+
+    Lets a template carry a list the template cannot spell out, such as the platform
+    bucket ARN patterns of a ``NotResource``. A list value used anywhere else is an error.
+    """
+    if not lists:
+        return text
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{relative_path}: invalid JSON ({exc})") from exc
+    used: set[str] = set()
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, list):
+            out: list[Any] = []
+            for item in node:
+                match = _PLACEHOLDER.fullmatch(item) if isinstance(item, str) else None
+                if match and match.group(1) in lists:
+                    used.add(match.group(1))
+                    out.extend(lists[match.group(1)])
+                else:
+                    out.append(walk(item))
+            return out
+        if isinstance(node, dict):
+            return {k: walk(v) for k, v in node.items()}
+        return node
+
+    expanded = json.dumps(walk(document))
+    unused = sorted(set(lists) - used)
+    if unused:
+        raise ValueError(
+            f"{relative_path}: list value(s) {unused} must replace a whole list element"
+        )
+    return expanded
+
+
+def render_boundary_json(
+    relative_path: str, values: Mapping[str, str | list[str]]
+) -> dict[str, Any]:
     """Render the template at ``relative_path`` (repo-root relative) to a policy dict.
 
     Raises:
@@ -48,6 +88,9 @@ def render_boundary_json(relative_path: str, values: Mapping[str, str]) -> dict[
             unused value, or a document without ``Version``/``Statement``.
     """
     text = _template_text(relative_path)
+    lists = {k: v for k, v in values.items() if isinstance(v, list)}
+    text = _expand_lists(relative_path, text, lists)
+    values = {k: v for k, v in values.items() if k not in lists}
     used = set(_PLACEHOLDER.findall(text))
     missing = sorted(used - set(values))
     if missing:
@@ -76,6 +119,8 @@ def render_boundary_json(relative_path: str, values: Mapping[str, str]) -> dict[
     return document
 
 
-def render_boundary_document(relative_path: str, values: Mapping[str, str]) -> iam.PolicyDocument:
+def render_boundary_document(
+    relative_path: str, values: Mapping[str, str | list[str]]
+) -> iam.PolicyDocument:
     """Render the template at ``relative_path`` into an ``iam.PolicyDocument``."""
     return iam.PolicyDocument.from_json(render_boundary_json(relative_path, values))

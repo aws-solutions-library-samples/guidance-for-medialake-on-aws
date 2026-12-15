@@ -47,7 +47,11 @@
     "CANCEL_ALL": "Cancel All",
     "RETRY_FAILED": "Retry Failed",
     "CLEAR_COMPLETED": "Clear Completed",
-    "ADD_MORE": "Add More Files"
+    "ADD_MORE": "Add More Files",
+    "UPLOAD_FILES_one": "Upload {{count}} file",
+    "UPLOAD_FILES_other": "Upload {{count}} files",
+    "UPLOADING_PERCENT": "Uploading {{progress}}%",
+    "UPLOADED": "Uploaded"
   },
   "MODAL": {
     "TITLE": "Upload Files",

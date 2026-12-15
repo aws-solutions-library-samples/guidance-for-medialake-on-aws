@@ -1,0 +1,11 @@
+{
+  "detail-type": "EntityDeleted",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "timestamp": "2026-12-08T10:00:00Z",
+    "entity_id": "ent_robert",
+    "performed_by": "user-789",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

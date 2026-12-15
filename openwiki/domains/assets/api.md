@@ -54,6 +54,8 @@ their own function). Do not edit it by hand. The permission each route requires 
 | GET | `/assets/<asset_id>/holds` | Asset lifecycle commands: archive, unarchive, trash, restore and holds. | path: `asset_id` | 200; standard envelope |
 | POST | `/assets/<asset_id>/holds` | Asset lifecycle commands: archive, unarchive, trash, restore and holds. | path: `asset_id`<br>body: `PlaceHoldRequest` | defined by return path; delegated/direct |
 | POST | `/assets/<asset_id>/holds/<hold_id>/release` | Asset lifecycle commands: archive, unarchive, trash, restore and holds. | path: `asset_id`, `hold_id`<br>body: `_RevBody` | defined by return path; delegated/direct |
+| GET | `/assets/<asset_id>/identifiers` | Every identifier the asset carries, values as written, grouped by scope. | path: `asset_id` | 200; standard envelope |
+| PUT | `/assets/<asset_id>/identifiers` | Replace the values of each scope the body names; scopes it does not name stay. | path: `asset_id`<br>body: `PutIdentifiersRequest` | 200; standard envelope |
 | POST | `/assets/<asset_id>/link-as-version` | make this asset the next version of another. | path: `asset_id`<br>body: `LinkAsVersionRequest` | 200; standard envelope |
 | GET | `/assets/<asset_id>/link-snapshot` | Return ``{display, predicates}`` for one asset; 404 when the asset does not exist. | path: `asset_id`<br>query: `fields` | 200; standard envelope |
 | PATCH | `/assets/<asset_id>/locations/<location_id>` | Update one Location's storage state and roll up effective_storage_class. | path: `asset_id`, `location_id`<br>body: `PatchLocationRequest` | 200; standard envelope |
@@ -66,6 +68,7 @@ their own function). Do not edit it by hand. The permission each route requires 
 | POST | `/assets/<asset_id>/metadata/<ns>/versions/<n>/promote` | Promote version n to production (repoint, no copy). | path: `asset_id`, `ns`, `n` | defined by return path; delegated/direct |
 | POST | `/assets/<asset_id>/metadata/<ns>/versions/<n>/rollback` | Roll production back to historical version n (repoint). | path: `asset_id`, `ns`, `n` | defined by return path; delegated/direct |
 | POST | `/assets/<asset_id>/playback-link` | a player link for an assistant to hand to a user. | path: `asset_id`<br>body: `PlaybackLinkRequest` | 200; standard envelope |
+| PUT | `/assets/<asset_id>/relationship-sets` | Replace one producer's set of one edge type on the asset. | path: `asset_id`<br>body: `PutRelationshipSetRequest` | 200; standard envelope |
 | GET | `/assets/<asset_id>/relationships` | List outgoing (default) or incoming cross-asset relationships. | path: `asset_id`<br>query: `direction`, `type`, `limit`, `cursor` | 200; standard envelope |
 | POST | `/assets/<asset_id>/relationships` | Create a typed cross-asset relationship edge. | path: `asset_id`<br>body: `CreateRelationshipRequest` | 201; standard envelope |
 | DELETE | `/assets/<asset_id>/relationships/<target_asset_id>` | Remove a cross-asset relationship (``?type=`` selects the edge type). | path: `asset_id`, `target_asset_id`<br>query: `type`, `relationshipId` | 200; standard envelope |
@@ -100,6 +103,7 @@ their own function). Do not edit it by hand. The permission each route requires 
 | GET | `/assets/<asset_id>/share-links` | List active share links for an asset. | path: `asset_id` | 200; standard envelope |
 | POST | `/assets/<asset_id>/share-links` | Create a share link for an asset. | path: `asset_id`<br>body: `CreateShareLinkRequest` | 201; standard envelope |
 | DELETE | `/assets/<asset_id>/share-links/<link_id>` | Revoke (deactivate) a share link. | path: `asset_id`, `link_id` | 200; standard envelope |
+| PUT | `/assets/<asset_id>/source-facts` | Merge one report into the asset's ``source_facts`` and apply its effects. | path: `asset_id`<br>body: `PutSourceFactsRequest` | 200; standard envelope |
 | PUT | `/assets/<asset_id>/source-renditions` | Write one complete renditions snapshot. | path: `asset_id`<br>body: `PutSourceRenditionsRequest` | defined by return path; delegated/direct |
 | GET | `/assets/<asset_id>/storage` | Per-representation storage facts, from the one classification every reader uses. | path: `asset_id` | 200; standard envelope |
 | PUT | `/assets/<asset_id>/thumbnail-crop` | Set the thumbnail crop rect (master px) and trigger regeneration. | path: `asset_id`<br>body: `ThumbnailCropRect` | 200; standard envelope |
@@ -116,6 +120,7 @@ their own function). Do not edit it by hand. The permission each route requires 
 | GET | `/assets/duplicate-review` | List the tenant's duplicate-review candidates newest-first (default: pending only). | query: `status`, `cursor` | defined by return path; delegated/direct |
 | GET | `/assets/duplicate-review/<candidate_id>` | Fetch one duplicate-review candidate (the side-by-side review detail). | path: `candidate_id` | 200; standard envelope |
 | POST | `/assets/duplicate-review/<candidate_id>/resolve` | Resolve a pending duplicate through an audited, deterministic, final outcome. | path: `candidate_id`<br>body: `ResolveDuplicateRequest` | 200; standard envelope |
+| POST | `/assets/identifiers/lookup` | Answer, for each value, the live assets that carry it in the scope (exact, | body: `LookupIdentifiersRequest` | 200; standard envelope |
 | POST | `/assets/previews` | POST /assets/previews: a few assets as cards, for the show_assets MCP tool. | body: `AssetPreviewsRequest` | 200; standard envelope |
 | PUT | `/assets/provenance-declarations` | Record a writer's provenance stamp for a storage URI (201). | none | 201; standard envelope |
 | POST | `/assets/resolve` | Batch-resolve asset references; always returns HTTP 207. | body: `BatchResolveRequest` | defined by return path; delegated/direct |
@@ -137,7 +142,7 @@ Content-Type: application/json
 ```
 
 Body model: `RegisterAssetRequest` from `backend/src/assets/domain/register_request.py`. Required fields are shown above.
-Optional fields: `source`, `storageLocation`, `derivedFrom`, `classification`, `checksum`, `connectorId`, `title`, `tags`, `collections`, `projects`, `objectTags`, `versionOf`, `dedupStrategy`, `dedupConfig`, `size`, `eTag`, `sequencer`, `objectModifiedAt`, `versionRetention`, `nativeChecksums`, `checksumUnavailable`, `history`, `contentType`, `producedBy`, `suppressTriggers`, `uploadId`, `uploadStatus`.
+Optional fields: `source`, `storageLocation`, `derivedFrom`, `classification`, `checksum`, `connectorId`, `title`, `tags`, `projects`, `objectTags`, `versionOf`, `dedupStrategy`, `dedupConfig`, `size`, `eTag`, `sequencer`, `objectModifiedAt`, `versionRetention`, `nativeChecksums`, `checksumUnavailable`, `history`, `contentType`, `producedBy`, `suppressTriggers`, `uploadId`, `uploadStatus`.
 
 **Response — defined by return path (delegated/direct)**
 
@@ -754,6 +759,68 @@ Implementation result: `_command(asset_id, lambda ctx: release_hold(_repository,
 </details>
 
 <details>
+<summary><code>GET /assets/&lt;asset_id&gt;/identifiers</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/manage_identifiers.py`
+
+**Request**
+
+```http
+GET /assets/asset-id-123/identifiers HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'assetId': asset_id, 'identifiers': _by_scope(rows)}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'assetId': asset_id, 'identifiers': _by_scope(rows)}`.
+
+</details>
+
+<details>
+<summary><code>PUT /assets/&lt;asset_id&gt;/identifiers</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/manage_identifiers.py`
+
+**Request**
+
+```http
+PUT /assets/asset-id-123/identifiers HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"identifiers":{}}
+```
+
+Body model: `PutIdentifiersRequest` from `backend/src/assets/domain/asset_identifiers.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'assetId': asset_id, 'identifiers': _by_scope(rows)}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'assetId': asset_id, 'identifiers': _by_scope(rows)}`.
+
+</details>
+
+<details>
 <summary><code>POST /assets/&lt;asset_id&gt;/link-as-version</code> — request/response example</summary>
 
 Source: `backend/src/assets/api/routes/link_as_version.py`
@@ -1100,6 +1167,39 @@ Optional fields: `startMs`, `endMs`.
 ```
 
 Implementation result: `link`.
+
+</details>
+
+<details>
+<summary><code>PUT /assets/&lt;asset_id&gt;/relationship-sets</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/manage_relationship_sets.py`
+
+**Request**
+
+```http
+PUT /assets/asset-id-123/relationship-sets HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"type":"<type>","producer":"<producer>","edges":[{"targetAssetId":"target_asset-123"}]}
+```
+
+Body model: `PutRelationshipSetRequest` from `backend/src/assets/domain/relationship_sets.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'sourceAssetId': asset_id, 'type': edge_type, 'producer': body.producer, 'created': len(plan.creat\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'sourceAssetId': asset_id, 'type': edge_type, 'producer': body.producer, 'created': len(plan.creat…`.
 
 </details>
 
@@ -2126,6 +2226,40 @@ Implementation result: `{'message': 'Share link revoked', 'linkId': link_id}`.
 </details>
 
 <details>
+<summary><code>PUT /assets/&lt;asset_id&gt;/source-facts</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/manage_source_facts.py`
+
+**Request**
+
+```http
+PUT /assets/asset-id-123/source-facts HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{}
+```
+
+Body model: `PutSourceFactsRequest` from `backend/src/assets/api/routes/manage_source_facts.py`. Required fields are shown above.
+Optional fields: `fileId`, `versionId`, `name`, `path`, `owner`, `sourceCreatedAt`, `sourceModifiedAt`, `description`, `sequence`, `removedAtSource`, `onRemoved`, `followName`.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'assetId': asset_id, 'sourceFacts': sf.wire({sf.CORE_KEY: result.facts}), 'changed': result.change\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'assetId': asset_id, 'sourceFacts': sf.wire({sf.CORE_KEY: result.facts}), 'changed': result.change…`.
+
+</details>
+
+<details>
 <summary><code>PUT /assets/&lt;asset_id&gt;/source-renditions</code> — request/response example</summary>
 
 Source: `backend/src/assets/api/routes/manage_source_renditions.py`
@@ -2595,6 +2729,39 @@ Optional fields: `reason`.
 ```
 
 Implementation result: `{'candidateId': candidate_id, 'resolution': action.value, 'status': new_status, 'resultingAssetId':…`.
+
+</details>
+
+<details>
+<summary><code>POST /assets/identifiers/lookup</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/manage_identifiers.py`
+
+**Request**
+
+```http
+POST /assets/identifiers/lookup HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"scope":"<scope>","values":["<values>"]}
+```
+
+Body model: `LookupIdentifiersRequest` from `backend/src/assets/domain/asset_identifiers.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'scope': body.scope, 'results': [{'value': value, 'assetIds': sorted({str(row.get('asset_id')) for\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'scope': body.scope, 'results': [{'value': value, 'assetIds': sorted({str(row.get('asset_id')) for…`.
 
 </details>
 

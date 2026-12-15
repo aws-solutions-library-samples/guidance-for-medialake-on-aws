@@ -11,7 +11,7 @@ import { Badge, Tooltip } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
 import type { Review, ReviewType } from '../../types/review';
 import { useReviewQueues } from '../../api';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import {
   formatDateTime,
   formatRelativeTime,

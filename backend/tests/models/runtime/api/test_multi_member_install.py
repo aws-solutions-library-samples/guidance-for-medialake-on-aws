@@ -587,3 +587,34 @@ def test_a_satellite_member_is_checked_against_its_own_quota(
         assert p["status"] == "applicable", p
     else:
         assert p["status"] == "refused" and p["refusal"]["code"] == code, p
+
+
+def test_a_satellite_pool_is_refused_only_when_no_listed_type_has_room() -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from models.runtime.api.service import _satellite_quota_refusal  # noqa: PLC0415
+    from models.runtime.state.placement import PlacementMember  # noqa: PLC0415
+
+    full = {"offered": True, "ok": False, "limit": 1.0, "available": 0}
+    room = {"offered": True, "ok": True, "limit": 2.0, "available": 2}
+    types = ["ml.g6e.12xlarge", "ml.g6e.24xlarge"]
+    member = PlacementMember(
+        location_id=LOC,
+        profile="package",
+        driver="sagemaker-async",
+        image_key="sagemaker-serving-v1#amd64",
+    )
+
+    def refusal(*reports):
+        quotas = SimpleNamespace(
+            check=lambda _loc, _types: [
+                {"instanceType": t, **r} for t, r in zip(types, reports, strict=False)
+            ]
+        )
+        return _satellite_quota_refusal(SimpleNamespace(location_quotas=quotas), member, types)
+
+    assert refusal(full, room) is None
+    assert refusal(room, full) is None
+    assert refusal(full, full).refusal_code == "QUOTA_EXCEEDED"
+    gone = refusal(room, {"offered": False, "ok": None})
+    assert gone.refusal_code == "INSTANCE_TYPE_UNAVAILABLE" and "ml.g6e.24xlarge" in gone.message

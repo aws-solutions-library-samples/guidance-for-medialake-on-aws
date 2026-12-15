@@ -85,16 +85,16 @@ class TestNoDeprecatedAliases:
 
 
 # ===========================================================================
-# Agent Fabric event constants (the messages phase 1 emits).
+# Agent Fabric event constants (the messages emitted so far).
 # Source media-lake.agents; detail-types are the message names.
 # ===========================================================================
 
 
 class TestAgentFabricEventConstants:
-    """EventSources.AGENTS and the phase-1 EventTypes constants exist."""
+    """EventSources.AGENTS and the initial EventTypes constants exist."""
 
-    #: The messages phase 1 emits.
-    _C6_PHASE1_TYPES: ClassVar[dict[str, str]] = {
+    #: The messages emitted so far.
+    _C6_INITIAL_TYPES: ClassVar[dict[str, str]] = {
         "AGENT_CREATED": "AgentCreated",
         "AGENT_VERSION_PUBLISHED": "AgentVersionPublished",
         "AGENT_DELETED": "AgentDeleted",
@@ -115,8 +115,8 @@ class TestAgentFabricEventConstants:
         assert EventSources.AGENTS == "media-lake.agents"
 
     def test_event_types_for_c6(self):
-        """Every phase-1 message name is a well-formed EventTypes constant."""
-        for attr, value in self._C6_PHASE1_TYPES.items():
+        """Every initial message name is a well-formed EventTypes constant."""
+        for attr, value in self._C6_INITIAL_TYPES.items():
             assert getattr(EventTypes, attr, None) == value, (
                 f"EventTypes.{attr} must equal {value!r}"
             )

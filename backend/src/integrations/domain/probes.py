@@ -58,11 +58,15 @@ class ProbeReason(StrEnum):
     OK = "OK"
     CREDENTIAL_UNREADABLE = "CREDENTIAL_UNREADABLE"
     CREDENTIAL_INCOMPLETE = "CREDENTIAL_INCOMPLETE"
+    #: An OAuth integration that nobody has signed in to yet: it holds no token.
+    NOT_SIGNED_IN = "NOT_SIGNED_IN"
     URL_NOT_ALLOWED = "URL_NOT_ALLOWED"
     EXPECTATION_UNSUPPORTED = "EXPECTATION_UNSUPPORTED"
     ENDPOINT_MISMATCH = "ENDPOINT_MISMATCH"
     SAME_ENDPOINT_UNRESOLVED = "SAME_ENDPOINT_UNRESOLVED"
     SCOPE_MISSING = "SCOPE_MISSING"
+    #: The integration holds no webhook signing key, so a webhook could not be verified.
+    WEBHOOK_KEY_MISSING = "WEBHOOK_KEY_MISSING"
     ADMIN_GRANTED = "ADMIN_GRANTED"
     AUTH_REFUSED = "AUTH_REFUSED"
     UNREACHABLE = "UNREACHABLE"
@@ -88,8 +92,10 @@ class ProbeExpectations:
     """What the caller needs the credential to be able to do (all optional)."""
 
     #: ``webhook`` is a TAMS write integration used to register the store's webhook:
-    #: read and write, never admin, no delete.
-    purpose: Literal["read", "write", "webhook"] | None = None
+    #: read and write, never admin, no delete. ``webhook_signing`` is an integration whose
+    #: secret holds the keys a sender signs its webhooks with (Box): the probe says whether
+    #: a key is stored, never the key.
+    purpose: Literal["read", "write", "webhook", "webhook_signing"] | None = None
     required_scopes: frozenset[str] = field(default_factory=frozenset)
     same_endpoint_as: str | None = None
 

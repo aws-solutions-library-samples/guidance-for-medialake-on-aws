@@ -24,6 +24,15 @@ sources:
 - id: shared-events
   title: layers/shared-utilities/python/shared_utilities/events.py
   resource: ../../../layers/shared-utilities/python/shared_utilities/events.py
+- id: collection-access-handler
+  title: backend/src/auth/workers/collection_access/handler.py
+  resource: ../../../backend/src/auth/workers/collection_access/handler.py
+- id: collection-access-mapper
+  title: backend/src/auth/workers/collection_access/projection_mapper.py
+  resource: ../../../backend/src/auth/workers/collection_access/projection_mapper.py
+- id: collection-access-writer
+  title: backend/src/auth/workers/collection_access/projection_writer.py
+  resource: ../../../backend/src/auth/workers/collection_access/projection_writer.py
 - id: consumers
   title: contracts/consumers.json
   resource: ../../../contracts/consumers.json
@@ -38,7 +47,8 @@ lifecycle of an API key. The fourth records every decision of the custom authori
 schema in `contracts/events/`; the classes in `backend/src/auth/api/domain/events.py` and the
 emitter in `backend/src/auth/custom_authorizer/audit_emitter.py` define them.
 
-The service consumes no events. The `auth-run-auth-projection` entry in `contracts/consumers.json`
+The service consumes one event, `CollectionAccessChanged` (see [Consumed events](#consumed-events)).
+The `auth-run-auth-projection` entry in `contracts/consumers.json`
 registers the authorizer as a reader of the agent-run projection and of the access-resolver rows,
 and lists no events.
 
@@ -70,6 +80,52 @@ An `ApiKey*` event never carries the secret or its hash. The publisher adds the 
 | `resource` | The method ARN of the request. |
 | `severity` | `info`, `warning` or `critical`. |
 | `duration_ms` | The authorizer's time for the request. |
+
+## Consumed events
+
+| Event | Source | Consumer | Effect |
+|---|---|---|---|
+| `CollectionAccessChanged` | `media-lake.collections` | `auth-collection-access`, registered as `auth-collection-access-projection` in `contracts/consumers.json`. | Writes the collection's resource row in the `authz-projection` table. |
+| `TenantDeletionRequested` | `media-lake.tenants` | `auth-projection-erasure`, registered as `auth-projection-erasure` in `contracts/consumers.json`. | Deletes every row of the tenant from the `authz-projection` table, then publishes `TenantDataErased` (`domain = authz-projection`, `erasure_contract_version = 1`, `rows_deleted`; source `media-lake.auth`). |
+
+An EventBridge rule on the shared bus delivers the event to a queue with a dead-letter queue, and
+the worker reads it in batches of 10. The schema is
+`contracts/events/collection-access-changed.schema.json`; the worker ignores fields it does not
+know.
+
+- **Ordering.** The worker writes with one conditional `PutItem` (in a transaction, see erased tenants below). The row is replaced only when
+  the event's `version` is higher, or equal with a higher `pathVersion`. An older or repeated
+  event fails the condition, is counted as `ProjectionStaleIgnored` and is acknowledged, so any
+  delivery order and any replay converge on the newest row.
+- **Purge.** An event with `status = purged` writes a tombstone and replaces any live row, whatever
+  its version. Nothing replaces a tombstone afterwards, so a late event cannot bring the collection back.
+- **Erased tenants.** The put runs in one transaction with a check that the tenant has no erased
+  marker (`PK = TENANT_ERASED#{tenant}`, `SK = MARKER`). An event of an erased tenant writes nothing,
+  is counted as `ProjectionErasedTenantDropped` and is acknowledged, so a late
+  `CollectionAccessChanged` cannot recreate a row after the erasure.
+- **Failures.** A malformed event, or a failed write, is reported as a batch item failure. SQS
+  redelivers it, and after the retries it lands in the dead-letter queue, which the platform
+  escalator records and alarms on. The worker does not discard it.
+- **Metrics.** `ProjectionApplied`, `ProjectionStaleIgnored`, `ProjectionErasedTenantDropped`, `ProjectionMalformed`,
+  `ProjectionWriteFailed` and `ProjectionLagMs` (event timestamp to write). Alarms: the lag at the
+  99th percentile above 10 seconds, any malformed or failed event, the queue's age and the
+  dead-letter queue.
+- **A new resource type** adds a mapper to the registry in `projection_mapper.py` and its detail
+  type to the rule pattern. The table, writer and queue do not change.
+
+### Tenant erasure
+
+The partition key of an `authz-projection` row has the tenant in the middle, so the table has a
+tenant index, `TenantIndex` (hash `tenant_id`, range `PK`, keys only), and every row carries
+`tenant_id` (the projection writer refuses a row without it). `auth-projection-erasure` first
+writes the tenant's erased marker (see the consumer above; the marker has no `tenant_id`, so it is not
+in the index and is never deleted), then pages through the index 100 keys at a time and deletes them. The index is the checkpoint: a deleted row
+leaves it, so a run that stops (less than 20 seconds of the invocation left, or a storage error) is
+reported as a failed item and the redelivery resumes with what is left. The acknowledgement is
+published only when a query of the index returns nothing; a failed publish fails the record, and the
+redelivery acknowledges again, which is safe. An event that is not a `TenantDeletionRequested` from
+`media-lake.tenants`, or has no usable `tenant_id`, is never acknowledged: it fails and lands in the
+dead-letter queue. The audit verifier waits for `authz-projection` (`EXPECTED_ERASURE_DOMAINS`).
 
 ## Delivery
 

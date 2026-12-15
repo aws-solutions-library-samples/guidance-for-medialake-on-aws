@@ -1,0 +1,36 @@
+{
+  "namespace": "relationship.realises",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Realises",
+  "description": "The asset is a realisation of the work — a cut, a master, a deliverable.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "allowCircular": false,
+    "hierarchy": false,
+    "sourceTypes": [
+      "asset"
+    ],
+    "targetTypes": [
+      "feature",
+      "episode"
+    ],
+    "cardinality": "many_to_one",
+    "reverseLabel": "Realised by",
+    "endpointPairs": [
+      {
+        "source": "asset",
+        "target": "feature"
+      },
+      {
+        "source": "asset",
+        "target": "episode"
+      }
+    ]
+  }
+}

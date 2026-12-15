@@ -289,11 +289,12 @@
     }
   },
   "RELEVANCE": {
-    "LABEL": "Minimum relevance",
-    "LOW": "Low relevance",
-    "HIGH": "High relevance",
-    "HIDDEN_one": "{{count}} weaker hit hidden",
-    "HIDDEN_other": "{{count}} weaker hits hidden",
+    "LABEL": "Minimum similarity",
+    "LOW": "Any match",
+    "HIGH": "Close match",
+    "MIN_SIMILARITY": "Minimum similarity {{value}}",
+    "HIDDEN_one": "{{count}} weaker hit hidden (similarity below {{value}})",
+    "HIDDEN_other": "{{count}} weaker hits hidden (similarity below {{value}})",
     "SHOWING_ALL": "Showing all",
     "SORT_UNSUPPORTED": "Relevance sort only"
   },

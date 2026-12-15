@@ -112,27 +112,41 @@ def test_table_has_both_indexes_and_ttl(template):
     )
 
 
-def test_body_bucket_is_kms_private_and_expiring(template):
-    template.has_resource_properties(
-        "AWS::S3::Bucket",
-        {
-            "BucketEncryption": {
-                "ServerSideEncryptionConfiguration": [
-                    Match.object_like(
-                        {
-                            "ServerSideEncryptionByDefault": Match.object_like(
-                                {"SSEAlgorithm": "aws:kms"}
-                            )
-                        }
-                    )
-                ]
-            },
-            "PublicAccessBlockConfiguration": Match.object_like({"BlockPublicPolicy": True}),
-            "LifecycleConfiguration": {
-                "Rules": [Match.object_like({"ExpirationInDays": 30, "Prefix": "webhooks/"})]
-            },
-        },
-    )
+def test_the_stack_owns_the_body_key_and_no_bucket(template):
+    """Bodies live under ``webhooks/`` in the runtime-data bucket (DataPlaneStack)."""
+    template.resource_count_is("AWS::S3::Bucket", 0)
+    template.has_resource_properties("AWS::KMS::Key", {"EnableKeyRotation": True})
+    envs = [
+        r["Properties"]["Environment"]["Variables"]
+        for r in template.find_resources("AWS::Lambda::Function").values()
+        if "WEBHOOKS_BODY_BUCKET" in json.dumps(r["Properties"].get("Environment", {}))
+    ]
+    assert envs
+    for env in envs:
+        assert "WEBHOOKS_BODY_KMS_KEY_ARN" in env
+
+
+def test_ingress_may_put_but_not_read_bodies_and_only_under_webhooks(template):
+    statements = _policies_of(template, "IngressRole")
+    object_statements = [s for s in statements if "PutObject" in json.dumps(s.get("Action"))]
+    assert object_statements
+    for statement in object_statements:
+        assert statement["Sid"] == "PutWebhookBodies"
+        assert sorted(statement["Action"]) == ["s3:PutObject", "s3:PutObjectTagging"]
+        assert json.dumps(statement["Resource"]).endswith('/webhooks/*"]]}')
+    assert not [s for s in statements if "s3:GetObject" in json.dumps(s.get("Action"))]
+
+
+def test_the_management_api_reads_bodies_only_under_webhooks(template):
+    statements = [
+        s
+        for policy in template.find_resources("AWS::IAM::Policy").values()
+        for s in policy["Properties"]["PolicyDocument"]["Statement"]
+        if s.get("Sid") == "ReadWebhookBodies"
+    ]
+    assert len(statements) == 1
+    assert statements[0]["Action"] == "s3:GetObject"
+    assert json.dumps(statements[0]["Resource"]).endswith('/webhooks/*"]]}')
 
 
 def _policies_of(template: Template, role_fragment: str) -> list[dict]:
@@ -192,6 +206,20 @@ def test_ingress_may_read_connector_keys_and_send_only_to_connector_hooks_queues
     # No other SQS action, and SendMessage nowhere else.
     sqs = [s for s in statements if "sqs:" in json.dumps(s.get("Action"))]
     assert sqs == [send]
+
+
+def test_ingress_reads_only_box_integration_secrets_among_integration_secrets(template):
+    statements = _policies_of(template, "IngressRole")
+    (box,) = [s for s in statements if s.get("Sid") == "ReadBoxIntegrationSecrets"]
+    assert box["Action"] == "secretsmanager:GetSecretValue"
+    assert "secret:mlake-dev/*/integration/*" in json.dumps(box["Resource"])
+    assert box["Condition"] == {
+        "StringEquals": {"secretsmanager:ResourceTag/integration_provider": "box"}
+    }
+    # No unconditioned grant reaches the integration secrets.
+    for statement in statements:
+        if statement.get("Sid") != "ReadBoxIntegrationSecrets":
+            assert "/integration/" not in json.dumps(statement.get("Resource"))
 
 
 def test_waf_logs_redact_the_key_and_bearer_headers(template):

@@ -3,7 +3,6 @@
 Tests that all SSM path methods on NodeLambdaBuild.SSMPaths produce paths
 matching the expected convention:
   /{resource_prefix}/{environment}/node-lambdas/{service}/{function}/{suffix}
-  /{resource_prefix}/{environment}/node-lambdas/bucket-name
 
 **SSM path convention consistency**
 """
@@ -72,10 +71,6 @@ class TestSSMPathConventionConsistency:
             NodeLambdaBuild.SSMPaths.built_at(resource_prefix, environment, service, function)
             == f"{base}/{service}/{function}/built-at"
         )
-        assert (
-            NodeLambdaBuild.SSMPaths.bucket_name(resource_prefix, environment)
-            == f"{base}/bucket-name"
-        )
 
     @settings(max_examples=100)
     @given(
@@ -101,21 +96,6 @@ class TestSSMPathConventionConsistency:
         assert NodeLambdaBuild.SSMPaths.built_at(
             resource_prefix, environment, service, function
         ).startswith("/")
-        assert NodeLambdaBuild.SSMPaths.bucket_name(resource_prefix, environment).startswith("/")
-
-    @settings(max_examples=100)
-    @given(
-        resource_prefix=identifier_strategy,
-        environment=environment_strategy,
-    )
-    def test_bucket_name_path_convention(
-        self,
-        resource_prefix: str,
-        environment: str,
-    ):
-        """bucket_name() produces /{resource_prefix}/{environment}/node-lambdas/bucket-name."""
-        expected = f"/{resource_prefix}/{environment}/node-lambdas/bucket-name"
-        assert NodeLambdaBuild.SSMPaths.bucket_name(resource_prefix, environment) == expected
 
     @settings(max_examples=100)
     @given(

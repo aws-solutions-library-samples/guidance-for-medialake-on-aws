@@ -16,7 +16,7 @@ import { confirm } from '@/shared/components/feedback';
 import { useAuthUser } from '@/features/auth';
 import { usePermission } from '@/authorization/hooks';
 import { Checkbox, Spinner } from '@/shared/components/ui/primitives';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import {
   useComments,
   useCreateComment,

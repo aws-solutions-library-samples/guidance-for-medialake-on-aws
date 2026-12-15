@@ -246,15 +246,15 @@ class TestS3PayloadWriters:
         s3 = MagicMock()
         uri = _write_trigger_payload(
             s3,
-            bucket="pipeline-data",
+            bucket="runtime-data",
             prefix="executions/t-1/p-1/exec-abc/",
             event_payload={"source": "media-lake.assets"},
             correlation_id="corr-99",
         )
-        assert uri == "s3://pipeline-data/executions/t-1/p-1/exec-abc/trigger/payload.json"
+        assert uri == "s3://runtime-data/executions/t-1/p-1/exec-abc/trigger/payload.json"
         s3.put_object.assert_called_once()
         call = s3.put_object.call_args[1]
-        assert call["Bucket"] == "pipeline-data"
+        assert call["Bucket"] == "runtime-data"
         assert call["Key"] == "executions/t-1/p-1/exec-abc/trigger/payload.json"
         assert call["ContentType"] == "application/json"
         assert call["Metadata"] == {"x-correlation-id": "corr-99"}
@@ -274,7 +274,7 @@ class TestS3PayloadWriters:
         s3 = MagicMock()
         _write_first_node_input(
             s3,
-            bucket="pipeline-data",
+            bucket="runtime-data",
             prefix="executions/t-1/p-1/exec-abc/",
             first_instance_id="n_00001",
             event_payload={
@@ -296,13 +296,13 @@ class TestS3PayloadWriters:
         s3 = MagicMock()
         uri = _write_first_node_input(
             s3,
-            bucket="pipeline-data",
+            bucket="runtime-data",
             prefix="executions/t-1/p-1/exec-abc/",
             first_instance_id="n_00001",
             event_payload=ENVELOPE_EVENT,
             correlation_id="corr-99",
         )
-        assert uri == ("s3://pipeline-data/executions/t-1/p-1/exec-abc/nodes/n_00001/input.json")
+        assert uri == ("s3://runtime-data/executions/t-1/p-1/exec-abc/nodes/n_00001/input.json")
         call = s3.put_object.call_args[1]
         assert call["Key"] == "executions/t-1/p-1/exec-abc/nodes/n_00001/input.json"
         body = json.loads(call["Body"])
@@ -455,7 +455,7 @@ class TestProcessRecord:
     )
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "tenant-xyz")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)
     def test_processes_valid_record_writes_s3_and_starts_execution(self, mock_get_sfn, mock_get_s3):
@@ -499,7 +499,7 @@ class TestProcessRecord:
         assert "payload_uri" not in sfn_input
         assert "nodes" not in sfn_input
         assert sfn_input["context"]["tenant_id"] == "tenant-xyz"
-        assert sfn_input["context"]["data_bucket"] == "pipeline-data"
+        assert sfn_input["context"]["data_bucket"] == "runtime-data"
         # The subject asset from the event flows into the context so the
         # execution records involved_assets (per-asset history linkage).
         assert sfn_input["context"]["input_subjects"] == [{"kind": "asset", "assetId": "a-1"}]
@@ -514,7 +514,7 @@ class TestProcessRecord:
     @patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test")
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "tenant-xyz")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 2)
     def test_throttles_when_at_limit(self, mock_get_sfn, mock_get_s3):
@@ -584,7 +584,7 @@ class TestProcessRecord:
     @patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test")
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "tenant-xyz")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)
     def test_drops_assetless_connector_object_ingested(self, mock_get_sfn, mock_get_s3):
@@ -613,7 +613,7 @@ class TestProcessRecord:
     @patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test")
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "tenant-xyz")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)
     def test_connector_object_ingested_with_asset_id_still_starts(self, mock_get_sfn, mock_get_s3):
@@ -780,7 +780,7 @@ class TestServiceEventEnvelopeSynthesis:
     @patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test")
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-embed")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "default")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_embed"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)
     def test_the_embedding_pipeline_now_starts_from_a_proxy_registration(
@@ -811,7 +811,7 @@ class TestServiceEventEnvelopeSynthesis:
     @patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test")
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-embed")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "default")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_embed"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)
     def test_a_malformed_envelope_is_still_refused(self, mock_get_sfn, mock_get_s3):
@@ -848,7 +848,7 @@ _FANOUT_PATCHES = (
     patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:child"),
     patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-child"),
     patch("pipelines.workers.trigger.handler.TENANT_ID", "default"),
-    patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data"),
+    patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data"),
     patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_first"]),
     patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40),
 )
@@ -963,6 +963,56 @@ class TestFanOutItemEvents:
         ):
             self._start(event)
         assert captured.get("fan_out_group_id") == ""
+        # Nor a file name: this event announces no stored object.
+        assert captured.get("subject_name") == ""
+
+    def test_a_connector_event_stamps_the_run_with_its_file_name(self):
+        """The run records the base name of the object the connector announced, so a
+        list of this pipeline's runs can be told apart, and searched, by file."""
+        captured = {}
+        event = {
+            "source": "media-lake.assets",
+            "detail-type": "AssetCreated",
+            "detail": {
+                "tenant_id": "default",
+                "asset_id": "a-1",
+                "storage_location": {"key": "synthetic/format-matrix/vc2_dirac.mov"},
+            },
+        }
+        with patch(
+            "pipelines.workers.trigger.handler._stamp_execution_attributes",
+            side_effect=lambda *a, **k: captured.update(k),
+        ):
+            self._start(event)
+        assert captured["subject_name"] == "vc2_dirac.mov"
+
+
+class TestSubjectName:
+    """``_subject_name``: what a run calls the file it works on."""
+
+    @pytest.mark.parametrize(
+        ("detail", "expected"),
+        [
+            ({"storage_location": {"key": "a/b/clip.mov"}}, "clip.mov"),
+            ({"storage_location": {"key": "clip.mov"}}, "clip.mov"),
+            # A "folder" key names its last segment, not nothing.
+            ({"storage_location": {"key": "a/b/"}}, "b"),
+            ({"storage_location": {"key": ""}}, ""),
+            ({"storage_location": {"key": None}}, ""),
+            ({"storage_location": "s3://bucket/key"}, ""),
+            ({}, ""),
+        ],
+    )
+    def test_is_the_base_name_of_the_announced_object(self, detail, expected):
+        from pipelines.workers.trigger.handler import _subject_name
+
+        assert _subject_name(detail) == expected
+
+    def test_a_pathological_key_is_cut_short(self):
+        from pipelines.workers.trigger.handler import _subject_name
+
+        name = _subject_name({"storage_location": {"key": "dir/" + "x" * 2000}})
+        assert len(name) == 512
 
     def test_a_domain_event_still_gets_empty_params(self):
         envelope = _synthesize_service_event_envelope(
@@ -1034,6 +1084,21 @@ class TestCorrelationPersistence:
             assert row["execution_id"] == "exec-1"
 
     @patch("pipelines.workers.trigger.handler.EXECUTIONS_TABLE", _STAMP_TABLE)
+    def test_stamp_writes_the_file_name_once(self):
+        """``if_not_exists``: a re-delivered start can never overwrite the name, and a
+        run nothing file-shaped started writes no attribute at all."""
+        from pipelines.workers.trigger.handler import _stamp_execution_attributes
+
+        with mock_aws():
+            _create_stamp_table()
+            _stamp_execution_attributes("tenant-xyz", "exec-1", "pipe-abc", subject_name="a.mov")
+            _stamp_execution_attributes("tenant-xyz", "exec-1", "pipe-abc", subject_name="b.mov")
+            assert self._get_row("exec-1")["subject_name"] == "a.mov"
+
+            _stamp_execution_attributes("tenant-xyz", "exec-2", "pipe-abc")
+            assert "subject_name" not in self._get_row("exec-2")
+
+    @patch("pipelines.workers.trigger.handler.EXECUTIONS_TABLE", _STAMP_TABLE)
     def test_stamp_decimalizes_a_region_subject(self):
         """The trigger can win the race to create the EXEC# row; its write must accept
         the fractional coordinates of a region subject."""
@@ -1091,7 +1156,7 @@ class TestCorrelationPersistence:
     )
     @patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc")
     @patch("pipelines.workers.trigger.handler.TENANT_ID", "tenant-xyz")
-    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data")
+    @patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data")
     @patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"])
     @patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40)
     @patch("pipelines.workers.trigger.handler.EXECUTIONS_TABLE", _STAMP_TABLE)
@@ -1137,7 +1202,7 @@ _PATCHES = (
     patch("pipelines.workers.trigger.handler.STATE_MACHINE_ARN", "arn:sfn:test"),
     patch("pipelines.workers.trigger.handler.PIPELINE_ID", "pipe-abc"),
     patch("pipelines.workers.trigger.handler.TENANT_ID", "tenant-xyz"),
-    patch("pipelines.workers.trigger.handler.DATA_BUCKET", "pipeline-data"),
+    patch("pipelines.workers.trigger.handler.DATA_BUCKET", "runtime-data"),
     patch("pipelines.workers.trigger.handler.ENTRY_INSTANCE_IDS", ["n_00001"]),
     patch("pipelines.workers.trigger.handler.MAX_CONCURRENT_EXECUTIONS", 40),
 )

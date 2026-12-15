@@ -27,6 +27,15 @@ class SSMPaths:
     def logs_bucket_arn(resource_prefix: str, environment: str) -> str:
         return f"/{resource_prefix}/{environment}/logs/bucket-arn"
 
+    # Artifacts bucket paths (layers, connectors, node lambdas, node content)
+    @staticmethod
+    def artifacts_bucket_name(resource_prefix: str, environment: str) -> str:
+        return f"/{resource_prefix}/{environment}/artifacts/bucket-name"
+
+    @staticmethod
+    def artifacts_bucket_arn(resource_prefix: str, environment: str) -> str:
+        return f"/{resource_prefix}/{environment}/artifacts/bucket-arn"
+
     # UI paths
     @staticmethod
     def cloudfront_domain(resource_prefix: str, environment: str) -> str:
@@ -148,16 +157,6 @@ class SSMPaths:
         return f"/{resource_prefix}/{environment}/agents/workflow-runtime-arn"
 
     @staticmethod
-    def agents_run_store_bucket_name(resource_prefix: str, environment: str) -> str:
-        """SSM path for the agent run store bucket's name (DataPlaneStack)."""
-        return f"/{resource_prefix}/{environment}/agents/run-store/bucket-name"
-
-    @staticmethod
-    def agents_run_store_bucket_arn(resource_prefix: str, environment: str) -> str:
-        """SSM path for the agent run store bucket's ARN (DataPlaneStack)."""
-        return f"/{resource_prefix}/{environment}/agents/run-store/bucket-arn"
-
-    @staticmethod
     def agents_client_id(resource_prefix: str, environment: str, client: str) -> str:
         """SSM path for an agents Cognito client id.
 
@@ -213,19 +212,28 @@ class SSMPaths:
     def infrastructure_bucket_arn(resource_prefix: str, environment: str) -> str:
         return f"/{resource_prefix}/{environment}/infrastructure/bucket-arn"
 
-    # Pipeline data bucket paths
+    # Reports bucket paths
     @staticmethod
-    def pipeline_data_bucket_name(resource_prefix: str, environment: str) -> str:
-        """SSM path for the pipeline-data S3 bucket name."""
-        return f"/{resource_prefix}/{environment}/pipelines/data-bucket-name"
+    def reports_bucket_name(resource_prefix: str, environment: str) -> str:
+        return f"/{resource_prefix}/{environment}/reports/bucket-name"
 
     @staticmethod
-    def pipeline_data_bucket_arn(resource_prefix: str, environment: str) -> str:
-        """SSM path for the pipeline-data S3 bucket ARN."""
-        return f"/{resource_prefix}/{environment}/pipelines/data-bucket-arn"
+    def reports_bucket_arn(resource_prefix: str, environment: str) -> str:
+        return f"/{resource_prefix}/{environment}/reports/bucket-arn"
+
+    # Runtime data bucket paths
+    @staticmethod
+    def runtime_data_bucket_name(resource_prefix: str, environment: str) -> str:
+        """SSM path for the runtime-data S3 bucket name."""
+        return f"/{resource_prefix}/{environment}/runtime-data/bucket-name"
+
+    @staticmethod
+    def runtime_data_bucket_arn(resource_prefix: str, environment: str) -> str:
+        """SSM path for the runtime-data S3 bucket ARN."""
+        return f"/{resource_prefix}/{environment}/runtime-data/bucket-arn"
 
     # Playback journal bucket paths (dedicated bucket,
-    # independent lifecycle; NEVER the pipeline-data bucket's 90-day expiry)
+    # independent lifecycle; NEVER the runtime-data bucket's 90-day expiry)
     @staticmethod
     def playback_journal_bucket_name(resource_prefix: str, environment: str) -> str:
         """SSM path for the Playback event-journal S3 bucket name."""
@@ -726,8 +734,3 @@ class SSMPaths:
     def mediaconvert_queue_arn(resource_prefix: str, environment: str) -> str:
         """SSM path for the pipeline MediaConvert queue ARN (2.4.0 reframing)."""
         return f"/{resource_prefix}/{environment}/mediaconvert/queue-arn"
-
-    @staticmethod
-    def mediaconvert_output_bucket_name(resource_prefix: str, environment: str) -> str:
-        """Get SSM path for MediaConvert output bucket name."""
-        return f"/{resource_prefix}/{environment}/mediaconvert/output-bucket-name"

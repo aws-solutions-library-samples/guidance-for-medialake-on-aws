@@ -36,7 +36,7 @@ import {
   useEnablePipeline,
   useDisablePipeline,
 } from '../api';
-import { useUserLabels } from '@/features/review/hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 // Version currency (Templates): ONE bulk call for the page, and the two
 // renderings both come from the templates feature so no surface drifts.
 import { useTemplateUpdateAvailability } from '@/features/templates/api/updateAvailability';

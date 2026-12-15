@@ -175,7 +175,7 @@ name within its two-segment namespace.
 
 | Limit | Value |
 |---|---|
-| Fields per content index | 3,000, set by the Indexes service |
+| Fields per content index | 12,000, set by the Indexes service |
 | Derive bindings batch | 10 events |
 | Derive bindings visibility timeout | 360 s |
 

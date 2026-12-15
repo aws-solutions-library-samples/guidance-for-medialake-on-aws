@@ -13,6 +13,7 @@ from models.runtime.hub_catalog import import_entry
 from models.runtime.hub_package import (
     DIFFUSERS_ASYNC,
     HUB_MODEL_PREFIX,
+    TEI_ASYNC,
     generate_hub_package,
     hub_model_id,
     manifest_digest,
@@ -174,16 +175,91 @@ def test_flux_may_run_on_the_fitted_or_a_larger_instance_only() -> None:
     assert DIFFUSERS_ASYNC.instance_choices(33_720_953_870) == [
         "ml.g6e.xlarge",
         "ml.g5.8xlarge",
+        "ml.p5.4xlarge",
         "ml.p5.48xlarge",
+        "ml.p4de.24xlarge",
     ]
     # A model that fits a 24 GB GPU never offloads, so the A10G is not offered for it.
     assert DIFFUSERS_ASYNC.instance_choices(10 * 10**9) == [
         "ml.g6.2xlarge",
         "ml.g6e.xlarge",
+        "ml.p5.4xlarge",
         "ml.p5.48xlarge",
+        "ml.p4de.24xlarge",
     ]
-    # 68 GB: past the H100 with headroom and past the A10G host's memory, so nothing serves it.
-    assert DIFFUSERS_ASYNC.instance_choices(68 * 10**9) == []
+    # 68 GB (Qwen-Image's size): past every single GPU, split across the GPUs of p4d.24xlarge
+    # (8 x 40 GB) or g5.12xlarge (4 x 24 GB).
+    assert DIFFUSERS_ASYNC.instance_choices(68 * 10**9) == [
+        "ml.p4d.24xlarge",
+        "ml.g5.12xlarge",
+        "ml.g6e.12xlarge",
+        "ml.g6.12xlarge",
+        "ml.g5.48xlarge",
+        "ml.g6.48xlarge",
+        "ml.g6e.24xlarge",
+        "ml.g6e.48xlarge",
+        "ml.g5.24xlarge",
+        "ml.g6.24xlarge",
+        "ml.p4de.24xlarge",
+        "ml.p5.48xlarge",
+        "ml.g6e.8xlarge",
+        "ml.g6e.16xlarge",
+    ]
+    # 120 GB: too big for the 24 GB x 4 instances; g6e.12xlarge and the 8-GPU ones serve it.
+    assert DIFFUSERS_ASYNC.instance_choices(120 * 10**9) == [
+        "ml.p4d.24xlarge",
+        "ml.g6e.12xlarge",
+        "ml.g5.48xlarge",
+        "ml.g6.48xlarge",
+        "ml.g6e.24xlarge",
+        "ml.g6e.48xlarge",
+        "ml.g5.24xlarge",
+        "ml.g6.24xlarge",
+        "ml.p4de.24xlarge",
+        "ml.p5.48xlarge",
+        "ml.g6e.8xlarge",
+        "ml.g6e.16xlarge",
+    ]
+    # FLUX.2 [dev] (113 GB of weights, 135 GB with headroom): the 8 x 80 GB instances split it
+    # across their GPUs, as do p4d and the 4 x 48 GB g6e ones.
+    flux2 = DIFFUSERS_ASYNC.instance_choices(112_900_000_000)
+    for instance in (
+        "ml.p4de.24xlarge",
+        "ml.p5.48xlarge",
+        "ml.g6e.24xlarge",
+        "ml.g6e.48xlarge",
+        "ml.g6e.12xlarge",
+    ):
+        assert instance in flux2
+    assert flux2.count("ml.p4de.24xlarge") == 1
+    # 900 GB: past every GPU memory; only p5.48xlarge's 2 TB of host memory serves it (offload).
+    assert DIFFUSERS_ASYNC.instance_choices(900 * 10**9) == ["ml.p5.48xlarge"]
+    # 2 TB of weights fits no instance.
+    assert DIFFUSERS_ASYNC.instance_choices(2_000 * 10**9) == []
+
+
+def test_the_multi_gpu_instances_equal_vetting() -> None:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    from models.runtime.hub_package import INSTANCES, OFFLOAD_HOST_RATIO
+
+    path = Path(__file__).resolve().parents[4] / "scripts/model_runtime/hub_vetting.py"
+    spec = importlib.util.spec_from_file_location("hub_vetting_multi", path)
+    hv = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = hv
+    spec.loader.exec_module(hv)
+    vet = hv.DIFFUSERS_ASYNC.multi_gpu_instances
+    assert tuple(n for n, *_ in vet) == DIFFUSERS_ASYNC.multi_gpu_instance_types
+    for name, per_gpu, count, host in vet:
+        facts = INSTANCES[name]
+        assert (facts.vram_bytes, facts.gpu_count, facts.host_memory_bytes) == (
+            per_gpu,
+            count,
+            host,
+        )
+    assert hv.OFFLOAD_HOST_RATIO == OFFLOAD_HOST_RATIO
 
 
 def test_the_offload_rule_equals_the_image() -> None:
@@ -207,7 +283,7 @@ def test_a_chosen_larger_instance_replaces_the_fitted_one() -> None:
     assert load_model_package(manifest, load_registry())
 
 
-@pytest.mark.parametrize("instance", ["ml.g6.2xlarge", "ml.p4d.24xlarge", "ml.c5.xlarge"])
+@pytest.mark.parametrize("instance", ["ml.g6.2xlarge", "ml.c5.xlarge"])
 def test_an_instance_the_weights_do_not_fit_or_outside_the_profile_is_refused(instance) -> None:
     with pytest.raises(StateError) as exc:
         _generate(vetting=_with_fit("ml.g6e.xlarge"), instance_type=instance)
@@ -575,3 +651,75 @@ def test_the_sam3_package_carries_its_scoped_licence_and_concept_prompts() -> No
     other["metadata"]["source"]["repo"] = "someone/sam3-copy"
     with pytest.raises(ManifestError):
         load_model_package(other, load_registry())
+
+
+def test_the_unsloth_sam31_copy_shares_the_sam_licence_scope_and_loads_as_sam3() -> None:
+    e = import_entry("unsloth/sam3.1")
+    assert e is not None and e.license == "LicenseRef-SAM" and e.profile == "sam-async"
+    assert e.license_override is not None
+    v = {
+        "repo": e.repo,
+        "revision": e.revision,
+        "profile": e.profile,
+        "passed": True,
+        "license": e.license,
+        "weightBytes": 1_680_935_372,
+        "files": [f.model_dump(mode="json", exclude_none=True) for f in e.files],
+        "segmentation": {"family": "sam3"},
+    }
+    manifest = generate_hub_package(
+        repo=e.repo, revision=e.revision, variant="default", profile="sam-async", vetting=v
+    )
+    package = load_model_package(manifest, load_registry())
+    assert package.package.spec.segmentation.family == "sam3"
+    # Only the two approved repositories hold the scoped licence; a pickle is never staged.
+    assert not any(f.file.endswith((".pt", ".pth")) for f in e.files)
+    other = copy.deepcopy(manifest)
+    other["metadata"]["source"]["repo"] = "someone/sam3.1-copy"
+    with pytest.raises(ManifestError):
+        load_model_package(other, load_registry())
+
+
+def test_a_list_of_instances_is_a_pool_in_priority_order_with_a_scaled_timeout() -> None:
+    single = _generate(vetting=_with_fit("ml.g6e.xlarge"))["spec"]["runtime"]["drivers"][0][
+        "config"
+    ]
+    pool = ["ml.g6e.xlarge", "ml.p5.4xlarge", "ml.p5.48xlarge"]
+    manifest = _generate(vetting=_with_fit("ml.g6e.xlarge"), instance_types=pool)
+    config = manifest["spec"]["runtime"]["drivers"][0]["config"]
+    assert config["instance_types"] == pool
+    assert "volume_size_gb" not in config
+    assert config["provision_timeout_seconds"] == min(single["provision_timeout_seconds"] * 3, 3600)
+    assert config["provision_timeout_seconds"] > single["provision_timeout_seconds"]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"instance_types": ["ml.g6e.xlarge", "ml.g6.2xlarge"]},  # does not fit
+        {"instance_types": ["ml.g6e.xlarge", "ml.g6e.xlarge"]},  # repeats
+        {"instance_type": "ml.p5.4xlarge", "instance_types": ["ml.p5.48xlarge"]},  # both forms
+    ],
+)
+def test_a_pool_naming_an_unfit_repeated_or_double_form_instance_is_refused(kwargs) -> None:
+    with pytest.raises(StateError) as exc:
+        _generate(vetting=_with_fit("ml.g6e.xlarge"), **kwargs)
+    assert exc.value.code == ErrorCode.INSTANCE_NOT_ALLOWED
+
+
+def test_a_pool_cannot_mix_nvme_and_ebs_instances_and_a_cpu_pool_gets_one_volume() -> None:
+    cfg = lambda t: TEI_ASYNC.driver_config(10**9, 10**9, t)  # noqa: E731
+    with pytest.raises(StateError) as exc:
+        cfg(["ml.m5.xlarge", "ml.g6e.xlarge"])
+    assert exc.value.code == ErrorCode.PLACEMENT_INVALID
+    assert "ml.m5.xlarge" in exc.value.message
+    pool = cfg(["ml.m5.xlarge", "ml.m5.2xlarge"])
+    assert pool["instance_types"] == ["ml.m5.xlarge", "ml.m5.2xlarge"]
+    assert pool["volume_size_gb"] >= 30
+    assert "volume_size_gb" not in cfg(["ml.g6e.xlarge", "ml.g6e.12xlarge"])
+
+
+def test_the_new_multi_gpu_offload_and_larger_instances_are_choices() -> None:
+    assert "ml.g6e.24xlarge" in DIFFUSERS_ASYNC.instance_choices(68 * 10**9)
+    assert "ml.g6e.8xlarge" in DIFFUSERS_ASYNC.instance_choices(60 * 10**9)
+    assert "ml.p4de.24xlarge" in DIFFUSERS_ASYNC.instance_choices(33_720_953_870)

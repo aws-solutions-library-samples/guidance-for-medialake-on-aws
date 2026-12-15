@@ -2,6 +2,10 @@
 
 Owns the API-key management API (``/auth/api-keys`` + ``/auth/api-keys/{id}/rotate``)
 and the public password-reset API (``/password-reset/request`` + ``/confirm``).
+Also owns the projection consumer: ``CollectionAccessChanged`` → SQS → a worker that writes
+Auth's resource rows to the ``authz-projection`` table (owned by ApiStack, imported by its
+deterministic name). That worker's role is the only one that can write the table.
+
 Self-contained service stack: attaches to the shared REST API + custom authorizer
 via SSM and imports the ``api-keys`` DynamoDB table (owned by ApiStack) by its
 deterministic name. Grants the management Lambda **read-write** on the table —
@@ -16,14 +20,31 @@ from pathlib import Path
 
 from aws_cdk import Duration, RemovalPolicy, Stack
 from aws_cdk import aws_apigateway as apigw
+from aws_cdk import aws_cloudwatch as cloudwatch
+from aws_cdk import aws_cloudwatch_actions as cloudwatch_actions
+from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_events as events
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_ssm as ssm
 
 from config import ConfigManager
-from constants import ApiGateway, DynamoDB, ResourceNames, SSMPaths
+from constants import ApiGateway, CollectionsService, DynamoDB, ResourceNames, SSMPaths
 from constructs._cdk import Construct
 from constructs.compute import LambdaFactory, LambdaFactoryProps
+from constructs.core import import_observability
+from constructs.data.buffered_subscription import (
+    BufferedSubscription,
+    BufferedSubscriptionProps,
+)
 from constructs.edge.rest_api import BaseApiGateway
+
+#: The projection consumer: function, queue and alarm names share it.
+PROJECTION_CONSUMER_NAME = "auth-collection-access"
+#: ``ProjectionLagMs`` p99 above this many milliseconds raises the lag alarm. The
+#: revocation target is 10 seconds at the 99th percentile (design: Access).
+PROJECTION_LAG_ALARM_MS = 10_000
+#: Auth's own erasure of the projection table on tenant deletion.
+PROJECTION_ERASURE_NAME = "auth-projection-erasure"
 
 
 @dataclass
@@ -141,6 +162,8 @@ class AuthApiServiceStack(Stack):
         )
 
         self._password_reset = self._create_password_reset_api(factory, rest_api)
+        self._create_projection_consumer(factory)
+        self._create_projection_erasure(factory)
 
         # --- API Gateway deployment ---
         from constructs.edge.api_deployment import ApiDeploymentTrigger
@@ -153,6 +176,224 @@ class AuthApiServiceStack(Stack):
             stack_label="AuthApiServiceStack",
             depends_on=[self._auth_api, self._password_reset],
         )
+
+    def _create_projection_consumer(self, factory: LambdaFactory) -> None:
+        """EventBridge rule → managed queue (DLQ + alarms) → the projection worker.
+
+        The worker applies ``CollectionAccessChanged`` to the ``authz-projection`` table
+        with a conditional put that keeps only newer rows. Its role holds ``PutItem`` on
+        that one table and nothing else on it: no read, no update, no delete, no index.
+        The authorizer and the WebSocket subscribe check hold the read side, and that is
+        the whole write/read split. Another resource type adds a mapper in the worker and
+        one entry in ``detail_type`` below; nothing else here changes.
+        """
+        p = self._props
+        table_name = ResourceNames.table_name(
+            DynamoDB.AUTHZ_PROJECTION_TABLE, p.environment, p.resource_prefix
+        )
+        # Imported by its deterministic name; the ARN is the imported table's, never
+        # hand-built (ApiStack owns the table and is a dependency of this stack).
+        table_arn = dynamodb.Table.from_table_name(
+            self, "AuthzProjectionTable", table_name
+        ).table_arn
+
+        observability = self._observability = import_observability(
+            self, resource_prefix=p.resource_prefix, environment=p.environment
+        )
+
+        self._projection_consumer = factory.worker_function(
+            "AuthCollectionAccessFn",
+            function_name=PROJECTION_CONSUMER_NAME,
+            entry="backend/src/auth/workers/collection_access",
+            handler="handler.handler",
+            description="Auth projection — applies CollectionAccessChanged to the authz-projection table",
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**"],
+            environment_variables={"AUTHZ_PROJECTION_TABLE_NAME": table_name},
+            # It publishes nothing; a publish added later fails loudly instead of
+            # silently using the classic bus.
+            publishes_events=False,
+        )
+        # The only write grant on the projection table, and the narrowest: a conditional
+        # PutItem, in a transaction with a check that the tenant has no erasure marker
+        # (``ConditionCheckItem``). The conditions are the code's, but nothing else is permitted.
+        self._projection_consumer.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="WriteAuthzProjectionRows",
+                actions=["dynamodb:PutItem", "dynamodb:ConditionCheckItem"],
+                resources=[table_arn],
+            )
+        )
+
+        subscription = BufferedSubscription(
+            self,
+            "CollectionAccessSubscription",
+            BufferedSubscriptionProps(
+                name=PROJECTION_CONSUMER_NAME,
+                environment=p.environment,
+                resource_prefix=p.resource_prefix,
+                domain="auth",
+                event_bus=events.EventBus.from_event_bus_name(
+                    self, "AppEventBus", p.event_bus_name
+                ),
+                event_pattern=events.EventPattern(
+                    source=[CollectionsService.EVENT_SOURCE],
+                    detail_type=[CollectionsService.EventTypes.COLLECTION_ACCESS_CHANGED],
+                ),
+                function=self._projection_consumer.function,
+                observability=observability,
+                # A bounded fan-in keeps the write rate to the table predictable. Ordering
+                # does not depend on it: the conditional put makes any order converge.
+                max_concurrency=10,
+            ),
+        )
+        self._projection_queue = subscription.queue
+
+        # How far behind the projection is: event timestamp to the moment the row was
+        # written. This is the revocation latency, so it is the alarm that matters
+        # most. Missing data is not breaching: an idle stream emits no datapoints.
+        lag_alarm = cloudwatch.Alarm(
+            self,
+            "ProjectionLagAlarm",
+            alarm_name=f"{p.resource_prefix}-{p.environment}-{PROJECTION_CONSUMER_NAME}-lag",
+            alarm_description=(
+                "Auth's access projection is more than "
+                f"{PROJECTION_LAG_ALARM_MS // 1000}s behind Collections at p99, so a "
+                "revoked grant stays effective for that long. Check the consumer's "
+                "errors and throttles and the queue's age and dead-letter queue."
+            ),
+            metric=cloudwatch.Metric(
+                namespace="MediaLake",
+                metric_name="ProjectionLagMs",
+                dimensions_map={"service": PROJECTION_CONSUMER_NAME},
+                statistic="p99",
+                period=Duration.minutes(1),
+            ),
+            threshold=PROJECTION_LAG_ALARM_MS,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+            evaluation_periods=3,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        lag_alarm.add_alarm_action(cloudwatch_actions.SnsAction(observability.alarm_topic))
+
+        # A write the consumer could not make (anything but a stale event). A single
+        # one is retried and then dead-lettered, which the DLQ alarms also report; this
+        # one fires on the first failure so the cause is seen before the retries run out.
+        failed_alarm = cloudwatch.Alarm(
+            self,
+            "ProjectionWriteFailedAlarm",
+            alarm_name=f"{p.resource_prefix}-{p.environment}-{PROJECTION_CONSUMER_NAME}-failed",
+            alarm_description=(
+                "Auth's access projection failed to apply an event (a storage error or a "
+                "malformed event). The record is retried, then dead-lettered; inspect the "
+                "dead-letter queue and replay once fixed."
+            ),
+            metric=cloudwatch.MathExpression(
+                expression="malformed + failed",
+                using_metrics={
+                    "malformed": cloudwatch.Metric(
+                        namespace="MediaLake",
+                        metric_name="ProjectionMalformed",
+                        dimensions_map={"service": PROJECTION_CONSUMER_NAME},
+                        statistic="Sum",
+                    ),
+                    "failed": cloudwatch.Metric(
+                        namespace="MediaLake",
+                        metric_name="ProjectionWriteFailed",
+                        dimensions_map={"service": PROJECTION_CONSUMER_NAME},
+                        statistic="Sum",
+                    ),
+                },
+                period=Duration.minutes(1),
+            ),
+            threshold=0,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+            evaluation_periods=1,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        failed_alarm.add_alarm_action(cloudwatch_actions.SnsAction(observability.alarm_topic))
+
+    def _create_projection_erasure(self, factory: LambdaFactory) -> None:
+        """``TenantDeletionRequested`` → managed queue (DLQ + alarms) → the erasure worker.
+
+        The worker deletes every projection row of the tenant, paged through the table's
+        tenant index, and acknowledges with ``TenantDataErased{domain: authz-projection}``.
+        Its role is the only one that may delete from the table, and the only one that may
+        query the index. A tenant too large for one invocation resumes on redelivery, so the
+        queue allows more deliveries than the consumer's before dead-lettering.
+        """
+        p = self._props
+        table_name = ResourceNames.table_name(
+            DynamoDB.AUTHZ_PROJECTION_TABLE, p.environment, p.resource_prefix
+        )
+        table_arn = dynamodb.Table.from_table_name(
+            self, "AuthzProjectionTableForErasure", table_name
+        ).table_arn
+
+        observability = self._observability
+        bus = events.EventBus.from_event_bus_name(self, "ErasureAppEventBus", p.event_bus_name)
+
+        self._projection_erasure = factory.worker_function(
+            "AuthProjectionErasureFn",
+            function_name=PROJECTION_ERASURE_NAME,
+            entry="backend/src/auth/workers/tenant_erasure",
+            handler="handler.handler",
+            description="Auth tenant erasure — deletes a deleted tenant's authz-projection rows",
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**"],
+            environment_variables={"AUTHZ_PROJECTION_TABLE_NAME": table_name},
+        )
+        # Find the tenant's keys through the tenant index, delete them, and write the tenant's
+        # erased marker (only a key under ``TENANT_ERASED#``). No read of the base table, no
+        # other put, no update.
+        self._projection_erasure.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ErasePerTenantProjectionRows",
+                actions=["dynamodb:Query"],
+                resources=[f"{table_arn}/index/{DynamoDB.AUTHZ_PROJECTION_TENANT_INDEX}"],
+            )
+        )
+        self._projection_erasure.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="DeleteAuthzProjectionRows",
+                actions=["dynamodb:BatchWriteItem", "dynamodb:DeleteItem"],
+                resources=[table_arn],
+            )
+        )
+        self._projection_erasure.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="MarkTenantErased",
+                actions=["dynamodb:PutItem"],
+                resources=[table_arn],
+                conditions={
+                    "ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["TENANT_ERASED#*"]}
+                },
+            )
+        )
+        # It acknowledges with ``TenantDataErased``.
+        bus.grant_put_events_to(self._projection_erasure.function)
+
+        subscription = BufferedSubscription(
+            self,
+            "ProjectionErasureSubscription",
+            BufferedSubscriptionProps(
+                name=PROJECTION_ERASURE_NAME,
+                environment=p.environment,
+                resource_prefix=p.resource_prefix,
+                domain="auth",
+                event_bus=bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.tenants"],
+                    detail_type=["TenantDeletionRequested"],
+                ),
+                function=self._projection_erasure.function,
+                observability=observability,
+                # One tenant per invocation: each run may use the whole timeout.
+                batch_size=1,
+                max_concurrency=2,
+                # A large tenant resumes on each redelivery; give it room to finish.
+                max_receive_count=20,
+            ),
+        )
+        self._projection_erasure_queue = subscription.queue
 
     def _create_password_reset_api(self, factory: LambdaFactory, rest_api: apigw.IRestApi):
         """Public ``POST /password-reset/request`` and ``/confirm`` (no authorizer).

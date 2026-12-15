@@ -62,8 +62,8 @@ endpoints that already exist. That ordering matters for a second reason: the
 graph projection merges an edge with ``MATCH (a) MATCH (b) MERGE (a)-[r]->(b)``,
 so a missing endpoint is not an error, it is a silent no-op.
 
-**Two phases, in that order.** Phase 1 resolves every entity the list refers to
-and writes nothing else; phase 2 wires the asset-level edges. They are separate
+**Two passes, in that order.** The first pass resolves every entity the list refers to
+and writes nothing else; the second pass wires the asset-level edges. They are separate
 because an edge is only meaningful once both endpoints exist, and the endpoint
 set is not known until the last item has been walked — the same person turns up
 in most items, and one that already exists must be linked rather than created
@@ -1070,7 +1070,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             )
         return batch_holder[0]
 
-    #: Creates queued in phase 1, written together before phase 2.
+    #: Creates queued in the first pass, written together before the second.
     queued_creates: list[dict[str, Any]] = []
     #: (lookup key, entity type) -> candidates the Entity Service resolves.
     service_queue: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -1084,13 +1084,13 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     #: (key, external_id) -> case-folded name of the FIRST claimant.
     claims: dict[tuple[str, str], str] = {}
     conflicts: list[dict[str, Any]] = []
-    #: Asset edges owed, accumulated in phase 1 and written in phase 2.
+    #: Asset edges owed, accumulated in the first pass and written in the second.
     #: Keyed on (relationship_type, entity_id) so one distinct entity owes one
     #: edge no matter how many items mentioned it.
     owed_edges: dict[tuple[str, str], dict[str, Any]] = {}
     #: Entity→entity edges owed, keyed on (relationship_type, source_entity_id,
     #: target_key, case-folded target name). The target is stored by NAME rather
-    #: than by id because the spec that resolves it may not have run yet — phase 2
+    #: than by id because the spec that resolves it may not have run yet — the second pass
     #: happens after every spec, so by then the lookup can answer.
     owed_entity_edges: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     entity_edges = entity_edges_existing = 0
@@ -1356,7 +1356,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                 bucket[identity] = record
                 bucket.setdefault(candidate["name"].casefold(), record)
 
-                # Asset-level edge, noted now and written in phase 2. Once per
+                # Asset-level edge, noted now and written in the second pass. Once per
                 # DISTINCT entity, never once per item. Declared per spec so the
                 # node still names no domain.
                 asset_edge = spec.get("assetEdge")
@@ -1400,14 +1400,14 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                         },
                     )
 
-    # --- phase 2: every entity now exists, so wire the edges ----------------
+    # --- second pass: every entity now exists, so wire the edges ----------------
     #
     # Deliberately AFTER the whole entity pass rather than interleaved with it.
     # An edge is only meaningful once both endpoints exist, and the endpoint set
     # is not known until the last item has been walked: the same person turns up
     # in most items, and an entity found to already exist must be linked, not
     # created again. Splitting the phases makes that the normal path instead of a
-    # special case — phase 1 answers "which entities are there", phase 2 answers
+    # special case — the first pass answers "which entities are there", the second answers
     # "which links are missing", and neither has to reason about the other.
     #
     # It also makes the existing-link read exact. Interleaved, the read happened
@@ -1490,7 +1490,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         owed_edges = {}
         owed_entity_edges = {}
 
-    #: Link operations queued by phase 2, written together at the end.
+    #: Link operations queued by the second pass, written together at the end.
     queued_links: list[dict[str, Any]] = []
     asset_link_refs: set[str] = set()
     if owed_edges:

@@ -1,0 +1,41 @@
+{
+  "namespace": "relationship.captured-for",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Captured For",
+  "description": "The clip was shot for the production scene; the edge carries the slate.",
+  "fields": [
+    {
+      "fieldId": "fld-339f4708-8fba-4a04-8da4-f4d177082336",
+      "name": "setup"
+    },
+    {
+      "fieldId": "fld-ea8d9e44-4e1b-41f4-8284-f2b85c9ab219",
+      "name": "take"
+    },
+    {
+      "fieldId": "fld-cfd2b459-403a-4c0b-b0e6-28ab6d38a505",
+      "name": "cameraUnit"
+    },
+    {
+      "fieldId": "fld-70f2fdce-815c-495e-be1a-f2deda8bb132",
+      "name": "circled"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "allowCircular": false,
+    "hierarchy": false,
+    "sourceTypes": [
+      "asset"
+    ],
+    "targetTypes": [
+      "production-scene"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Captured"
+  }
+}

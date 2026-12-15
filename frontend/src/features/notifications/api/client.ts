@@ -9,6 +9,7 @@
 import { api, ApiError, isApiClientInitialized } from '@/shared/api';
 import type { ApiListResponse } from '@/shared/api/types';
 import { logger } from '@/utils/logger';
+import { collectionDetailPath } from '@/features/collections/paths';
 import type {
   Notification,
   NotificationFilters,
@@ -64,7 +65,7 @@ let mockNotifications: Notification[] = [
     body: 'Sarah needs your approval for the "Q4 Marketing Campaign" collection.',
     read: false,
     priority: 'high',
-    actionUrl: '/collections/col-001',
+    actionUrl: collectionDetailPath('col-001'),
     createdAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(), // 45 minutes ago
   },
   {
@@ -104,7 +105,7 @@ let mockNotifications: Notification[] = [
     body: 'Your request for "Brand Assets 2024" has been approved by David.',
     read: true,
     priority: 'normal',
-    actionUrl: '/collections/col-002',
+    actionUrl: collectionDetailPath('col-002'),
     createdAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(), // 2 days ago
   },
   {

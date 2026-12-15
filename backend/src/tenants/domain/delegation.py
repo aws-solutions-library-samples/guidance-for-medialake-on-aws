@@ -52,7 +52,6 @@ _DELEGATED_BY_DEFAULT: frozenset[str] = frozenset(
         "features",  # per-toggle feature flags (semantic search, AI tagging, …)
         "onboarding_experience",  # the tenant onboarding-experience toggle
         "limits",  # tenant limits (as a whole)
-        "collection_types",
         "connectors",
     }
 )

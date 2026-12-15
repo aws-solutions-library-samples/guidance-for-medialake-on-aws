@@ -9,6 +9,7 @@ Tests that the Config Service stack correctly:
 
 """
 
+import json
 import os
 
 import pytest
@@ -346,3 +347,69 @@ def test_the_decommission_guard_can_decrypt_the_runtime_table():
     for s in keys:
         assert s["Action"] == "kms:Decrypt"
         assert json.dumps(s["Condition"]).count("dynamodb.eu-west-1.amazonaws.com") == 1
+
+
+class TestTenantErasureWorker:
+    """``TenantDeletionRequested`` -> queue (DLQ, alarms) -> worker -> ``TenantDataErased``."""
+
+    NAME = "config-tenant-erasure"
+    TABLE_ENV = "CONFIG_TABLE_NAME"
+
+    @pytest.fixture
+    def template(self, app, env):
+        return assertions.Template.from_stack(_create_stack(app, env))
+
+    def _fn(self, template):
+        found = [
+            (logical, r["Properties"])
+            for logical, r in template.find_resources("AWS::Lambda::Function").items()
+            if "ERASURE_QUEUE_URL" in r["Properties"].get("Environment", {}).get("Variables", {})
+        ]
+        assert len(found) == 1, [f[0] for f in found]
+        return found[0]
+
+    def _statements(self, template, role_marker):
+        out = []
+        for logical, r in template.find_resources("AWS::IAM::Policy").items():
+            if role_marker in logical:
+                out.extend(r["Properties"]["PolicyDocument"]["Statement"])
+        return out
+
+    def test_the_event_reaches_a_queue_with_a_dlq(self, template):
+        resources = template.to_json()["Resources"].values()
+        assert any(
+            "TenantDeletionRequested" in json.dumps(r) and "TenantErasure" in json.dumps(r)
+            for r in resources
+        )
+        names = {
+            r["Properties"].get("QueueName", "")
+            for r in template.find_resources("AWS::SQS::Queue").values()
+        }
+        assert any(n.endswith(self.NAME) for n in names)
+        assert any(n.endswith(self.NAME + "-dlq") for n in names)
+
+    def test_the_worker_reads_its_table_continues_itself_and_acks(self, template):
+        logical, props = self._fn(template)
+        env_vars = props["Environment"]["Variables"]
+        assert self.TABLE_ENV in env_vars and env_vars["EVENT_BUS_NAME"]
+        assert props["Handler"] == "handler.handler"
+        statements = self._statements(template, "TenantErasureFn")
+        actions = {
+            a
+            for s in statements
+            for a in (s["Action"] if isinstance(s["Action"], list) else [s["Action"]])
+        }
+        assert {"events:PutEvents", "sqs:SendMessage", "dynamodb:DeleteItem"} <= actions
+        assert not {a for a in actions if a.startswith(("lambda:", "iam:", "sts:", "s3:"))}
+
+    def test_only_its_own_table_may_be_deleted_from(self, template):
+        self._fn(template)
+        deletes = 0
+        for s in self._statements(template, "TenantErasureFn"):
+            actions = s["Action"] if isinstance(s["Action"], list) else [s["Action"]]
+            if "dynamodb:DeleteItem" in actions:
+                deletes += 1
+                text = json.dumps(s["Resource"])
+                assert "ConfigTable" in text, text
+                assert "*" not in json.dumps(s["Resource"]).replace("/index/*", "")
+        assert deletes

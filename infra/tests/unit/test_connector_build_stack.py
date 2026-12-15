@@ -177,10 +177,10 @@ class TestStagedSourceAssets:
 class TestStackResources:
     """Tests for stack resource creation."""
 
-    def test_creates_s3_bucket(self, stack):
-        """Stack creates S3 bucket for artifacts."""
+    def test_creates_no_s3_bucket(self, stack):
+        """Packages go under connectors/ in the shared `artifacts` bucket (CoreStack)."""
         template = assertions.Template.from_stack(stack)
-        template.resource_count_is("AWS::S3::Bucket", 1)
+        template.resource_count_is("AWS::S3::Bucket", 0)
 
     def test_creates_dynamodb_table(self, stack):
         """Stack creates DynamoDB table for version catalog."""
@@ -190,13 +190,13 @@ class TestStackResources:
     def test_creates_codebuild_projects_for_all_types(self, stack):
         """Stack creates CodeBuild projects for all connector types."""
         template = assertions.Template.from_stack(stack)
-        template.resource_count_is("AWS::CodeBuild::Project", 2)
+        template.resource_count_is("AWS::CodeBuild::Project", 3)
 
     def test_creates_ssm_parameters(self, stack):
         """Stack creates SSM parameters for cross-stack references."""
         template = assertions.Template.from_stack(stack)
-        # 4 original params + 3 from DynamoDBTable (table-name, table-arn, gsi-names)
-        template.resource_count_is("AWS::SSM::Parameter", 7)
+        # 2 version-table params + 3 from DynamoDBTable (table-name, table-arn, gsi-names)
+        template.resource_count_is("AWS::SSM::Parameter", 5)
 
 
 class TestCloudFormationOutputs:
@@ -338,9 +338,10 @@ class TestStackProperties:
 
     def test_build_projects_property(self, stack):
         """build_projects property returns dict of projects."""
-        assert len(stack.build_projects) == 2
+        assert len(stack.build_projects) == 3
         assert "s3" in stack.build_projects
         assert "tams" in stack.build_projects
+        assert "box" in stack.build_projects
 
     def test_get_build_project_returns_project(self, stack):
         """get_build_project returns correct project."""

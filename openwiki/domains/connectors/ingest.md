@@ -9,6 +9,21 @@ sources:
 - id: s3-handler
   title: extensions/connectors/s3/1.0.0/src/handler.py
   resource: ../../../extensions/connectors/s3/1.0.0/src/handler.py
+- id: s3-handler-1-1
+  title: extensions/connectors/s3/1.1.0/src/handler.py
+  resource: ../../../extensions/connectors/s3/1.1.0/src/handler.py
+- id: s3-event-routing
+  title: extensions/connectors/s3/1.1.0/src/event_routing.py
+  resource: ../../../extensions/connectors/s3/1.1.0/src/event_routing.py
+- id: s3-worker-runtime
+  title: extensions/connectors/s3/1.1.0/src/worker_runtime.py
+  resource: ../../../extensions/connectors/s3/1.1.0/src/worker_runtime.py
+- id: s3-object-ingest
+  title: extensions/connectors/s3/1.1.0/src/object_ingest.py
+  resource: ../../../extensions/connectors/s3/1.1.0/src/object_ingest.py
+- id: s3-characterisation
+  title: extensions/connectors/s3/1.1.0/tests/test_characterisation.py
+  resource: ../../../extensions/connectors/s3/1.1.0/tests/test_characterisation.py
 - id: s3-classifier
   title: extensions/connectors/s3/1.0.0/src/classifier.py
   resource: ../../../extensions/connectors/s3/1.0.0/src/classifier.py
@@ -51,6 +66,52 @@ Assets service owns every decision about what a registration means; see
 [Assets ingest](../assets/ingest.md).
 
 ## Rules and behaviour
+
+### Worker versions and module layout
+
+The S3 Worker ships two versions, `1.0.0` and `1.1.0`. They declare the same settings,
+capabilities, resource names and environment variables, and they behave the same: `1.1.0` only
+splits the single 3,257-line `handler.py` of `1.0.0` into one module per job behind one dispatch
+table. A connector on `1.0.0` upgrades to `1.1.0` through the ordinary upgrade route, in place,
+and can roll back; see [Worker versions](versions.md). The `1.0.0` package is not changed.
+
+In `1.1.0`, `handler.py` holds the Lambda entry point (`handler.handler`) and the SQS record
+loop. `event_routing.EVENT_HANDLERS` maps each S3 event name prefix to the module and function
+that handle it, tried in table order: the delete-marker prefix comes before the permanent-delete
+prefix because the second is a prefix of the first.
+
+| Module | Job or shared piece |
+|---|---|
+| `object_ingest` | `Object Created`: key filter, classification, checksum, registration and `ObjectIngested`. |
+| `multipart_intake` | First-part intake and aborted uploads. |
+| `delete_events` | Permanent removals, removed versions and delete markers. |
+| `restore_events` | Restore initiated, completed and expired. |
+| `storage_class_events` | Lifecycle transitions and Intelligent-Tiering moves. |
+| `tag_events` | Tags put and deleted. |
+| `annotation_events` | Annotations and ACL changes. |
+| `restore_version_command` | The `restore_version` platform command. |
+| `tier_commands` | The three storage-tiering commands. |
+| `event_routing` | The dispatch table, the EventBridge detail-type map and the routing of one record. |
+| `worker_runtime` | Settings from the environment, the S3, EventBridge and SQS clients, and the per-record context. |
+| `asset_client` | Asset Service requests, idempotency keys and the deferral of `ROOT_NOT_ACCEPTING`. |
+| `event_publisher` | Publishing connector events to the classic or EventsV2 bus. |
+| `checksum_gate` | The native checksum and the hold-for-compute path. |
+| `s3_access` | Reads of the watched bucket: head, tags, version link, visibility, storage class. |
+| `s3_event_models` | The S3 event record. |
+
+`classifier`, `prefix_filter`, `failure_store`, `breaker`, `four_axis`, `caller_proof` and
+`identity_proof` are the `1.0.0` files, byte for byte. The Worker keeps its own copies of
+`caller_proof` and `identity_proof` rather than importing the shared-utilities layer: a
+connector attaches the layer version it was created with, and an older layer may not hold them.
+
+Code that changes a setting, a client or a function that tests replace reads it through its
+module (`worker_runtime.ASSET_SERVICE_URL`, `asset_client._asset_service_request`), so one
+replacement is seen by every caller.
+
+The proof that `1.1.0` behaves as `1.0.0` is `extensions/connectors/s3/1.1.0/tests/test_characterisation.py`. It runs 110
+recorded scenarios through both Workers, one process each, with every AWS and Asset Service call
+stubbed, and requires the same results, errors, calls in order, logs and metrics. One log field
+differs by design: the file, line and module of a traceback.
 
 ### Message handling
 

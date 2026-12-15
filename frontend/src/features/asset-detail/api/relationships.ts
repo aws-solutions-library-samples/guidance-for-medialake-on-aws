@@ -20,6 +20,15 @@ export interface AssetRelationship {
   targetAssetId: string;
   type: string;
   metadata: Record<string, unknown>;
+  /** The edge's identity — what its events carry. */
+  relationshipId?: string;
+  /**
+   * The document that owns a producer-owned set's edge (`edl:{asset id}`); absent on a
+   * hand-made link.
+   */
+  producer?: string;
+  /** The title of the asset at the OTHER end of this read; absent when that asset is gone. */
+  counterpartName?: string;
 }
 
 interface RelationshipsResponse {

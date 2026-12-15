@@ -41,6 +41,11 @@ from infra.worker_dispatch import WorkerCallFailed, invoke_worker
 
 import webhook_endpoints as endpoints
 from handler import logger, provisioner, repository
+from integration_lookup import (
+    IntegrationLookupError,
+    IntegrationLookupUnavailable,
+    integration_secret_arn,
+)
 from provisioning_flow import _connector_registry, refresh_connector_role_policy
 
 #: The provisioning worker's read timeout for its synchronous worker invokes
@@ -364,7 +369,8 @@ def _registered_hooks_resources(item: Mapping[str, Any]) -> set[tuple[str, str]]
 
     The hooks queues and key secret by their stable names; any event-source mapping of
     the connector other than its ingestion and escalator ones (a TAMS connector has
-    neither) is a hooks mapping.
+    neither) and those of its type's own functions (Box's copy function) is a hooks
+    mapping.
     """
     registry = _connector_registry()
     if registry is None:
@@ -383,6 +389,8 @@ def _registered_hooks_resources(item: Mapping[str, Any]) -> set[tuple[str, str]]
     other_mappings = {
         str(item.get("event_source_mapping_uuid") or ""),
         str(item.get("dlq_escalator_mapping_uuid") or ""),
+        # A type's extra functions (Box's copy function) are fed by their own queues.
+        *(v for v in str(item.get("worker_function_mapping_uuids") or "").split(",") if v),
     }
     found: set[tuple[str, str]] = set()
     kwargs: dict[str, Any] = {
@@ -626,6 +634,19 @@ def _reason(exc: BaseException) -> str:
     return hooks.WEBHOOK_PROVISIONING_FAILED
 
 
+def _integration_keys_secret(item: Mapping[str, Any], parameter: str) -> str:
+    """The secret of the integration the type's endpoint keys live on (never read here)."""
+    integration_id = str(config_of(item).get(parameter) or "").strip()
+    if not integration_id:
+        raise hooks.WebhookStepFailed(
+            hooks.WEBHOOK_INTEGRATION_UNAVAILABLE, f"{parameter} is unset"
+        )
+    try:
+        return integration_secret_arn(str(item["tenant_id"]), integration_id)
+    except (IntegrationLookupError, IntegrationLookupUnavailable) as exc:
+        raise hooks.WebhookStepFailed(hooks.WEBHOOK_INTEGRATION_UNAVAILABLE, str(exc)) from exc
+
+
 def _merge_hooks_environment(item: Mapping[str, Any], variables: dict[str, str]) -> None:
     """The merge and read-back step: never a new map; one repair merge when an
     overlapping write dropped the variables, then ``WEBHOOK_WORKER_UNCONFIGURED``."""
@@ -824,31 +845,48 @@ def _activate(run: _Run, remaining_ms: Callable[[], int] | None) -> dict[str, An
             extra={"queue_url": queue["url"]},
         )
         run.record(**{hooks.HOOKS_QUEUE_URL_FIELD: queue["url"]})
-        # 3. The key secret, with its resource policy.
-        secret_arn = provisioner.create_webhook_key_secret(
-            tenant_id=tenant_id,
-            connector_id=connector_id,
-            ingress_role_name=os.environ.get("WEBHOOKS_INGRESS_ROLE_NAME", ""),
-        )
-        run.created["secret_arn"] = secret_arn
-        _register(
-            tenant_id,
-            connector_id,
-            run.user_id,
-            ResourceType.SECRET,
-            names.webhook_key_secret(tenant_id, connector_id),
-            arn=secret_arn,
-        )
-        run.record(**{hooks.KEY_SECRET_ARN_FIELD: secret_arn})
+        # 3. The key secret, with its resource policy: the connector's own, unless the
+        #    type's keys live on an integration (then the endpoint reads that secret and
+        #    the platform makes no key).
+        from handler import declaration_for  # noqa: PLC0415 — as provisioning_flow does
+
+        declared = declaration_for(item).webhook
+        if declared is not None and declared.keys_on_integration:
+            secret_arn = _integration_keys_secret(item, declared.signing_keys_from or "")
+        else:
+            secret_arn = provisioner.create_webhook_key_secret(
+                tenant_id=tenant_id,
+                connector_id=connector_id,
+                ingress_role_name=os.environ.get("WEBHOOKS_INGRESS_ROLE_NAME", ""),
+            )
+            run.created["secret_arn"] = secret_arn
+            _register(
+                tenant_id,
+                connector_id,
+                run.user_id,
+                ResourceType.SECRET,
+                names.webhook_key_secret(tenant_id, connector_id),
+                arn=secret_arn,
+            )
+            run.record(**{hooks.KEY_SECRET_ARN_FIELD: secret_arn})
+        profile = declared.profile if declared is not None else None
         # 4. The endpoint. An existing one names an earlier attempt's secret: revoke it
         #    and mint again, so the ingress verifies against this key.
         endpoint = endpoints.create_endpoint(
-            tenant_id, connector_id=connector_id, queue_url=queue["url"], secret_arn=secret_arn
+            tenant_id,
+            connector_id=connector_id,
+            queue_url=queue["url"],
+            secret_arn=secret_arn,
+            profile=profile,
         )
         if endpoint.existing:
             endpoints.delete_endpoint(tenant_id, endpoint.endpoint_id)
             endpoint = endpoints.create_endpoint(
-                tenant_id, connector_id=connector_id, queue_url=queue["url"], secret_arn=secret_arn
+                tenant_id,
+                connector_id=connector_id,
+                queue_url=queue["url"],
+                secret_arn=secret_arn,
+                profile=profile,
             )
         run.created["endpoint_id"] = endpoint.endpoint_id
         run.record(
@@ -865,7 +903,13 @@ def _activate(run: _Run, remaining_ms: Callable[[], int] | None) -> dict[str, An
             item,
             {
                 hooks.HOOKS_QUEUE_URL_VARIABLE: queue["url"],
-                hooks.KEY_SECRET_ARN_VARIABLE: secret_arn,
+                # The connector's own key secret only; keys on an integration are read
+                # by the ingress, never by the worker.
+                **(
+                    {hooks.KEY_SECRET_ARN_VARIABLE: secret_arn}
+                    if run.created.get("secret_arn")
+                    else {}
+                ),
                 hooks.ENDPOINT_URL_VARIABLE: endpoint.url,
             },
         )

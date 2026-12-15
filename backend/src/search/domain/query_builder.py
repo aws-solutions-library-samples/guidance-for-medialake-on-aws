@@ -25,6 +25,7 @@ This module is pure: no AWS imports, no I/O.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from domain.composite_cursor import SORT_FIELD_ABSENT
@@ -44,6 +45,7 @@ from domain.profile import (
 
 __all__ = [
     "ASSET_COUNT_AGG",
+    "COLLECTION_FIELD_ID",
     "ASSET_ID_FIELD",
     "DOCUMENT_KIND_FIELD",
     "ENFORCED_ACCESS_DIMENSIONS",
@@ -65,12 +67,15 @@ __all__ = [
 
 #: The ONLY access dimensions the query builder enforces in V1.
 #:
-#: `access.{spaceIds, projectIds, collectionIds, classification, policyVersion}`
+#: `access.{spaceIds, projectIds, classification, policyVersion}`
 #: are deliberately ABSENT. They are indexed as keyword so a future policy
 #: consumer needs no mapping change, but nothing reads them, because none of the
-#: underlying concepts exists yet: there is no space concept, `projects` and
-#: `collections` are free-string facet tags with no ACL semantics, and
+#: underlying concepts exists yet: there is no space concept, `projects` is a
+#: free-string facet tag with no ACL semantics, and
 #: `classification` has no vocabulary or ordering to compare against.
+#: Collection membership is not an access dimension here: `collection_ids` is a
+#: top-level field behind the `collectionId` filter (:data:`COLLECTION_FIELD_ID`),
+#: and who may read a collection is decided by Auth and Collections, not by this builder.
 #:
 #: Reading a dimension that is always empty would silently evaluate to
 #: "authorized for everything". Keeping the enforced set explicit and tiny is
@@ -682,6 +687,63 @@ def _scope_filter_clauses(
             )
         )
     return clauses
+
+
+#: The logical field the ``collectionId`` filter resolves through. A platform column bound on
+#: every projection (``content.*``), because assets, moments and entities all carry
+#: ``collection_ids``. It is allowed without being a facet of the profile, like the entity
+#: fields: the filter is a request capability, not a control the profile exposes.
+COLLECTION_FIELD_ID = "content.collectionId"
+
+
+def _collection_filter(
+    collection_id: str,
+    bindings: BindingProjection,
+    plan: SearchPlan,
+    readable: Callable[[str], bool] | None,
+) -> list[dict[str, Any]]:
+    """Compile the ``collectionId`` filter: an exact match on ``collection_ids``.
+
+    The match is exact and never expands to child collections: a collection's items are the
+    documents whose ``collection_ids`` hold that id.
+
+    ``readable`` is the hook for the caller's readable-collection check. Who may read a
+    collection is decided by Auth and Collections, so this module neither reads the
+    Collections table nor decides it. When the hook is given and answers ``False`` for the
+    id, the filter compiles to ``match_none``: a collection the caller cannot read returns
+    nothing, indistinguishable from an empty collection. With no hook (the default) the filter
+    is the exact match alone, and the route has no caller-specific answer to pass until the
+    access wiring lands (collections redesign, T3).
+    """
+    applied = AppliedFilter(
+        filter_id=f"col-{collection_id}",
+        field_id=COLLECTION_FIELD_ID,
+        label="collectionId",
+        operator="eq",
+        value=collection_id,
+        display_value=collection_id,
+        source=FilterSource.USER,
+        editable=True,
+        removable=True,
+    )
+    if readable is not None and not readable(collection_id):
+        plan.add_filter(applied)
+        return [dict(_UNEVALUABLE_NARROWING)]
+    physical = bindings.resolve(COLLECTION_FIELD_ID, Operation.FILTER)
+    if physical is None:
+        plan.add_degradation(
+            Degradation(
+                kind=DegradationKind.FIELD_NOT_PROVISIONED,
+                reason="projectionBindingMissing",
+                field_id=COLLECTION_FIELD_ID,
+                feature="filter",
+                detail="collection filter cannot be evaluated here, so this lane contributes nothing: field is not bound for filtering",
+                user_visible=True,
+            )
+        )
+        return [dict(_UNEVALUABLE_NARROWING)]
+    plan.add_filter(applied)
+    return [{"term": {physical: collection_id}}]
 
 
 def _typed_clause(physical: str, operator: str, value: object) -> dict[str, Any] | None:
@@ -1327,6 +1389,8 @@ def build_query(
     degradations: tuple[Degradation, ...] = (),
     channel: Any = None,
     sort_binding: FieldBinding | None = None,
+    collection_id: str | None = None,
+    collection_readable: Callable[[str], bool] | None = None,
 ) -> BuiltQuery:
     """Compile a complete OpenSearch request body plus its explanatory plan.
 
@@ -1339,6 +1403,10 @@ def build_query(
 
     ``channel=None`` compiles from the flattened set, which is what a single-projection
     caller wants and what the tests for clause SHAPE use.
+
+    ``collection_id`` narrows to the members of one collection (exact match on
+    ``collection_ids``). ``collection_readable`` is the hook for the caller's
+    readable-collection check: see :func:`_collection_filter`.
     """
     semantic_applied = semantic_requested and semantic_is_executable(profile)
     plan = SearchPlan(
@@ -1423,6 +1491,8 @@ def build_query(
             plan,
         )
     )
+    if collection_id:
+        narrowing.extend(_collection_filter(collection_id, bindings, plan, collection_readable))
     filters.extend(narrowing)
     should = _ranking_clauses(profile, bindings, plan)
 

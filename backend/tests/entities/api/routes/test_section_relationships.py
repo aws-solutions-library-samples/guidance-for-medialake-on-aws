@@ -372,6 +372,8 @@ class TestRowShaping:
                     "entityTypeId": "location",
                     "tombstone": False,
                     "status": None,  # this doc carries no display.status
+                    # No geo display role on this projected block → nothing to plot.
+                    "geo": None,
                 },
                 "metadata": {"role": "role-0"},
                 "createdAt": "2026-01-01T00:00:00Z",
@@ -1033,3 +1035,111 @@ class TestStoryCounterpartStatusAndPartDescriptions:
         counterpart = _body(_get(lambda_context))["data"]["items"][0]["counterpart"]
 
         assert "description" not in counterpart
+
+
+# ---------------------------------------------------------------------------
+# relationshipProfile.via, the second hop
+# ---------------------------------------------------------------------------
+
+
+def _via_doc() -> dict:
+    """A SECOND-hop document: production scene --uses-location--> location."""
+    return {
+        "tenant_id": _TENANT_A,
+        "relationship_id": "rel-uses-1",
+        "relationship_type": "uses-location",
+        "source_id": "pscn-1",
+        "source_type": "production-scene",
+        "target_id": "loc-1",
+        "target_type": "location",
+        "edge_metadata": {"note": "front porch"},
+        "created_at": "2026-01-02T00:00:00Z",
+        "created_by": "user-1",
+        "source_display": {"title": "Sc 12 pt 1", "type": "production-scene"},
+        "target_display": {
+            "title": "Example Street",
+            "type": "location",
+            "geo": {"lat": 34.05, "lon": -118.25},
+        },
+    }
+
+
+class TestViaSecondHop:
+    """A `via` section reads the second hop and names what each row was reached through."""
+
+    _VIA_QUERY = {
+        "relationshipType": "represents",
+        "direction": "incoming",
+        "viaRelationshipType": "uses-location",
+        "viaDirection": "outgoing",
+    }
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"viaDirection": "outgoing"},
+            {"viaRelationshipType": "uses-location"},
+            {"viaRelationshipType": "uses-location", "viaDirection": "sideways"},
+            {"viaRelationshipType": "  ", "viaDirection": "outgoing"},
+        ],
+    )
+    def test_both_halves_or_neither(self, extra, tables, lambda_context):
+        _put_entity(_TENANT_A, "ent-1")
+        response = _get(lambda_context, query={**_VALID_QUERY, **extra})
+        assert response["statusCode"] == 400, response["body"]
+
+    @patch("routes.section_relationships.section_via_rows")
+    def test_reads_the_second_hop_and_names_the_intermediate(
+        self, mock_via, mock_rows, tables, lambda_context
+    ):
+        from infra.search_gateway import ViaSectionPage
+
+        _put_entity(_TENANT_A, "ent-1")
+        mock_via.return_value = ViaSectionPage(
+            rows=[_via_doc()],
+            next_search_after=None,
+            total=1,
+            intermediates={"pscn-1": {"title": "Sc 12 pt 1", "type": "production-scene"}},
+            first_hop_truncated=False,
+        )
+
+        response = _get(lambda_context, query=self._VIA_QUERY)
+
+        assert response["statusCode"] == 200, response["body"]
+        # The one-hop reader is not touched on a via read.
+        mock_rows.assert_not_called()
+        args = mock_via.call_args.args
+        assert args == (_TENANT_A, "ent-1", "represents", "incoming", "uses-location", "outgoing")
+        body = _body(response)
+        item = body["data"]["items"][0]
+        # The row faces the SECOND hop's far side, in the second hop's direction.
+        assert item["direction"] == "outgoing"
+        assert item["counterpart"]["entityId"] == "loc-1"
+        assert item["counterpart"]["geo"] == {"lat": 34.05, "lon": -118.25}
+        assert item["metadata"] == {"note": "front porch"}
+        assert item["via"] == {
+            "entityId": "pscn-1",
+            "title": "Sc 12 pt 1",
+            "entityTypeId": "production-scene",
+        }
+        assert body["meta"]["summary"] == {"total": 1}
+
+    @patch("routes.section_relationships.section_via_rows")
+    def test_a_truncated_first_hop_is_said(self, mock_via, mock_rows, tables, lambda_context):
+        from infra.search_gateway import ViaSectionPage
+
+        _put_entity(_TENANT_A, "ent-1")
+        mock_via.return_value = ViaSectionPage([], None, 0, {}, True)
+
+        response = _get(lambda_context, query=self._VIA_QUERY)
+
+        assert _body(response)["meta"]["summary"] == {"total": 0, "firstHopTruncated": True}
+
+    @patch("routes.section_relationships.section_via_rows")
+    def test_a_one_hop_read_never_takes_the_via_path(
+        self, mock_via, mock_rows, tables, lambda_context
+    ):
+        _put_entity(_TENANT_A, "ent-1")
+        _get(lambda_context)
+        mock_via.assert_not_called()
+        mock_rows.assert_called_once()

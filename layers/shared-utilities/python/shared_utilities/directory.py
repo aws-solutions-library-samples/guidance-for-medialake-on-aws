@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
@@ -82,6 +83,13 @@ def _signed_get(url: str, *, tenant_id: str, source_service: str) -> dict[str, A
         req = urllib.request.Request(url, headers=dict(aws_request.headers), method="GET")
         resp = urllib.request.urlopen(req, timeout=10)  # nosec B310
         return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            # A team or user that is gone (or never was) is data, not a failure of the call.
+            logger.warning("Directory entry not found", extra={"url": url})
+            return None
+        logger.error("Directory service call failed", extra={"url": url, "error": str(e)})
+        return None
     except Exception as e:
         logger.error("Directory service call failed", extra={"url": url, "error": str(e)})
         return None
@@ -152,6 +160,28 @@ def list_team_member_ids(tenant_id: str, team_id: str, *, source_service: str) -
         if uid:
             ids.append(uid)
     return ids
+
+
+def list_tenant_admin_ids(tenant_id: str, *, source_service: str) -> list[str] | None:
+    """The tenant's active administrators (``GET /permissions/tenant-admins``).
+
+    Unlike the lookups above this one does NOT degrade a failure to an empty list:
+    ``None`` means the lookup failed (no base URL, a refused or failed call, an
+    unreadable answer), and ``[]`` means the tenant has no active administrator. A
+    caller that must not silently skip the people it exists to tell (a notification
+    to administrators) retries on ``None``.
+    """
+    url = _service_url_or_none(ServicePaths.PERMISSIONS, "/tenant-admins")
+    if not url:
+        return None
+    body = _signed_get(url, tenant_id=tenant_id, source_service=source_service)
+    if not body:
+        return None
+    data = body.get("data")
+    ids = data.get("userIds") if isinstance(data, dict) else None
+    if not isinstance(ids, list):
+        return None
+    return [i for i in ids if isinstance(i, str) and i]
 
 
 def search_mentionable(

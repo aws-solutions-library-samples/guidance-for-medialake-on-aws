@@ -15,7 +15,7 @@ class ConnectorService:
     """Connector Service constants for storage connection management."""
 
     # Registered connector package types (directories under extensions/connectors/).
-    CONNECTOR_TYPES = ["s3", "tams"]
+    CONNECTOR_TYPES = ["s3", "tams", "box"]
 
     #: The first S3 version that declares its settings. The connector settings
     #: migration moves every S3 record and Worker written before it onto it.
@@ -102,6 +102,13 @@ class ConnectorService:
     ROLE_BOUNDARY_TEMPLATE = "backend/src/connectors/api/connector_role_boundary.json"
     #: Env var carrying the boundary ARN to the connectors API and provisioning worker.
     ROLE_BOUNDARY_ENV = "CONNECTOR_ROLE_BOUNDARY_ARN"
+    #: Env vars that let the provisioner refuse to write a connector role that reaches a
+    #: platform bucket: the platform bucket ARN patterns (comma-separated, the same list
+    #: the boundary excludes) and the one platform bucket a connector may watch, the
+    #: managed intake connector's uploads bucket. Both are required; the provisioner
+    #: raises when either is missing rather than writing a role without the check.
+    PLATFORM_BUCKET_PATTERNS_ENV = "PLATFORM_BUCKET_ARN_PATTERNS"
+    MANAGED_INTAKE_BUCKET_ENV = "MANAGED_INTAKE_BUCKET"
     #: IAM ``?`` matches exactly one character: eight of them match the connector
     #: short id (``SHORT_ID_LENGTH`` in ``backend/src/connectors/domain/naming.py``),
     #: so CDK names such as ``connector-sync-batch-role`` or
@@ -128,6 +135,12 @@ class ConnectorService:
         """Name pattern of every poll connector's worker Lambda (a live-source type, which
         has no queue): ``…-connector-????????-poll``."""
         return f"{resource_prefix}-{environment}-connector-{cls.SHORT_ID_PATTERN}-poll"
+
+    @classmethod
+    def runtime_worker_function_name_pattern(cls, resource_prefix: str, environment: str) -> str:
+        """Name pattern of the extra worker functions a type declares (a Box connector's
+        copy function): ``…-connector-????????-fn-*``."""
+        return f"{resource_prefix}-{environment}-connector-{cls.SHORT_ID_PATTERN}-fn-*"
 
     # DynamoDB table names
     CONNECTORS_TABLE = "connectors"

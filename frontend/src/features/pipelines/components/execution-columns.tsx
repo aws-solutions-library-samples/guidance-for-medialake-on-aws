@@ -19,8 +19,9 @@
  */
 
 import type { DataGridColumnDef } from '@/shared/components/ui/data-grid';
-import { formatDateTime, formatTimestampFull } from '@/shared/utils';
+import { formatTimestampFull } from '@/shared/utils';
 import { StatusPill } from './StatusPill';
+import { formatRunTimestamp } from './runStepModel';
 import { formatTriggerSource } from './triggerSourceLabel';
 import type { Execution } from '../types';
 
@@ -44,20 +45,6 @@ export function shortExecutionId(executionId: string, tail = 16): string {
   if (executionId.length <= tail) return executionId;
   return `…-${executionId.slice(-tail)}`;
 }
-
-/**
- * Timestamp format for this table: the shared `formatDateTime` default stops at
- * minutes, which is useless next to a Duration column measured in seconds — two runs
- * 40s apart read as the same instant, and ordering by Started looked arbitrary.
- */
-const TIMESTAMP_FORMAT: Intl.DateTimeFormatOptions = {
-  year: 'numeric',
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-};
 
 export function formatDuration(seconds?: number): string {
   if (seconds == null) return '—';
@@ -109,6 +96,33 @@ export function buildExecutionColumns(t: TFn): DataGridColumnDef<Execution>[] {
       cell: ({ row }) => <span className="text-text">{row.original.pipelineName}</span>,
     },
     {
+      id: 'file',
+      accessorFn: (r) => r.subjectName,
+      header: t('PIPELINES.EXECUTIONS.TABLE.FILE'),
+      // What the run worked on, by name. Without it every row of one pipeline read
+      // the same, and finding "the run for this file" meant opening them in turn.
+      // Left-aligned like Pipeline: it is the other half of the row's identity.
+      // A run recorded before the name was kept (or started by something that is
+      // not a file) falls back to how many assets it touched.
+      meta: { width: 'minmax(0, 2fr)' },
+      cell: ({ row }) => {
+        const name = row.original.subjectName;
+        if (name) {
+          return (
+            <span className="block truncate text-text" title={name}>
+              {name}
+            </span>
+          );
+        }
+        const count = row.original.involvedAssets?.length ?? 0;
+        return (
+          <span className="text-text-secondary">
+            {count > 0 ? t('PIPELINES.EXECUTIONS.TABLE.ASSETS_COUNT', { count }) : '—'}
+          </span>
+        );
+      },
+    },
+    {
       id: 'pipelineVersion',
       accessorFn: (r) => r.pipelineVersion,
       header: t('PIPELINES.EXECUTIONS.TABLE.VERSION'),
@@ -158,7 +172,9 @@ export function buildExecutionColumns(t: TFn): DataGridColumnDef<Execution>[] {
       meta: { sortField: 'start_time', align: 'center', width: 216 },
       cell: ({ row }) => (
         <span className="text-text-secondary" title={formatTimestampFull(row.original.startTime)}>
-          {row.original.startTime ? formatDateTime(row.original.startTime, TIMESTAMP_FORMAT) : '—'}
+          {/* To the second (see `formatRunTimestamp`): beside a Duration column in
+              seconds, two runs 40s apart must not read as the same instant. */}
+          {row.original.startTime ? formatRunTimestamp(row.original.startTime) : '—'}
         </span>
       ),
     },
@@ -174,7 +190,7 @@ export function buildExecutionColumns(t: TFn): DataGridColumnDef<Execution>[] {
       // In-flight runs have no end yet; show a dash.
       cell: ({ row }) => (
         <span className="text-text-secondary" title={formatTimestampFull(row.original.endTime)}>
-          {row.original.endTime ? formatDateTime(row.original.endTime, TIMESTAMP_FORMAT) : '—'}
+          {row.original.endTime ? formatRunTimestamp(row.original.endTime) : '—'}
         </span>
       ),
     },
@@ -183,7 +199,9 @@ export function buildExecutionColumns(t: TFn): DataGridColumnDef<Execution>[] {
       accessorFn: (r) => r.durationSeconds,
       header: t('PIPELINES.EXECUTIONS.TABLE.DURATION'),
       // Same null story as `endTime` — a running execution has no duration.
-      meta: { sortField: 'duration_seconds', sortNulls: 'last', align: 'center', width: 96 },
+      // 152px: the sortable header needs its word plus the sort icon. At 96 it read
+      // "DU…" and at 128 "DURATI…".
+      meta: { sortField: 'duration_seconds', sortNulls: 'last', align: 'center', width: 152 },
       cell: ({ row }) => (
         <span className="text-text-secondary">{formatDuration(row.original.durationSeconds)}</span>
       ),
@@ -192,16 +210,40 @@ export function buildExecutionColumns(t: TFn): DataGridColumnDef<Execution>[] {
       id: 'trigger',
       accessorFn: (r) => r.triggerSource,
       header: t('PIPELINES.EXECUTIONS.TABLE.TRIGGER'),
-      // Flexible too: "Connectors — Object ingested" wrapped to two lines at a 1fr
-      // share, which is what forced every row to ~67px.
-      meta: { align: 'center', width: 'minmax(0, 2fr)' },
+      // 236px: "Connectors — Object ingested" measures 200px plus 32px of cell
+      // padding. As a flexible share it wrapped to two lines once File and Error
+      // joined the row, which put every row at ~55px.
+      meta: { align: 'center', width: 236 },
       cell: ({ row }) => {
         // Formatted for reading; the raw machine value stays on the title so a
         // user debugging a filter can still see exactly what was recorded.
         const { label, title } = formatTriggerSource(row.original.triggerSource);
         return (
-          <span className="text-text-secondary" title={title || undefined}>
+          <span className="whitespace-nowrap text-text-secondary" title={title || undefined}>
             {label || '—'}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'error',
+      accessorFn: (r) => r.errorMessage ?? r.errorType,
+      header: t('PIPELINES.EXECUTIONS.TABLE.ERROR'),
+      // Why a failed row failed, without opening it. The run-level message names
+      // the step that failed ("Node 'x' failed during execution."); the step's own
+      // reason is in the run panel. Empty for every run that did not fail.
+      meta: { width: 'minmax(0, 2fr)' },
+      cell: ({ row }) => {
+        const failed = row.original.status === 'failed' || row.original.status === 'timed_out';
+        const text = failed ? (row.original.errorMessage ?? row.original.errorType) : undefined;
+        if (!text) return <span className="text-text-secondary" />;
+        return (
+          <span
+            className="block truncate text-wf-status-error"
+            title={text}
+            data-testid="execution-row-error"
+          >
+            {text}
           </span>
         );
       },

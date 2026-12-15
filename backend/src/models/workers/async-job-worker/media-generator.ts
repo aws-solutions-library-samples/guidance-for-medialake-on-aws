@@ -59,12 +59,16 @@ import { getProvider } from '../../infra/catalog-repository.js';
 import { resolveProviderCredentials } from '../../infra/integration-client.js';
 import { storeMediaArtifact } from '../../infra/job-payload-store.js';
 import type { HydratedJobPayload } from '../../infra/sqs-client.js';
+import type { PricedInstance } from '../../infra/serving-instance.js';
+import { processRuntimeVideoStep } from './runtime-video.js';
 import type { ProviderCredentials, ResolvedModel, UsageQuantities } from '../../domain/models.js';
 import type { GeneratedMediaKind } from '../../infra/fal-media-adapter.js';
 
 const logger = new Logger({ serviceName: 'media-generator' });
 
 export interface MediaGenerationJobResult {
+    /** Set when a pool of instance types served a self-hosted job: the type to price at. */
+    pricedInstance?: PricedInstance;
     result: Record<string, unknown>;
     mediaOutputs: Record<string, unknown>[];
     usage: UsageQuantities;
@@ -404,6 +408,22 @@ async function processMediaGeneration(
         modelId: payload.logicalModelId,
         provider: payload.provider,
     });
+
+    // A self-hosted video model (diffusers-video-async on a SageMaker async endpoint): submit,
+    // park, poll the pinned Deployment. Queue-only, like the other long-running providers.
+    if (payload.provider === 'internal') {
+        if (kind !== 'video') {
+            throw new Error(`A self-hosted model generates video here, not ${kind}`);
+        }
+        const q = queuedContext(requireQueue(step, 'A self-hosted video model'));
+        const out = await processRuntimeVideoStep(payload, q);
+        if (out.outcome === 'pending') return out;
+        return {
+            outcome: 'done',
+            generated: { ...out.generated, latencyMs: Date.now() - startedAt },
+            providerInvocations: out.providerInvocations,
+        };
+    }
 
     // Bedrock's video families are not on the Converse or image surfaces at all:
     // they run through StartAsyncInvoke and write their clip to S3. Driven by the

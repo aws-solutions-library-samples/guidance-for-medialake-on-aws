@@ -184,7 +184,7 @@ def token():
 #: means ``auto_expand_replicas: "0-1"`` resolves to 0 replicas, so the index about to be
 #: created costs exactly 1 shard.
 SHARD_LIMIT = 200
-SHARD_MARGIN = 180
+SHARD_MARGIN = 720
 
 
 def health(active: int, unassigned: int = 0) -> dict[str, int]:
@@ -397,9 +397,14 @@ def test_a_refusal_at_creation_stops_the_run_so_nothing_is_emitted() -> None:
     client = FakeClient(
         **healthy_cluster(indices__exists_alias=False, cluster__health=health(SHARD_MARGIN))
     )
-    result = run(client, Store(), catalog(CatalogRead()))
+    store = Store()
+    result = run(client, store, catalog(CatalogRead()))
     assert result.refused_creation is True
     assert result.reconciled is False
+    # The row names the numbers the guard decided on, so the cause is readable from it.
+    error = store.rows[T].error or ""
+    assert "shards assigned" in error
+    assert "data nodes" in error
 
 
 def test_a_namespace_refused_at_total_fields_still_reaches_step_9() -> None:
@@ -717,6 +722,48 @@ def test_a_finished_backfill_marks_its_paths_ready_on_the_next_run() -> None:
     assert result.added_paths == ()
     assert result.row.paths["metadata.descriptive.base.title"] is PathState.READY
     assert result.row.tasks == {}
+    # The finished backfill is reported, with the window it covered, so its owner can
+    # announce the documents it may have rewritten.
+    assert result.backfilled == (
+        ti.BackfilledScope("descriptive.base", ci.DocumentKind.ASSET, "2026-11-01T00:00:00Z"),
+    )
+
+
+def _hit(doc_id: str, doc_seq: int, *, field: str = "asset_id") -> dict[str, Any]:
+    return {"_source": {field: doc_id, "doc_seq": doc_seq}, "sort": [f"{T}:{doc_id}"]}
+
+
+def test_a_finished_backfills_documents_are_read_back_by_the_backfill_query(monkeypatch) -> None:
+    monkeypatch.setattr(ti, "BACKFILL_PAGE_SIZE", 2)
+    pages = Seq(
+        {"hits": {"hits": [_hit("a1", 3), _hit("a2", 5)]}},
+        {"hits": {"hits": [_hit("a3", 1)]}},
+    )
+    client = FakeClient(search=lambda **_: pages.next())
+    scope = ti.BackfilledScope("descriptive.base", ci.DocumentKind.ASSET, "2026-11-10T12:00:00Z")
+
+    found = list(ti.backfilled_documents(client, Family.ASSETS, T, scope))
+
+    assert found == [("a1", 3), ("a2", 5), ("a3", 1)]
+    first, second = client.kwargs_of("search")
+    assert first["index"] == ci.read_alias(Family.ASSETS, T, ci.DocumentKind.ASSET)
+    scope_clause = first["body"]["query"]["bool"]["must"][0]["bool"]["filter"]
+    assert {"term": {"metadata_namespaces": "descriptive.base"}} in scope_clause
+    assert {"range": {"indexed_at": {"gte": "2026-11-10T11:55:00Z"}}} in scope_clause
+    assert second["body"]["search_after"] == [f"{T}:a2"]
+
+
+def test_a_backfilled_entity_type_is_read_back_by_its_entity_id() -> None:
+    client = FakeClient(search={"hits": {"hits": [_hit("e1", 4, field="entity_id")]}})
+    scope = ti.BackfilledScope("person", ci.DocumentKind.ENTITY, "2026-11-10T12:00:00Z")
+    assert list(ti.backfilled_documents(client, Family.ENTITIES, T, scope)) == [("e1", 4)]
+
+
+def test_a_kind_without_document_events_reads_nothing_back() -> None:
+    client = FakeClient()
+    scope = ti.BackfilledScope("audio.transcript", ci.DocumentKind.SEGMENT, "2026-11-10T12:00:00Z")
+    assert list(ti.backfilled_documents(client, Family.ASSETS, T, scope)) == []
+    assert client.calls == []
 
 
 def test_an_open_backfill_stays_backfilling() -> None:
@@ -1340,6 +1387,22 @@ def test_erasure_creates_the_tombstone_when_the_tenant_has_no_row() -> None:
     result = ti.erase_tenant(client, Family.ASSETS, T, store=store, now=lambda: NOW)
     assert result.row.tombstoned
     assert result.deleted == ()
+
+
+def test_tombstoning_alone_deletes_no_index() -> None:
+    client = FakeClient()
+    store = Store(ContentIndexRow(tenant=T, state=IndexState.ACTIVE, revision=2))
+    row = ti.tombstone_tenant(Family.ASSETS, T, store=store, now=lambda: NOW)
+    assert row.tombstoned
+    assert client.names() == []
+
+
+def test_assets_and_entities_wait_for_their_owner_and_vectors_do_not() -> None:
+    assert ti.ERASURE_OWNERS[Family.ASSETS] == ("media-lake.assets", "assets")
+    assert ti.ERASURE_OWNERS[Family.ENTITIES] == ("media-lake.entities", "entities")
+    assert Family.VECTORS not in ti.ERASURE_OWNERS
+    ack = ReconcileMessage(family="assets", tenant=T, detail_type=ti.ERASURE_ACK_TRIGGER)
+    assert ack.tombstones
 
 
 def test_the_default_tenant_is_never_erased() -> None:

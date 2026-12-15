@@ -258,7 +258,7 @@ describe("nodeHandler — artifacts", () => {
     });
 
     it("resolves {{nodes.*}} config variables before the handler runs", async () => {
-        // The JS runtime peer of Python's phase 2.75. Manifests declared
+        // The JS runtime peer of Python's `{{nodes.*}}` config-variable resolution. Manifests declared
         // supports_variables for years while the JS runtime passed every
         // reference through verbatim — this pins the fix at the handler level.
         h.s3.seed(uriFor("nodes/n_upstream/output.json"), {
@@ -298,7 +298,7 @@ describe("nodeHandler — artifacts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Input resolution (Phase 3 + 3b)
+// Input resolution (own input and fan-in)
 // ---------------------------------------------------------------------------
 
 describe("nodeHandler — resolves inputs from S3", () => {
@@ -690,9 +690,9 @@ describe("nodeHandler — observability is best-effort", () => {
     });
 
     it("skips persistence entirely when no data bucket is wired", async () => {
-        const savedPipeline = process.env.PIPELINE_DATA_BUCKET;
+        const savedPipeline = process.env.RUNTIME_DATA_BUCKET;
         const savedData = process.env.DATA_BUCKET;
-        delete process.env.PIPELINE_DATA_BUCKET;
+        delete process.env.RUNTIME_DATA_BUCKET;
         delete process.env.DATA_BUCKET;
         try {
             const handler = nodeHandler(async () => ({ ok: true }));
@@ -701,7 +701,7 @@ describe("nodeHandler — observability is best-effort", () => {
             assert.equal(response.payload_uri, "");
             assert.deepEqual(h.s3.puts, []);
         } finally {
-            if (savedPipeline !== undefined) process.env.PIPELINE_DATA_BUCKET = savedPipeline;
+            if (savedPipeline !== undefined) process.env.RUNTIME_DATA_BUCKET = savedPipeline;
             if (savedData !== undefined) process.env.DATA_BUCKET = savedData;
         }
     });

@@ -173,7 +173,7 @@ class TestTheShippedSetIsWhatWeThinkItIs:
         # the next release and misleads whoever greps for it.
         # One body per schema resource: every resource under
         # extensions/templates/resources/schemas ships exactly one version (1.0.0).
-        assert len(_BODIES) == 51, f"expected 51 shipped schema bodies, found {len(_BODIES)}"
+        assert len(_BODIES) == 74, f"expected 74 shipped schema bodies, found {len(_BODIES)}"
 
     def test_every_family_is_represented(self):
         by_scope: dict[str, int] = {}
@@ -181,7 +181,7 @@ class TestTheShippedSetIsWhatWeThinkItIs:
             by_scope[body["scope"]] = by_scope.get(body["scope"], 0) + 1
         # One version per resource. A new release of an existing resource replaces its
         # body rather than adding one; a new resource moves its family's count.
-        assert by_scope == {"asset": 24, "entity": 11, "relationship": 16}, by_scope
+        assert by_scope == {"asset": 25, "entity": 20, "relationship": 29}, by_scope
 
     def test_namespaces_are_unique_per_template_not_per_version(self):
         """Versions of one template are versions of ONE block, so they share a namespace.

@@ -18,7 +18,8 @@ import type { PlaybackEvent, PlaybackStateDoc } from '@/features/pipelines/api/p
 import { coverageRenderState, isRunTerminal } from '@/features/pipelines';
 
 /** The AINode overlay vocabulary (matches ExecutionReplayCanvas). */
-export type ClockNodeStatus = 'idle' | 'running' | 'success' | 'error';
+export type ClockNodeStatus =
+  'idle' | 'running' | 'success' | 'error' | 'aborted' | 'timed_out' | 'skipped';
 
 /** What the recorded timeline entitles the user to do. */
 export type PlaybackGate =
@@ -127,8 +128,26 @@ const STATUS_BY_VERB: Record<string, ClockNodeStatus> = {
   completed: 'success',
   reused: 'success',
   failed: 'error',
-  skipped: 'idle',
+  skipped: 'skipped',
 };
+
+/** Statuses a same-instant `step.completed` must not overwrite (see the tie rule). */
+const FAILURE_STATUSES: ReadonlySet<ClockNodeStatus> = new Set(['error', 'aborted', 'timed_out']);
+
+/**
+ * The overlay status for a `step.failed` event.
+ *
+ * The recording has ONE failure verb for three different endings: the ingest
+ * writes a failed, a timed-out and an aborted step all as `step.failed` and
+ * carries the specific one in the event's `status` field. Reading only the verb
+ * showed a branch that was merely stopped (its sibling failed) as failed, so
+ * Playback disagreed with the step list about which step went wrong.
+ */
+function failedEventStatus(event: PlaybackEvent): ClockNodeStatus {
+  if (event.status === 'aborted') return 'aborted';
+  if (event.status === 'timed_out') return 'timed_out';
+  return 'error';
+}
 
 /**
  * Derive each step's overlay status at recorded instant `atMs`.
@@ -166,9 +185,16 @@ export function deriveStatusesAt(
     if (!type.startsWith('step.')) continue;
     const step = event.stepName;
     if (!step) continue;
-    const status = STATUS_BY_VERB[type.slice('step.'.length)];
-    if (status === undefined) continue;
-    if (status === 'success' && statuses.get(step) === 'error' && settledAt.get(step) === timeMs) {
+    const verbStatus = STATUS_BY_VERB[type.slice('step.'.length)];
+    if (verbStatus === undefined) continue;
+    const status = verbStatus === 'error' ? failedEventStatus(event) : verbStatus;
+    const current = statuses.get(step);
+    if (
+      status === 'success' &&
+      current !== undefined &&
+      FAILURE_STATUSES.has(current) &&
+      settledAt.get(step) === timeMs
+    ) {
       continue; // the failure at this instant is the verdict
     }
     statuses.set(step, status);

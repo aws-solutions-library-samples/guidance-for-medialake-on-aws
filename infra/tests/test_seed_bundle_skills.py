@@ -84,10 +84,10 @@ def test_the_bundle_carries_the_skill_md_fields(bundle):
     assert refs == [
         {"skillId": "asset-discovery", "version": "2.4.1"},
         {"skillId": "graph-search", "version": "1.2.1"},
-        {"skillId": "pipeline-authoring", "version": "4.3.3"},
+        {"skillId": "pipeline-authoring", "version": "4.3.4"},
         {"skillId": "pipeline-troubleshooting", "version": "1.1.2"},
     ]
-    assert bundle["interfaceAgent"]["version"]["version"] == "3.12.0"
+    assert bundle["interfaceAgent"]["version"]["version"] == "3.13.1"
 
 
 def test_an_allowed_tool_outside_the_gateway_spec_is_refused(tmp_path):

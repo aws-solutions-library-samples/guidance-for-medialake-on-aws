@@ -18,6 +18,7 @@ from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_events as events
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
+from aws_cdk import aws_lambda_destinations as lambda_destinations
 
 from constants import EnvVars, ResourceNames
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
@@ -252,6 +253,14 @@ class TeamsService(Construct):
             ),
         ).dlq
         self._deprovision_dlq = dlq
+        # The target's DLQ above catches only a failure to DELIVER the event. Once Lambda has
+        # accepted it, a function error is retried twice by Lambda's async queue and then
+        # dropped, which left a deleted tenant half-erased with no trace and no alarm. The
+        # on-failure destination sends the exhausted event to the same alarmed queue.
+        worker.function.configure_async_invoke(
+            on_failure=lambda_destinations.SqsDestination(dlq),
+            retry_attempts=2,
+        )
 
         app_bus_rule(
             self,

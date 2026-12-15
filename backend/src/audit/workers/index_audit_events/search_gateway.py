@@ -27,6 +27,12 @@ _ACTION_SUFFIX_MAP: dict[str, str] = {
     "Added": "added",
     "Removed": "removed",
     "Restored": "restored",
+    # Collections lifecycle (contracts/events/collection-*.schema.json)
+    "Recovered": "recovered",
+    "Purged": "purged",
+    "Moved": "moved",
+    "Granted": "granted",
+    "Revoked": "revoked",
     "Replaced": "replaced",
     "Activated": "activated",
     "Deactivated": "deactivated",
@@ -45,9 +51,11 @@ _ACTION_SUFFIX_MAP: dict[str, str] = {
 # ---------------------------------------------------------------------------
 # Source-to-resource-type mapping: EventBridge source → resource type
 # ---------------------------------------------------------------------------
+_COLLECTIONS_SOURCE = "media-lake.collections"
+
 _SOURCE_RESOURCE_MAP: dict[str, str] = {
     "media-lake.assets": "asset",
-    "media-lake.collections": "collection",
+    _COLLECTIONS_SOURCE: "collection",
     "media-lake.teams": "team",
     "media-lake.users": "user",
     "media-lake.connectors": "connector",
@@ -82,6 +90,8 @@ _EXCLUDED_METADATA_KEYS: set[str] = {
     "added_by",
     "removed_by",
     "restored_by",
+    "granted_by",
+    "revoked_by",
     "replaced_by",
     "enabled_by",
     "disabled_by",
@@ -160,6 +170,8 @@ def _build_activity_document(record: IntegrationAuditRecord) -> dict:
             or detail.get("added_by")
             or detail.get("removed_by")
             or detail.get("restored_by")
+            or detail.get("granted_by")
+            or detail.get("revoked_by")
             or detail.get("replaced_by")
             or detail.get("enabled_by")
             or detail.get("disabled_by")
@@ -172,6 +184,9 @@ def _build_activity_document(record: IntegrationAuditRecord) -> dict:
         "action_type": _extract_action_type(record.detail_type),
         "resource_id": (
             detail.get("resource_id")
+            # A collection's item events carry the item's ``asset_id`` too; the resource
+            # the event is about is the collection.
+            or (detail.get("collection_id") if record.source == _COLLECTIONS_SOURCE else None)
             or detail.get("asset_id")
             or detail.get("collection_id")
             or detail.get("team_id")

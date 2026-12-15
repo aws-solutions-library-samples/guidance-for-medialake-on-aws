@@ -112,10 +112,16 @@ TYPE_PRESENTATION_FIELDS: frozenset[str] = frozenset(
         "title_field",
         "subtitle_field",
         "thumbnail_field",
+        "geo_field",
         "list_columns",
         "facet_order",
     }
 )
+
+#: The field types the ``geo_field`` role may point at. Mirrors
+#: ``domain.field_types.GEO_FIELD_TYPES``; restated so this module stays importable
+#: without the field-type registry.
+GEO_FIELD_TYPES: frozenset[str] = frozenset({"geoPoint"})
 
 #: The scopes whose blocks are TYPES and may carry the type-default fields.
 TYPE_PRESENTATION_SCOPES: frozenset[str] = frozenset({"entity", "collection"})
@@ -144,6 +150,15 @@ class Presentation(InternalModel):
     #: marker. Not validated against an enum: an entity key is an open
     #: identifier, so a name matching nothing simply colours no rows.
     color_by: str | None = None
+    #: The external ontology terms this block corresponds to, as CURIEs —
+    #: ``omc:NarrativeLocation``, ``omc:Depiction``, ``ec:Location``. An
+    #: interop ANNOTATION: stored, projected onto the type catalogs and shown
+    #: as a chip, and read by no runtime rule. It lives here rather than on a
+    #: version because it is a mutable statement about what the type means,
+    #: exactly like ``icon``, and because presentation is the one block that
+    #: already rides every publish and presentation-update event to the type
+    #: catalogs — a second carrier would be a second thing to forget.
+    ontology_refs: list[str] = PydanticField(default_factory=list)
 
     # -- Type defaults (entity/collection scopes only) --------------
     #: The plural label ("People", "Episodes"). Required to be authored rather
@@ -157,6 +172,15 @@ class Presentation(InternalModel):
     #: The key-art slot: the field the "Change key art" picker writes and the
     #: read-time thumbnail resolver consults before the primary-asset fallback.
     thumbnail_field: str | None = None
+    #: The geo role: the ``geoPoint`` field that says WHERE an instance of this
+    #: type is. A display role like ``thumbnail_field``, and resolved the same way:
+    #: the read-plane projection puts the value into every relationship document's
+    #: counterpart display block, which is what lets a page map the places it is
+    #: RELATED to (a story place's shooting locations) with one section query and
+    #: no per-row entity read. A pointer rather than "the type's geoPoint field"
+    #: because a type may declare two (an origin and a destination), and the
+    #: author, not the reader, decides which one is the type's location.
+    geo_field: str | None = None
     #: The ordered summary columns an entity CARD shows.
     #: The ORDER is the author's decision; consumers must never re-derive it.
     list_columns: list[str] = PydanticField(default_factory=list)
@@ -171,6 +195,7 @@ class Presentation(InternalModel):
             "title_field": self.title_field,
             "subtitle_field": self.subtitle_field,
             "thumbnail_field": self.thumbnail_field,
+            "geo_field": self.geo_field,
             "list_columns": list(self.list_columns),
             "facet_order": list(self.facet_order),
         }
@@ -228,6 +253,7 @@ def type_presentation_fields_present(presentation: Presentation) -> list[str]:
         "title_field": "titleField",
         "subtitle_field": "subtitleField",
         "thumbnail_field": "thumbnailField",
+        "geo_field": "geoField",
         "list_columns": "listColumns",
         "facet_order": "facetOrder",
     }
@@ -268,6 +294,7 @@ def assert_type_presentation_pointers(
     presentation: Presentation | None,
     scope: str,
     field_names: set[str],
+    field_types: dict[str, str] | None = None,
 ) -> None:
     """Role pointers and list entries must name real fields.
 
@@ -275,6 +302,11 @@ def assert_type_presentation_pointers(
     resolved publish snapshot (authoritative), or the latest draft/active
     major's references (opportunistic, at PATCH). The intrinsic ``id`` is always
     permitted alongside declared names, matching ``validate_default_key_policy``.
+
+    ``field_types`` (name → declared type) is supplied where the types are known —
+    publish resolves every field record — and lets the ``geoField`` role be checked
+    for its TYPE as well as its existence. Where it is absent the role is checked by
+    name only, the same opportunistic posture as the other pointers.
 
     A no-op off the typed scopes: the scope gate has already refused the fields
     there, and a narrow gate that also validated would produce two errors for
@@ -301,6 +333,16 @@ def assert_type_presentation_pointers(
     _require(presentation.title_field, "titleField")
     _require(presentation.subtitle_field, "subtitleField")
     _require(presentation.thumbnail_field, "thumbnailField")
+    _require(presentation.geo_field, "geoField")
+    if presentation.geo_field and field_types is not None:
+        declared = field_types.get(presentation.geo_field)
+        if declared is not None and declared not in GEO_FIELD_TYPES:
+            raise SchemaValidationError(
+                f"presentation.geoField={presentation.geo_field!r} is a {declared!r} field; "
+                f"the geo role needs a {sorted(GEO_FIELD_TYPES)} field. A map plotting a "
+                "related entity reads this pointer, and a non-point value would plot nothing.",
+                field="presentation.geoField",
+            )
     for i, column in enumerate(presentation.list_columns):
         if column not in allowed:
             raise SchemaValidationError(

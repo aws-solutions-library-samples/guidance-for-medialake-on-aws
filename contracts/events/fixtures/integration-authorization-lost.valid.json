@@ -1,0 +1,16 @@
+{
+  "detail-type": "IntegrationAuthorizationLost",
+  "source": "media-lake.integrations",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "integration_id": "int-0123456789ab",
+    "integration_name": "example-box",
+    "provider": "box",
+    "reason": "invalid_grant",
+    "account_login": "user@example.com",
+    "occurred_at": "2026-12-03T10:16:00Z",
+    "event_id": "evt-01J8Z4K2QZ",
+    "timestamp": "2026-12-03T10:16:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

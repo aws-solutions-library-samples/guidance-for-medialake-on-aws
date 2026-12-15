@@ -112,13 +112,21 @@ def test_recognises_gateway_and_machine_clients():
     other = _strategy(ports, claims={"client_id": "browser-client", "token_use": "access"})
     assert not other.can_handle(_headers())
     assert not _strategy(ports).can_handle({"authorization": "AWS4-HMAC-SHA256 Credential=x"})
-    assert len(GATEWAY_CEILING) == 29 and "agents:invoke" in GATEWAY_CEILING
+    assert len(GATEWAY_CEILING) == 30 and "agents:invoke" in GATEWAY_CEILING
     assert {
         "prompts:publish",
         "pipelines.executions:list",
         "pipelines:read_logs",
     } <= GATEWAY_CEILING
     assert "collections.items:remove" in GATEWAY_CEILING
+    assert not {
+        p
+        for p in GATEWAY_CEILING
+        if p.startswith(("collections.grants", "collections.rules", "collection-types"))
+    }
+    assert {"collections:update", "collections:delete", "collections:admin"}.isdisjoint(
+        GATEWAY_CEILING
+    )
     principal = _auth(_strategy(ports))
     assert principal.auth_strategy is AuthStrategy.GATEWAY
     assert principal.principal_type is PrincipalType.SERVICE
@@ -289,6 +297,17 @@ def test_wildcard_grants_cover_the_ceiling():
         "assets:read",
         "assets:update",
     ]
+
+
+def test_a_delegated_call_carries_templates_list_only_when_the_user_has_it():
+    """Live: search_pipeline_templates (GET /templates/resources) answered 403
+    TEMPLATE-003 "missing required permission: templates:list" for a user who
+    holds it, because the catalog listing handlers check templates:list and the
+    ceiling held only templates:read."""
+    ports = Ports(projection=_projection(), rows=_rows(["templates:list", "templates:read"]))
+    assert sorted(_auth(_strategy(ports)).permissions) == ["templates:list", "templates:read"]
+    ports = Ports(projection=_projection(), rows=_rows(["templates:read"]))
+    assert sorted(_auth(_strategy(ports)).permissions) == ["templates:read"]
 
 
 def test_names_the_runs_agent_for_attribution():

@@ -638,7 +638,7 @@ SYSTEM_VECTOR_INDEXES: tuple[dict[str, Any], ...] = (
     },
     # ── Ordinals 5 and 6: the other two families of ONE Marengo 3.0 call ──────
     #
-    # Declared with phase 2 rather than phase 1 because phase 2 is what writes
+    # Declared with the write path rather than earlier, because the write path is what writes
     # them. That is this repo's own rule, recorded in `search_platform.py` after
     # `search-0001` / `collections-0001` / `connectors-0001` were provisioned and
     # queried by nothing: "re-add one when it has a consumer."

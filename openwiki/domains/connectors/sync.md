@@ -1,7 +1,7 @@
 ---
 type: Domain Topic
 title: Connector sync
-description: How a full sync lists a connector's bucket with S3 Batch Operations, feeds the objects through a shared queue and consumer, records failures, and reports progress.
+description: How a full sync lists a connector's bucket with S3 Batch Operations, feeds the objects through a shared queue and consumer, records failures, and reports progress; and how a poll-shape connector's own worker runs and reports its sync instead.
 status: draft
 owners:
 - media-platform
@@ -42,6 +42,12 @@ sources:
 - id: sync-pipeline-gateway
   title: backend/src/connectors/infra/sync_pipeline_gateway.py
   resource: ../../../backend/src/connectors/infra/sync_pipeline_gateway.py
+- id: sync-engine-domain
+  title: backend/src/connectors/domain/sync_engine.py
+  resource: ../../../backend/src/connectors/domain/sync_engine.py
+- id: worker-sync-jobs
+  title: backend/src/connectors/infra/worker_sync_jobs.py
+  resource: ../../../backend/src/connectors/infra/worker_sync_jobs.py
 - id: sync-monitor
   title: backend/src/connectors/domain/sync_monitor.py
   resource: ../../../backend/src/connectors/domain/sync_monitor.py
@@ -64,6 +70,11 @@ work queue. A shared consumer looks each object up in the Assets service and sen
 catalog lacks to the sync relay, which hands them to the connector's own ingestion queue. The
 Worker then registers them like any other object, with origin `sync`. A completion monitor closes
 the run.
+
+That is the **batch engine**, used by the queue shape (S3). A poll-shape type that declares
+`sync` (Box) uses the **worker engine** instead: the connector's own worker walks the remote
+system and reports as it goes. Both engines share one API, the same job, failure and history
+rows, and the same lock. See [Worker engine](#worker-engine).
 
 ## Rules and behaviour
 
@@ -90,23 +101,70 @@ function and the work queue to the consumer, and from there to the connector's o
 ### Starting a sync
 
 `POST /connectors/{connectorId}/sync` starts a manual sync.
+`POST /connectors/{connectorId}/sources/{sourceRef}/sync` starts a sync of one watched source;
+only the worker engine takes it, and the source must be watched (`404` otherwise).
 
-1. The connector must exist and must not be `inactive`; otherwise the route answers `400`.
-2. The route writes a `SYNC#` history row of type `manual` with status `running`.
+1. The connector must exist, its type must declare `sync`, and it must not be `inactive`;
+   otherwise the route answers `400`. The declaration picks the engine: `worker` when the type
+   also declares `poll`, `batch` otherwise. A source sync on the batch engine answers `400`.
+2. The route writes a `SYNC#` history row of type `manual` (or `source`) with status `running`.
 3. It takes the connector's lock with a conditional write on `active_sync_job_id`, which also
    sets the status to `syncing`. A connector that already syncs answers `409`, and the
    history row of that attempt stays in status `running`.
-4. It invokes the sync engine asynchronously with `jobId`, `connectorId`, `tenantId` and
-   `bucketName`. The job id is the sync id. When the engine cannot be started, the route
-   releases the lock and answers `500`.
-5. It publishes `ConnectorSyncStarted` and answers with `syncId`, status `syncing`, type
-   `manual` and `startedAt`.
+4. Batch engine: it invokes the sync engine asynchronously with `jobId`, `connectorId`,
+   `tenantId` and `bucketName`. Worker engine: it writes the `JOB#` row (below), then invokes
+   the connector's worker asynchronously with `{"action": "sync", "syncId"}` and, for a source
+   sync, `sourceRef`. The job id is the sync id. When the engine cannot be started, the route
+   releases the lock, marks the history row `failed` and answers `500`.
+5. It publishes `ConnectorSyncStarted` and answers with `syncId`, status `syncing`, the type,
+   `startedAt` and, for a source sync, `sourceRef`.
 
 A connector's `fullSyncSchedule` setting holds six cron fields in UTC. When it is set, an
 EventBridge Scheduler schedule starts the sync engine for the connector. The schedule is created
 through the scheduler role, `SCHEDULER_ROLE_ARN`, which the stack provides and which may start
 the sync engine only. An update that sets a schedule when the deployment has no `SYNC_LAMBDA_ARN`
 or `SCHEDULER_ROLE_ARN` is refused, and nothing changes. An empty value removes the schedule.
+
+### Worker engine
+
+A worker sync's `JOB#{syncId}` / `INFO` row has `engine: worker`, starts in `processing`, and
+holds `scope` for a source sync. The worker reports through
+`POST /connectors/{connectorId}/sync/{syncId}/report` with:
+
+| Field | Meaning |
+|---|---|
+| `status` | `running`, or `completed` / `failed` to end the sync |
+| `stats` | Any of `total_objects_scanned`, `total_objects_to_process`, `total_objects_processed`, `objects_created`, `objects_updated`, `objects_skipped`, `errors`, `bytes_copied`; non-negative integers that replace the stored values |
+| `failures` | `[{key, reason}]` for objects that failed; a key already failed is counted as a failed retry |
+| `succeeded` | Keys a retry copied; their failure rows are deleted |
+| `message` | Optional status text, cut to 500 characters |
+
+- Only the connector's own worker may report: the caller must be a signed service call whose
+  `callerConnectorId` is the connector (`403` otherwise). The capability is
+  `connectors.sync:write`, held by the connector-worker identity alone.
+- A report for a batch-engine job answers `409`; a malformed report answers `400`. At most
+  1,000 failures and succeeded keys go in one report.
+- A report on a job that has left `processing` (it completed, failed, or the completion
+  monitor failed it) updates only the failure rows: `failures` record or re-count a failed key,
+  `succeeded` delete the row of a retried copy that went through, and the job's `errors` stat
+  moves by the rows that appeared or disappeared (never below zero). Its status, other stats,
+  message and completion time stay, the sync lock is not touched and the history row is not
+  rewritten, whatever `status` the report names. This is how the worker settles a retry that
+  ends after the sync did. The caller check is the same.
+- A failure row is written in one transaction with a condition check on the job's `INFO` row: the
+  row must exist and not be `cancelled`. A tenant erasure cancels a sync before it deletes the
+  job's partition, so a report in flight at that moment writes nothing (`409`, "This sync was
+  cancelled or does not exist") and no row appears after the eraser's first pass. The API role
+  holds `dynamodb:ConditionCheckItem` on the sync-job table for this.
+- A final report sets the job `completed` or `failed`, releases the lock back to `active`, and
+  closes the history row with the job's counts.
+- The poll role may call the report route for its own connector only, when the type declares
+  `sync`.
+- Retrying failures of a worker sync moves up to 1,000 rows to `retrying` and invokes the worker
+  with `{"action": "sync_retry", "syncId", "keys"}`. With no `keys`, the first 500 failed rows
+  are retried. The job may be finished already; the worker's reports on the retry then follow
+  the rule above.
+- The batch views (`/batch`, `/pipeline`, `/logs`) answer `409` for a worker job.
 
 ### Sync engine
 
@@ -119,9 +177,9 @@ failure keeps the stored policy. The engine then:
 2. reuses the intake function a failed sync of the same connector kept, or creates one;
 3. creates an S3 Batch Operations job with a manifest generator over the connector's bucket,
    filtered to the connector's prefix, with the intake function as the `LambdaInvoke` target
-   (invocation schema 2.0). The generated list is written to the sync infrastructure bucket
-   under `sync-manifests/{connectorId}/{jobId}/generated`, failed-task reports under
-   `sync-reports/{connectorId}/{jobId}`, and the job is tagged `ConnectorId`, `SyncJobId` and
+   (invocation schema 2.0). The generated list is written to the `reports` bucket
+   under `connector-sync/sync-manifests/{connectorId}/{jobId}/generated`, failed-task reports under
+   `connector-sync/sync-reports/{connectorId}/{jobId}`, and the job is tagged `ConnectorId`, `SyncJobId` and
    `ManagedBy`;
 4. sets the job `processing`.
 
@@ -149,6 +207,22 @@ keeps it for `failed_sync_retention_days`, so a retry can reuse the reservation,
 deletes it when the expiry passes. Lambda refuses a reservation that would leave fewer than 100
 executions unreserved in the account; the engine then fails the sync and says how much can be
 reserved.
+
+Every path that ends a sync gives its reservation back or sets an expiry: a job past 24 hours
+releases the function, and a delete that fails sets an expiry of now so the next sweep retries it.
+
+**Erasure of a tenant with a sync running.** The sync-job eraser
+(`backend/src/connectors/api/sync_job_eraser.py`) ends each running sync of the connector before
+it deletes the job rows: it marks the job `cancelled`, cancels its S3 Batch job, and deletes its
+intake function (named on the row, or derived from the job id for an engine that had not yet
+written it), with retries on throttling and on a function still being created. A failure raises,
+so the erasure is not acknowledged and is retried. The erasure worker calls the eraser again
+after the connector rows are gone, and the engine checks (strongly consistent) that the connector
+and job still exist after it creates the function and when it writes `processing`; if not, it
+deletes the function and cancels the batch job. The work-queue consumer and the relay drop work
+of a job that is `cancelled` or gone (INFO, `SyncWorkDropped` and `RelayDropped` metrics), and the
+relay treats a deleted connector queue (`QueueDoesNotExist`) as a quiet drop. The sync lock
+release never recreates a connector row (it is conditional on the row existing).
 
 ### Consumer
 
@@ -188,7 +262,10 @@ when the message has none), with message attributes `syncJobId` and `source: syn
 The completion monitor runs every minute. It reads up to 100 jobs in `processing` or
 `discovering`, deletes expired kept intake functions, and checks each job:
 
-- A job older than 24 hours is failed, its lock released and its history row closed.
+- A worker-engine job is never polled and has no age limit. It is failed, its lock released and
+  its history row closed, only when it has sent no report for 6 hours (`last_updated`, or
+  `create_time` before the first report).
+- A batch job older than 24 hours is failed, its lock released and its history row closed.
 - It persists S3 Batch's status, progress counts and report location on the job row, so the
   API never calls `DescribeJob`.
 - When Batch is `Complete`, it deletes the intake function and records the total as Batch's
@@ -270,6 +347,13 @@ finished sync. `GET .../batch` returns the S3 Batch card: batch job id, a normal
 (`queued`, `running`, `completed`, `failed`, `cancelled`), progress, task counts, a "Same Worker" badge
 that names the deployed version, an ETA and the report location.
 
+The three views describe the batch engine only and answer 409 for a worker-engine job. The web app
+picks the engine from the connector's capabilities (`sync` with `poll` is the worker engine, as in
+`sync_engine`) and, for a worker job, shows only the progress from the history row's stats, the
+job's status message and the failed objects; it never requests the three views. A watched source of
+a worker-engine type has its own Sync action (`POST .../sources/{ref}/sync`), and its history row
+has type `source`.
+
 ### Shared consumer settings
 
 `GET /connectors/sync-consumer` returns the consumer's live settings: `maxConcurrency`,
@@ -283,8 +367,9 @@ after it, so the consumer never runs above it.
 
 - Routes: the sync routes in [API](api.md).
 - Events: `ConnectorSyncStarted` and `ConnectorSyncCancelled`, in [events](events.md).
-- Permissions: `connectors:sync` starts a sync and retries failures, `connectors:update` cancels,
-  `connectors:read` reads, and `platform.console:execute` changes the consumer.
+- Permissions: `connectors:sync` starts a sync (whole or one source) and retries failures,
+  `connectors:update` cancels, `connectors:read` reads, `platform.console:execute` changes the
+  consumer, and `connectors.sync:write` (connector-worker identity only) reports a worker sync.
 - Records: the sync job table and the connector's `SYNC#` history rows, in the
   [overview](overview.md#data-model).
 
@@ -293,7 +378,12 @@ after it, so the consumer never runs above it.
 | Condition | Status |
 |---|---|
 | Connector not found, or job not found for the tenant | 404 |
-| Starting a sync on an inactive connector | 400 |
+| Starting a sync on an inactive connector, or on a type that does not sync | 400 |
+| A source sync on a type that syncs as a whole, or a source that is not watched | 400 / 404 |
+| A sync report from anyone but the connector's own worker | 403 |
+| A sync report for a batch-engine job | 409 |
+| A malformed sync report | 400 |
+| A batch view (`/batch`, `/pipeline`, `/logs`) of a worker-engine job | 409 |
 | A sync already runs | 409 |
 | Cancelling a job that is not the active one | 400 |
 | `since` is not an epoch millisecond value | 400 |
@@ -318,7 +408,9 @@ after it, so the consumer never runs above it.
 
 | Limit | Value |
 |---|---|
-| Sync age before the monitor fails it | 24 hours |
+| Sync age before the monitor fails it (batch engine) | 24 hours |
+| Silence before the monitor fails a worker sync | 6 hours |
+| Failures plus succeeded keys per worker report | 1,000 |
 | Active jobs checked per monitor run | 100 |
 | Work queue visibility timeout, retention, redrive | 30 minutes, 14 days, 3 receives |
 | Relay queue visibility timeout, retention, redrive | 60 seconds, 14 days, 5 receives |

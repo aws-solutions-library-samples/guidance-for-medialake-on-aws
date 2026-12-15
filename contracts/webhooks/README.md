@@ -2,7 +2,9 @@
 
 ## `signature-vectors.json`
 
-Signature test vectors for the webhooks ingress verifiers.
+Signature test vectors for the webhooks ingress verifiers. The `box` entries (body, `BOX-DELIVERY-TIMESTAMP`,
+both keys, both base64 digests) were computed with `openssl dgst -sha256 -hmac` over the body bytes followed by
+the timestamp bytes, as Box's signature guide describes.
 
 ## `connector-notification.schema.json`
 
@@ -36,3 +38,29 @@ Rules a producer must keep and a consumer may rely on:
 subscribed store event; `fixtures/connector-notification.invalid.json` holds messages the
 contract refuses, each with the rule it breaks. `contracts/tests/test_connector_notification.py`
 checks both.
+
+## `box-notification.schema.json`
+
+One message on a Box connector's hooks queue (a FIFO queue, group = the connector id), sent by the webhooks
+ingress for a connector endpoint with the `box` profile after it verified Box's HMAC signature.
+
+| `kind` | Sent by | Means |
+|---|---|---|
+| `box.notification` | the webhooks ingress | Box reported a change; `hint` says the trigger and the file or folder |
+
+Rules a producer must keep and a consumer may rely on:
+
+- `tenantId` and `connectorId` come from the endpoint record, never from the request body.
+- A hint is a reason to observe a folder, never data: the worker re-reads Box. Only `trigger`, `eventId`
+  (Box's event id), `createdAt`, `sourceType`, `sourceId` and `webhookId` are taken from the body.
+  `sourceType` and `sourceId` are always set for `FILE.*` and `FOLDER.*` triggers and may be null for
+  `WEBHOOK.DELETED` and `NO_ACTIVE_SESSION`. Ids are digit strings.
+- No key, signature, header, URL, file name, path, user or raw body is ever on a message.
+- Deduplication is the queue's `MessageDeduplicationId`: `sha256(endpoint_id ‖ "box" ‖ eventId)`. Box keeps the
+  event id across its retries, so a retry collapses.
+- Open content: consumers ignore fields they do not know.
+- The Box worker's own kinds (sweep, check, and the like) are not defined here yet.
+
+`fixtures/box-notification.valid.json` holds one example of each trigger; `fixtures/box-notification.invalid.json`
+holds messages the contract refuses, each with the rule it breaks. `contracts/tests/test_box_notification.py`
+checks both, and `backend/tests/webhooks/test_contracts.py` drives each valid example through the real ingress.

@@ -1,0 +1,91 @@
+[
+  {
+    "Sid": "S3DataAccessGeneral",
+    "Effect": "Allow",
+    "Action": [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:GetObjectTagging",
+      "s3:PutObjectTagging",
+      "s3:DeleteObjectTagging",
+      "s3:GetIncompleteUpload",
+      "s3:ListMultipartUploadParts",
+      "s3:ListBucket"
+    ],
+    "NotResource": [
+      "arn:aws:s3:::mlake-dev-*-1234567-*",
+      "arn:aws:s3:::cdk-*"
+    ]
+  },
+  {
+    "Sid": "PlatformTenantObjects",
+    "Effect": "Allow",
+    "Action": [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:GetObjectTagging",
+      "s3:PutObjectTagging",
+      "s3:DeleteObjectTagging",
+      "s3:GetIncompleteUpload",
+      "s3:ListMultipartUploadParts"
+    ],
+    "Resource": [
+      "arn:aws:s3:::mlake-dev-runtime-data-1234567-*/executions/t-42/*",
+      "arn:aws:s3:::mlake-dev-runtime-data-1234567-*/tenants/t-42/*",
+      "arn:aws:s3:::mlake-dev-runtime-data-1234567-*/audio-models/*",
+      "arn:aws:s3:::mlake-dev-derived-1234567-*/tenant/t-42/*",
+      "arn:aws:s3:::mlake-dev-derived-1234567-*/tenants/t-42/*"
+    ]
+  },
+  {
+    "Sid": "PlatformReadOnly",
+    "Effect": "Allow",
+    "Action": [
+      "s3:GetObject",
+      "s3:GetIncompleteUpload",
+      "s3:ListMultipartUploadParts"
+    ],
+    "Resource": [
+      "arn:aws:s3:::mlake-dev-runtime-data-1234567-*/pipeline-nodes/*",
+      "arn:aws:s3:::mlake-dev-runtime-data-1234567-*/pipeline-trigger/*",
+      "arn:aws:s3:::mlake-dev-uploads-1234567-*/shared/t-42/*",
+      "arn:aws:s3:::mlake-dev-uploads-1234567-*/user/t-42/*"
+    ]
+  },
+  {
+    "Sid": "RuntimeDataCompletionBuffer",
+    "Effect": "Allow",
+    "Action": [
+      "s3:GetObject",
+      "s3:DeleteObject"
+    ],
+    "Resource": "arn:aws:s3:::mlake-dev-runtime-data-1234567-*/completion-buffer/t-42/*"
+  },
+  {
+    "Sid": "PlatformTenantList",
+    "Effect": "Allow",
+    "Action": [
+      "s3:ListBucket"
+    ],
+    "Resource": [
+      "arn:aws:s3:::mlake-dev-runtime-data-1234567-*",
+      "arn:aws:s3:::mlake-dev-derived-1234567-*",
+      "arn:aws:s3:::mlake-dev-uploads-1234567-*"
+    ],
+    "Condition": {
+      "StringLike": {
+        "s3:prefix": [
+          "executions/t-42/*",
+          "tenants/t-42/*",
+          "audio-models/*",
+          "tenant/t-42/*",
+          "pipeline-nodes/*",
+          "pipeline-trigger/*",
+          "shared/t-42/*",
+          "user/t-42/*",
+          "completion-buffer/t-42/*"
+        ]
+      }
+    }
+  }
+]

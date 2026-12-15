@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-05
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. A feature film or other long-form creative work (MovieLabs OMC Creative Work) — the root that narrative scenes and shoot days belong to.

@@ -29,6 +29,8 @@ import type {
     UsageUnit,
 } from '../../domain/models.js';
 import { getProviderModel } from '../../infra/catalog-repository.js';
+import { fetchSageMakerHostingPrice } from '../../infra/compute-pricing.js';
+import type { PricedInstance } from '../../infra/serving-instance.js';
 import type { JobPayload } from '../../infra/sqs-client.js';
 
 const logger = new Logger({ serviceName: 'async-job-pricing' });
@@ -37,6 +39,32 @@ export interface PriceJobOptions {
     expected?: UsageUnit[];
     incomplete?: UsageUnit[];
     variant?: string;
+    /**
+     * Set when a pool of instance types served the job: the compute-second rate is
+     * the serving type's hourly price, not the catalog's (which follows the first
+     * listed type). A failed lookup keeps the catalog rate.
+     */
+    instance?: PricedInstance;
+}
+
+const HOURLY_PRICE_TTL_MS = 60 * 60 * 1000;
+const hourlyPrices = new Map<string, { at: number; usd: number }>();
+
+async function hostingRatePerSecond(instance: PricedInstance): Promise<number | undefined> {
+    const region = instance.region ?? process.env.AWS_REGION;
+    if (!region) return undefined;
+    const key = `${region}\u0000${instance.instanceType}`;
+    const hit = hourlyPrices.get(key);
+    if (hit && Date.now() - hit.at < HOURLY_PRICE_TTL_MS) return hit.usd / 3600;
+    const price = await fetchSageMakerHostingPrice(region, instance.instanceType);
+    if (!price) return undefined;
+    hourlyPrices.set(key, { at: Date.now(), usd: price.usd });
+    return price.usd / 3600;
+}
+
+/** Test hook. */
+export function resetHostingPriceCache(): void {
+    hourlyPrices.clear();
 }
 
 export async function priceJob(
@@ -52,6 +80,17 @@ export async function priceJob(
             payload.providerModelId,
         );
         pricing = providerModel?.pricing;
+        if (pricing && options.instance) {
+            const perComputeSecond = await hostingRatePerSecond(options.instance);
+            if (perComputeSecond !== undefined) {
+                pricing = { ...pricing, perComputeSecond };
+            } else {
+                logger.warn('No list price for the serving instance type; using the catalog rate', {
+                    jobId: payload.jobId,
+                    instanceType: options.instance.instanceType,
+                });
+            }
+        }
     } catch (err) {
         logger.error('Failed to read the catalog rate; recording cost as unknown', {
             jobId: payload.jobId,
@@ -64,8 +103,9 @@ export async function priceJob(
     // so the cost reads unknown rather than silently free.
     const declared = options.expected ?? [];
     const priced = pricing ? pricedAmong(pricing, declared) : [];
+    const { instance: _instance, ...costOptions } = options;
     const cost = calculateCost({ metadata: { pricing } }, usage, {
-        ...options,
+        ...costOptions,
         expected: priced.length > 0 ? priced : declared,
     });
     if (cost.totalCost === null) {

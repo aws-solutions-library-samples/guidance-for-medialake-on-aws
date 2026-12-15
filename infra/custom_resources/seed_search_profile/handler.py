@@ -93,7 +93,7 @@ _EMBEDDING_MODEL_VERSION = "3.0"
 _EMBEDDING_DIMENSIONS = 512
 
 #: The vector indexes the seeded semantic channels read, as
-#: ``(family, route_alias, modality, representation)``.
+#: ``(channel_id, route_alias, modality, representation)``.
 #:
 #: ``modality`` and ``representation`` are the vector index registry's OWN values for these
 #: routes — copied here, not invented. They are what the search path's
@@ -115,9 +115,14 @@ _EMBEDDING_DIMENSIONS = 512
 #: ordered only the two lexical channels. Semantic search still worked and was still ranked —
 #: just never by the router — so nothing looked broken anywhere.
 _SEMANTIC_CHANNEL_DECLARATIONS: tuple[tuple[str, str, str, str], ...] = (
-    ("visual", "video-visual-segment", "video", "visual"),
-    ("audio", "video-audio-segment", "video", "audio"),
-    ("text", "video-text-segment", "video", "text"),
+    ("video-visual", "video-visual-segment", "video", "visual"),
+    ("video-audio", "video-audio-segment", "video", "audio"),
+    ("video-text", "video-text-segment", "video", "text"),
+    # Still images and audio-only assets. Their embedding pipelines write these two indexes
+    # (``Asset-Embeddings-Image`` / ``-Audio``), but with no channel here semantic search
+    # never read them, so only videos could ever be returned.
+    ("image-visual", "image-visual-asset", "image", "visual"),
+    ("audio-audio", "audio-segment", "audio", "audio"),
 )
 
 
@@ -153,13 +158,14 @@ def _channels() -> list[dict]:
 
 
 def _vector_channels() -> list[dict]:
-    """The seeded profile's SEMANTIC channels — one per Marengo family.
+    """The seeded profile's SEMANTIC channels — one per Marengo family and source kind.
 
     Three channels rather than one, because a channel is per-index and Marengo
     returns three families per video into three indexes: visual clips, audio
     clips, and transcription clips. Declaring all three is what makes "semantic
     search" mean "find this moment however it was expressed" instead of silently
-    searching only what was said.
+    searching only what was said. Two more channels read the image and audio-only
+    indexes, so still images and audio files are found too, not just videos.
 
     **Composition lives here, not in a composite route.** The plan defers a
     ``fan_out_*`` route to a later step, and it is not needed for this: the profile
@@ -201,7 +207,7 @@ def _vector_channels() -> list[dict]:
     """
     return [
         {
-            "channel_id": f"video-{family}",
+            "channel_id": channel_id,
             "projection": ASSET_PROJECTION,
             "kind": "vector",
             # A vector channel has no keyword fields by construction — its inputs
@@ -224,7 +230,7 @@ def _vector_channels() -> list[dict]:
             "modalities": [modality],
             "representation_ids": [representation],
         }
-        for family, alias, modality, representation in _SEMANTIC_CHANNEL_DECLARATIONS
+        for channel_id, alias, modality, representation in _SEMANTIC_CHANNEL_DECLARATIONS
     ]
 
 
@@ -744,6 +750,15 @@ _SEGMENT_BINDINGS = [
 #: No facet/sort/filter targets, and no `.keyword` sub-field exists to give it: an
 #: exact term over a concatenation of a filename and a transcript is meaningless.
 _SPINE_BINDINGS = [
+    {
+        "field_id": "content.collectionId",
+        "mapping_type": "keyword",
+        "logical_name": "Collection",
+        # Every kind carries `collection_ids` (the owning domain's local copy of the
+        # Collections item events). Filter only: it backs the `collectionId` request
+        # filter, not a facet, a sort or a keyword field.
+        "operations": {"filter": "collection_ids"},
+    },
     {
         "field_id": "content.searchText",
         "mapping_type": "text",

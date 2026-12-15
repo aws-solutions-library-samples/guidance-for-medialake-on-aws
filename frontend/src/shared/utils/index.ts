@@ -23,6 +23,7 @@ export {
   formatReleaseDate,
   formatTimestampFull,
   formatDuration,
+  formatElapsed,
   formatNumber,
   formatRelativeTime,
   formatTime,

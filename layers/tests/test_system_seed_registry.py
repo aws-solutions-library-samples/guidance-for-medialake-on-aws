@@ -53,9 +53,7 @@ def _noop_writer(tenant_id, capability, posture, forced_value=None):
     """Default writer for create-path tests: production always supplies one."""
 
 
-def _ctx(
-    table, *, tenant_id="t-new", is_default=False, force=False, writer=_noop_writer
-):
+def _ctx(table, *, tenant_id="t-new", is_default=False, force=False, writer=_noop_writer):
     return SeedContext(
         tenant_id=tenant_id,
         is_default=is_default,
@@ -74,7 +72,6 @@ def test_all_builtin_providers_registered():
     resources = registered_seed_resources()
     for expected in (
         "tenant-config",
-        "collection-types",
         "schemas",
         "prompts",
         "templates",
@@ -88,9 +85,9 @@ def test_definitions_hash_is_stable_and_changes_with_data(monkeypatch):
     assert first == registry_definitions_hash()  # deterministic
 
     # Mutating a provider's shipped data changes the hash.
-    original = scs.SYSTEM_COLLECTION_TYPES
-    monkeypatch.setattr(scs, "SYSTEM_COLLECTION_TYPES", (*original, {"id": "ct-x", "name": "X"}))
-    # The provider reads the module-level tuple at fingerprint time.
+    original = scs.DEFAULT_LIMITS
+    monkeypatch.setattr(scs, "DEFAULT_LIMITS", {**original, "max_x": 1})
+    # The provider reads the module-level dict at fingerprint time.
     assert registry_definitions_hash() != first
 
 
@@ -105,30 +102,21 @@ def test_strategies_are_valid():
 
 
 @mock_aws
-def test_seed_tenant_writes_config_and_collection_types():
+def test_seed_tenant_writes_config_and_does_not_seed_collection_types():
     table = _create_table(CONFIG_TABLE)
     writer = _RecordingDelegationWriter()
 
     written = seed_tenant(_ctx(table, writer=writer))
 
     assert written["tenant-config"] == ["TENANT#t-new/CONFIG"]
-    assert set(written["collection-types"]) == {
-        "ct-system-general",
-        "ct-system-project",
-        "ct-system-archive",
-    }
+    assert "collection-types" not in written  # Collections owns types and seeds `default` itself
 
     cfg = table.get_item(Key={"PK": "TENANT#t-new", "SK": "CONFIG"}).get("Item")
     assert cfg["feature_flags"]["semantic_search"] is True
     assert cfg["is_default"] is False
     # ``Tenant.name`` is a required model field — the seed must always write one.
     assert cfg.get("name"), "seeded CONFIG row is missing the required 'name' field"
-
-    ct = table.get_item(
-        Key={"PK": "TENANT#t-new#SYSTEM", "SK": "COLLTYPE#ct-system-general"}
-    ).get("Item")
-    assert ct["is_system"] is True
-    assert ct["allowed_item_types"] == ["image", "video", "audio", "document", "other"]
+    assert table.query(KeyConditionExpression=Key("PK").eq("TENANT#t-new#SYSTEM"))["Items"] == []
 
 
 @mock_aws
@@ -195,7 +183,7 @@ def test_delegation_postures_written_for_non_default():
 
     caps = {c[1]: c[2] for c in writer.calls}
     assert caps["features"] == "delegated"
-    assert caps["collection_types"] == "delegated"
+    assert "collection_types" not in caps
     assert caps["schemas"] == "reserved"
     assert caps["prompts"] == "reserved"
 
@@ -255,11 +243,9 @@ def test_reconcile_without_writer_is_intentional_noop_for_postures():
     # Admin-set posture preserved (not clobbered back to 'delegated').
     row = table.get_item(Key={"PK": "TENANT#t-gov", "SK": "DELEGATION#features"}).get("Item")
     assert row["posture"] == "reserved"
-    # Resource rows still reconciled.
-    ct = table.get_item(
-        Key={"PK": "TENANT#t-gov#SYSTEM", "SK": "COLLTYPE#ct-system-general"}
-    ).get("Item")
-    assert ct is not None
+    # The tenant config row is still reconciled.
+    cfg = table.get_item(Key={"PK": "TENANT#t-gov", "SK": "CONFIG"}).get("Item")
+    assert cfg is not None
 
 
 @mock_aws
@@ -312,20 +298,6 @@ def test_create_path_backfills_missing_default_members_on_existing_row():
     assert row["limits"]["max_users"] == 7
     # Authoritative name preserved.
     assert row["name"] == "Partial Co"
-
-
-@mock_aws
-def test_all_three_collection_types_created(monkeypatch):
-    """Create-only guard must allow every distinct COLLTYPE# under the shared
-    tenant SYSTEM partition (not just the first)."""
-    table = _create_table(CONFIG_TABLE)
-    seed_tenant(_ctx(table))
-
-    items = table.query(
-        KeyConditionExpression=Key("PK").eq("TENANT#t-new#SYSTEM")
-    )["Items"]
-    ct_ids = sorted(i["id"] for i in items)
-    assert ct_ids == ["ct-system-archive", "ct-system-general", "ct-system-project"]
 
 
 @mock_aws

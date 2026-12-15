@@ -39,11 +39,11 @@ import {
   useStoreApi,
 } from '@xyflow/react';
 import type { CSSProperties } from 'react';
-import { Trash2, Settings, AlertTriangle } from 'lucide-react';
+import { Trash2, Settings, AlertTriangle, Ban, Clock, MinusCircle, XCircle } from 'lucide-react';
 import { DynamicIcon } from '@/shared/utils/iconMap';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
-import type { NodeData, HandleConfig } from '../types';
+import type { NodeData, HandleConfig, NodeStatus } from '../types';
 import { anchorRowIn, overlayStyle, type OverlayAnchor } from '../utils/overlayAnchor';
 import { useCanvasDensity } from '../store/canvasPreferencesStore';
 import { useNodeSaveIssues } from '../store/saveIssuesStore';
@@ -89,20 +89,59 @@ function portTag(port: PortDescriptor, kind: string): string | null {
  * information. Idle is now a plain 1px neutral border; a status ring appears only
  * when a run has actually produced a status, which is what makes it legible.
  */
-const statusBorders = {
+const statusBorders: Record<NodeStatus, string> = {
   // idle carries no class: the border colour is the node's category accent,
   // set inline below, so status colours (which ARE classes) win when present.
   idle: '',
   running: 'border-wf-status-running ring-2 ring-[var(--wf-status-running-ring)]',
   success: 'border-wf-status-success ring-1 ring-wf-status-success',
   error: 'border-wf-status-error ring-1 ring-[var(--wf-status-error-ring)]',
+  // Stopped and skipped are NOT failures, so neither gets a ring or a status
+  // colour: a dashed neutral border says "this did not finish" without competing
+  // with the red of the step that actually failed.
+  aborted: 'border-dashed border-wf-text-muted',
+  timed_out: 'border-wf-status-warning ring-1 ring-wf-status-warning',
+  skipped: 'border-dashed border-wf-status-idle',
 };
 
-const statusDotColors = {
+const statusDotColors: Record<NodeStatus, string> = {
   idle: 'bg-[var(--surface-border)]',
   running: 'bg-[var(--wf-status-running-bg)]',
   success: 'bg-[var(--wf-status-success-bg)]',
   error: 'bg-[var(--wf-status-error-bg)]',
+  aborted: 'bg-wf-text-muted',
+  timed_out: 'bg-wf-status-warning',
+  skipped: 'bg-[var(--surface-border)]',
+};
+
+/**
+ * The outcome tag a node shows during a run, for every outcome that is not a
+ * plain success. Icon + text, never colour alone. Only a failure or a timeout
+ * takes a status colour; stopped and skipped stay muted.
+ */
+const OUTCOME_TAGS: Partial<
+  Record<NodeStatus, { Icon: typeof Ban; labelKey: string; className: string }>
+> = {
+  error: {
+    Icon: XCircle,
+    labelKey: 'PIPELINES.EXECUTIONS.STATUS.FAILED',
+    className: 'border-wf-status-error text-wf-status-error',
+  },
+  timed_out: {
+    Icon: Clock,
+    labelKey: 'PIPELINES.EXECUTIONS.STATUS.TIMED_OUT',
+    className: 'border-wf-status-warning text-wf-status-warning',
+  },
+  aborted: {
+    Icon: Ban,
+    labelKey: 'CANVAS.EXECUTION.STOPPED',
+    className: 'border-dashed border-wf-text-muted text-wf-text-muted',
+  },
+  skipped: {
+    Icon: MinusCircle,
+    labelKey: 'PIPELINES.EXECUTIONS.STATUS.SKIPPED',
+    className: 'border-dashed border-wf-text-muted text-wf-text-muted',
+  },
 };
 
 interface AINodeProps {
@@ -340,6 +379,16 @@ export const AINode = memo(({ id, data, selected }: AINodeProps) => {
 
   const showPreviewRegion = !!execution && !!previewType && (stepDone || stepPending);
 
+  // Run outcome tag — only on a run canvas (`replayMeta` is set there and
+  // nowhere else), so the authoring canvas spends nothing on it.
+  const outcomeTag = data.replayMeta ? OUTCOME_TAGS[status] : undefined;
+  const outcomeTitle =
+    status === 'aborted'
+      ? data.replayMeta?.stoppedBy
+        ? t('CANVAS.EXECUTION.STOPPED_BY', { step: data.replayMeta.stoppedBy })
+        : t('CANVAS.EXECUTION.STOPPED_HINT')
+      : undefined;
+
   const typeVersion =
     data.replayMeta?.typeVersion ??
     (data.version ? `${data.nodeId ?? config.type}@${data.version}` : (data.nodeId ?? config.type));
@@ -494,8 +543,27 @@ export const AINode = memo(({ id, data, selected }: AINodeProps) => {
           run or a replay, so it is not spent on the authoring canvas. */}
       {(data.replayMeta?.durationLabel ||
         data.replayMeta?.reused ||
-        data.replayMeta?.fanOutLabel) && (
+        data.replayMeta?.fanOutLabel ||
+        outcomeTag) && (
         <div className="flex flex-wrap items-center gap-1 pb-1 pl-2.5 pr-2">
+          {/* Outcome — the one tag that separates "failed here" from "stopped
+              because something else failed". */}
+          {outcomeTag && (
+            <span
+              className={clsx(
+                'inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border px-1.5 text-[9px] leading-4',
+                outcomeTag.className
+              )}
+              data-testid="node-outcome-tag"
+              data-outcome={data.replayMeta?.rootFailure ? 'root-failure' : status}
+              title={outcomeTitle}
+            >
+              <outcomeTag.Icon className="h-2.5 w-2.5" aria-hidden />
+              {data.replayMeta?.rootFailure
+                ? t('CANVAS.EXECUTION.FAILED_HERE')
+                : t(outcomeTag.labelKey)}
+            </span>
+          )}
           {data.replayMeta?.durationLabel && (
             <span className="whitespace-nowrap font-mono text-[9px] leading-none text-wf-text-muted">
               {data.replayMeta.durationLabel}

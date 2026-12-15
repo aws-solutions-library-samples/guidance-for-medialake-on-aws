@@ -113,10 +113,15 @@ def test_cmk_encrypted_swept_tables_are_covered_by_the_kms_grant(assembly):
     cmk_tables = sorted(
         name for name in swept if _uses_a_customer_managed_key(deployed.get(name, {}))
     )
-    # The reviews and models-runtime tables use the core CMK today. When another swept
+    # The collections, reviews and models-runtime tables use the core CMK today. When another swept
     # table moves to a customer-managed key, extend UseCoreKeyThroughDynamoDb in
     # constructs/domain/deprovision.py to cover that key, then update this list.
-    assert sorted(name.rsplit("-", 1)[-1] for name in cmk_tables) == ["reviews", "runtime"]
+    # Names without the ``{prefix}-{env}-`` lead, since a table name may itself hold a dash.
+    assert sorted(name.split("-", 2)[-1] for name in cmk_tables) == [
+        "collections-v2",
+        "models-runtime",
+        "reviews",
+    ]
     kms = [s for s in statements if s.get("Sid") == "UseCoreKeyThroughDynamoDb"]
     assert len(kms) == 1
     assert "kms:Decrypt" in kms[0]["Action"]

@@ -122,7 +122,7 @@ def rendition_technical(output: dict[str, Any], clip: Any = None) -> dict[str, A
     """Technical metadata for a reframed rendition.
 
     camelCase like every other representation ``technical`` block; ``reframe`` is the
-    sub-document the Files rail reads the ratio from and phase 2 reads the crop plan
+    sub-document the Files rail reads the ratio from and later crop-plan support reads the crop plan
     back from.
     """
     framing = output.get("framing") or {}

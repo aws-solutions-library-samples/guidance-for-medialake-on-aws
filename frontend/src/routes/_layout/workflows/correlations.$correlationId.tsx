@@ -8,9 +8,9 @@ import { RequirePermission } from '@/authorization';
 import { CorrelationView } from '@/features/pipelines/components/correlation';
 
 interface CorrelationSearch {
-  /** Deep-link: open this run's detail drawer on mount. */
+  /** Deep-link: the run the reader came from — outlined in the chain, not opened. */
   executionId?: string;
-  /** Deep-link: start in the table rather than the graph. */
+  /** Deep-link: start in the graph or the table (unset: chosen by chain size). */
   view?: 'graph' | 'table';
 }
 

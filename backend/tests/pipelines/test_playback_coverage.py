@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from domain.playback_coverage import compute_coverage
 
@@ -227,3 +227,82 @@ class TestTriggerRouting:
         assert any(
             s.get("terms", {}).get("playback.coverage") == ["none", "partial"] for s in shoulds
         )
+
+
+class TestSweepRetiresRunsItCannotComplete:
+    """An execution reported once is retired and not re-reported."""
+
+    def _h(self):
+        import pipelines.workers.playback_coverage_reconciler.handler as h
+
+        return h
+
+    def _verify(self, h, playback_before=None, events=()):
+        state_doc = {
+            "tenant_id": TENANT,
+            "execution_id": EXEC,
+            "status": "succeeded",
+            "end_time": "2026-08-08T22:05:00Z",
+        }
+        if playback_before is not None:
+            state_doc["playback"] = playback_before
+        os_client = MagicMock()
+        os_client.search.return_value = {"hits": {"hits": [{"_source": e} for e in events]}}
+        repo = MagicMock()
+        repo.list_step_executions.return_value = []
+        with patch.object(h, "metrics") as m:
+            result = h.verify_execution(
+                TENANT, EXEC, os_client=os_client, repo=repo, state_doc=state_doc
+            )
+        reported = sum(
+            1
+            for c in m.add_metric.call_args_list
+            if c.kwargs["name"] == "PlaybackCoverageIncomplete"
+        )
+        return result, reported
+
+    def test_metric_fires_once_on_the_retiring_verdict(self):
+        h = self._h()
+        cap = h._MAX_VERIFY_ATTEMPTS
+        reports = []
+        playback = None
+        for _ in range(cap + 2):  # keep verifying past the cap, as a redelivery would
+            result, reported = self._verify(h, playback)
+            reports.append(reported)
+            playback = {"verify_attempts": result["verify_attempts"]}
+        assert sum(reports) == 1
+        assert reports[cap - 1] == 1
+
+    def test_sweep_excludes_runs_at_the_cap(self):
+        h = self._h()
+        os_client = MagicMock()
+        os_client.search.return_value = {"hits": {"hits": []}}
+        h.sweep(os_client, MagicMock())
+        query = os_client.search.call_args.kwargs["body"]["query"]["bool"]
+        assert query["must_not"] == [
+            {"range": {"playback.verify_attempts": {"gte": h._MAX_VERIFY_ATTEMPTS}}}
+        ]
+        assert "playback.verify_attempts" in os_client.search.call_args.kwargs["body"]["_source"]
+
+    def test_partial_that_later_completes_is_cleared(self):
+        h = self._h()
+        first, _ = self._verify(h)  # no events: none
+        assert first["coverage"] == "none" and first["verify_attempts"] == 1
+        done, reported = self._verify(
+            h,
+            {"verify_attempts": 1},
+            events=[_event("execution.started"), _event("execution.completed")],
+        )
+        assert (done["coverage"], done["verify_attempts"], reported) == ("complete", 0, 0)
+
+    def test_complete_run_is_never_reported(self):
+        h = self._h()
+        _, reported = self._verify(
+            h, events=[_event("execution.started"), _event("execution.completed")]
+        )
+        assert reported == 0
+
+    def test_attempts_are_written_with_the_playback_object(self):
+        h = self._h()
+        result, _ = self._verify(h, {"verify_attempts": 1})
+        assert result["verify_attempts"] == 2

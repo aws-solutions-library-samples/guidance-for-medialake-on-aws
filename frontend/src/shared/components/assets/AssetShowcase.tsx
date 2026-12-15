@@ -51,6 +51,7 @@ import {
 import type { SortingState } from '@tanstack/react-table';
 import { CardStatusChip } from '@/shared/components/cards';
 import { useI18n } from '@/i18n';
+import { usePermission } from '@/authorization';
 import { useAssetStatusLive } from '@/shared/components/cards/status/useAssetStatusLive';
 
 // Props
@@ -134,10 +135,16 @@ function sortAssets(
 
 function EmptyState() {
   const { t } = useI18n('assets');
+  // Only suggest uploading to someone who can: the Upload button is gated on the
+  // same check (TopBar), and a viewer told to "upload assets" has no way to.
+  const { can } = usePermission();
+  const description = can('create', 'Asset')
+    ? t('SHOWCASE.EMPTY_DESCRIPTION')
+    : t('SHOWCASE.EMPTY_DESCRIPTION_READ_ONLY');
   return (
     <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
       <p className="text-lg font-medium text-text">{t('SHOWCASE.EMPTY_TITLE')}</p>
-      <p className="mt-2 text-sm text-text-secondary">{t('SHOWCASE.EMPTY_DESCRIPTION')}</p>
+      <p className="mt-2 text-sm text-text-secondary">{description}</p>
     </div>
   );
 }
@@ -286,8 +293,7 @@ function AssetTable({
       const first = sorting[0];
       const field = first
         ? (Object.entries(COLUMN_FOR_SORT_FIELD).find(([, col]) => col === first.id)?.[0] as
-            | SortField
-            | undefined)
+            SortField | undefined)
         : undefined;
       onServerSort(field ? { field, direction: first.desc ? 'desc' : 'asc' } : null);
     },

@@ -88,26 +88,23 @@ def test_every_authored_relationship_sort_names_a_field_the_route_accepts(label,
     )
 
 
-def test_no_seed_authors_a_sort_at_all_right_now():
-    """The stronger, temporary statement — and it is worth pinning as a FACT rather than
-    as an ideal.
+def test_shipped_seeds_that_sort_sort_on_creation_order():
+    """What the seeds that DO sort ask for — creation order, the one useful relationship
+    sort the route can honour today.
 
-    Both fields the seeds wanted (``year``, ``startDate``) are edge metadata, and the only
-    two the route accepts are properties of the RELATIONSHIP row rather than of the edge
-    payload. So there is currently no useful relationship sort a seed can express, and the
-    honest state is that none does.
-
-    This row is expected to be DELETED, not maintained, the moment the route learns to sort
-    on an edge field — at which point the parametrised test above becomes the whole
-    contract. It is here so that "no seed sorts" is a recorded observation instead of
-    something a reader has to infer from the absence of failures.
+    This file used to pin that no seed authored a sort at all, because the two orderings
+    seeds had wanted (``year``, ``startDate``) are edge metadata the route cannot sort on.
+    The OMC pages are the first seeds with a sort worth
+    expressing inside the whitelist: ``createdAt`` ascending, which is SCRIPT order for
+    scenes an import or a parser creates in script order, and calendar order for shoot
+    days created as the schedule is. The parametrised test above stays the contract; this
+    row records which ordering the seeds rely on, so a change of mind is visible here.
     """
     authored = {
-        label: _relationship_sorts(document)
+        label: sorted({(sort.get("field"), sort.get("direction")) for _sid, sort in found})
         for label, document in _seed_bodies()
-        if _relationship_sorts(document)
+        if (found := _relationship_sorts(document))
     }
-    assert authored == {}, (
-        "a seed now authors a relationship sort; if the route learned to honor it, delete "
-        f"this row and keep the parametrised one. Found: {authored}"
-    )
+    assert authored, "no seed sorts any more; restore the 'no seed sorts' observation"
+    for label, orderings in authored.items():
+        assert orderings == [("createdAt", "asc")], (label, orderings)

@@ -21,7 +21,7 @@ def test_over_64kb_is_a_reference_under_run_prefix(aws):
     store = rs.RunStore(s3_client=aws["s3"])
     big = b"y" * (rs.MAX_INLINE_BYTES + 1)
     ref = store.put_body(tenant_id="t-1", run_id="run-1", body=big)
-    assert ref["ref"].startswith("runs/t-1/run-1/")
+    assert ref["ref"].startswith("agent-runs/t-1/run-1/")
     assert store.classify(big) == "reference"
     # The body is actually stored and reads back.
     assert store.get_body(ref["ref"]) == big
@@ -29,9 +29,9 @@ def test_over_64kb_is_a_reference_under_run_prefix(aws):
 
 def test_model_call_key_layout_T20():
     k = rs.RunStore.model_call_key("t-1", "run-1", 3, "request")
-    assert k == "runs/t-1/run-1/model-calls/3/request.json"
+    assert k == "agent-runs/t-1/run-1/model-calls/3/request.json"
     k2 = rs.RunStore.tool_call_key("t-1", "run-1", "tc-9", "result")
-    assert k2 == "runs/t-1/run-1/tool-calls/tc-9/result.json"
+    assert k2 == "agent-runs/t-1/run-1/tool-calls/tc-9/result.json"
     with pytest.raises(ValueError):
         rs.RunStore.model_call_key("t-1", "run-1", 3, "bogus")
 
@@ -52,13 +52,13 @@ def test_presign_300s(aws):
             return "https://signed"
 
     store = rs.RunStore(bucket="test-agent-runs", s3_client=_SpyS3())
-    url = store.presign_get("runs/t-1/run-1/payloads/x.json")
+    url = store.presign_get("agent-runs/t-1/run-1/payloads/x.json")
     assert url == "https://signed"
     assert captured["op"] == "get_object"
     assert captured["expires_in"] == 300
     assert captured["params"] == {
         "Bucket": "test-agent-runs",
-        "Key": "runs/t-1/run-1/payloads/x.json",
+        "Key": "agent-runs/t-1/run-1/payloads/x.json",
     }
     assert rs.PRESIGN_TTL_SECONDS == 300
 
@@ -110,4 +110,4 @@ def test_record_run_content_flag_T4(aws, monkeypatch):
         tenant_id="t-1", run_id="run-1", sequence=1, part="response", body=b"a" * 10
     )
     assert out2["recorded"] is True
-    assert out2["ref"] == "runs/t-1/run-1/model-calls/1/response.json"
+    assert out2["ref"] == "agent-runs/t-1/run-1/model-calls/1/response.json"

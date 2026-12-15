@@ -43,6 +43,9 @@ sources:
 - id: base-config
   title: infra/base-config.json
   resource: ../../../infra/base-config.json
+- id: collection-access-mapper
+  title: backend/src/auth/workers/collection_access/projection_mapper.py
+  resource: ../../../backend/src/auth/workers/collection_access/projection_mapper.py
 ---
 
 # Auth
@@ -71,7 +74,10 @@ The service owns:
 - the `api-keys` table and the API-key lifecycle routes;
 - the `auth` table rows that the authorizer keeps: service identities, caller proofs, role tags and
   attribute caches;
-- the public password-reset routes.
+- the public password-reset routes;
+- the `authz-projection` table and its consumer, which store other domains' access facts as
+  version-stamped resource rows (only `Collection` today), and the read of those rows that
+  decides a caller's access level on a collection.
 
 It does not own:
 
@@ -208,17 +214,32 @@ rotated key points to its successor, and a rate counter is keyed by the identity
 | Role tags | `auth` | `PK = ROLETAGS#{role}`, `SK = ROLETAGS` | The authorizer. | Valid 300 seconds, plus 60 seconds for removal. |
 | Attribute cache | `auth` | `PK = RATTR#rattr:v1:TENANT#{tenant}:{type}:{id}`, `SK = ATTRIBUTES` | The authorizer. | 3,600 seconds. |
 | Decision cache | `auth` | `PK = CACHE#{key}`, `SK = DECISION` | Nothing, unless `ENABLE_L4_DECISION_CACHE=true`. | 3,600 seconds. |
+| Resource row | `authz-projection` | `PK = RESOURCE#{tenant}#{type}#{id}`, `SK = ROW`. `TenantIndex` (keys only) on `tenant_id`, `PK`. | The projection consumer, the only writer. Only `type = Collection` exists today. The tenant-erasure worker is the only deleter. | No time-to-live. A purged resource keeps a tombstone row. Deleted with the tenant. |
+| Erased marker | `authz-projection` | `PK = TENANT_ERASED#{tenant}`, `SK = MARKER` | The tenant-erasure worker, before its first delete. The projection consumer checks it on every write and writes nothing for a marked tenant. | Kept. It has no `tenant_id`, so it is not in `TenantIndex`. |
 | Rate counter | `rate-limits` | `PK = RATE#{strategy}:{principalId}#{window}#S{shard}`, `SK = COUNTER` | The authorizer, when metering is enabled. | 120 seconds. |
 
 An API key record holds the HMAC hash of the secret and the first 12 characters of the secret
 (`keyPrefix`). It never holds the secret. The `auth` table and the `rate-limits` table have a
-`ttl` attribute that DynamoDB uses to remove rows. The `rate-limits` table has no point-in-time
+`ttl` attribute that DynamoDB uses to remove rows. The `authz-projection` table has none, keeps
+point-in-time recovery and uses the same at-rest encryption as the `auth` table. The `rate-limits` table has no point-in-time
 recovery and no deletion protection. The HMAC key is one Secrets Manager secret of 64 characters
 that the stack retains when it is deleted.
 
+A `Collection` resource row holds `entity_type`, `tenant_id`, `resource_id`, `version`, `path_version`,
+`status` (`active`, `deleted` or `purged`), `owner_kind`, `owner_id`, `parent_id`, `path` (ancestor ids,
+root first), `inherit`, `grants` (the maps `users`, `teams` and `tenant`, each grantee id mapped to a
+`level` and an optional `expires_at`), `last_event_id` and `updated_at`. The consumer replaces a row
+only when the event's `version` is higher, or equal with a higher `path_version`. A purged row is
+final: nothing replaces it, and it holds no owner, grants or path. The authorizer and the WebSocket
+service hold `GetItem` and `BatchGetItem` on the table and read a collection's row and its
+ancestors' rows to decide the caller's level (see [authorizer](authorizer.md#collection-access)).
+`TenantIndex` is read by one function only, the tenant-erasure worker (see
+[events](events.md#tenant-erasure)).
+
 Other services read these records: the authorizer reads the `api-keys` table on every API-key
 request, and the API-key function is the only writer. The service reads the Users, Permissions,
-Teams, config (tenants), Assets, Pipelines, Collections, Uploads aliases and Agents tables. Its
+Teams, config (tenants), Assets, Pipelines, Uploads aliases and Agents tables, and the
+`authz-projection` table for collections. It has no access to the Collections table. Its
 only write to them is the membership row that the provisioning trigger creates in the Users table.
 
 ## Interfaces
@@ -271,8 +292,9 @@ The authorizer reads these environment variables:
 | `AUTH_TABLE_NAME`, `API_KEYS_TABLE_NAME`, `RATE_LIMIT_TABLE_NAME` | The three tables of the service. The rate-limit table name is set only when metering is enabled. |
 | `API_KEY_HMAC_SECRET_ARN` | The secret that keys the API-key hash. |
 | `RATE_LIMITING_ENABLED` | `true` or `false`, from `api.rate_limiting_enabled`. |
-| `ASSETS_TABLE_NAME`, `PIPELINES_TABLE_NAME`, `COLLECTIONS_TABLE_NAME`, `UPLOAD_ALIASES_TABLE` | Tables that resource-attribute resolution reads. |
-| `PERMISSIONS_TABLE_NAME`, `USERS_TABLE_NAME`, `TENANTS_TABLE_NAME`, `AGENTS_TABLE_NAME` | Tables for grants, member roles, tenant status and agent runs. |
+| `ASSETS_TABLE_NAME`, `PIPELINES_TABLE_NAME`, `UPLOAD_ALIASES_TABLE` | Tables that resource-attribute resolution reads. |
+| `AUTHZ_PROJECTION_TABLE_NAME` | The `authz-projection` table that a collection's access level is computed from. Unset, every collection route with an id is denied. |
+| `PERMISSIONS_TABLE_NAME`, `USERS_TABLE_NAME`, `TENANTS_TABLE_NAME`, `AGENTS_TABLE_NAME` | Tables for grants, member roles, tenant status (and the tenant setting `collections.tenant_wide_grants_enabled`, read from the config row's `feature_flags`) and agent runs. |
 | `AGENTS_GATEWAY_CLIENTS` | Gateway client ids with their names. |
 | `CALLER_PROOF_REQUIRED`, `CALLER_PROOF_ROLE_PARAMS`, `PIPELINE_NODE_ROLE_PREFIX`, `SERVICE_CALLER_ROLE_PREFIX` | Caller-proof policy. |
 | `ENABLE_AVP_AUTHORIZATION`, `AVP_POLICY_STORE_ID` | Cedar evaluation. The deployment sets `true`. |
@@ -314,7 +336,9 @@ The authorizer reads these environment variables:
   allowlists, resource scopes and permission changes apply on the next request.
 - The authorizer holds read access to the `api-keys` table and write access only to the `auth`
   table and, when metering is on, `UpdateItem` on the `rate-limits` table. Its read access to
-  other services' tables is `GetItem`, `Query` or `BatchGetItem` on the named tables.
+  other services' tables is `GetItem`, `Query` or `BatchGetItem` on the named tables. It also
+  holds `GetItem` and `BatchGetItem` on the `authz-projection` table, and no write. Only the
+  projection consumer can write that table, and only the tenant-erasure worker can delete from it.
 - Pre-token generation holds read access only. The just-in-time provisioning function is the only
   trigger that writes (membership rows and `custom:idp_source`).
 - The client's protected attributes `custom:tenant_id`, `custom:role`, `custom:permissions` and

@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from domain.field_summary import FieldSummary, field_summaries_from_row
+
 # Origins
 ORIGIN_SYSTEM = "system"
 ORIGIN_TENANT = "tenant"
@@ -76,6 +78,30 @@ class RelationshipType:
     origin: str = ORIGIN_TENANT
     status: str = STATUS_ACTIVE
     source_schema_id: str | None = None
+    #: The legal ``(source, target)`` type pairings, each
+    #: ``{"source": str, "target": str, "edge_values": {field: value}}``. Empty = the
+    #: cross product of ``source_types`` × ``target_types`` (historical behaviour).
+    endpoint_pairs: list[dict] = field(default_factory=list)
+    #: External ontology terms (``omc:Depiction``) — an interop annotation, never a rule.
+    ontology_refs: tuple[str, ...] = ()
+    #: The edge fields the contract declares (``domain.field_summary``), projected from the
+    #: publish event. ``None`` = UNKNOWN (a row projected before the summary existed), which
+    #: skips every edge-field rule; never confuse it with an empty tuple, "no edge fields".
+    edge_fields: tuple[FieldSummary, ...] | None = None
+
+    def pair_for(self, source_type: str, target_type: str) -> dict | None:
+        """The declared pair for this combination, or ``None`` when it has none."""
+        for pair in self.endpoint_pairs:
+            if pair.get("source") == source_type and pair.get("target") == target_type:
+                return pair
+        return None
+
+    def edge_field(self, name: str) -> FieldSummary | None:
+        """The declared edge field called ``name``, or ``None``."""
+        for summary in self.edge_fields or ():
+            if summary.name == name:
+                return summary
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -103,7 +129,39 @@ def relationship_type_from_row(item: dict) -> RelationshipType:
         origin=item.get("origin") or ORIGIN_TENANT,
         status=item.get("status") or STATUS_ACTIVE,
         source_schema_id=item.get("source_schema_id"),
+        endpoint_pairs=_pairs_from_row(item.get("endpoint_pairs")),
+        ontology_refs=tuple(
+            str(ref) for ref in (item.get("ontology_refs") or []) if isinstance(ref, str) and ref
+        ),
+        edge_fields=field_summaries_from_row(item.get("fields")),
     )
+
+
+def _pairs_from_row(raw: object) -> list[dict]:
+    """The projected pairs, coerced to plain dicts of strings.
+
+    Read defensively because this is the ENFORCEMENT copy: a malformed entry is dropped
+    rather than trusted, and dropping it can only make the contract stricter — a pair
+    that is not here is a combination that is refused.
+    """
+    if not isinstance(raw, list):
+        return []
+    pairs: list[dict] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        source = entry.get("source")
+        target = entry.get("target")
+        if not isinstance(source, str) or not isinstance(target, str) or not source or not target:
+            continue
+        values = entry.get("edge_values")
+        edge_values = (
+            {str(k): str(v) for k, v in values.items() if isinstance(v, str) and v}
+            if isinstance(values, dict)
+            else {}
+        )
+        pairs.append({"source": source, "target": target, "edge_values": edge_values})
+    return pairs
 
 
 # ---------------------------------------------------------------------------

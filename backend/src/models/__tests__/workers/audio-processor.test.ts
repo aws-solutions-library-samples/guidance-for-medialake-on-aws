@@ -24,7 +24,12 @@ import type {
     RuntimeDescriptorClient,
     RuntimeModelView,
 } from '../../infra/runtime-descriptors.js';
-import { fixtureView } from '../infra/runtime-fixture.js';
+import { singleTypeFixtureView } from '../infra/runtime-fixture.js';
+import { DescribeEndpointCommand, SageMakerClient } from '@aws-sdk/client-sagemaker';
+import { mockClient } from 'aws-sdk-client-mock';
+import { resetServingInstanceCache } from '../../infra/serving-instance.js';
+
+const sagemakerMock = mockClient(SageMakerClient);
 
 const submitAsyncInference = vi.hoisted(() => vi.fn());
 const pollAsyncInference = vi.hoisted(() => vi.fn());
@@ -47,7 +52,7 @@ const { ModelUnavailableError } = await import('../../domain/model-unavailable.j
 
 /** A view of the fixture re-keyed as another installed model (same driver, own prefixes). */
 function modelViewFor(modelId: string, deploymentId: string): RuntimeModelView {
-    const view = fixtureView();
+    const view = singleTypeFixtureView();
     const d = view.deployments[0]!;
     const root = `audio-models/${modelId}`;
     return {
@@ -169,7 +174,7 @@ beforeEach(() => {
     pollAsyncInference.mockReset();
     views = {
         'demucs-htdemucs': modelViewFor('demucs-htdemucs', DEMUCS_DEPLOYMENT),
-        'moss-transcribe-diarize-0-9b': fixtureView(),
+        'moss-transcribe-diarize-0-9b': singleTypeFixtureView(),
     };
     store = new FakeStore();
     lookups = [];
@@ -185,7 +190,7 @@ describe('the first pickup', () => {
         submitAsyncInference.mockResolvedValue({
             inferenceId: 'inf-1',
             outputLocation: `${ENTRY.outputPrefix}inf-1.out`,
-            failureLocation: `${ENTRY.failurePrefix}inf-1.out`,
+            failureLocation: `${ENTRY.failurePrefix}inf-1-error.out`,
             resultPrefix: `${ENTRY.outputPrefix}results/job-1/`,
             endpointName: ENTRY.endpointName,
         });
@@ -231,7 +236,7 @@ describe('the first pickup', () => {
             return {
                 inferenceId: 'inf-1',
                 outputLocation: `${ENTRY.outputPrefix}inf-1.out`,
-                failureLocation: `${ENTRY.failurePrefix}inf-1.out`,
+                failureLocation: `${ENTRY.failurePrefix}inf-1-error.out`,
                 resultPrefix: `${ENTRY.outputPrefix}results/job-1/`,
                 endpointName: ENTRY.endpointName,
             };
@@ -356,7 +361,7 @@ describe('later pickups', () => {
         expect(pollAsyncInference).toHaveBeenCalledWith({
             outputLocation: assigned,
             // Shares SageMaker's assigned object name, under the failure prefix.
-            failureLocation: `${ENTRY.failurePrefix}93c9c009-assigned-by-sagemaker.out`,
+            failureLocation: `${ENTRY.failurePrefix}93c9c009-assigned-by-sagemaker-error.out`,
             resultPrefix: `${ENTRY.outputPrefix}results/job-1/`,
         });
         expect(submitAsyncInference).not.toHaveBeenCalled();
@@ -370,7 +375,7 @@ describe('later pickups', () => {
         const outcome = await processAudioAnalysis(payload(), [HANDLE], 2, 'audio-separate');
         expect(outcome.outcome).toBe('pending');
         expect(pollAsyncInference).toHaveBeenCalledWith(
-            expect.objectContaining({ failureLocation: `${ENTRY.failurePrefix}inf-1.out` }),
+            expect.objectContaining({ failureLocation: `${ENTRY.failurePrefix}inf-1-error.out` }),
         );
         expect(store.pins).toEqual([]);
         expect(submitAsyncInference).not.toHaveBeenCalled();
@@ -404,7 +409,7 @@ describe('later pickups', () => {
         );
         expect(pollAsyncInference).toHaveBeenCalledWith({
             outputLocation: `${ENTRY.outputPrefix}inf-1.out`,
-            failureLocation: `${ENTRY.failurePrefix}inf-1.out`,
+            failureLocation: `${ENTRY.failurePrefix}inf-1-error.out`,
             resultPrefix: `${ENTRY.outputPrefix}results/job-1/`,
         });
     });
@@ -437,6 +442,37 @@ describe('later pickups', () => {
         // No stems, no beats, no manifest body — a long asset would breach the item limit.
         expect(JSON.stringify(outcome.result).length).toBeLessThan(500);
         expect(outcome.providerInvocations[0]!.status).toBe('Completed');
+    });
+
+    it('reports and prices the pool that served a pooled Deployment', async () => {
+        const target = views['demucs-htdemucs']!.deployments[0]!.targetDescriptor!;
+        target.billing = {
+            ...target.billing,
+            instanceType: 'ml.p5.4xlarge',
+            instanceTypes: 'ml.p5.4xlarge,ml.p4de.24xlarge',
+        };
+        resetServingInstanceCache();
+        sagemakerMock.reset();
+        sagemakerMock.on(DescribeEndpointCommand).resolves({
+            ProductionVariants: [
+                {
+                    InstancePools: [
+                        { InstanceType: 'ml.p5.4xlarge', CurrentInstanceCount: 0 },
+                        { InstanceType: 'ml.p4de.24xlarge', CurrentInstanceCount: 1 },
+                    ],
+                },
+            ],
+        });
+        pollAsyncInference.mockResolvedValue({
+            status: 'succeeded',
+            resultUri: 's3://b/x/result.json',
+            summary: {},
+        });
+        const outcome = await processAudioAnalysis(payload(), [HANDLE], 4, 'audio-separate');
+        if (outcome.outcome !== 'done') throw new Error('expected done');
+        expect(outcome.result.provider).toMatchObject({ instanceType: 'ml.p4de.24xlarge' });
+        expect(outcome.pricedInstance).toMatchObject({ instanceType: 'ml.p4de.24xlarge' });
+        sagemakerMock.reset();
     });
 
     it('measures computeSeconds only — internal models carry no token counts', async () => {
@@ -481,7 +517,7 @@ describe('backpressure', () => {
         submitAsyncInference.mockResolvedValue({
             inferenceId: 'inf-2',
             outputLocation: `${ENTRY.outputPrefix}inf-2.out`,
-            failureLocation: `${ENTRY.failurePrefix}inf-2.out`,
+            failureLocation: `${ENTRY.failurePrefix}inf-2-error.out`,
             resultPrefix: `${ENTRY.outputPrefix}results/job-1/`,
             endpointName: ENTRY.endpointName,
         });
@@ -509,7 +545,7 @@ describe('backpressure', () => {
     });
 });
 
-// ── audio-transcribe mode (self-hosted speech models, phase 1) ─────────────────
+// ── audio-transcribe mode (self-hosted speech models) ─────────────────
 //
 // MOSS reuses the SageMaker provider task through the processor's `audio-transcribe`
 // mode. The transport is identical to separation; what differs is the input field it
@@ -525,7 +561,7 @@ function transcribePayload(input: Record<string, unknown>): HydratedJobPayload {
 }
 
 describe('audio-transcribe mode', () => {
-    const MOSS = fixtureView().deployments[0]!;
+    const MOSS = singleTypeFixtureView().deployments[0]!;
     const MOSS_HANDLE = { ...HANDLE, routing: { ...ROUTING, deploymentId: MOSS.deploymentId } };
     beforeEach(() => {
         // The done path reads the pinned MOSS Deployment for real (the fixture, exactly
@@ -533,7 +569,7 @@ describe('audio-transcribe mode', () => {
         submitAsyncInference.mockResolvedValue({
             inferenceId: 'inf-1',
             outputLocation: `${ENTRY.outputPrefix}inf-1.out`,
-            failureLocation: `${ENTRY.failurePrefix}inf-1.out`,
+            failureLocation: `${ENTRY.failurePrefix}inf-1-error.out`,
             resultPrefix: `${ENTRY.outputPrefix}results/job-1/`,
             endpointName: ENTRY.endpointName,
         });

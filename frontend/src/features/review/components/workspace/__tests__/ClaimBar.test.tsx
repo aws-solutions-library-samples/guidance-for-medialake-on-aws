@@ -20,7 +20,7 @@ vi.mock('../../../api', () => ({
   useReleaseReview: () => ({ mutate: releaseMutate, isPending: false }),
   useReviewQueues: () => ({ data: [{ queueId: 'identity', name: 'Identity' }] }),
 }));
-vi.mock('../../../hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({ resolveUser: (id: string) => `name:${id}` }),
 }));
 vi.mock('../../../hooks/useCapabilityReason', () => ({ useCapabilityReason: () => () => null }));

@@ -113,7 +113,7 @@ def _set_env(monkeypatch):
 def _provision_foundation_resources():
     """Create foundation resources that decommission expects to find."""
     s3 = boto3.client("s3", region_name=REGION)
-    for purpose in ("connector-artifacts", "pipeline-io"):
+    for purpose in ("artifacts", "pipeline-io"):
         bucket_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-{purpose}-{ACCOUNT_ID}-{REGION}"
         try:
             s3.create_bucket(
@@ -196,7 +196,7 @@ class TestHealthCheckDegradedStatus:
         # Insert an active satellite with no actual resources provisioned
         _insert_satellite(
             status="active",
-            artifact_bucket=f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}",
+            artifact_bucket=f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}",
             event_bus_arn=f"arn:aws:events:{REGION}:{ACCOUNT_ID}:event-bus/{RESOURCE_PREFIX}-{ENVIRONMENT}-satellite-bus-{ACCOUNT_ID}-{REGION}",
         )
 
@@ -224,9 +224,7 @@ class TestHealthCheckDegradedStatus:
     def test_health_check_recovers_degraded_to_active(self, aws_env):
         """When all checks pass on a degraded satellite, status should
         be restored to active."""
-        artifact_bucket = (
-            f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}"
-        )
+        artifact_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}"
         bus_name = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-satellite-bus-{ACCOUNT_ID}-{REGION}"
         bus_arn = f"arn:aws:events:{REGION}:{ACCOUNT_ID}:event-bus/{bus_name}"
 
@@ -331,9 +329,7 @@ class TestGracefulDecommissioning:
         # Verify S3 buckets still exist
         s3 = boto3.client("s3", region_name=REGION)
         bucket_names = [b["Name"] for b in s3.list_buckets()["Buckets"]]
-        artifact_bucket = (
-            f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}"
-        )
+        artifact_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}"
         assert artifact_bucket in bucket_names
 
     def test_decommission_waits_during_grace_period(self, aws_env):
@@ -389,9 +385,7 @@ class TestGracefulDecommissioning:
         # Verify resources deleted
         s3 = boto3.client("s3", region_name=REGION)
         bucket_names = [b["Name"] for b in s3.list_buckets()["Buckets"]]
-        artifact_bucket = (
-            f"{RESOURCE_PREFIX}-{ENVIRONMENT}-connector-artifacts-{ACCOUNT_ID}-{REGION}"
-        )
+        artifact_bucket = f"{RESOURCE_PREFIX}-{ENVIRONMENT}-artifacts-{ACCOUNT_ID}-{REGION}"
         assert artifact_bucket not in bucket_names
 
     def test_force_decommission_skips_grace_period(self, aws_env):

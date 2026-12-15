@@ -34,7 +34,7 @@ const RESPONSE = {
     facets: [
       { axis: 'status', values: [{ value: 'failed', count: 6 }], truncated: false },
       {
-        axis: 'pipeline_id',
+        axis: 'pipeline',
         values: [{ value: 'p1', count: 3, label: 'Ingest video' }],
         truncated: true,
       },
@@ -132,13 +132,13 @@ describe('useExecutionFacets', () => {
   });
 
   it('keys the request on the filters, sorted so one state is one cache entry', async () => {
-    renderFacets({ status: 'failed', pipeline_id: 'p1,p2', q: 'boom' });
+    renderFacets({ status: 'failed', pipeline: 'p1,p2', q: 'boom' });
     await waitFor(() => expect(api.get).toHaveBeenCalled());
 
     // Sorted alphabetically, so two objects describing the same filter state produce one
     // entry rather than one per key insertion order.
     expect(requestedPath()).toBe(
-      'pipelines/executions/facets?pipeline_id=p1%2Cp2&q=boom&status=failed'
+      'pipelines/executions/facets?pipeline=p1%2Cp2&q=boom&status=failed'
     );
   });
 
@@ -166,16 +166,16 @@ describe('useExecutionFacets', () => {
     // boundary camelCases dict keys and would rename `trigger_source`.
     expect(Object.keys(result.current.data!).sort()).toEqual([
       'environment',
-      'pipeline_id',
+      'pipeline',
       'status',
       'trigger_source',
     ]);
-    expect(result.current.data!.pipeline_id!.values[0]).toEqual({
+    expect(result.current.data!.pipeline!.values[0]).toEqual({
       value: 'p1',
       count: 3,
       label: 'Ingest video',
     });
-    expect(result.current.data!.pipeline_id!.truncated).toBe(true);
+    expect(result.current.data!.pipeline!.truncated).toBe(true);
   });
 
   it('retries once, then leaves the axes undefined when search is down', async () => {

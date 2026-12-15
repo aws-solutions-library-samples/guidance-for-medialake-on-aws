@@ -8,6 +8,7 @@
  */
 
 import type { BaseEntity } from '@/shared/api';
+import type { UserDirectory } from '@/shared/hooks/useUserLabels';
 
 // Canonical enums
 
@@ -851,7 +852,4 @@ export interface ReviewViewerCapabilities {
 }
 
 /** `GET reviews/directory` — people and teams for review pickers and labels. */
-export interface ReviewDirectory {
-  users: Array<{ id: string; displayName: string; email: string }>;
-  teams: Array<{ id: string; name: string }>;
-}
+export type ReviewDirectory = UserDirectory;

@@ -24,8 +24,9 @@ Storm posture (three layers):
 
 The 5-minute liveness probe samples the same gateway as a floor for paused or
 quiet connectors. Failures never raise past a record — a bad connector must
-not poison the batch (the SQS trigger uses best-effort processing, not
-partial-batch retry, because samples are idempotent gauges).
+not poison the batch, and the SQS trigger reports partial-batch failures: a
+connector whose sample raised returns the message ids that asked for it in
+``batchItemFailures`` so only those redeliver (samples are idempotent gauges).
 """
 
 from __future__ import annotations
@@ -109,21 +110,24 @@ def _sqs_client() -> Any:
 
 
 def _iter_targets(event: dict[str, Any]):
-    """Yield (tenant_id, connector_id, trailing) from the SQS batch (or direct event)."""
+    """Yield (tenant_id, connector_id, trailing, message_id) from the SQS batch.
+
+    ``message_id`` is ``None`` for a direct (non-SQS) invocation.
+    """
     records = event.get("Records")
-    bodies = []
+    bodies: list[tuple[dict[str, Any], str | None]] = []
     if records:
         for r in records:
             try:
-                bodies.append(json.loads(r.get("body", "{}")))
+                bodies.append((json.loads(r.get("body", "{}")), r.get("messageId")))
             except (json.JSONDecodeError, TypeError):
                 continue
     else:
-        bodies.append(event)
-    for body in bodies:
+        bodies.append((event, None))
+    for body, message_id in bodies:
         target = parse_trigger(body)
         if target:
-            yield target
+            yield (*target, message_id)
 
 
 def _schedule_trailing(tenant_id: str, connector_id: str) -> None:
@@ -201,8 +205,12 @@ def process_target(
 @tracer.capture_lambda_handler
 @metrics.log_metrics
 @logger.inject_lambda_context
-def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, int]:  # noqa: ARG001
-    """Entry point — dedupe the batch and sample each triggered connector."""
+def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  # noqa: ARG001
+    """Entry point — dedupe the batch and sample each triggered connector.
+
+    Returns the outcome counts plus ``batchItemFailures``: the SQS message ids behind
+    every connector whose sample raised, so only those messages are redelivered.
+    """
     if not CONNECTORS_TABLE:
         logger.error("CONNECTORS_TABLE not set — cannot sample queue stats")
         return {"sampled": 0}
@@ -211,8 +219,15 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, int]:  #
     connectors_table = ddb.Table(CONNECTORS_TABLE)
     hr_table = ddb.Table(HUMAN_REVIEW_TABLE) if HUMAN_REVIEW_TABLE else None
 
+    triggers = list(_iter_targets(event))
+    ids_by_connector: dict[tuple[str, str], list[str]] = {}
+    for tenant_id, connector_id, _trailing, message_id in triggers:
+        if message_id:
+            ids_by_connector.setdefault((tenant_id, connector_id), []).append(message_id)
+
     outcomes: dict[str, int] = {}
-    for tenant_id, connector_id, trailing in dedupe_targets(list(_iter_targets(event))):
+    failures: list[dict[str, str]] = []
+    for tenant_id, connector_id, trailing in dedupe_targets([t[:3] for t in triggers]):
         try:
             outcome = process_target(
                 connectors_table, hr_table, tenant_id, connector_id, trailing=trailing
@@ -220,7 +235,10 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, int]:  #
         except Exception:  # noqa: BLE001 — one bad connector must not poison the batch
             logger.exception("Queue-stats sampling failed", extra={"connector_id": connector_id})
             outcome = "failed"
+            failures.extend(
+                {"itemIdentifier": m} for m in ids_by_connector.get((tenant_id, connector_id), [])
+            )
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
 
     logger.info("Queue-stats batch complete", extra=outcomes)
-    return outcomes
+    return {**outcomes, "batchItemFailures": failures}

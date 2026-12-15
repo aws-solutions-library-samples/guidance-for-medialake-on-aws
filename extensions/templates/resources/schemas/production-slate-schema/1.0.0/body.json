@@ -1,0 +1,48 @@
+{
+  "namespace": "production.slate",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Production Slate",
+  "description": "What the slate says about a camera original (OMC Slate).",
+  "fields": [
+    {
+      "fieldId": "fld-ccca960a-6423-44f0-b342-5354f6566b46",
+      "name": "sceneNumber"
+    },
+    {
+      "fieldId": "fld-339f4708-8fba-4a04-8da4-f4d177082336",
+      "name": "setup"
+    },
+    {
+      "fieldId": "fld-ea8d9e44-4e1b-41f4-8284-f2b85c9ab219",
+      "name": "take"
+    },
+    {
+      "fieldId": "fld-cfd2b459-403a-4c0b-b0e6-28ab6d38a505",
+      "name": "cameraUnit"
+    },
+    {
+      "fieldId": "fld-0eb69834-fb3f-4eff-8a99-403e3b369178",
+      "name": "cameraRoll"
+    },
+    {
+      "fieldId": "fld-d68fcb11-68d8-44cc-9151-5147d9f5465f",
+      "name": "soundRoll"
+    },
+    {
+      "fieldId": "fld-70f2fdce-815c-495e-be1a-f2deda8bb132",
+      "name": "circled"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    }
+  ],
+  "presentation": {
+    "icon": "clapperboard",
+    "color": "sky",
+    "ontologyRefs": [
+      "omc:Slate"
+    ]
+  }
+}

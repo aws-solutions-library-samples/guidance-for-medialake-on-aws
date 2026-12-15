@@ -8,7 +8,7 @@
  *
  * The obvious source is `GET /users` + `GET /teams`. Those routes are gated on the
  * tenant-wide `users:list` / `teams:list` **administrative** capabilities, while
- * sharing a collection is gated on `collections.members:add`. The two are
+ * sharing a collection is gated on `collections.grants:add`. The two are
  * unrelated, so calling them from the browser leaves a legitimate collection owner
  * who is not a user administrator with a 403 and an empty picker — able to share,
  * with nobody to share with.
@@ -134,11 +134,13 @@ export function PrincipalPicker({
 
       {/* The directory is capped, so a search can legitimately miss somebody. Saying
           so is the difference between "not found" and "not looked at". */}
-      {!isError && !isLoading && data?.truncated && (
-        <p className="text-xs text-text-secondary" data-testid="principal-truncated">
-          {t('SHARE.DIRECTORY_TRUNCATED')}
-        </p>
-      )}
+      {!isError &&
+        !isLoading &&
+        (principalType === 'user' ? data?.truncated.users : data?.truncated.teams) && (
+          <p className="text-xs text-text-secondary" data-testid="principal-truncated">
+            {t('SHARE.DIRECTORY_TRUNCATED')}
+          </p>
+        )}
 
       {/* A caller without the sharing capability gets a 403 here. Say so, rather
           than presenting an empty list that looks like an empty tenant. */}

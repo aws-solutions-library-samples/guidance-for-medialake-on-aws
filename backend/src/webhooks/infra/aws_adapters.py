@@ -38,11 +38,19 @@ SECRET_CACHE_SECONDS = 60
 _VALUE_FIELDS = ("value", "apiKey", "token", "secret")
 
 
-def _secret_value(secret_string: str) -> str:
+def _secret_value(secret_string: str, field: str | None = None) -> str:
+    """One value of an Integration's secret: ``field`` when named, else the usual fields.
+
+    A named field is read from a JSON object only; anything else, or an absent or empty
+    field, is ``""`` (no secret), so the verifier that needs it fails closed.
+    """
     try:
         document = json.loads(secret_string)
     except ValueError:
-        return secret_string
+        return "" if field else secret_string
+    if field:
+        value = document.get(field) if isinstance(document, dict) else None
+        return value if isinstance(value, str) else ""
     if isinstance(document, dict):
         for name in _VALUE_FIELDS:
             value = document.get(name)
@@ -94,7 +102,7 @@ class SecretsManagerReader:
     ) -> None:
         self._client = client
         self._clock = clock
-        self._cache: dict[tuple[str, str], tuple[float, str]] = {}
+        self._cache: dict[tuple[str, str, str | None], tuple[float, str]] = {}
         self._grace: dict[str, _GraceEntry] = {}
 
     def _sm(self) -> Any:
@@ -119,12 +127,12 @@ class SecretsManagerReader:
             return ""
         return response.get("SecretString") or ""
 
-    def _read(self, arn: str, stage: str) -> str:
-        cached = self._cache.get((arn, stage))
+    def _read(self, arn: str, stage: str, field: str | None = None) -> str:
+        cached = self._cache.get((arn, stage, field))
         if cached and cached[0] > self._clock():
             return cached[1]
-        value = _secret_value(self._fetch(arn, stage))
-        self._cache[(arn, stage)] = (self._clock() + SECRET_CACHE_SECONDS, value)
+        value = _secret_value(self._fetch(arn, stage), field)
+        self._cache[(arn, stage, field)] = (self._clock() + SECRET_CACHE_SECONDS, value)
         return value
 
     def _grace_material(self, secret: EndpointSecret, now: int) -> SecretMaterial:
@@ -152,10 +160,10 @@ class SecretsManagerReader:
     def material(self, secret: EndpointSecret, now: int) -> SecretMaterial:
         if secret.grace_in_secret:
             return self._grace_material(secret, now)
-        current = self._read(secret.secret_arn, "AWSCURRENT")
+        current = self._read(secret.secret_arn, "AWSCURRENT", secret.field)
         previous = None
         if secret.previous_valid_until and now < secret.previous_valid_until:
-            previous = self._read(secret.secret_arn, "AWSPREVIOUS") or None
+            previous = self._read(secret.secret_arn, "AWSPREVIOUS", secret.field) or None
         if not current:
             raise KeyError(secret.ref)
         return SecretMaterial(
@@ -164,9 +172,16 @@ class SecretsManagerReader:
 
 
 class S3BodyStore:
-    def __init__(self, bucket: str, client: Any | None = None) -> None:
+    """Claim-check for raw request bodies, under ``webhooks/`` in the runtime-data bucket.
+
+    The bucket default key is the platform key, which the ingress role cannot use, so every
+    put names the webhooks body key. A store built without one can read but not write.
+    """
+
+    def __init__(self, bucket: str, client: Any | None = None, kms_key_id: str = "") -> None:
         self._bucket = bucket
         self._client = client
+        self._kms_key_id = kms_key_id
 
     def put(
         self,
@@ -178,6 +193,8 @@ class S3BodyStore:
         content_type: str,
         received: datetime,
     ) -> BodyRef:
+        if not self._kms_key_id:
+            raise RuntimeError("WEBHOOKS_BODY_KMS_KEY_ARN is not set: refusing an unkeyed body put")
         if self._client is None:
             self._client = boto3.client("s3")
         key = f"webhooks/{tenant_id}/{endpoint_id}/{received:%Y/%m/%d}/{delivery_id}"
@@ -187,7 +204,9 @@ class S3BodyStore:
             Key=key,
             Body=body,
             ContentType=content_type[:255],
-            # Bucket default encryption is KMS; tags drive per-tenant lifecycle expiry.
+            ServerSideEncryption="aws:kms",
+            SSEKMSKeyId=self._kms_key_id,
+            # A label for operators. Expiry is by prefix (``webhooks/``), not by tag.
             Tagging=f"tenant_id={tenant_id}",
             Metadata={"sha256": digest, "endpoint-id": endpoint_id},
         )

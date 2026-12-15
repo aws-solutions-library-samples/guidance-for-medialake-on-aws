@@ -23,7 +23,7 @@ sources:
 provenance:
   extracted:
   - '17 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '8 event class(es) defined in domain/events.py; 8 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '8 event class(es) defined in domain/events.py; 7 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, private_publish_helper, publish_event(variable).'
   - '1 worker directory/directories with handler.py.'
   inferred:
@@ -98,7 +98,7 @@ Every section from here to the end of the page is derived from the code by
 
 Defined in `domain/events.py` (8): `TeamCreated`, `TeamUpdated`, `TeamDeleted`, `TeamRestored`, `TeamMemberAdded`, `TeamMemberRemoved`, `TeamPermissionsUpdated`, `TenantDataErased`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (8): `TeamCreated`, `TeamDeleted`, `TeamMemberAdded`, `TeamMemberRemoved`, `TeamPermissionsUpdated`, `TeamRestored`, `TeamUpdated`, `TenantDataErased`.
+Confirmed emitted via direct `publish_event(Class(...))` (7): `TeamCreated`, `TeamDeleted`, `TeamMemberAdded`, `TeamMemberRemoved`, `TeamPermissionsUpdated`, `TeamRestored`, `TeamUpdated`.
 
 > Emission also uses indirection (private_publish_helper, publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 

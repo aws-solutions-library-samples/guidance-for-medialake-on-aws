@@ -145,7 +145,7 @@ def _event_params_declaration() -> dict[str, str]:
 TENANT_ID = os.environ.get("TENANT_ID", "")
 PIPELINE_NAME = os.environ.get("PIPELINE_NAME", "")
 PIPELINE_OWNER_ID = os.environ.get("PIPELINE_OWNER_ID", "")
-DATA_BUCKET = os.environ.get("PIPELINE_DATA_BUCKET", "")
+DATA_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "")
 # Managed derived-media bucket (CloudFront-served). Flows into the SFN context
 # block so producer nodes (MediaConvert proxy) write proxies to the managed plane.
 DERIVED_BUCKET = os.environ.get("DERIVED_BUCKET", "")
@@ -706,6 +706,22 @@ def _refs_from_domain_event(detail: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+#: EventBridge source of the Collections domain. Only its events may name a collection subject.
+COLLECTIONS_EVENT_SOURCE = "media-lake.collections"
+
+
+def _collection_id_from_domain_event(detail: dict[str, Any]) -> str:
+    """The collection a Collections event concerns, or ``""``.
+
+    ``CollectionCreated``, ``CollectionUpdated`` and ``CollectionRuleStateChanged`` carry only
+    ``collection_id``: a collection is not a platform ``Ref`` (an asset, an entity or a
+    segment), so it is the subject of the RUN, not of the envelope. It is read only when the
+    event names no asset or entity, so an item event keeps its asset subject.
+    """
+    value = detail.get("collection_id") or detail.get("collectionId")
+    return value if isinstance(value, str) else ""
+
+
 def _synthesize_service_event_envelope(
     event_payload: dict[str, Any], *, event_params: dict[str, str] | None = None
 ) -> dict[str, Any] | None:
@@ -737,10 +753,24 @@ def _synthesize_service_event_envelope(
     detail = event_payload.get("detail")
     detail = detail if isinstance(detail, dict) else {}
     refs = _refs_from_domain_event(detail)
-    if not refs:
+    collection_id = (
+        ""
+        if refs or event_payload.get("source") != COLLECTIONS_EVENT_SOURCE
+        else _collection_id_from_domain_event(detail)
+    )
+    if not refs and not collection_id:
         return None
     from domain.event_params import extract_event_params  # noqa: PLC0415 — lazy
 
+    params = (
+        fan_out_params(detail)
+        if is_fan_out_event(event_payload)
+        else extract_event_params(event_params, detail)
+    )
+    if collection_id:
+        # The run input of a collection-subject event is ``{collectionId}``; it wins over a
+        # declared param of the same name.
+        params = {**params, "collectionId": collection_id}
     return build_envelope(
         origin=OriginKind.SERVICE_EVENT,
         subjects=refs,
@@ -750,11 +780,7 @@ def _synthesize_service_event_envelope(
         # ``EventParamsError`` for a value outside the limits. A fan-out item event is
         # the exception: handing the item to a run is its whole purpose
         # (domain.fan_out_events.fan_out_params).
-        params=(
-            fan_out_params(detail)
-            if is_fan_out_event(event_payload)
-            else extract_event_params(event_params, detail)
-        ),
+        params=params,
         triggered_by=_identify_trigger_source(event_payload),
     )
 
@@ -2525,6 +2551,27 @@ def _dynamodb_numbers(value: Any) -> Any:
     return value
 
 
+#: Longest file name kept on a run. A name is a label for a list row, not the
+#: locator (that stays in the trigger payload), so a pathological key is cut short.
+_SUBJECT_NAME_MAX = 512
+
+
+def _subject_name(detail: dict[str, Any]) -> str:
+    """The file a run works on, by name — the base name of the announced object.
+
+    Connector events carry ``storage_location.key`` (``folder/clip.mov``); the base
+    name is what a person calls the file. Every other kind of start (manual, a bin
+    launch, an upstream pipeline's event) names no single file, so the run records
+    none and a reader falls back to the asset.
+    """
+    location = detail.get("storage_location")
+    key = location.get("key") if isinstance(location, dict) else None
+    if not isinstance(key, str):
+        return ""
+    name = key.rstrip("/").rsplit("/", 1)[-1].strip()
+    return name[:_SUBJECT_NAME_MAX]
+
+
 def _stamp_execution_attributes(
     tenant_id: str,
     execution_id: str,
@@ -2532,6 +2579,7 @@ def _stamp_execution_attributes(
     *,
     run_group_id: str = "",
     fan_out_group_id: str = "",
+    subject_name: str = "",
     test_input_source: str = "",
     re_driven_from: str = "",
     input_subjects: list[dict[str, Any]] | None = None,
@@ -2615,6 +2663,10 @@ def _stamp_execution_attributes(
         expr_parts.append("#fog = if_not_exists(#fog, :fog)")
         names["#fog"] = "fan_out_group_id"
         values[":fog"] = fan_out_group_id
+    if subject_name:
+        expr_parts.append("#sbn = if_not_exists(#sbn, :sbn)")
+        names["#sbn"] = "subject_name"
+        values[":sbn"] = subject_name
     if test_input_source:
         expr_parts.append("#tis = if_not_exists(#tis, :tis)")
         names["#tis"] = "test_input_source"
@@ -2716,6 +2768,10 @@ def _normalize_trigger_output(event_payload: dict[str, Any]) -> dict[str, Any]:
         out["assetId"] = subject["assetId"]
     if subject and subject.get("entityId"):
         out["entityId"] = subject["entityId"]
+    # A collection-subject run (a Collections event with no asset or entity) has no subject;
+    # its input is the collection, under the same flat alias.
+    if not subject and params.get("collectionId"):
+        out["collectionId"] = params["collectionId"]
     return out
 
 
@@ -3033,7 +3089,7 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
         logger.error("TENANT_ID not configured")
         return
     if not data_bucket:
-        logger.error("PIPELINE_DATA_BUCKET not configured")
+        logger.error("RUNTIME_DATA_BUCKET not configured")
         return
     if not entry_instance_ids:
         logger.error("ENTRY_INSTANCE_IDS not configured")
@@ -3524,6 +3580,7 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
             fan_out_group_id=(
                 str(detail.get("fan_out_group_id") or "") if is_fan_out_event(event_payload) else ""
             ),
+            subject_name=_subject_name(detail),
             test_input_source=test_input_source,
             re_driven_from=re_driven_from,
             input_subjects=input_subjects or None,

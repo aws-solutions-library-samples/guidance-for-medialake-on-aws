@@ -1,0 +1,27 @@
+# Standalone resource: Character Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: character-entity-view
+  name: Character Entity View
+  kind: entity-view
+  description: >-
+    Default Entity Page for Character — a role in a story, shown through the people who
+    played it and the places, real or narrative, it is based in.
+  category: entity-view
+  tags: [entity-view, default-entity-page, character, omc]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/character-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []
+  hydration:
+    auto: true
+    platform: true

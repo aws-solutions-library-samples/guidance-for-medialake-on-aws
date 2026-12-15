@@ -101,6 +101,7 @@ from config.models.yaml_models import (
     MediaConvertConfig,
     NeptuneConfig,
     ReframeConfig,
+    WebhooksConfig,
 )
 from config.source_info import resolve_source_info
 from constants import (
@@ -114,6 +115,7 @@ from constants import (
     EventsV2,
     Regions,
     ServiceIdentity,
+    VpcEndpoints,
 )
 from constants import OpenSearch as OsConst
 from constructs import IConstruct
@@ -395,37 +397,23 @@ def create_environment_stacks(
             vpc_flow_log_retention=vpc_flow_log_retention,
             alarm_email=(config.deployment.alarm_email if config else None),
             existing_network=_existing_network_props(config),
+            extra_endpoints=config.network.endpoints.enabled_extra() if config else [],
         ),
         env=env,
         description=f"Media Lake core infrastructure ({environment})",
     )
     core_stack.add_dependency(validation_stack)
-    # LayerBuildStack's artifact bucket writes S3 server access logs to the
-    # CENTRALIZED logs bucket that CoreStack owns, and `ServerAccessLoggingAspect`
-    # resolves that bucket by DETERMINISTIC NAME (SSM/naming convention, never a CFN
-    # reference) — so CDK cannot see the edge and will schedule the two in parallel.
+    # LayerBuildStack writes its layers into the `artifacts` bucket that CoreStack owns,
+    # and finds it by DETERMINISTIC NAME (never a CloudFormation reference), so CDK cannot
+    # see the edge and would schedule the two stacks in parallel: on a fresh account the
+    # layer builds then fail on a bucket that does not exist yet, and `cdk deploy --all`
+    # abandons the 40+ stacks queued behind them. The same name-only lookup is why the
+    # logs bucket (also CoreStack) has to exist before any bucket with access logging.
     #
-    # On an account that already holds the logs bucket this is harmless, which is why
-    # it went unnoticed: every existing environment was deployed before access logging
-    # landed. On a FRESH account `cdk deploy --all` fails at
-    # `LayerStorage/LayerArtifactBucket` with "The target bucket for logging does not
-    # exist", rolls LayerBuildStack back, and abandons the 40+ stacks queued behind it
-    # — the whole deploy, for an ordering CDK was never told about. Reproduced
-    # independently on two more dev accounts; deploying CoreStack first and re-running succeeded both times,
-    # which is exactly the ordering this edge states.
-    #
-    # Declared here rather than by dropping the bucket's logging config, because that
-    # logging is what satisfies cdk-nag AwsSolutions-S1. LayerBuildStack is the only
-    # stack that needed it: every other stack whose buckets log centrally already
-    # reaches CoreStack transitively (verified against cdk.out/manifest.json), and
-    # CoreStack depends only on the validation stack, so this adds no cycle.
-    #
-    # Declared AFTER core_stack exists (a dependency needs both ends) rather than
-    # beside the other layer_build edges. Asserted by
+    # Declared AFTER core_stack exists (a dependency needs both ends). Asserted by
     # tests/unit/test_layer_build_logging_ordering.py — the edge is invisible to CDK,
     # so nothing but that test stops a future cleanup from removing it and breaking
-    # every greenfield deploy again. This statement was DUPLICATED (two independent
-    # fixes for the same outage, 31929206f and e4546d79a, both landed); consolidated.
+    # every greenfield deploy again.
     layer_build_stack.add_dependency(core_stack)
 
     # Create the Data Plane stack (EventBridge, OpenSearch)
@@ -440,6 +428,8 @@ def create_environment_stacks(
     mediaconvert_config = config.mediaconvert if config else MediaConvertConfig()
     # No config (bare synth) → reframing on, the shipped behaviour.
     reframe_enabled = (config.reframe if config else ReframeConfig()).enabled
+    # No config (bare synth) → webhooks on, with the default retention.
+    webhooks_config = config.webhooks if config else WebhooksConfig()
     data_plane_stack = DataPlaneStack(
         app,
         f"{stack_prefix}-DataPlaneStack",
@@ -449,6 +439,9 @@ def create_environment_stacks(
             core=core_stack,
             working_artifact_expiration_days=(
                 config.infrastructure.s3.working_artifact_expiration_days if config else None
+            ),
+            webhook_retention_days=(
+                webhooks_config.delivery_retention_days if webhooks_config.enabled else None
             ),
             downloads_zip_retention_days=downloads_config.zip_retention_days,
             downloads_zip_transitions=tuple(
@@ -561,9 +554,9 @@ def create_environment_stacks(
         description=f"Media Lake connector build infrastructure ({environment})",
     )
     connector_build_stack.add_dependency(validation_stack)
-    # Same race as LayerBuildStack: its artifact bucket's access logging targets
-    # the centralized logs bucket created in CoreStack (resolved by name, not by
-    # CloudFormation reference), so CoreStack must deploy first.
+    # Same race as LayerBuildStack: it writes into the `artifacts` bucket created in
+    # CoreStack (resolved by name, not by CloudFormation reference), so CoreStack must
+    # deploy first.
     connector_build_stack.add_dependency(core_stack)
 
     # Create the Node.js Lambda Build stack
@@ -631,6 +624,8 @@ def create_environment_stacks(
     )
     node_build_stack.add_dependency(data_plane_stack)
     node_build_stack.add_dependency(validation_stack)
+    # Same name-only lookup of the CoreStack `artifacts` bucket as above.
+    node_build_stack.add_dependency(core_stack)
 
     # Create the authentication stack
     auth_stack = AuthStack(
@@ -773,7 +768,8 @@ def create_environment_stacks(
             log_retention=lambda_log_retention,
         ),
         env=env,
-        description=f"Media Lake Users Service ({environment})",
+        # (SO9598) is the AWS Guidance solution id, used for usage tracking.
+        description=f"Media Lake Users Service ({environment}) (SO9598)",
     )
     users_service_stack.add_dependency(validation_stack)
     users_service_stack.add_dependency(api_stack)
@@ -1250,6 +1246,9 @@ def create_environment_stacks(
     auth_api_service_stack.add_dependency(validation_stack)
     auth_api_service_stack.add_dependency(api_stack)
     auth_api_service_stack.add_dependency(layer_build_stack)
+    # Owns a managed queue (the access projection's), whose dead-letter event source
+    # mapping targets the DLQ escalator in DataPlaneStack — it must exist first.
+    auth_api_service_stack.add_dependency(data_plane_stack)
 
     # Create the Tenants Service stack (owns /tenants API resource)
     # SSM-based lookups from: api_stack (authorizer, REST API)
@@ -1270,9 +1269,9 @@ def create_environment_stacks(
     tenants_service_stack.add_dependency(layer_build_stack)
 
     # Collections Service stack — owns /collections + /collection-types plus the
-    # index, cleanup, rule-evaluator and purge-sweep workers. The collections
-    # table (and its GSI4 + stream) live in DataPlaneStack and are resolved from
-    # SSM, so the dependency below is ordering-only.
+    # indexer, relay, path-rewrite, saved-match, lifecycle, purge and erasure workers.
+    # The collections table (its indexes and stream) lives in DataPlaneStack and is
+    # resolved from SSM, so the dependency below is ordering-only.
     collections_service_stack = CollectionsServiceStack(
         app,
         f"{stack_prefix}-CollectionsServiceStack",
@@ -1365,9 +1364,6 @@ def create_environment_stacks(
     # Webhooks Service: the dedicated inbound hooks API (own gateway + WAF, optional
     # hooks.<domain>), the /webhooks management API on the shared API, and the events
     # worker that follows pipeline deploy/toggle/delete. Off with webhooks.enabled=false.
-    from config.models.yaml_models import WebhooksConfig  # noqa: PLC0415
-
-    webhooks_config = config.webhooks if config else WebhooksConfig()
     webhooks_service_stack: WebhooksServiceStack | None = None
     if webhooks_config.enabled:
         webhooks_service_stack = WebhooksServiceStack(
@@ -1533,7 +1529,7 @@ def create_environment_stacks(
 
     # ── Model runtime control plane ────────
     # The only place model resources come from. It reads everything it needs
-    # from SSM: the isolated model network and the core KMS key (CoreStack), the pipeline-data and derived bucket names (DataPlaneStack), the
+    # from SSM: the isolated model network and the core KMS key (CoreStack), the runtime-data and derived bucket names (DataPlaneStack), the
     # REST API and authorizer (ApiStack), the `/models` resource id it mounts
     # `/models/runtime` beneath (ModelsServiceStack), and the layer ARNs its Lambdas
     # attach (LayerBuildStack). The edges below order those deploy-time reads.
@@ -2131,6 +2127,12 @@ try:
             )
         for feature in Regions.unavailable_features(region):
             print(f"  ⚠ {feature} is not available in {region}; it deploys inert")
+        extra_endpoints = config.network.endpoints.enabled_extra()
+        if extra_endpoints:
+            offered, skipped = VpcEndpoints.split_by_offer(extra_endpoints, region)
+            print(f"  Additional VPC endpoints: {len(offered)}")
+            for key in skipped:
+                print(f"  ⚠ the {key} VPC endpoint is not offered in {region}; it is not created")
         print(f"  Stack prefix: {resource_prefix}-{environment}")
         print(f"  Log retention: {config.audit.cloudwatch_logs_retention_days} days")
         if initial_user:

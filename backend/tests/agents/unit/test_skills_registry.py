@@ -146,7 +146,7 @@ def test_skill_bodies_and_versions_BR4_9() -> None:
 
 
 # ---------------------------------------------------------------------------
-# test_platform_and_tenant_owners — phase-1 owners only (team/user are)
+# test_platform_and_tenant_owners — current owners only (team/user are)
 # ---------------------------------------------------------------------------
 
 

@@ -51,6 +51,7 @@ described in [invocation](invocation.md), [async jobs](async-jobs.md), [catalog]
 | POST | `/v1/models/test` | POST /models/test — direct, one-shot model validation ("does this model work?"). | body: `TestModelRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/generate/image` | POST /models/generate/image — async image generation. | body: `ImageGenerateRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/segment` | POST /models/segment — find and segment every instance of a concept in an image. | body: `SegmentRequestSchema` | 200; standard envelope |
+| POST | `/v1/models/upscale` | POST /models/upscale — enlarge a video or an image with a self-hosted SeedVR2 model. | body: `UpscaleRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/generate/audio` | POST /models/generate/audio — async audio generation. | body: `AudioGenerateRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/generate/video` | POST /models/generate/video — async video generation. | body: `VideoGenerateRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/batch` | POST /models/batch — async batch inference. | body: `BatchRequestSchema` | 200; standard envelope |
@@ -468,6 +469,40 @@ Optional top-level fields: `input`, `metadata`, `waitSeconds`, `callerContext`.
 ```
 
 Handler: `segment`; errors are normalized by `apiMiddleware`.
+
+</details>
+
+<details>
+<summary><code>POST /v1/models/upscale</code> — request/response example</summary>
+
+Source: `backend/src/models/api/routes/upscale.ts`
+
+**Request**
+
+```http
+POST /v1/models/upscale HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"model":"<model>"}
+```
+
+Body schema: `UpscaleRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: `model`.
+Optional top-level fields: `input`, `metadata`, `waitSeconds`, `callerContext`.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result returned by upscale>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Handler: `upscale`; errors are normalized by `apiMiddleware`.
 
 </details>
 

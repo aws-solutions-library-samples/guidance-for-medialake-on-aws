@@ -124,9 +124,9 @@ No direct `publish_event(Class(...))` call was found.
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (31)
+## Python domain modules (32)
 
-`block_compiler`, `capabilities`, `capability`, `catalog`, `co_occurrence`, `conflicts`, `content_mappings`, `dependents`, `errors`, `events`, `field_budget`, `field_types`, `granularity_policy`, `hashing`, `identifiers`, `instance_validator`, `lifecycle`, `mapping_generator`, `member_tightenings`, `mount_table`, `namespace`, `origin`, `origin_fence`, `path_removal`, `path_resolver`, `presentation`, `records`, `reframe_crop`, `relationship`, `semver`, `vocabulary`
+`block_compiler`, `capabilities`, `capability`, `catalog`, `co_occurrence`, `conflicts`, `content_mappings`, `dependents`, `errors`, `events`, `field_budget`, `field_summary`, `field_types`, `granularity_policy`, `hashing`, `identifiers`, `instance_validator`, `lifecycle`, `mapping_generator`, `member_tightenings`, `mount_table`, `namespace`, `origin`, `origin_fence`, `path_removal`, `path_resolver`, `presentation`, `records`, `reframe_crop`, `relationship`, `semver`, `vocabulary`
 
 ## DynamoDB tables (declared in service stack)
 

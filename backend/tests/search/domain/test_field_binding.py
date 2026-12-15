@@ -70,14 +70,14 @@ class TestBug1cTagsKeyword:
     """
 
     def test_a_bare_keyword_field_really_has_no_subfield(self):
-        """`collections` is a bare keyword. The old convention would have produced
-        `collections.keyword`, which does not exist — and silently matched nothing."""
-        leaf = _mappings(ck.PROJECTION_ASSET)["properties"]["collections"]
+        """`collection_ids` is a bare keyword. The old convention would have produced
+        `collection_ids.keyword`, which does not exist — and silently matched nothing."""
+        leaf = _mappings(ck.PROJECTION_ASSET)["properties"]["collection_ids"]
         assert leaf["type"] == "keyword"
         assert "fields" not in leaf
 
     def test_tags_really_does_have_one(self):
-        """So a facet on `tags.keyword` resolves — the asymmetry with `collections` is
+        """So a facet on `tags.keyword` resolves — the asymmetry with `collection_ids` is
         exactly why no rule can derive whether the sub-field is there."""
         leaf = _mappings(ck.PROJECTION_ASSET)["properties"]["tags"]
         assert leaf["type"] == "text"
@@ -87,7 +87,7 @@ class TestBug1cTagsKeyword:
         """Both are string-ish and one has a sub-field. A convention keyed on type
         cannot be right for both, which is Bug 1c."""
         properties = _mappings(ck.PROJECTION_ASSET)["properties"]
-        assert ("fields" in properties["tags"]) != ("fields" in properties["collections"])
+        assert ("fields" in properties["tags"]) != ("fields" in properties["collection_ids"])
 
 
 class TestBug1dSortIndependentOfFacets:

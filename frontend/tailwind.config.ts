@@ -252,6 +252,13 @@ const config: Config = {
           'accent-positive': 'var(--ev-accent-positive)',
           'accent-positive-bg': 'var(--ev-accent-positive-bg)',
           'micro-muted': 'var(--ev-micro-muted)',
+          // The categorical ramp (map pin rings, timeline bars). Non-text, 3:1 on the
+          // marker ground — never use one as a TEXT colour; labels stay `text-text`.
+          'cat-1': 'var(--ev-cat-1)',
+          'cat-2': 'var(--ev-cat-2)',
+          'cat-3': 'var(--ev-cat-3)',
+          'cat-4': 'var(--ev-cat-4)',
+          'cat-5': 'var(--ev-cat-5)',
         },
         /**
          * Overlay tokens - for modal backdrops, media overlays, badges on images
@@ -350,6 +357,10 @@ const config: Config = {
           'status-running': 'var(--wf-status-running-border)',
           'status-success': 'var(--wf-status-success-border)',
           'status-error': 'var(--wf-status-error-border)',
+          // Timed out / needs attention. `text-wf-status-warning` was already
+          // used in seven places with no colour behind it, so it rendered in
+          // the inherited text colour.
+          'status-warning': 'var(--color-warning)',
         },
         /**
          * General-purpose status tokens - use these for status indicators outside of data tables

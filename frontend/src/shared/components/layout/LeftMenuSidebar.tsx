@@ -62,6 +62,11 @@ import { useIsNarrowViewport } from '@/shared/components/layout/useIsNarrowViewp
 import { ConnectorsNavBadge } from '@/features/connectors/components/ConnectorsNavBadge';
 import { useI18n } from '@/i18n';
 import {
+  COLLECTIONS_LIST_PATH,
+  COLLECTIONS_ORPHANED_PATH,
+  COLLECTION_TYPES_PATH,
+} from '@/features/collections/paths';
+import {
   useIsLeftSidebarOpen,
   useLeftSidebarContent,
   useActiveParentSection,
@@ -128,8 +133,24 @@ const navItems: NavItemType[] = [
     id: 'collections',
     labelKey: 'COLLECTIONS',
     icon: RectangleStackIcon,
-    path: '/collections/all',
+    path: COLLECTIONS_LIST_PATH,
     permission: { action: 'read', subject: 'Collection' },
+  },
+  {
+    // Tenant admin view of collections whose owner left. Same gate as its route.
+    id: 'collections-orphaned',
+    labelKey: 'COLLECTIONS_ORPHANED',
+    icon: InboxIcon,
+    path: COLLECTIONS_ORPHANED_PATH,
+    permission: { action: 'admin', subject: 'Collection' },
+  },
+  {
+    // Collection types administration. Same gate as its route.
+    id: 'collections-types',
+    labelKey: 'COLLECTIONS_TYPES',
+    icon: BoxesIcon,
+    path: COLLECTION_TYPES_PATH,
+    permission: { action: 'list', subject: 'CollectionType' },
   },
   {
     // `Entity`, not `Setting`. Every other item here names the subject it leads to, and
@@ -607,6 +628,22 @@ export function isPathWithinBoundary(currentPath: string, itemPath: string): boo
   return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
 }
 
+/**
+ * The one item path a route belongs to: the longest path the route sits within.
+ *
+ * Longest wins so a nested item takes its own routes from its parent: `/review/identity`
+ * lights Person identity and not Review, while `/review/<id>` still lights Review.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function longestMatchingPath(
+  currentPath: string,
+  itemPaths: readonly string[]
+): string | undefined {
+  return itemPaths
+    .filter((path) => isPathWithinBoundary(currentPath, path))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
 // ── Lane-split rail dimensions ──────────────────────────────────────────────
 // Expanded: icon + label rail. When a secondary lane opens, the primary rail
 // compacts (labels shrink but stay visible) and a secondary lane + hairline
@@ -1019,6 +1056,12 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
   } = useLayoutActions();
 
   const currentPath = router.state.location.pathname;
+  // Every item's path, not only the visible ones: a route owned by an item this user
+  // cannot see must not fall through to that item's parent.
+  const activeRailPath = longestMatchingPath(
+    currentPath,
+    navItems.map((item) => item.path)
+  );
 
   /**
    * The URL prefix that means "inside section X", taken from the nav item's own `path`.
@@ -1198,9 +1241,12 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
         >
           {visibleNavItems.map((item) => {
             const hasInlineSub = item.id in inlineSubItems;
+            // A section without a lane owns its sub-routes too. An exact match left the
+            // rail with nothing highlighted on every detail page (an entity, an asset, a
+            // review), so the reader lost where they were.
             const isActive = hasInlineSub
               ? matchRoute({ to: item.path, fuzzy: true })
-              : matchRoute({ to: item.path, fuzzy: false });
+              : item.path === activeRailPath;
             const isParentActive = activeParentSection === item.id;
             const isHighlighted = !!(isActive || isParentActive);
             const subItems = hasInlineSub
@@ -1344,9 +1390,11 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
         />
       )}
 
-      {/* Bottom Controls — kept aligned under the primary rail */}
+      {/* Bottom Controls — kept aligned under the primary rail. The top margin keeps
+          a gap after the last nav item: on a short screen the rail scrolls, and
+          without it the last label (Settings) ran into the theme toggle. */}
       <div
-        className="relative z-[2] flex shrink-0 flex-col items-center gap-3"
+        className="relative z-[2] mt-3 flex shrink-0 flex-col items-center gap-3"
         style={{ width: planeWidth, transition: LANE_TRANSITION }}
       >
         <div data-onboarding="theme-toggle">

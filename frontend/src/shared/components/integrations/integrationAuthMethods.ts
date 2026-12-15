@@ -11,10 +11,7 @@ export const AUTH_METHODS: { id: AuthMethod; labelKey: string }[] = [
   { id: 'basic_auth', labelKey: 'AUTH_METHODS.BASIC_AUTH' },
   { id: 'api_key', labelKey: 'AUTH_METHODS.API_KEY' },
   { id: 'oauth2_client_credentials', labelKey: 'AUTH_METHODS.OAUTH2_CLIENT_CREDENTIALS' },
-  // `oauth2_authorization_code` is deliberately NOT offered: the OAuth authorize and
-  // callback routes do not exist (out of scope), so an integration created
-  // this way can never obtain its initial grant and sits in `pending` forever. The
-  // API still accepts the value — this only stops the UI leading users into it.
+  { id: 'oauth2_authorization_code', labelKey: 'AUTH_METHODS.OAUTH2_AUTHORIZATION_CODE' },
   { id: 'aws_iam_role', labelKey: 'AUTH_METHODS.AWS_IAM_ROLE' },
   { id: 'opaque', labelKey: 'AUTH_METHODS.OPAQUE' },
 ];

@@ -76,7 +76,7 @@ class FakePorts:
         if step == "lookup":
             return {"status": "complete", "s3_prefix_list_id": "pl-6ea54007"}
         if step == "stage_code":
-            assert payload["code_bucket"] == f"ml-dev-connector-artifacts-{LOC_ACCT}-eu-central-1"
+            assert payload["code_bucket"] == f"ml-dev-artifacts-{LOC_ACCT}-eu-central-1"
             self.staged.update(payload["keys"])
             return {"status": "complete", "staged": list(payload["keys"])}
         if step == "apply":
@@ -153,8 +153,8 @@ class FakePorts:
 
     def publish_code(self) -> dict[str, str]:
         return {
-            "agent": "modelctl/location-code/agent/" + "a" * 64 + ".zip",
-            "gateway": "modelctl/location-code/gateway/" + "b" * 64 + ".zip",
+            "agent": "layers/modelctl/location-code/agent/" + "a" * 64 + ".zip",
+            "gateway": "layers/modelctl/location-code/gateway/" + "b" * 64 + ".zip",
         }
 
     def home_invoker_role_arn(self) -> str:

@@ -87,7 +87,8 @@ export const SERVICE_EVENT_CATALOG: Record<string, EventDefinition[]> = {
     { value: 'CollectionUpdated', label: 'Collection Updated' },
     { value: 'CollectionDeleted', label: 'Collection Deleted' },
     { value: 'CollectionItemAdded', label: 'Item Added to Collection' },
-    { value: 'CollectionItemsRemoved', label: 'Items Removed from Collection' },
+    { value: 'CollectionItemRemoved', label: 'Item Removed from Collection' },
+    { value: 'CollectionRuleStateChanged', label: 'Collection Rule State Changed' },
   ],
   'media-lake.schema': [
     { value: 'SchemaCreated', label: 'Schema Created' },

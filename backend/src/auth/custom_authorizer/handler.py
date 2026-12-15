@@ -28,6 +28,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from audit_emitter import emit_authorization_decision
 from avp_client import AVPClient
+from collection_authz import is_collection_noun, resolve_collection_access
 from models import (
     AuthorizerEvent,
     Decision,
@@ -40,7 +41,7 @@ from models import (
     RateLimitError,
 )
 from policy_generator import PolicyGenerator
-from resource_attributes import RESOLVER
+from resource_attributes import RESOLVER, FetchStatus
 from severity_policy import compute_severity, should_emit
 from strategies.api_key_strategy import APIKeyStrategy, api_key_resource_allowed
 from strategies.base import BaseAuthStrategy
@@ -369,7 +370,13 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
             # round-trip — never proceeding with a claim-tenant fallback or an
             # omitted owner that could yield a spurious in-tenant ALLOW.
             resource_attributes: dict[str, Any] | None = None
-            if declared is not None:
+            if is_collection_noun(resource_type):
+                # Collections: the caller's level comes from Auth's own projection of
+                # the access facts (the collection's row and its ancestors), never from
+                # the Collections table. Fail-closed like every other fetch. A declared
+                # Collection entity takes the same path.
+                attr_outcome = resolve_collection_access(principal, resource_id)
+            elif declared is not None:
                 from resource_attributes import resolve_declared_entity
 
                 attr_outcome = resolve_declared_entity(
@@ -397,19 +404,24 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
                 raise ForbiddenError(
                     f"Access denied: resource attribute unresolved ({attr_outcome.reason})"
                 )
+            if is_collection_noun(resource_type) and attr_outcome.status == FetchStatus.NO_FETCH:
+                # No collection instance (list, create, literal sub-path): mark the route so
+                # the Cedar no-access forbid does not read the missing level as "none".
+                resource_attributes = {"collection_route": True}
             if attr_outcome.is_resolved:
                 resource_attributes = {"tenant_id": attr_outcome.tenant_id}
                 if attr_outcome.owner:
                     resource_attributes["owner"] = attr_outcome.owner
-                # Team owner + additive sharing maps, when the
-                # resource type resolved them — arms OwnerTeamFullAccessPolicy /
-                # SharedResourceAccessPolicy. Absent → those permits stay dormant.
-                if attr_outcome.owner_team:
-                    resource_attributes["owner_team"] = attr_outcome.owner_team
-                if attr_outcome.shared_with_users:
-                    resource_attributes["shared_with_users"] = attr_outcome.shared_with_users
-                if attr_outcome.shared_with_teams:
-                    resource_attributes["shared_with_teams"] = attr_outcome.shared_with_teams
+                # A collection carries one computed attribute: the caller's access
+                # level. Cedar tests it; it never sees owners, teams or grants. The
+                # fingerprint (ids, versions and path versions of the rows used) goes
+                # into the decision-cache key and is not sent to Cedar.
+                if attr_outcome.access_level:
+                    resource_attributes["access_level"] = attr_outcome.access_level
+                if attr_outcome.access_fingerprint:
+                    resource_attributes["access_fingerprint"] = attr_outcome.access_fingerprint
+                if attr_outcome.access_uncacheable:
+                    resource_attributes["access_uncacheable"] = True
                 # Declared-route authorization: the target's upload access mode
                 # and allow-lists, consumed by UploadTargetAccessPolicy.
                 if attr_outcome.upload_access:

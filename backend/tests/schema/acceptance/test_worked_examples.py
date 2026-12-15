@@ -440,7 +440,13 @@ def test_e8_entity_types_are_blocks_in_the_same_catalog() -> None:
     """
     catalog = load_by_path("schema", "catalog")
     entity_blocks = {b.namespace: b for b in catalog.SYSTEM_BLOCKS if str(b.scope) == "entity"}
-    assert set(entity_blocks) == {"entity.person", "entity.location"}
+    assert set(entity_blocks) == {
+        "entity.person",
+        "entity.location",
+        "entity.narrative-location",
+        "entity.character",
+        "entity.production-location",
+    }
     canonical_ids = {f.field_id for f in catalog.CANONICAL_FIELDS}
     for block in entity_blocks.values():
         assert block.field_ids and set(block.field_ids) <= canonical_ids

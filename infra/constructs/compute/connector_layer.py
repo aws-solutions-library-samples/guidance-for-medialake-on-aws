@@ -13,16 +13,16 @@ ConnectorServiceStack.
 from dataclasses import dataclass
 from pathlib import Path
 
-import aws_cdk as cdk
 from aws_cdk import RemovalPolicy, Stack
 from aws_cdk import aws_codebuild as codebuild
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_assets as s3_assets
 
-from constants import CodeBuild, ConnectorService, ResourceNames
+from constants import ArtifactsBucket, CodeBuild, ConnectorService
 
 from .._cdk import Construct
+from ..data.artifacts_bucket import ArtifactsBucketConstruct
 
 
 @dataclass
@@ -124,14 +124,9 @@ class ConnectorLayerConstruct(Construct):
         if props.artifact_bucket:
             self._artifact_bucket = props.artifact_bucket
         else:
-            bucket_name = ResourceNames.bucket_name(
-                "layer-artifacts",
-                props.environment,
-                props.resource_prefix,
-                account_id=cdk.Stack.of(self).account,
-                region=cdk.Stack.of(self).region,
+            self._artifact_bucket = ArtifactsBucketConstruct.from_name(
+                self, "ArtifactBucket", props.environment, props.resource_prefix
             )
-            self._artifact_bucket = s3.Bucket.from_bucket_name(self, "ArtifactBucket", bucket_name)
 
         # Create CodeBuild project
         self._project = self._create_build_project()
@@ -205,8 +200,8 @@ class ConnectorLayerConstruct(Construct):
 
     def _grant_permissions(self, stack: Stack) -> None:
         """Grant CodeBuild permissions for layer publishing and SSM writes."""
-        # S3 read/write for large layer artifacts
-        self._artifact_bucket.grant_read_write(self._project)
+        # S3 read/write for large layer artifacts, under layers/ only
+        self._artifact_bucket.grant_read_write(self._project, f"{ArtifactsBucket.LAYERS_PREFIX}*")
 
         # S3 read for source asset
         self._source_asset.grant_read(self._project)

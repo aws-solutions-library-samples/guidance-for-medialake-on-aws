@@ -36,11 +36,18 @@ class FakeCtx:
     config: dict[str, Any] = field(default_factory=dict)
     logger: Any = field(default_factory=MagicMock)
     retry_attempt: int = 0
+    redrive_epoch: int = 0
 
 
-def _run(config: dict[str, Any], *, retry_attempt: int = 0, data: dict | None = None):
+def _run(
+    config: dict[str, Any],
+    *,
+    retry_attempt: int = 0,
+    redrive_epoch: int = 0,
+    data: dict | None = None,
+):
     return _inject(
-        FakeCtx(config=config, retry_attempt=retry_attempt),
+        FakeCtx(config=config, retry_attempt=retry_attempt, redrive_epoch=redrive_epoch),
         NodeInput(data=data or {"upstream": "value"}),
     )
 
@@ -111,3 +118,30 @@ class TestSleepBounds:
             _run({"behavior": "sleep_forever"})
         (idle_seconds,) = mock_sleep.call_args.args
         assert idle_seconds > 120  # the node's own timeout
+
+
+class TestSucceedAfterRedrive:
+    """A run that really fails first and passes after a Redrive."""
+
+    CONFIG = {"behavior": "succeed_after_redrive", "message": "boom"}
+
+    def test_first_run_fails_with_a_permanent_error(self):
+        # Permanent, not transient: a transient error is retried by the state
+        # machine inside the same execution, so the run would succeed unredriven.
+        with pytest.raises(NodePermanentError, match="boom"):
+            _run(self.CONFIG, redrive_epoch=0)
+
+    def test_the_error_is_not_retryable(self):
+        with pytest.raises(Exception) as exc_info:
+            _run(self.CONFIG, redrive_epoch=0)
+        assert not isinstance(exc_info.value, NodeTransientError)
+
+    def test_a_retry_within_the_first_run_still_fails(self):
+        with pytest.raises(NodePermanentError):
+            _run(self.CONFIG, retry_attempt=2, redrive_epoch=0)
+
+    @pytest.mark.parametrize("epoch", [1, 2])
+    def test_succeeds_once_redriven(self, epoch):
+        output = _run(self.CONFIG, redrive_epoch=epoch)
+        assert output.data["upstream"] == "value"
+        assert output.data["fault_injection"]["behavior"] == "succeed_after_redrive"

@@ -188,7 +188,7 @@ function itemsOf(payload: Record<string, unknown>): EmbedItem[] {
 
 /** The embed options the Marengo builder understands, off the stored request.
  *
- * Widened past `dimension` so the phase-2 parameters survive the async round trip.
+ * Widened past `dimension` so the extra parameters survive the async round trip.
  * The request is persisted when the job is created and read back here on pickup, so
  * an option this function does not name is silently dropped — the invocation would
  * be started with the model's defaults and nothing would say the caller's

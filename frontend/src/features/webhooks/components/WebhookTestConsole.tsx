@@ -7,6 +7,7 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { logger } from '@/utils/logger';
 import { Button, Switch, TextArea } from '@/shared/components/ui/primitives';
+import { JsonView } from '@/shared/components/structured';
 import { useTestWebhookEndpoint } from '../api/webhookHooks';
 
 function parseHeaders(text: string): Record<string, string> {
@@ -99,9 +100,19 @@ export function WebhookTestConsole({ endpointId }: { endpointId: string }) {
             <div>
               <p className="font-semibold">{t('WEBHOOKS.TEST.MAPPING')}</p>
               {result.mapping.ok ? (
-                <pre className="mt-1 max-h-60 overflow-auto rounded bg-[var(--surface-raised-bg)] p-2 font-mono">
-                  {JSON.stringify(result.mapping.envelope ?? result.mapping.fields, null, 2)}
-                </pre>
+                // The shared tree, opened in full. Not masked: this is the
+                // mapped result of the sample the user just typed in themselves.
+                <div
+                  className="mt-1 max-h-60 overflow-auto rounded bg-[var(--surface-raised-bg)] p-2"
+                  data-testid="webhook-mapping"
+                >
+                  <JsonView
+                    value={result.mapping.envelope ?? result.mapping.fields}
+                    expandDepth="all"
+                    mask={false}
+                    ariaLabel={t('WEBHOOKS.TEST.MAPPING')}
+                  />
+                </div>
               ) : (
                 <p className="text-danger">
                   {result.mapping.code}: {result.mapping.message}

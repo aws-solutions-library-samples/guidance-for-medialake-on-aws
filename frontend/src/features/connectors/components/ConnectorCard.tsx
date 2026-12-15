@@ -42,6 +42,7 @@ export const getStatusColor = (
     case 'error':
       return 'danger';
     case 'syncing':
+    case 'provisioning':
       return 'accent';
     default:
       return 'default';

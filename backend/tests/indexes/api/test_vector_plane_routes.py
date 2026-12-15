@@ -1483,7 +1483,7 @@ class TestRetiredSurfaceIsGone:
 
 
 class TestTheRetiredSurfaceHasNoRemainingCallers:
-    """No shipped template stores vectors through the surface phase 1 retired.
+    """No shipped template stores vectors through the retired surface.
 
     This REPLACES a ratchet that recorded the gap while it was open. The gap was real:
     the node's own suite passes because it stubs every HTTP response, so a deleted
@@ -1565,7 +1565,7 @@ class TestTheRetiredSurfaceHasNoRemainingCallers:
 
 
 # ---------------------------------------------------------------------------
-# Vector query (phase 3 — the read half)
+# Vector query (the read half)
 # ---------------------------------------------------------------------------
 
 

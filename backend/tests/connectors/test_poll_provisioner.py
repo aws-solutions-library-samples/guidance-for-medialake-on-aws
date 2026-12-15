@@ -253,6 +253,29 @@ class TestProvision:
             "ForAllValues:StringEquals": {"dynamodb:LeadingKeys": [STATE_PK]}
         }
 
+    def test_a_worker_that_owns_state_updates_and_sweeps_its_rows_in_its_partition_only(
+        self, prov, clients
+    ) -> None:
+        """A type declaring ``cleanup`` keeps rows it updates and sweeps on delete (one
+        DeleteItem each: the boundary has no BatchWriteItem); the grant stays inside its own
+        partition."""
+        prov.provision_poll_connector(**_kwargs(owns_state=True))
+        partition = _statements(clients)["ConnectorPartition"]
+        assert partition["Action"] == [
+            "dynamodb:Query",
+            "dynamodb:GetItem",
+            "dynamodb:PutItem",
+            "dynamodb:UpdateItem",
+            "dynamodb:DeleteItem",
+        ]
+        assert partition["Condition"] == {
+            "ForAllValues:StringEquals": {"dynamodb:LeadingKeys": [STATE_PK]}
+        }
+
+    def test_a_worker_that_owns_no_state_gets_no_batch_write(self, prov, clients) -> None:
+        prov.provision_poll_connector(**_kwargs())
+        assert "dynamodb:BatchWriteItem" not in _statements(clients)["ConnectorPartition"]["Action"]
+
     def test_a_second_integration_gets_its_own_secret_grant(self, prov, clients) -> None:
         prov.provision_poll_connector(**_kwargs(integration_ids=["int-1", "int-write"]))
         statements = _statements(clients)

@@ -19,6 +19,7 @@ other test noticing:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -121,9 +122,7 @@ def _location_home_boundary(template: dict[str, Any]) -> tuple[str, dict[str, An
     (found,) = [
         (k, v)
         for k, v in _of_type(template, "AWS::IAM::ManagedPolicy").items()
-        if str(v["Properties"].get("ManagedPolicyName", "")).endswith(
-            "-modelctl-location-home-boundary"
-        )
+        if "LocationHomeBoundary" in k
     ]
     return found
 
@@ -132,7 +131,7 @@ def _boundary(template: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     found = [
         (k, v)
         for k, v in _of_type(template, "AWS::IAM::ManagedPolicy").items()
-        if str(v["Properties"].get("ManagedPolicyName", "")).endswith("-modelctl-runtime-boundary")
+        if k.startswith("RuntimeBoundary")
     ]
     assert len(found) == 1, "expected one runtime boundary"
     return found[0]
@@ -348,7 +347,7 @@ def test_endpoint_state_rule_targets_the_worker(template):
 def test_reconcile_runs_every_15_minutes_with_the_reconcile_input(template):
     """The schedule's constant input is the worker's reconcile event."""
     props = _rule(template, "reconcile")["Properties"]
-    assert props["ScheduleExpression"] == "rate(15 minutes)"
+    assert props["ScheduleExpression"] == "rate(5 minutes)"
     assert props["State"] == "ENABLED"
     worker = _function_id(template, f"{CONTROL}deploy-model")
     (target,) = props["Targets"]
@@ -537,7 +536,7 @@ def test_restricted_s3_endpoint_names_only_the_three_buckets(template):
         ]
     )
     bucket_id, _ = _one(template, "AWS::S3::Bucket")
-    pipeline = _ssm_param(template, SSMPaths.pipeline_data_bucket_name(PREFIX, ENV))
+    pipeline = _ssm_param(template, SSMPaths.runtime_data_bucket_name(PREFIX, ENV))
     derived = _ssm_param(template, SSMPaths.derived_bucket_name(PREFIX, ENV))
     resources = statement["Resource"]
     assert len(resources) == 6
@@ -592,7 +591,6 @@ def test_every_cdk_owned_name_is_modelctl_and_none_is_model(template):
     assert f"{CONTROL}artifacts-1234567-{REGION}" in names
     for short in (
         "images",
-        "runtime-boundary",
         "sagemaker-async-exec",
         "async-success",
         "async-failure",
@@ -653,7 +651,8 @@ def test_images_repository_is_immutable_scanned_and_expires_only_untagged(templa
 
 def test_every_role_carries_the_runtime_boundary(template):
     boundary_id, boundary = _boundary(template)
-    assert boundary["Properties"]["ManagedPolicyName"] == f"{CONTROL}runtime-boundary"
+    name = boundary["Properties"]["ManagedPolicyName"]
+    assert re.fullmatch(rf"{CONTROL}runtime-boundary-[0-9a-f]{{8}}", name)
     roles = _of_type(template, "AWS::IAM::Role")
     # Explicit roles, the factory's function roles, the shared provider-framework role
     # and the bucket's auto-delete provider role.
@@ -792,7 +791,7 @@ def test_every_action_a_bounded_role_is_granted_is_allowed_by_the_boundary(templ
     boundaries = {
         k: allowed_by(v)
         for k, v in _of_type(template, "AWS::IAM::ManagedPolicy").items()
-        if str(v["Properties"].get("ManagedPolicyName", "")).endswith("-boundary")
+        if "Boundary" in k
     }
     roles = _of_type(template, "AWS::IAM::Role")
     bounded = {k for k, v in roles.items() if v["Properties"].get("PermissionsBoundary")}
@@ -1766,12 +1765,32 @@ def test_the_lambda_exec_role_has_enis_own_logs_and_no_image_or_iam_grant(templa
 def test_the_worker_lambda_grants_are_a_separate_managed_policy(template):
     policies = [
         v
-        for v in _of_type(template, "AWS::IAM::ManagedPolicy").values()
-        if v["Properties"].get("ManagedPolicyName") == f"{CONTROL}lambda-container-worker"
+        for k, v in _of_type(template, "AWS::IAM::ManagedPolicy").items()
+        if "LambdaContainerWorkerPolicy" in k
     ]
     assert len(policies) == 1
     worker_role = _role_of(template, _function_id(template, f"{CONTROL}deploy-model"))
     assert policies[0]["Properties"]["Roles"] == [{"Ref": worker_role}]
+
+
+def test_the_worker_may_only_describe_log_streams_of_its_own_endpoints(template):
+    """The capacity-stall check reads the endpoint log group; nothing broader."""
+    policies = [
+        v
+        for k, v in _of_type(template, "AWS::IAM::ManagedPolicy").items()
+        if "EndpointLaunchProbePolicy" in k
+    ]
+    assert len(policies) == 1
+    props = policies[0]["Properties"]
+    assert "ManagedPolicyName" not in props
+    worker_role = _role_of(template, _function_id(template, f"{CONTROL}deploy-model"))
+    assert props["Roles"] == [{"Ref": worker_role}]
+    (st,) = props["PolicyDocument"]["Statement"]
+    assert st["Effect"] == "Allow"
+    assert st["Action"] == "logs:DescribeLogStreams"
+    resources = json.dumps(st["Resource"])
+    assert f"log-group:/aws/sagemaker/Endpoints/{RUNTIME}*" in resources
+    assert "*" not in json.dumps(st["Resource"]).replace(f"{RUNTIME}*", "").replace(":*", "")
 
 
 def test_worker_environment_names_the_lambda_role_and_log_retention(template):
@@ -1912,7 +1931,7 @@ def test_the_replicator_has_its_own_boundary_and_no_iam(template):
     ]
     ref = roles[rid]["Properties"]["PermissionsBoundary"]["Ref"]
     policy = _of_type(template, "AWS::IAM::ManagedPolicy")[ref]["Properties"]
-    assert policy["ManagedPolicyName"] == f"{CONTROL}replicator-boundary"
+    assert "ManagedPolicyName" not in policy
     deny = [s for s in policy["PolicyDocument"]["Statement"] if s["Effect"] == "Deny"]
     assert deny and deny[0]["Action"] == "iam:*"
     # The multipart re-hash reads the landed version back from the location.

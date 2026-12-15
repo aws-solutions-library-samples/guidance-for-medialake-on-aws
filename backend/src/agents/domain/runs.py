@@ -954,7 +954,7 @@ class RunService:
         )
 
     def validate_payload_ref(self, *, run_id: str, tenant_id: str, ref: str) -> None:
-        prefix = f"runs/{tenant_id}/{run_id}/"
+        prefix = f"agent-runs/{tenant_id}/{run_id}/"
         if not ref.startswith(prefix):
             raise RunError(
                 FabricErrorCode.ACTOR_MISMATCH,

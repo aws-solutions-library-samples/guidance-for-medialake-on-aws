@@ -424,7 +424,6 @@ const UNNAMED_DIALOG_BASELINE: Readonly<Record<string, number>> = {
   'src/features/config/components/TenantCreateModal.tsx': 1,
   'src/features/config/components/TenantDeleteDialog.tsx': 1,
   'src/features/config/components/TenantEditModal.tsx': 1,
-  'src/features/connectors/components/DeleteConnectorDialog.tsx': 1,
   'src/features/connectors/components/UpgradeVersionModal.tsx': 1,
   'src/features/entities/components/CreateEntityDialog.tsx': 1,
   'src/features/entities/components/EntityFilterModal.tsx': 1,
@@ -458,7 +457,6 @@ const UNNAMED_DIALOG_BASELINE: Readonly<Record<string, number>> = {
   'src/features/workflow-canvas/components/TestPipelineDialog.tsx': 1,
   'src/features/workflow-canvas/components/VersionHistoryModal.tsx': 1,
   'src/features/workflow-canvas/components/WorkflowHeader.tsx': 1,
-  'src/shared/components/feedback/ConfirmHost.tsx': 1,
   'src/shared/components/modals/ConfirmationModal.tsx': 1,
   'src/shared/components/modals/DeleteConfirmationModal.tsx': 1,
   'src/shared/components/ui/SettingsModal.tsx': 1,
@@ -500,7 +498,7 @@ describe('Dialog accessible name — repo-wide, against a shrink-only baseline',
     expect(stale).toEqual([]);
   });
 
-  it('the recorded total is 45 across 44 files', () => {
+  it('the recorded total is 44 across 43 files', () => {
     // Stated as a number so the debt is visible in one line rather than counted by
     // hand from the list above.
     //
@@ -524,9 +522,15 @@ describe('Dialog accessible name — repo-wide, against a shrink-only baseline',
     // wizard (`ConnectorModal`) and edit dialog (`ConnectorEditModal`) now pass an
     // `aria-label` (their title keys), debt fixed when both were rebuilt on the
     // connector type's declared settings.
+    //
+    // Dropped from 45/44 to 44/43: `DeleteConnectorDialog` passes an `aria-label` (its
+    // title key), debt fixed when it gained its cleanup progress state.
+    //
+    // Dropped from 44/43 to 43/42: the shared confirm dialog (`ConfirmHost`) passes an
+    // `aria-label` (its title).
     const counts = Object.values(UNNAMED_DIALOG_BASELINE);
-    expect(counts.length).toBe(44);
-    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(45);
+    expect(counts.length).toBe(42);
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(43);
   });
 });
 

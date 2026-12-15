@@ -130,6 +130,88 @@ def _probe_props(n: int = 2) -> dict:
     }
 
 
+class _EndpointEc2:
+    """Answers the two describe calls the ``endpoint-subnets`` action makes."""
+
+    def __init__(self, zones: dict[str, list[str]]) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self._details = [
+            {
+                "ServiceName": f"com.amazonaws.us-east-1.{suffix}",
+                "ServiceType": [{"ServiceType": "Interface"}],
+                "AvailabilityZones": names,
+            }
+            for suffix, names in zones.items()
+        ]
+
+    def can_paginate(self, method: str) -> bool:
+        return False
+
+    def describe_subnets(self, **params):
+        self.calls.append(("describe_subnets", params))
+        zones = ["us-east-1a", "us-east-1b", "us-east-1c"]
+        # Answered out of order: the handler keeps the order it was given.
+        return {
+            "Subnets": [
+                {"SubnetId": subnet, "AvailabilityZone": zone}
+                for subnet, zone in reversed(list(zip(PRIVATE, zones, strict=True)))
+            ]
+        }
+
+    def describe_vpc_endpoint_services(self, **params):
+        self.calls.append(("describe_vpc_endpoint_services", params))
+        return {"ServiceDetails": self._details}
+
+
+class TestEndpointSubnets:
+    PROPS = {
+        "Action": "endpoint-subnets",
+        "Name": "endpoint-subnets-0",
+        "SubnetIds": PRIVATE,
+        "Services": {
+            "sqs": "com.amazonaws.us-east-1.sqs",
+            "step_functions": "com.amazonaws.us-east-1.states",
+        },
+    }
+
+    def test_returns_the_subnets_each_endpoint_can_use(self):
+        ec2 = _EndpointEc2(
+            {
+                "sqs": ["us-east-1a", "us-east-1b", "us-east-1c"],
+                "states": ["us-east-1a", "us-east-1c"],
+            }
+        )
+        result = handler.endpoint_subnets(self.PROPS, ec2)
+        assert result["PhysicalResourceId"] == "endpoint-subnets-0"
+        assert result["Data"] == {
+            "Sqs": ",".join(PRIVATE),
+            "StepFunctions": f"{PRIVATE[0]},{PRIVATE[2]}",
+        }
+        assert ec2.calls[1][1]["Filters"] == [
+            {
+                "Name": "service-name",
+                "Values": ["com.amazonaws.us-east-1.sqs", "com.amazonaws.us-east-1.states"],
+            }
+        ]
+
+    def test_a_service_with_no_usable_subnet_fails_the_deploy(self):
+        ec2 = _EndpointEc2({"sqs": ["us-east-1a"], "states": ["us-east-1f"]})
+        with pytest.raises(RuntimeError, match="network.endpoints.step_functions: false"):
+            handler.endpoint_subnets(self.PROPS, ec2)
+
+    def test_the_handler_routes_the_action(self, monkeypatch):
+        ec2 = _EndpointEc2({"sqs": ["us-east-1a"], "states": ["us-east-1a"]})
+
+        class _Session:
+            def client(self, name, config=None):
+                assert name == "ec2"
+                return ec2
+
+        monkeypatch.setattr(handler.boto3.session, "Session", _Session)
+        result = handler.handler({"RequestType": "Create", "ResourceProperties": self.PROPS}, None)
+        assert result["Data"] == {"Sqs": PRIVATE[0], "StepFunctions": PRIVATE[0]}
+
+
 class TestProbeOrchestration:
     OK = {"sts.us-east-1.amazonaws.com": {"ok": True}, "checkip.amazonaws.com": {"ok": True}}
 

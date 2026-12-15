@@ -161,4 +161,4 @@ is missing a section, still holds `TODO`, or has no sign-off. The sections and w
 - A change to the capability declaration, the IAM it needs or the resources it creates needs
   the security reviewer again.
 - A live gate that finds a driver bug adds a test that reproduces it in the fake cloud, as the
-  Phase 8 gate did for `sagemaker-async` (an in-progress endpoint, and its alarm tags).
+  the acceptance gate did for `sagemaker-async` (an in-progress endpoint, and its alarm tags).

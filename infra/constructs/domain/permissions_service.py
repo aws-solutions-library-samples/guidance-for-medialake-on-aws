@@ -128,6 +128,9 @@ class PermissionsService(Construct):
         # 6. EventBridge rule
         self._create_eventbridge_rule()
 
+        # 6b. Tenant erasure: TenantDeletionRequested -> queue -> worker -> ack.
+        self._erasure_fn = self._create_tenant_erasure_worker(factory)
+
         # 7. DynamoDB grants
         self._table_construct.table.grant_read_write_data(self._api_fn.function)
         self._table_construct.table.grant_read_write_data(self._worker_fn.function)
@@ -298,6 +301,55 @@ class PermissionsService(Construct):
                 ),
             },
         )
+
+    def _create_tenant_erasure_worker(self, factory: LambdaFactory):
+        """Erase a deleted tenant's permission rows (``workers/tenant_erasure``).
+
+        ``TenantDeletionRequested`` -> managed queue (DLQ + alarms) -> worker, then a
+        ``TenantDataErased{domain: permissions}`` ack for audit's erasure verification. The
+        worker has its own role and may touch only the permissions table (a prefix sweep with
+        a checkpoint row) and publish the ack. A long erasure queues the same event again.
+        """
+        from ..data.buffered_subscription import BufferedSubscription, BufferedSubscriptionProps
+
+        props = self._props
+        fn = factory.worker_function(
+            "PermissionsTenantErasureFn",
+            entry="backend/src/permissions/workers/tenant_erasure",
+            handler="handler.handler",
+            function_name=PermissionsConst.TENANT_ERASURE_FUNCTION,
+            description="Tenant erasure: deletes a deleted tenant's permissions rows",
+            domain_layer=props.permissions_domain_layer,
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+            environment_variables={
+                "PERMISSIONS_TABLE_NAME": self._table_construct.table.table_name,
+            },
+        )
+        self._table_construct.table.grant_read_write_data(fn.function)
+        bus = events.EventBus.from_event_bus_name(self, "ErasureAppBus", props.event_bus_name)
+        bus.grant_put_events_to(fn.function)
+        subscription = BufferedSubscription(
+            self,
+            "TenantErasureSubscription",
+            BufferedSubscriptionProps(
+                name="permissions-tenant-erasure",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="permissions",
+                event_bus=bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.tenants"], detail_type=["TenantDeletionRequested"]
+                ),
+                function=fn.function,
+                observability=self._observability,
+                batch_size=1,
+                max_concurrency=2,
+                max_receive_count=20,
+            ),
+        )
+        subscription.queue.grant_send_messages(fn.function)
+        fn.function.add_environment("ERASURE_QUEUE_URL", subscription.queue.queue_url)
+        return fn
 
     def _grant_provision_worker_access(self) -> None:
         """Least-privilege IAM for the provisioning worker's cross-domain writes.

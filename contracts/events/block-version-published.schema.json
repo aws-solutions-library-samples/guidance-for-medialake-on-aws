@@ -82,6 +82,13 @@
             "null"
           ],
           "description": "The previous major, for readers building a lineage. NOT a retirement — mounts legitimately keep pinning it."
+        },
+        "fields": {
+          "type": ["array", "null"],
+          "items": {
+            "$ref": "common.defs.schema.json#/$defs/fieldSummary"
+          },
+          "description": "The major's field summary, populated ONLY for scope=entity and scope=relationship: the Entity Service stores it on its ENTITYTYPE#/RELTYPE# catalog row, so the view validator, the link path and the link dialog never read the block back. Resolved from the same snapshot the content hash covers. Describes fields, never values. Null for every other scope, and when the summary exceeds its 64KB byte budget; consumers read null as UNKNOWN, never as 'no fields'."
         }
       }
     }

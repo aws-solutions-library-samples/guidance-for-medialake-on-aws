@@ -24,7 +24,7 @@ models both so a provider only declares which one it uses:
 
 * :attr:`SeedStrategy.PER_TENANT` — the seed writes rows under the tenant's own
   partition (``TENANT#{tenant_id}#…``). Each tenant gets its OWN materialized copy
-  (permission sets, collection types, the tenant CONFIG record). These support
+  (permission sets, the tenant CONFIG record). These support
   cross-tenant reconciliation: a definition change is re-applied to every existing
   tenant.
 * :attr:`SeedStrategy.SHARED_SYSTEM` — the platform's system catalog already lives
@@ -136,7 +136,7 @@ class SeedProvider(Protocol):
     run repeatedly on event redelivery.
     """
 
-    #: Stable resource key (plural route noun where one exists), e.g. "collection-types".
+    #: Stable resource key (plural route noun where one exists), e.g. "prompts".
     resource: str
 
     #: Which materialization strategy this provider uses.

@@ -15,8 +15,25 @@ import { describe, expect, it } from 'vitest';
 
 import { bandChipCounts, groupChipCount, sectionPrimaryCount } from '../groupCounts';
 import type { SectionBand } from '../layout';
-import type { ContextSummary } from '../../api';
+import type { ContextSummary, RelationshipTypeOption } from '../../api';
 import type { ViewSectionDefinition } from '../types';
+
+/** A relationship-type catalog entry with the fields this module reads. */
+function catalogEntry(
+  overrides: Partial<RelationshipTypeOption> & Pick<RelationshipTypeOption, 'id'>
+): RelationshipTypeOption {
+  return {
+    displayName: overrides.id,
+    reverseLabel: '',
+    sourceTypes: [],
+    targetTypes: [],
+    cardinality: 'many_to_many',
+    allowCircular: false,
+    endpointConstraints: {},
+    origin: 'system',
+    ...overrides,
+  };
+}
 
 function section(
   component: string,
@@ -89,6 +106,88 @@ describe('relationship sections', () => {
       relationshipProfile: { relationshipType: 'mentions' },
     });
     expect(sectionPrimaryCount(unfiltered, context)).toBe(12);
+  });
+
+  /**
+   * A filter that admits every type the contract can put on the far side selects every
+   * edge the summary counts — so it is no filter, and the badge counts. Seen on a
+   * narrative object's page: "Appears in scenes" filtered to `narrative-scene`, the only
+   * source `features-object` admits, fell out of the Story badge, which read 1 over three
+   * rendered items.
+   */
+  it('counts a filter that admits every possible counterpart type', () => {
+    const context = summary({
+      relationships: [
+        { relationshipType: 'features-object', direction: 'incoming', count: 2 },
+        { relationshipType: 'needed-by', direction: 'outgoing', count: 1 },
+      ],
+    });
+    context.entityType = 'narrative-object';
+    const catalog = [
+      catalogEntry({
+        id: 'features-object',
+        sourceTypes: ['narrative-scene'],
+        targetTypes: ['narrative-object'],
+      }),
+      catalogEntry({
+        id: 'needed-by',
+        sourceTypes: ['narrative-object'],
+        targetTypes: ['character'],
+      }),
+    ];
+    const appearsIn = section('relationship-list', {
+      relationshipProfile: {
+        relationshipType: 'features-object',
+        counterpartTypes: ['narrative-scene'],
+      },
+    });
+    expect(sectionPrimaryCount(appearsIn, context, catalog)).toBe(2);
+    const neededBy = section('relationship-list', {
+      relationshipProfile: { relationshipType: 'needed-by' },
+    });
+    expect(groupChipCount([appearsIn, neededBy], context, catalog)).toBe(3);
+    // Without the catalog the filter cannot be judged, so it stays countless.
+    expect(sectionPrimaryCount(appearsIn, context)).toBeNull();
+  });
+
+  /**
+   * The pairs decide what "possible" means: `depicts` into a narrative object comes from
+   * a production object OR an asset (a CG model). A Props section filtered to production
+   * objects really is a subset, so it stays countless; a set's "Stands in for", whose
+   * only pair from `production-set` reaches a narrative location, counts.
+   */
+  it('judges the filter against the endpoint pairs for the page type', () => {
+    const depicts = catalogEntry({
+      id: 'depicts',
+      sourceTypes: ['location', 'production-object', 'production-set', 'asset'],
+      targetTypes: ['narrative-location', 'narrative-object'],
+      endpointPairs: [
+        { source: 'location', target: 'narrative-location', edgeValues: {} },
+        { source: 'production-set', target: 'narrative-location', edgeValues: {} },
+        { source: 'production-object', target: 'narrative-object', edgeValues: {} },
+        { source: 'asset', target: 'narrative-object', edgeValues: {} },
+      ],
+    });
+    const onObject = summary({
+      relationships: [{ relationshipType: 'depicts', direction: 'incoming', count: 3 }],
+    });
+    onObject.entityType = 'narrative-object';
+    const props = section('relationship-list', {
+      relationshipProfile: { relationshipType: 'depicts', counterpartTypes: ['production-object'] },
+    });
+    expect(sectionPrimaryCount(props, onObject, [depicts])).toBeNull();
+
+    const onSet = summary({
+      relationships: [{ relationshipType: 'depicts', direction: 'outgoing', count: 1 }],
+    });
+    onSet.entityType = 'production-set';
+    const standsInFor = section('relationship-list', {
+      relationshipProfile: {
+        relationshipType: 'depicts',
+        counterpartTypes: ['narrative-location'],
+      },
+    });
+    expect(sectionPrimaryCount(standsInFor, onSet, [depicts])).toBe(1);
   });
 
   /**

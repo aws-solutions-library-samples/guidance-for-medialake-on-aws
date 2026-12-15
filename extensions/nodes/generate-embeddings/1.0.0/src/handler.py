@@ -357,7 +357,7 @@ def _empty_output(
 
     "Total" is load-bearing: a consumer reading a key that exists on the success
     path and not here gets a ``KeyError`` on the skip path only, which is the
-    hardest kind of bug to notice. The phase-2 segmentation facts are therefore
+    hardest kind of bug to notice. The segmentation facts are therefore
     present and empty rather than absent.
     """
     return NodeOutput(

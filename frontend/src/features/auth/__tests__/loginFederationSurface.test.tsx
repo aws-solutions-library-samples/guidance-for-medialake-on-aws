@@ -75,6 +75,7 @@ vi.mock('@/features/auth', () => ({
     clearError: () => {},
   }),
   getRedirectUrl: () => '/',
+  saveOAuthRedirect: () => {},
   AuthLoadingScreen: ({ message }: { message: string }) => <div>{message}</div>,
 }));
 

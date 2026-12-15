@@ -9,13 +9,19 @@ resolution.
 import os
 from typing import Any
 
+import boto3
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.event_handler import APIGatewayRestResolver
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain.oauth_signin import OAuthSignInService
 from domain.services import IntegrationService
+from infra.oauth_client import HttpOAuthClient
+from infra.oauth_state_store import OAuthStateStore
 from infra.probes import build_registry
-from infra.repositories import IntegrationRepository
+from infra.refresh_lock import RefreshLock
+from infra.repositories import ConflictError, IntegrationRepository
 from infra.secrets_gateway import SecretsGateway
+from infra.web_app_origins import WebAppOrigins
 
 from shared_utilities import api_middleware, publish_event, register_exception_handlers
 
@@ -46,12 +52,26 @@ _table_name = os.environ["INTEGRATIONS_TABLE_NAME"]
 
 _repository = IntegrationRepository(table_name=_table_name)
 _secrets_gateway = SecretsGateway()
+_web_app_origins = WebAppOrigins()
 
 integration_service = IntegrationService(
     repository=_repository,
     secrets_gateway=_secrets_gateway,
     event_publisher=publish_event,
     probes=build_registry(),
+)
+
+oauth_sign_in_service = OAuthSignInService(
+    repository=_repository,
+    secrets_gateway=_secrets_gateway,
+    state_store=OAuthStateStore(table_name=_table_name),
+    token_client=HttpOAuthClient(),
+    event_publisher=publish_event,
+    id_generator=integration_service._new_id,
+    refresh_lock=RefreshLock(boto3.resource("dynamodb").Table(_table_name)),
+    redirect_origins=_web_app_origins.origins,
+    allow_localhost_redirect=_web_app_origins.allow_localhost,
+    conflict_error=ConflictError,
 )
 
 # Import route files to register routes with the app
@@ -61,6 +81,7 @@ from routes import (  # noqa: E402, F401
     get_audit,
     get_integration,
     list_integrations,
+    oauth_sign_in,
     resolve_credential,
     reveal_credential,
     rotate_credentials,

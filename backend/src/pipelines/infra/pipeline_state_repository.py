@@ -2,7 +2,7 @@
 
 The store is the ``pipeline-trigger-state`` table (key layout in
 :mod:`domain.state_keys`) plus the ``pipeline-state/{t}/{p}/`` prefix of the
-pipeline data bucket for documents over 128 KiB. Nodes read and write their
+runtime-data bucket for documents over 128 KiB. Nodes read and write their
 state through ``ctx.state`` in the node middleware, under their own pipeline role;
 this module is what the platform Lambdas use:
 

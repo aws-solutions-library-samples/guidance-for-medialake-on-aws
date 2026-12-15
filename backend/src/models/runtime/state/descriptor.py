@@ -42,6 +42,7 @@ MODALITIES: dict[Capability, dict[str, list[str]]] = {
     "video": {"in": ["text", "image"], "out": ["video"]},
     "text": {"in": ["text"], "out": ["text"]},
     "segment": {"in": ["image", "text"], "out": ["masks"]},
+    "upscale": {"in": ["video", "image"], "out": ["video", "image"]},
 }
 
 
@@ -87,6 +88,8 @@ def build_model_descriptor(
             "segmentation": (
                 spec.segmentation.model_dump(mode="json") if spec.segmentation else None
             ),
+            # The upscaling contract (seedvr-async): catalog sync publishes the tasks.
+            "upscale": spec.upscale.model_dump(mode="json") if spec.upscale else None,
             "trust": trust,
             "trust_evidence": dict(trust_evidence) if trust_evidence else None,
             "source": dict(source) if source else None,

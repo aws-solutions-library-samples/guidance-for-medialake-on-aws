@@ -15,7 +15,7 @@ import { useI18n } from '@/i18n';
 import { toast } from '@/shared/components/ui/primitives';
 import type { Comment } from '../../types/review';
 import { useComments, useCreateComment, useDeleteComment, useUpdateComment } from '../../api';
-import { useUserLabels } from '../../hooks/useUserLabels';
+import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { formatRelativeTime } from '../../utils/review-formatters';
 import { MentionInput } from './MentionInput';
 

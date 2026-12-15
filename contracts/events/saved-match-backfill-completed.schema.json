@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/saved-match-backfill-completed.schema.json",
+  "title": "SavedMatchBackfillCompleted",
+  "description": "Emitted by Search when a backfill has streamed all its hits. Collections then marks the rule ready and sweeps inclusions of that rule with an older ruleVersion. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "SavedMatchBackfillCompleted"
+    },
+    "source": {
+      "const": "media-lake.search"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "saved_match_id",
+        "owner_ref",
+        "backfillId",
+        "savedMatchVersion",
+        "hitCount"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "saved_match_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "collection:{collectionId}:rule:{ruleId}."
+        },
+        "backfillId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "savedMatchVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The saved match's version the backfill ran against."
+        },
+        "hitCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Hits the backfill emitted."
+        }
+      }
+    }
+  }
+}

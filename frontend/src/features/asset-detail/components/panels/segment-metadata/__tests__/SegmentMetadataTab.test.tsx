@@ -157,7 +157,7 @@ vi.mock('@/features/entities', () => ({
 // Provenance name resolution — stubbed so these tests need no QueryClient. The
 // `usr-` prefix mirrors the real resolver's "name when known, raw id when not".
 const resolveUserMock = vi.fn((id: string) => (id === 'usr-alice' ? 'Alice Ng' : id));
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({ resolveUser: resolveUserMock }),
 }));
 

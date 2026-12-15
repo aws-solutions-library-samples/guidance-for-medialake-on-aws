@@ -114,6 +114,7 @@ export { StepErrorDisplay, type StepErrorDisplayProps } from './components/StepE
 export { StepLogViewer, type StepLogViewerProps } from './components/StepLogViewer';
 export { DocumentRenderer, type DocumentRendererProps } from './components/DocumentRenderer';
 export { StepInspector, type StepInspectorProps } from './components/StepInspector';
+export { AttemptPicker, type AttemptPickerProps } from './components/AttemptPicker';
 export { StepInspectorPanel, type StepInspectorPanelProps } from './components/StepInspectorPanel';
 export * from './components/stepInspectorModel';
 export { ExecutionCostPanel, type ExecutionCostPanelProps } from './components/ExecutionCostPanel';

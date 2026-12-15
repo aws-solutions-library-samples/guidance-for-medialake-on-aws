@@ -20,10 +20,13 @@ and the copy that drifts is the one nobody watches.
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import boto3
 from domain import lifecycle_events, route_refilter
+from domain import provisioning as run_state
 from domain.connectivity import connectivity_passed
 from domain.declaration import ConfigInvalid, declaration_of
 from domain.route_refilter import ROUTE_PATTERN_VERSION
@@ -36,6 +39,22 @@ from domain.worker_settings import (
     environment_with_settings,
 )
 from infra import connector_outbox, satellite_directory
+from infra.connector_plans import (
+    POLL_PLAN,
+    QUEUE_PLAN,
+    PlanRun,
+    WorkerFunctionsSpec,
+    counted_steps,
+    created_hook,
+    function_queue_arns,
+    function_queue_variables,
+    run_plan,
+    step_hook,
+    worker_function_queues,
+    worker_functions,
+)
+from shared_utilities import publish_realtime
+from shared_utilities.event_constants import EventSources
 from shared_utilities.live_sources.metrics import DEFAULT_NAMESPACE as CONNECTOR_METRICS_NAMESPACE
 from shared_utilities.live_sources.metrics import NAMESPACE_ENV as METRICS_NAMESPACE_VARIABLE
 from shared_utilities.sdk_retry import with_sdk_retry_env
@@ -52,6 +71,155 @@ from provisioner import CONNECTOR_ROLE_BOUNDARY_ENV, ConnectorProvisioner
 
 CONNECTORS_TABLE = os.environ.get("CONNECTORS_TABLE", "")
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
+
+
+def plan_keys_for(declaration) -> list[str]:
+    """The building steps a run of this declaration's shape goes through, in order."""
+    return counted_steps(POLL_PLAN if declaration.supports("poll") else QUEUE_PLAN)
+
+
+def new_run_id() -> str:
+    return uuid.uuid4().hex
+
+
+def publish_progress(connector_id: str, tenant_id: str, status: str, stored: dict) -> None:
+    """Push the run's state on the tenant channel. The record is the truth, so a push
+    that fails is logged and never fails the run."""
+    try:
+        publish_realtime(
+            source=EventSources.CONNECTORS,
+            tenant_id=tenant_id,
+            channels=[run_state.tenant_channel(tenant_id)],
+            message_type=run_state.MESSAGE_TYPE,
+            payload=run_state.frame(connector_id, status, stored),
+            coalesce_key=connector_id,
+        )
+    except Exception as exc:  # noqa: BLE001 — a missed frame is read from the record
+        logger.warning(
+            "Provisioning frame not published",
+            extra={"connector_id": connector_id, "error": str(exc)},
+        )
+
+
+class ConnectorErased(Exception):
+    """The connector's row is gone mid-run: its tenant was erased (or the row deleted).
+
+    Not a provisioning failure: nothing is recorded against a record that no longer
+    exists. The run deletes whatever it built (:func:`release_after_erasure`) and stops;
+    the provisioning worker answers ``skipped`` instead of retrying.
+    """
+
+
+def _row_still_there(written: dict | None, connector_id: str) -> None:
+    """Raise :class:`ConnectorErased` when a write on the connector's row was refused.
+
+    ``update_connector`` is conditional on the row existing and answers ``None`` when
+    it does not. A tenant erasure deletes the row, so this is how a run learns, before
+    and after each resource-creating step, that it must stop.
+    """
+    if written is None:
+        raise ConnectorErased(connector_id)
+
+
+class ProvisioningRun:
+    """Writes a run's progress on the connector record and pushes it.
+
+    Before each step :meth:`step` writes the record's ``provisioning`` block (the truth)
+    and publishes a ``connector.provisioning`` frame (the push). :meth:`final_block` is
+    the block the activation write carries, so the record leaves ``provisioning`` and
+    reads ``succeeded`` in one write; :meth:`failed` marks the run ``failed``.
+    """
+
+    def __init__(
+        self, *, tenant_id: str, connector_id: str, user_id: str, item: dict, plan_keys: list[str]
+    ):
+        self.tenant_id = tenant_id
+        self.connector_id = connector_id
+        self.user_id = user_id
+        self.item = item
+        stored = run_state.of(item)
+        self.total = int(stored.get("total_steps") or 0) or run_state.total_steps(plan_keys)
+        self.step_keys = list(stored.get("step_keys") or []) or (
+            run_state.step_keys_for(plan_keys) if plan_keys else []
+        )
+        now = datetime.now(UTC).isoformat()
+        # The create route minted the run (id, start, step 1); a record written without
+        # it (the managed-intake seeder) starts one here.
+        self.run_id = str(stored.get("run_id") or new_run_id())
+        self.started_at = str(stored.get("started_at") or now)
+        self.claimed_at = str(stored.get("claimed_at") or "")
+        self.number = 1
+        self.key = run_state.RECORD
+        self._ahead = 1
+
+    def plan(self, plan_keys: list[str]) -> None:
+        """The shape is known: the run's total is its plan plus the steps around it."""
+        self.total = run_state.total_steps(plan_keys)
+        self.step_keys = run_state.step_keys_for(plan_keys)
+
+    def _block(self, state: str, error: dict | None = None) -> dict:
+        return run_state.block(
+            state=state,
+            step=self.number,
+            total=self.total,
+            step_key=self.key,
+            started_at=self.started_at,
+            updated_at=datetime.now(UTC).isoformat(),
+            run_id=self.run_id,
+            claimed_at=self.claimed_at,
+            error=error,
+            step_keys=self.step_keys,
+        )
+
+    def step(self, key: str) -> None:
+        """Record that ``key`` is starting: the next step number, written and pushed."""
+        self._ahead += 1
+        self.number = min(self._ahead, self.total)
+        self.key = key
+        block = self._block(run_state.RUNNING)
+        # The write is the run's check that its connector still exists: raising here, before
+        # the step builds anything, fails the plan and rolls back what it has made so far.
+        _row_still_there(
+            repository.update_connector(
+                self.tenant_id, self.connector_id, {"provisioning": block}, self.user_id
+            ),
+            self.connector_id,
+        )
+        self.item["provisioning"] = block
+        publish_progress(
+            self.connector_id, self.tenant_id, str(self.item.get("status") or ""), block
+        )
+
+    def final_block(self) -> dict:
+        """The ``succeeded`` block, for the write that sets the final status."""
+        self.number, self.key = self.total, run_state.FINISH
+        return self._block(run_state.SUCCEEDED)
+
+    def succeeded(self, block: dict) -> None:
+        self.item["provisioning"] = block
+        publish_progress(
+            self.connector_id, self.tenant_id, str(self.item.get("status") or ""), block
+        )
+
+    def failed(self, code: str, message: str) -> None:
+        """Mark the run ``failed``: status ``error``, the block with its error, one frame."""
+        block = self._block(run_state.FAILED, {"code": code, "message": message})
+        try:
+            repository.update_connector(
+                self.tenant_id,
+                self.connector_id,
+                {"status": "error", "provisioning": block},
+                self.user_id,
+            )
+        except Exception as exc:  # noqa: BLE001 — the failure being recorded is the news
+            logger.error(
+                "Provisioning failure not recorded",
+                extra={"connector_id": self.connector_id, "error": str(exc)},
+            )
+            return
+        self.item["status"] = "error"
+        self.item["provisioning"] = block
+        publish_progress(self.connector_id, self.tenant_id, "error", block)
 
 
 class ProvisioningError(Exception):
@@ -111,6 +279,42 @@ class InvalidSettingsError(ProvisioningError):
     retryable = False
 
 
+def release_after_erasure(*, tenant_id: str, connector_id: str, item: dict) -> None:
+    """Delete what a run built for a connector whose row is gone, and its schedule.
+
+    The plan's own rollback already deleted what a failed step had made; this covers the
+    steps that finished (the connector record names them in ``item``) and, for a run that
+    never reached a name, the resources the registry rows record as each is made
+    (``clear_unfinished_build``). It is the teardown ``DELETE /connectors/{id}`` and the
+    tenant erasure run, idempotent, so a second pass over what is gone is harmless.
+
+    Best-effort: a run that cannot finish the cleanup logs an error naming the connector
+    and leaves the registry rows of what remains, so the uninstall sweeper finds it.
+    """
+    from routes.manage_connectors import teardown_connector_runtime  # noqa: PLC0415
+
+    try:
+        retained = teardown_connector_runtime(tenant_id, connector_id, item)
+        provisioner.remove_scheduled_sync(connector_id)
+        _deregister_connector_schedule(tenant_id=tenant_id, connector_id=connector_id)
+    except Exception as exc:  # noqa: BLE001 — the run is stopping either way
+        logger.error(
+            "A provisioning run for an erased connector could not delete what it built",
+            extra={"connector_id": connector_id, "error": str(exc)},
+        )
+        return
+    if retained:
+        logger.error(
+            "A provisioning run for an erased connector left resources behind",
+            extra={"connector_id": connector_id, "resources": sorted(r[1] for r in retained)},
+        )
+
+
+def _listed(value) -> list[str]:
+    """A comma-joined resource list as recorded (``a,b``), without empties."""
+    return [v for v in str(value or "").split(",") if v]
+
+
 def _connector_registry():
     """Build a RuntimeResourceRegistry bound to the connectors table, or None."""
     if not CONNECTORS_TABLE:
@@ -136,128 +340,406 @@ def _connector_role_boundary_for(role_arn: str) -> str:
     return os.environ.get(CONNECTOR_ROLE_BOUNDARY_ENV, "")
 
 
+#: One runtime resource to record: ``(resource_type, physical_id, arn, extra fields)``.
+_Row = tuple[str, str, str, dict]
+
+
+def _runtime_rows(resources: dict) -> list[_Row]:
+    """The registry rows of the resources named in ``resources`` (snake_case keys).
+
+    Pure: it reads the record's (or the plan's) fields and answers what to register, so a
+    partial set (the one resource a plan step just made) and the full set (the finished
+    build) go through the same mapping.
+    """
+    from shared_utilities.runtime_registry import ResourceType
+
+    rows: list[_Row] = []
+
+    def _row(resource_type, physical_id, arn="", **fields):
+        if physical_id:
+            rows.append((resource_type, physical_id, arn, fields))
+
+    lambda_name = resources.get("lambda_function_name", "")
+    _row(ResourceType.LAMBDA, lambda_name, resources.get("lambda_function_arn", ""))
+    # The ingest Lambda's log group. Lambda creates it on first invocation and
+    # does NOT delete it with the function, so without this row it outlives
+    # every teardown. Ordered ahead of the function by DELETION_ORDER
+    # (log_group 15 < lambda 20), which is correct: the writer goes last.
+    if lambda_name:
+        _row(ResourceType.LOG_GROUP, f"/aws/lambda/{lambda_name}")
+    # BOTH event source mappings. The DLQ escalator mapping is a second,
+    # independent ESM (queue -> escalator) that was stored on the connector
+    # record but never registered, so nothing tore it down.
+    _row(ResourceType.EVENT_SOURCE_MAPPING, resources.get("event_source_mapping_uuid", ""))
+    _row(ResourceType.EVENT_SOURCE_MAPPING, resources.get("dlq_escalator_mapping_uuid", ""))
+    # Connector rules live on the DEFAULT bus (the provisioner's put_rule
+    # passes no EventBusName), so no event_bus_name is recorded and the
+    # sweeper's default is correct. Contrast pipelines, whose rules are on
+    # the deployment's custom bus and MUST carry it.
+    _row(ResourceType.EVENTBRIDGE_RULE, resources.get("event_bridge_rule_name", ""))
+    # EventsV2 subscribers replace the rule where the deployment runs V2.
+    for arn in _listed(resources.get("event_bridge_subscriber_arns")):
+        _row(ResourceType.EVENTSV2_SUBSCRIBER, arn)
+    # SQS queues — store the URL in extra so the sweeper can delete directly. A queue
+    # recorded the moment it is made is known by its URL alone.
+    for url_key, arn_key in (
+        ("sqs_queue_url", "sqs_queue_arn"),
+        ("dlq_tier1_url", "dlq_tier1_arn"),
+        ("dlq_tier2_url", "dlq_tier2_arn"),
+    ):
+        arn = resources.get(arn_key, "")
+        url = resources.get(url_key, "")
+        name = arn.split(":")[-1] if arn else url.rsplit("/", 1)[-1]
+        _row(
+            ResourceType.SQS_QUEUE,
+            name,
+            arn,
+            extra={"queue_url": url} if url else {},
+        )
+    role_arn = resources.get("connector_role_arn", "") or ""
+    _row(
+        ResourceType.IAM_ROLE,
+        role_arn.split("/")[-1],
+        role_arn,
+        # A same-account role carries the stack-owned boundary; recording it is
+        # what lets the sweeper delete the role before the policy at teardown.
+        permissions_boundary_arn=_connector_role_boundary_for(role_arn),
+    )
+    for alarm in [resources.get("error_alarm_name", ""), *resources.get("alarm_names", [])]:
+        _row(ResourceType.CLOUDWATCH_ALARM, alarm)
+    # Declared worker functions: each function, its log group, its mapping, and both
+    # of its queues (URL in extra, as for the ingestion queue).
+    for name in _listed(resources.get("worker_function_names")):
+        _row(ResourceType.LAMBDA, name)
+        _row(ResourceType.LOG_GROUP, f"/aws/lambda/{name}")
+    for mapping_uuid in _listed(resources.get("worker_function_mapping_uuids")):
+        _row(ResourceType.EVENT_SOURCE_MAPPING, mapping_uuid)
+    for url in _listed(resources.get("worker_function_queue_urls")):
+        _row(ResourceType.SQS_QUEUE, url.rsplit("/", 1)[-1], extra={"queue_url": url})
+    # A poll connector's tick schedule (default group; recorded explicitly, as for
+    # the scheduled sync, so the sweeper never addresses the wrong group).
+    _row(
+        ResourceType.SCHEDULER_SCHEDULE,
+        resources.get("tick_schedule_name", ""),
+        extra={"group_name": "default"},
+    )
+    return rows
+
+
+def _write_rows(
+    registry,
+    rows: list[_Row],
+    *,
+    tenant_id: str,
+    connector_id: str,
+    user_id: str,
+    region: str = "",
+    account_id: str = "",
+) -> None:
+    for resource_type, physical_id, arn, fields in rows:
+        registry.register(
+            tenant_id=tenant_id,
+            service="connectors",
+            resource_type=resource_type,
+            physical_id=physical_id,
+            arn=arn,
+            region=region or AWS_REGION,
+            account_id=account_id,
+            parent_entity_id=connector_id,
+            created_by=user_id,
+            **fields,
+        )
+
+
 def _register_connector_runtime_resources(
     *,
     tenant_id: str,
     connector_id: str,
     resources: dict,
     user_id: str,
-    source_bucket: str = "",
 ) -> None:
     """Record runtime-created connector resources for teardown sweeping.
 
     Best-effort: never fails connector creation. Read by the DeprovisionStack
     sweeper on ``cdk destroy`` to remove resources CloudFormation does not own
     (per-connector Lambda and its log group, SQS queues, EventBridge rule,
-    alarms, IAM role, both event source mappings, and the bucket inventory
-    configuration).
+    alarms, IAM role and both event source mappings).
 
-    ``source_bucket`` is the connector's SOURCE bucket and is required to tear
-    down the inventory configuration — an inventory config is identified by
-    ``(bucket, id)`` and has no standalone identity. It is passed in rather than
-    read from ``resources`` because the provisioner's return payload does not
-    carry it; the connector record does.
+    A build records each resource as it is made (:class:`EagerRegistration`); this runs
+    again at the end with the full set, which is idempotent and adds the ARNs.
     """
     registry = _connector_registry()
     if registry is None:
         return
     try:
-        from shared_utilities.runtime_registry import ResourceType
-
-        def _reg(resource_type, physical_id, arn="", **extra):
-            if not physical_id:
-                return
-            registry.register(
-                tenant_id=tenant_id,
-                service="connectors",
-                resource_type=resource_type,
-                physical_id=physical_id,
-                arn=arn,
-                region=resources.get("satellite_region") or AWS_REGION,
-                account_id=resources.get("satellite_account_id", ""),
-                parent_entity_id=connector_id,
-                created_by=user_id,
-                **extra,
-            )
-
-        lambda_name = resources.get("lambda_function_name", "")
-        _reg(
-            ResourceType.LAMBDA,
-            lambda_name,
-            arn=resources.get("lambda_function_arn", ""),
-        )
-        # The ingest Lambda's log group. Lambda creates it on first invocation and
-        # does NOT delete it with the function, so without this row it outlives
-        # every teardown. Ordered ahead of the function by DELETION_ORDER
-        # (log_group 15 < lambda 20), which is correct: the writer goes last.
-        if lambda_name:
-            _reg(ResourceType.LOG_GROUP, f"/aws/lambda/{lambda_name}")
-        # BOTH event source mappings. The DLQ escalator mapping is a second,
-        # independent ESM (queue -> escalator) that was stored on the connector
-        # record but never registered, so nothing tore it down.
-        _reg(ResourceType.EVENT_SOURCE_MAPPING, resources.get("event_source_mapping_uuid", ""))
-        _reg(ResourceType.EVENT_SOURCE_MAPPING, resources.get("dlq_escalator_mapping_uuid", ""))
-        # Connector rules live on the DEFAULT bus (the provisioner's put_rule
-        # passes no EventBusName), so no event_bus_name is recorded and the
-        # sweeper's default is correct. Contrast pipelines, whose rules are on
-        # the deployment's custom bus and MUST carry it.
-        _reg(ResourceType.EVENTBRIDGE_RULE, resources.get("event_bridge_rule_name", ""))
-        # EventsV2 subscribers replace the rule where the deployment runs V2.
-        for arn in (resources.get("event_bridge_subscriber_arns") or "").split(","):
-            _reg(ResourceType.EVENTSV2_SUBSCRIBER, arn)
-        # Bucket inventory configuration. Registered only with the bucket, since
-        # the sweeper cannot address it otherwise — and it now raises rather than
-        # silently reporting success if the bucket is missing.
-        inventory_id = resources.get("inventory_config_id", "")
-        if inventory_id and source_bucket:
-            _reg(
-                ResourceType.S3_INVENTORY_CONFIG,
-                inventory_id,
-                extra={"bucket_name": source_bucket},
-            )
-        elif inventory_id:
-            logger.warning(
-                "Inventory config not registered for teardown — no source bucket",
-                extra={"connector_id": connector_id, "inventory_config_id": inventory_id},
-            )
-        # SQS queues — store the URL in extra so the sweeper can delete directly.
-        for url_key, arn_key in (
-            ("sqs_queue_url", "sqs_queue_arn"),
-            ("dlq_tier1_url", "dlq_tier1_arn"),
-            ("dlq_tier2_url", "dlq_tier2_arn"),
-        ):
-            arn = resources.get(arn_key, "")
-            url = resources.get(url_key, "")
-            if arn:
-                _reg(
-                    ResourceType.SQS_QUEUE,
-                    arn.split(":")[-1],
-                    arn=arn,
-                    extra={"queue_url": url} if url else {},
-                )
-        role_arn = resources.get("connector_role_arn", "") or ""
-        _reg(
-            ResourceType.IAM_ROLE,
-            role_arn.split("/")[-1],
-            arn=role_arn,
-            # A same-account role carries the stack-owned boundary; recording it is
-            # what lets the sweeper delete the role before the policy at teardown.
-            permissions_boundary_arn=_connector_role_boundary_for(role_arn),
-        )
-        for alarm in [resources.get("error_alarm_name", ""), *resources.get("alarm_names", [])]:
-            _reg(ResourceType.CLOUDWATCH_ALARM, alarm)
-        # A poll connector's tick schedule (default group; recorded explicitly, as for
-        # the scheduled sync, so the sweeper never addresses the wrong group).
-        _reg(
-            ResourceType.SCHEDULER_SCHEDULE,
-            resources.get("tick_schedule_name", ""),
-            extra={"group_name": "default"},
+        _write_rows(
+            registry,
+            _runtime_rows(resources),
+            tenant_id=tenant_id,
+            connector_id=connector_id,
+            user_id=user_id,
+            region=resources.get("satellite_region") or "",
+            account_id=resources.get("satellite_account_id", ""),
         )
     except Exception as exc:  # noqa: BLE001 — best-effort
         logger.warning(
             "Failed to register connector runtime resources",
             extra={"connector_id": connector_id, "error": str(exc)},
         )
+
+
+#: The plan's keys (``run.created`` / ``run.result``) and the record fields they become.
+#: The provisioner answers camelCase; the record, and :func:`_runtime_rows`, read snake_case.
+INFRA_KEY_RENAMES = {
+    "sqsQueueUrl": "sqs_queue_url",
+    "sqsQueueArn": "sqs_queue_arn",
+    "dlqTier1Url": "dlq_tier1_url",
+    "dlqTier1Arn": "dlq_tier1_arn",
+    "eventBridgeRuleName": "event_bridge_rule_name",
+    "eventBridgeSubscriberArns": "event_bridge_subscriber_arns",
+    "eventSourceMappingUUID": "event_source_mapping_uuid",
+    "dlqEscalatorMappingUUID": "dlq_escalator_mapping_uuid",
+    "lambdaFunctionName": "lambda_function_name",
+    "deployedVersion": "deployed_version",
+    "connectorRoleArn": "connector_role_arn",
+    "errorAlarmName": "error_alarm_name",
+    "satelliteRegion": "satellite_region",
+    "satelliteAccountId": "satellite_account_id",
+    "alarmNames": "alarm_names",
+    "lambdaFunctionArn": "lambda_function_arn",
+}
+
+
+class EagerRegistration:
+    """Records each resource of a build for the sweeper the moment the plan makes it.
+
+    Registering only when the build ends leaves nothing recorded for a build that is
+    killed part-way (its worker times out or is recycled): the next run, a delete and
+    the uninstall sweeper would never find what it made. Passed to
+    :func:`connector_plans.created_hook`, it is called with each key a step writes.
+
+    Best-effort like every registration: a bookkeeping failure never fails the build.
+    """
+
+    def __init__(
+        self,
+        *,
+        tenant_id: str,
+        connector_id: str,
+        user_id: str,
+        region: str = "",
+    ) -> None:
+        self._region = region
+        self._tenant_id = tenant_id
+        self._connector_id = connector_id
+        self._user_id = user_id
+        #: ``(resource_type, physical_id)`` this run recorded.
+        self.recorded: set[tuple[str, str]] = set()
+
+    def __call__(self, key: str, value: Any) -> None:
+        field_name = (
+            INFRA_KEY_RENAMES.get(key)
+            or POLL_KEY_FIELDS.get(key)
+            or WORKER_FUNCTION_FIELDS.get(key)
+        )
+        registry = _connector_registry()
+        if not field_name or not value or registry is None:
+            return
+        try:
+            rows = _runtime_rows({field_name: value})
+            _write_rows(
+                registry,
+                rows,
+                tenant_id=self._tenant_id,
+                connector_id=self._connector_id,
+                user_id=self._user_id,
+                region=self._region,
+            )
+            self.recorded.update((str(r[0]), r[1]) for r in rows)
+        except Exception as exc:  # noqa: BLE001 — best-effort
+            logger.warning(
+                "Failed to register a resource as it was made",
+                extra={"connector_id": self._connector_id, "key": key, "error": str(exc)},
+            )
+
+    def forget_rolled_back(self, failure: BaseException) -> None:
+        """Drop the rows of what the in-process rollback deleted.
+
+        The rollback deletes everything the plan made, except what it could not
+        (``retained_resources`` on the failure); those rows stay for the sweeper.
+        """
+        retained = {(str(t), p) for t, p in getattr(failure, "retained_resources", None) or []}
+        registry = _connector_registry()
+        if registry is None:
+            return
+        for resource_type, physical_id in sorted(self.recorded - retained):
+            try:
+                registry.deregister(
+                    tenant_id=self._tenant_id,
+                    service="connectors",
+                    resource_type=resource_type,
+                    physical_id=physical_id,
+                )
+            except Exception as exc:  # noqa: BLE001 — best-effort
+                logger.warning(
+                    "Failed to deregister a rolled-back resource",
+                    extra={"connector_id": self._connector_id, "error": str(exc)},
+                )
+
+
+#: Registry types a killed build's cleanup hands to ``deprovision_connector`` or that it
+#: deletes by the connector's own deterministic names (role, alarm, log groups).
+_BUILD_ROW_TYPES = frozenset(
+    {
+        "sqs_queue",
+        "lambda",
+        "log_group",
+        "event_source_mapping",
+        "eventbridge_rule",
+        "eventsv2_subscriber",
+        "scheduler_schedule",
+        "iam_role",
+        "cloudwatch_alarm",
+    }
+)
+
+
+def _registered_rows(registry, tenant_id: str, connector_id: str) -> list[dict]:
+    """Every registry row of one connector, read to the last page.
+
+    A failed read raises: a caller that deletes must not read it as "nothing there".
+    """
+    from boto3.dynamodb.conditions import Attr, Key  # noqa: PLC0415
+    from shared_utilities.runtime_registry import (  # noqa: PLC0415
+        RESOURCE_SK_PREFIX,
+        build_tenant_pk,
+    )
+
+    query: dict[str, Any] = {
+        "KeyConditionExpression": Key("PK").eq(build_tenant_pk(tenant_id))
+        & Key("SK").begins_with(f"{RESOURCE_SK_PREFIX}#connectors#"),
+        "FilterExpression": Attr("parent_entity_id").eq(connector_id),
+    }
+    rows: list[dict] = []
+    while True:
+        page = registry.table.query(**query)
+        rows.extend(page.get("Items", []))
+        if not page.get("LastEvaluatedKey"):
+            return rows
+        query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+
+def _created_from_rows(
+    prov, connector_id: str, rows: list[dict], bucket_name: str
+) -> tuple[dict, set[tuple[str, str]]]:
+    """What ``deprovision_connector`` reads, rebuilt from registry rows, and the rows it covers.
+
+    A queue or function is told apart by the connector's own deterministic names; a row
+    that is none of them (a webhook-mode queue, say) is left alone, so it is not in the
+    covered set and its row stays. The role, the error alarm and the functions' log groups
+    are deleted by name whatever ``created`` holds.
+    """
+    names = prov._names
+    fn_prefix = f"{names.base(connector_id)}-fn-"
+    created: dict[str, Any] = {}
+    covered: set[tuple[str, str]] = set()
+
+    def _add(key: str, value: str) -> None:
+        created[key] = ",".join([*_listed(created.get(key)), value])
+
+    for row in rows:
+        kind, physical_id = str(row.get("resource_type")), str(row.get("physical_id") or "")
+        extra = row.get("extra") or {}
+        handled = True
+        if kind == "sqs_queue" and extra.get("queue_url"):
+            url = str(extra["queue_url"])
+            if physical_id == names.ingestion_queue(connector_id):
+                created["sqsQueueUrl"] = url
+            elif physical_id == names.dlq_tier1(connector_id):
+                created["dlqTier1Url"] = url
+            elif physical_id.startswith(fn_prefix):
+                _add("workerFunctionQueueUrls", url)
+            else:
+                handled = False
+        elif kind == "lambda":
+            if physical_id in (names.ingest_lambda(connector_id), names.poll_lambda(connector_id)):
+                created["lambdaFunctionName"] = physical_id
+            elif physical_id.startswith(fn_prefix):
+                _add("workerFunctionNames", physical_id)
+            else:
+                handled = False
+        elif kind == "log_group":
+            function = physical_id.removeprefix("/aws/lambda/")
+            handled = function in (
+                names.ingest_lambda(connector_id),
+                names.poll_lambda(connector_id),
+            ) or function.startswith(fn_prefix)
+        elif kind == "event_source_mapping":
+            _add("workerFunctionMappingUUIDs", physical_id)
+        elif kind == "eventbridge_rule":
+            created["eventBridgeRuleName"] = physical_id
+        elif kind == "eventsv2_subscriber":
+            _add("eventBridgeSubscriberArns", physical_id)
+        elif kind == "scheduler_schedule":
+            handled = physical_id == names.tick_schedule(connector_id)
+            if handled:
+                created["tickScheduleName"] = physical_id
+        elif kind == "iam_role":
+            handled = physical_id == names.role(connector_id)
+        elif kind == "cloudwatch_alarm":
+            handled = physical_id == names.error_alarm(connector_id)
+        else:
+            handled = False
+        if handled:
+            covered.add((kind, physical_id))
+    if bucket_name:
+        created["bucketName"] = bucket_name
+    return created, covered
+
+
+def clear_unfinished_build(
+    prov, *, tenant_id: str, connector_id: str, bucket_name: str = ""
+) -> list[tuple[str, str]]:
+    """Delete what an earlier build of this connector recorded and never finished.
+
+    A build that was killed part-way (a recycled worker, a timeout) leaves resources the
+    connector record does not name, because the record is written when the build ends.
+    Their registry rows (:class:`EagerRegistration`) are the only trace. Called before a
+    retry builds again (the names are fixed, so creating over them would conflict) and
+    by a delete of a connector that never finished building.
+
+    Returns what could not be deleted as ``(resource_type, physical_id)``; those rows stay
+    for the uninstall sweeper, every other row is removed. A satellite's resources are
+    not in this account's registry, so nothing is done for one.
+    """
+    registry = _connector_registry()
+    if registry is None or getattr(prov, "_is_satellite", False):
+        return []
+    rows = _registered_rows(registry, tenant_id, connector_id)
+    rows = [r for r in rows if str(r.get("resource_type")) in _BUILD_ROW_TYPES]
+    if not rows:
+        return []
+    created, covered = _created_from_rows(prov, connector_id, rows, bucket_name)
+    retained = {(str(t), p) for t, p in prov.deprovision_connector(connector_id, created) or []}
+    for row in rows:
+        key = (str(row.get("resource_type")), str(row.get("physical_id")))
+        if key in retained or key not in covered:
+            continue
+        registry.deregister(
+            tenant_id=tenant_id,
+            service="connectors",
+            resource_type=key[0],
+            physical_id=key[1],
+        )
+    logger.warning(
+        "Cleared the resources of an unfinished build",
+        extra={
+            "connector_id": connector_id,
+            "rows": len(rows),
+            "retained": sorted(p for _, p in retained),
+        },
+    )
+    return sorted(retained)
 
 
 def _register_rollback_leftovers(
@@ -423,17 +905,34 @@ def poll_role_inputs(item: dict, declaration) -> dict:
 
     asset_arn = os.environ.get("ASSET_API_EXECUTE_ARN", "")
     integration_arn = os.environ.get("INTEGRATION_API_EXECUTE_ARN", "")
-    if not integration_arn and "/*/assets" in asset_arn:
-        integration_arn = asset_arn.split("/*/assets", 1)[0] + "/POST/integrations/*/resolve"
+    api_stage_arn = asset_arn.split("/*/assets", 1)[0] if "/*/assets" in asset_arn else ""
+    if not integration_arn and api_stage_arn:
+        integration_arn = api_stage_arn + "/POST/integrations/*/resolve"
+    # A worker that runs its own sync (worker engine) reports it, on its own
+    # connector's route only.
+    report_arns = (
+        [f"{api_stage_arn}/POST/connectors/{item['connector_id']}/sync/*/report"]
+        if api_stage_arn and declaration.supports("sync")
+        else []
+    )
     return {
         "state_pk": connector_pk(str(item.get("tenant_id") or ""), str(item["connector_id"])),
         "connectors_table": CONNECTORS_TABLE,
         "integration_ids": declaration.integration_references(config_of(item)),
-        "execute_api_arns": [asset_arn, integration_arn],
+        "execute_api_arns": [asset_arn, integration_arn, *report_arns],
         "integrations_cmk_arn": os.environ.get("INTEGRATIONS_CMK_ARN", ""),
+        # The declared worker functions' queues (by name: they may not exist yet when an
+        # upgrade refreshes the role before it builds them).
+        "function_queue_arns": function_queue_arns(
+            provisioner, str(item["connector_id"]), declaration.functions
+        ),
+        # A copying type writes under its own path of its target's bucket.
+        **_copy_target_inputs(item, declaration),
         # A worker that creates sources for its derived assets keeps a row per cut it
         # must drop once the cut is purged.
         "delete_rows": declaration.supports("create_derived_asset_sources"),
+        # A worker that answers ``cleanup`` keeps state rows it updates and sweeps.
+        "owns_state": declaration.supports("cleanup"),
         # Webhook mode: its own hooks queue and key secret, while the record names them
         # (activation writes the fields before it refreshes the role; deactivation
         # clears them before it does).
@@ -453,12 +952,57 @@ def poll_role_inputs(item: dict, declaration) -> dict:
             {
                 "event_bus_name": os.environ.get("EVENT_BUS_NAME", ""),
                 "published_detail_types": published_detail_types(
-                    str(item.get("connector_type") or "")
+                    str(item.get("connector_type") or ""), declaration.published_events
                 ),
             }
             if declaration.supports("publish_events")
             else {}
         ),
+    }
+
+
+def _copy_target_inputs(item: dict, declaration) -> dict:
+    """``copy_bucket`` / ``copy_prefix`` of a copying type (:mod:`domain.copy_target`).
+
+    The bucket is the target connector's, read now (it is fixed at its create); the path
+    is the one the copier's record keeps. Nothing when the type copies nothing, or the
+    record names no target (it then gets no S3 write at all).
+    """
+    from domain.copy_target import RECORD_CONNECTOR_FIELD, RECORD_PREFIX_FIELD  # noqa: PLC0415
+
+    target_id = str(item.get(RECORD_CONNECTOR_FIELD) or "")
+    prefix = str(item.get(RECORD_PREFIX_FIELD) or "")
+    if declaration.copy_target is None or not target_id or not prefix:
+        return {}
+    target = repository.get_connector(target_id, str(item.get("tenant_id") or ""))
+    bucket, _watched = repository.storage_root(target) if target else ("", "")
+    if not bucket:
+        raise ValueError(f"The copy target {target_id} has no bucket")
+    return {"copy_bucket": bucket, "copy_prefix": prefix}
+
+
+#: A poll connector's own plan key and the record field that keeps it.
+POLL_KEY_FIELDS = {"tickScheduleName": "tick_schedule_name"}
+
+#: The provisioner's worker-function keys and the record fields that keep them.
+WORKER_FUNCTION_FIELDS = {
+    "workerFunctionNames": "worker_function_names",
+    "workerFunctionQueueUrls": "worker_function_queue_urls",
+    "workerFunctionMappingUUIDs": "worker_function_mapping_uuids",
+}
+
+
+def _without_function_queues(inputs: dict) -> dict:
+    """Provisioning derives the function queues itself from the functions it builds."""
+    return {k: v for k, v in inputs.items() if k != "function_queue_arns"}
+
+
+def worker_function_resources(item: dict) -> dict[str, str]:
+    """A record's worker-function fields under the keys ``deprovision_connector`` reads."""
+    return {
+        camel: str(item[snake])
+        for camel, snake in WORKER_FUNCTION_FIELDS.items()
+        if item.get(snake)
     }
 
 
@@ -470,6 +1014,7 @@ def _provision_poll_connector(
     declaration,
     version_entry,
     deployed_version: str,
+    progress: ProvisioningRun,
 ) -> dict:
     """Provision a connector whose version declares ``poll``: a worker Scheduler ticks.
 
@@ -482,22 +1027,37 @@ def _provision_poll_connector(
     template = version_entry.template or {}
     environment = template.get("environment") if isinstance(template, dict) else None
     required = (environment or {}).get("required") if isinstance(environment, dict) else None
+    registration = EagerRegistration(
+        tenant_id=tenant_id, connector_id=connector_id, user_id=user_id
+    )
     try:
-        infra = provisioner.provision_poll_connector(
-            connector_id=connector_id,
-            tenant_id=tenant_id,
-            platform_api_base_url=get_base_url() if base_url_configured() else "",
-            connector_config=config_of(item),
-            version_s3_bucket=version_entry.s3_bucket,
-            version_s3_key=version_entry.s3_key,
-            deployed_version=deployed_version,
-            lambda_layers=_parse_lambda_layers(),
-            tick_role_arn=os.environ.get("CONNECTOR_TICK_ROLE_ARN", ""),
-            lambda_settings=template.get("lambda") if isinstance(template, dict) else None,
-            required_environment=[str(name) for name in required or []],
-            connector_type=str(item.get("connector_type") or ""),
-            **poll_role_inputs(item, declaration),
-        )
+        # What an earlier, killed run of this connector left (see the queue shape).
+        clear_unfinished_build(provisioner, tenant_id=tenant_id, connector_id=connector_id)
+        with created_hook(registration), step_hook(progress.step):
+            try:
+                infra = provisioner.provision_poll_connector(
+                    connector_id=connector_id,
+                    tenant_id=tenant_id,
+                    platform_api_base_url=get_base_url() if base_url_configured() else "",
+                    connector_config=config_of(item),
+                    version_s3_bucket=version_entry.s3_bucket,
+                    version_s3_key=version_entry.s3_key,
+                    deployed_version=deployed_version,
+                    lambda_layers=_parse_lambda_layers(),
+                    tick_role_arn=os.environ.get("CONNECTOR_TICK_ROLE_ARN", ""),
+                    lambda_settings=template.get("lambda") if isinstance(template, dict) else None,
+                    required_environment=[str(name) for name in required or []],
+                    connector_type=str(item.get("connector_type") or ""),
+                    functions=declaration.functions,
+                    **_without_function_queues(poll_role_inputs(item, declaration)),
+                )
+            except Exception as plan_failure:
+                registration.forget_rolled_back(plan_failure)
+                raise
+    except ConnectorErased:
+        # Stopped by the step check: the plan rolled back its own resources already, and
+        # ``provision_connector_infrastructure`` deletes the rest.
+        raise
     except Exception as e:
         logger.error(
             "Failed to provision the poll connector",
@@ -520,18 +1080,33 @@ def _provision_poll_connector(
         "lambda_function_arn": infra["lambdaFunctionArn"],
         "connector_role_arn": infra["connectorRoleArn"],
         "tick_schedule_name": infra["tickScheduleName"],
+        **{
+            snake: infra[camel]
+            for camel, snake in WORKER_FUNCTION_FIELDS.items()
+            if infra.get(camel)
+        },
         "deployed_version": infra["deployedVersion"],
         "version_deployed_at": datetime.now(UTC).isoformat(),
-        "status": "active",
         "connectivity_passed": True,
-        "status_message": "",
     }
-    repository.update_connector(tenant_id, connector_id, infra_snake, user_id)
     item.update(infra_snake)
+    # The plan finished after the row was deleted (a tenant erasure): the caller deletes it all.
+    _row_still_there(
+        repository.update_connector(tenant_id, connector_id, infra_snake, user_id), connector_id
+    )
+    progress.step(run_state.REGISTER)
     _register_connector_runtime_resources(
         tenant_id=tenant_id, connector_id=connector_id, resources=infra_snake, user_id=user_id
     )
-    return infra_snake
+    # A poll connector has no queue, rule or event-source mapping to gate on: its worker
+    # runs on its schedule, so the check passes with the schedule's existence.
+    progress.step(run_state.CONNECTIVITY)
+    progress.step(run_state.FINISH)
+    final = progress.final_block()
+    activation = {"status": "active", "status_message": "", "provisioning": final}
+    _set_intake(tenant_id, user_id, item, activation)
+    progress.succeeded(final)
+    return {**infra_snake, **{k: v for k, v in activation.items() if k != "provisioning"}}
 
 
 def _eventbridge_ready(active_provisioner, bucket_name: str) -> bool:
@@ -581,6 +1156,49 @@ def _set_intake(tenant_id: str, user_id: str, item: dict, updates: dict) -> None
     connector_outbox.publish(entries)
 
 
+def _create_full_sync_schedule(
+    *, tenant_id: str, user_id: str, item: dict, config: dict, bucket_name: str
+) -> str:
+    """Create the connector's full-sync schedule when its settings ask for one.
+
+    Returns the message to leave on the record when it could not be created ("" when
+    there is nothing to report): the connector ingests without it.
+    """
+    from domain.sync_engine import platform_schedules_sync  # noqa: PLC0415
+
+    from handler import declaration_for  # noqa: PLC0415
+
+    connector_id = item["connector_id"]
+    if not (config.get("fullSyncSchedule") and platform_schedules_sync(declaration_for(item))):
+        return ""
+    try:
+        apply_full_sync_schedule(
+            tenant_id=tenant_id,
+            connector_id=connector_id,
+            bucket_name=bucket_name,
+            schedule=config["fullSyncSchedule"],
+            user_id=user_id,
+        )
+    except Exception as exc:  # noqa: BLE001 — reported on the record instead
+        logger.warning(
+            "Full sync schedule not created",
+            extra={"connector_id": connector_id, "error": str(exc)},
+        )
+        return f"The full sync schedule could not be created: {exc}"
+    return ""
+
+
+def connectivity_verified(active_provisioner, item: dict) -> bool:
+    """Whether the connector's connectivity is confirmed (see the gate below)."""
+    eb_ready = _eventbridge_ready(active_provisioner, config_of(item).get("bucketName", ""))
+    return connectivity_passed(
+        can_assume_role=True,  # provisioning succeeded (cross-account assumed the role)
+        can_list_bucket=True,  # the connector's scoped role has bucket read; provisioning succeeded
+        can_read_objects=True,
+        event_bridge_configured=eb_ready,
+    )
+
+
 def _gate_activation_on_connectivity(
     *,
     tenant_id: str,
@@ -588,6 +1206,9 @@ def _gate_activation_on_connectivity(
     item: dict,
     active_provisioner,
     infra_snake: dict,
+    passed: bool | None = None,
+    status_message: str = "",
+    provisioning: dict | None = None,
 ) -> None:
     """Activate ingestion only once connectivity is confirmed.
 
@@ -599,15 +1220,15 @@ def _gate_activation_on_connectivity(
     connectivity test passes and it is re-enabled — no object is ingested in
     the meantime. We deliberately do NOT probe customer-bucket reads with control-plane
     credentials (that would false-negative and disable a working connector).
+
+    ``passed`` is the verdict when the caller already took it (it reports the check as
+    its own step); ``provisioning`` is the run's final block, written with the status so
+    the record leaves ``provisioning`` and reads ``succeeded`` in one write.
     """
     connector_id = item["connector_id"]
-    eb_ready = _eventbridge_ready(active_provisioner, config_of(item).get("bucketName", ""))
-    passed = connectivity_passed(
-        can_assume_role=True,  # provisioning succeeded (cross-account assumed the role)
-        can_list_bucket=True,  # the connector's scoped role has bucket read; provisioning succeeded
-        can_read_objects=True,
-        event_bridge_configured=eb_ready,
-    )
+    if passed is None:
+        passed = connectivity_verified(active_provisioner, item)
+    run_block = {"provisioning": provisioning} if provisioning else {}
     if passed:
         _set_intake(
             tenant_id,
@@ -619,8 +1240,10 @@ def _gate_activation_on_connectivity(
                 # Cleared, not left. ``status_message`` is the only channel a caller
                 # that fired provisioning asynchronously has, so a stale
                 # "Awaiting asynchronous provisioning" on an active connector
-                # contradicts the very field beside it.
-                "status_message": "",
+                # contradicts the very field beside it. A failed schedule is the one
+                # thing it may carry.
+                "status_message": status_message,
+                **run_block,
             },
         )
         return
@@ -637,7 +1260,17 @@ def _gate_activation_on_connectivity(
                 "Failed to pause ingestion ESM pending connectivity",
                 extra={"connector_id": connector_id, "error": str(exc)},
             )
-    _set_intake(tenant_id, user_id, item, {"status": "inactive", "connectivity_passed": False})
+    _set_intake(
+        tenant_id,
+        user_id,
+        item,
+        {
+            "status": "inactive",
+            "connectivity_passed": False,
+            **({"status_message": status_message} if status_message else {}),
+            **run_block,
+        },
+    )
     logger.info(
         "Connector provisioned but ingestion paused pending connectivity",
         extra={"connector_id": connector_id},
@@ -667,9 +1300,14 @@ def provision_connector_infrastructure(
     applied). The API has already validated it; a record written without the API (the
     managed-intake seeder) is checked here.
 
+    The run reports itself on the record (``provisioning``: the step in progress, written
+    before each step) and as ``connector.provisioning`` frames (:class:`ProvisioningRun`);
+    the record leaves ``provisioning`` for the status the connectivity gate decides in the
+    write that marks the run ``succeeded``.
+
     Raises ``NoWorkerVersionError``, ``UndeclaredVersionError``, ``InvalidSettingsError``
     or ``ProvisioningFailedError``; in every case the connector record has already been
-    marked ``error``.
+    marked ``error`` and its ``provisioning`` block ``failed``.
     """
     if item.get("lambda_function_name"):
         logger.info(
@@ -680,6 +1318,11 @@ def provision_connector_infrastructure(
             },
         )
         return {}
+
+    # The shape (so the total) is known once the version's declaration is read.
+    progress = ProvisioningRun(
+        tenant_id=tenant_id, connector_id=connector_id, user_id=user_id, item=item, plan_keys=[]
+    )
 
     # Provision per-connector infrastructure (Lambda, SQS queues, EventBridge rule)
     try:
@@ -724,6 +1367,8 @@ def provision_connector_infrastructure(
             repository.update_connector(tenant_id, connector_id, {"config": config}, user_id)
             item["config"] = config
 
+        progress.plan(plan_keys_for(declaration))
+
         # What the version declares decides what is built, not the type's name: a poll
         # connector is a worker Scheduler ticks, with none of S3's queue machinery.
         if declaration.supports("poll"):
@@ -734,6 +1379,7 @@ def provision_connector_infrastructure(
                 declaration=declaration,
                 version_entry=version_entry,
                 deployed_version=deployed_version,
+                progress=progress,
             )
 
         # S3's provisioning reads the declared settings.
@@ -801,70 +1447,75 @@ def provision_connector_infrastructure(
                 "First-part intake (partIngest) is not supported for cross-account connectors"
             )
 
-        infra = active_provisioner.provision_connector(
-            connector_id=item["connector_id"],
+        # What an earlier, killed run of this connector left (the names are fixed, so a
+        # build over it would conflict). Nothing is there on a first run.
+        clear_unfinished_build(
+            active_provisioner,
             tenant_id=tenant_id,
+            connector_id=item["connector_id"],
             bucket_name=bucket_name,
-            bucket_region=bucket_region,
-            prefix=config.get("prefix"),
-            version_s3_bucket=version_s3_bucket,
-            version_s3_key=version_s3_key,
-            deployed_version=deployed_version,
-            lambda_layers=connector_layers,
-            connector_config=config,
-            max_concurrency=config.get("maxConcurrency"),
-            version_retention=item.get("effective_version_retention"),
-            asset_service_url=get_base_url() if base_url_configured() else "",
-            asset_api_execute_arn=os.environ.get("ASSET_API_EXECUTE_ARN", ""),
-            # Terminal-failure direct-write to Human Review is same-account only; a
-            # cross-account Worker falls back to the Tier-1 DLQ + redrive-worker path.
-            human_review_table=(
-                "" if is_cross_account else os.environ.get("HUMAN_REVIEW_TABLE", "")
-            ),
-            # Async checksum compute is same-account only (the shared worker reads objects
-            # in the primary account); cross-account connectors stay hashless-until-native.
-            checksum_compute_queue_url=(
-                "" if is_cross_account else os.environ.get("CHECKSUM_COMPUTE_QUEUE_URL", "")
-            ),
-            checksum_compute_queue_arn=(
-                "" if is_cross_account else os.environ.get("CHECKSUM_COMPUTE_QUEUE_ARN", "")
-            ),
-            event_bus_name=os.environ["EVENT_BUS_NAME"],
-            health_sns_topic_arn=os.environ.get("HEALTH_SNS_TOPIC_ARN", ""),
-            inventory_destination_bucket=os.environ.get("ARTIFACT_BUCKET", ""),
-            # Connector-targeted uploads: opt-in at onboarding provisions the
-            # write half of the per-connector role (Put/PutTagging/multipart,
-            # prefix-jail-scoped).
-            upload_permission=config.get("uploadPermission", "read_only"),
-            ownership=item.get("ownership") or "customer",
-            connector_type=str(item.get("connector_type") or ""),
-            # S3 GetPart first-part intake (opt-in at onboarding).
-            part_ingest=route_refilter.part_ingest(item),
         )
+        # A satellite's resources are in an account this registry cannot sweep.
+        registration = (
+            None
+            if is_cross_account
+            else EagerRegistration(
+                tenant_id=tenant_id,
+                connector_id=item["connector_id"],
+                user_id=user_id,
+                region=deployment_region,
+            )
+        )
+        with created_hook(registration), step_hook(progress.step):
+            try:
+                infra = active_provisioner.provision_connector(
+                    connector_id=item["connector_id"],
+                    tenant_id=tenant_id,
+                    bucket_name=bucket_name,
+                    bucket_region=bucket_region,
+                    prefix=config.get("prefix"),
+                    version_s3_bucket=version_s3_bucket,
+                    version_s3_key=version_s3_key,
+                    deployed_version=deployed_version,
+                    lambda_layers=connector_layers,
+                    connector_config=config,
+                    max_concurrency=config.get("maxConcurrency"),
+                    version_retention=item.get("effective_version_retention"),
+                    asset_service_url=get_base_url() if base_url_configured() else "",
+                    asset_api_execute_arn=os.environ.get("ASSET_API_EXECUTE_ARN", ""),
+                    # Terminal-failure direct-write to Human Review is same-account only; a
+                    # cross-account Worker falls back to the Tier-1 DLQ + redrive-worker path.
+                    human_review_table=(
+                        "" if is_cross_account else os.environ.get("HUMAN_REVIEW_TABLE", "")
+                    ),
+                    # Async checksum compute is same-account only (the shared worker reads objects
+                    # in the primary account); cross-account connectors stay hashless-until-native.
+                    checksum_compute_queue_url=(
+                        "" if is_cross_account else os.environ.get("CHECKSUM_COMPUTE_QUEUE_URL", "")
+                    ),
+                    checksum_compute_queue_arn=(
+                        "" if is_cross_account else os.environ.get("CHECKSUM_COMPUTE_QUEUE_ARN", "")
+                    ),
+                    event_bus_name=os.environ["EVENT_BUS_NAME"],
+                    health_sns_topic_arn=os.environ.get("HEALTH_SNS_TOPIC_ARN", ""),
+                    # Connector-targeted uploads: opt-in at onboarding provisions the
+                    # write half of the per-connector role (Put/PutTagging/multipart,
+                    # prefix-jail-scoped).
+                    upload_permission=config.get("uploadPermission", "read_only"),
+                    ownership=item.get("ownership") or "customer",
+                    connector_type=str(item.get("connector_type") or ""),
+                    # S3 GetPart first-part intake (opt-in at onboarding).
+                    part_ingest=route_refilter.part_ingest(item),
+                )
+            except Exception as plan_failure:
+                if registration is not None:
+                    registration.forget_rolled_back(plan_failure)
+                raise
         # Store provisioned resource identifiers back on the connector
         # ``infra`` currently returns camelCase keys from the provisioner — map
         # them to snake_case so they are stored uniformly with all other
         # attributes in DynamoDB.
-        _INFRA_KEY_RENAMES = {
-            "sqsQueueUrl": "sqs_queue_url",
-            "sqsQueueArn": "sqs_queue_arn",
-            "dlqTier1Url": "dlq_tier1_url",
-            "dlqTier1Arn": "dlq_tier1_arn",
-            "eventBridgeRuleName": "event_bridge_rule_name",
-            "eventBridgeSubscriberArns": "event_bridge_subscriber_arns",
-            "eventSourceMappingUUID": "event_source_mapping_uuid",
-            "dlqEscalatorMappingUUID": "dlq_escalator_mapping_uuid",
-            "lambdaFunctionName": "lambda_function_name",
-            "deployedVersion": "deployed_version",
-            "connectorRoleArn": "connector_role_arn",
-            "errorAlarmName": "error_alarm_name",
-            "inventoryConfigId": "inventory_config_id",
-            "satelliteRegion": "satellite_region",
-            "satelliteAccountId": "satellite_account_id",
-            "alarmNames": "alarm_names",
-            "lambdaFunctionArn": "lambda_function_arn",
-        }
-        infra_snake = {_INFRA_KEY_RENAMES.get(k, k): v for k, v in infra.items()}
+        infra_snake = {INFRA_KEY_RENAMES.get(k, k): v for k, v in infra.items()}
         # Stamp when the Worker version was put in service. Only the UPGRADE
         # path wrote version_deployed_at, so a freshly provisioned connector
         # reported a deployed_version with no deploy time at all — the detail
@@ -875,51 +1526,53 @@ def provision_connector_infrastructure(
         # The route was just built with the current pattern; record which one, so a
         # later pattern change re-filters it (route_refilter.ROUTE_PATTERN_VERSION).
         infra_snake[ROUTE_VERSION_FIELD] = ROUTE_PATTERN_VERSION
-        repository.update_connector(tenant_id, item["connector_id"], infra_snake, user_id)
         item.update(infra_snake)
+        # The row may have been deleted while the plan ran (a tenant erasure): stop, and
+        # delete what the plan made, instead of activating a connector nobody owns.
+        _row_still_there(
+            repository.update_connector(tenant_id, item["connector_id"], infra_snake, user_id),
+            item["connector_id"],
+        )
         # Record runtime-created resources for teardown sweeping (best-effort).
+        progress.step(run_state.REGISTER)
         _register_connector_runtime_resources(
             tenant_id=tenant_id,
             connector_id=item["connector_id"],
             resources=infra_snake,
             user_id=user_id,
-            # The inventory configuration is addressed as (bucket, id); the
-            # provisioner's payload carries only the id.
-            source_bucket=bucket_name,
         )
         # Only activate ingestion once connectivity is confirmed.
+        progress.step(run_state.CONNECTIVITY)
+        verified = connectivity_verified(active_provisioner, item)
+        progress.step(run_state.FINISH)
+        # The full-sync schedule applies at create as well as on update. The connector
+        # ingests without it, so a failure is reported on the connector, not raised.
+        schedule_message = _create_full_sync_schedule(
+            tenant_id=tenant_id, user_id=user_id, item=item, config=config, bucket_name=bucket_name
+        )
+        # The schedule is the last resource a run makes: check the row once more.
+        if not repository.get_connector(item["connector_id"], tenant_id):
+            raise ConnectorErased(item["connector_id"])
+        final = progress.final_block()
         _gate_activation_on_connectivity(
             tenant_id=tenant_id,
             user_id=user_id,
             item=item,
             active_provisioner=active_provisioner,
             infra_snake=infra_snake,
+            passed=verified,
+            status_message=schedule_message,
+            provisioning=final,
         )
-        # The full-sync schedule applies at create as well as on update. The connector
-        # ingests without it, so a failure is reported on the connector, not raised.
-        if config.get("fullSyncSchedule"):
-            try:
-                apply_full_sync_schedule(
-                    tenant_id=tenant_id,
-                    connector_id=connector_id,
-                    bucket_name=bucket_name,
-                    schedule=config["fullSyncSchedule"],
-                    user_id=user_id,
-                )
-            except Exception as exc:  # noqa: BLE001 — reported on the record instead
-                logger.warning(
-                    "Full sync schedule not created",
-                    extra={"connector_id": connector_id, "error": str(exc)},
-                )
-                message = f"The full sync schedule could not be created: {exc}"
-                repository.update_connector(
-                    tenant_id, connector_id, {"status_message": message}, user_id
-                )
-                item["status_message"] = message
-    except ProvisioningError:
+        progress.succeeded(final)
+    except ConnectorErased:
+        release_after_erasure(tenant_id=tenant_id, connector_id=connector_id, item=item)
+        raise
+    except ProvisioningError as e:
         # Already classified, and the record is already marked. Re-raising keeps the
         # 409 a 409: folding it into the handler below would report a missing Worker
         # version as an infrastructure failure and tell the caller to retry.
+        progress.failed(e.code, str(e))
         raise
     except Exception as e:
         logger.error(
@@ -932,14 +1585,87 @@ def provision_connector_infrastructure(
         # provision_connector rolls back any resources it created before raising,
         # so no orphaned infrastructure is left behind. The connector record is
         # kept in "error" state so the user can see the failure and retry/delete.
-        repository.update_connector(tenant_id, item["connector_id"], {"status": "error"}, user_id)
-        raise ProvisioningFailedError(
+        failure = ProvisioningFailedError(
             "Connector infrastructure could not be set up. Any partially created "
             "resources were automatically rolled back. Please try again, or delete "
             "this connector and contact an administrator if the problem persists."
-        ) from e
+        )
+        progress.failed(failure.code, str(failure))
+        raise failure from e
 
     return infra_snake
+
+
+def dispatch_run(item: dict, user_id: str) -> dict:
+    """Hand a ``provisioning`` record to the worker; returns the record as it now is.
+
+    The record already carries its run (``provisioning``: ``running``, step 1). Fires the
+    worker with the run's id, which it must claim. Lambda refusing the invocation marks
+    the run ``failed`` (``PROVISIONING_DISPATCH_FAILED``) instead of leaving a record no
+    worker will ever pick up. Publishes the run's first frame.
+    """
+    import webhook_flow  # noqa: PLC0415
+
+    tenant_id, connector_id = str(item["tenant_id"]), str(item["connector_id"])
+    stored = run_state.of(item)
+    try:
+        webhook_flow.dispatch_provisioning(
+            {
+                "tenantId": tenant_id,
+                "connectorId": connector_id,
+                "userId": user_id,
+                "runId": stored.get("run_id") or "",
+            }
+        )
+    except Exception as exc:  # noqa: BLE001 — recorded on the connector, which is the channel
+        logger.error(
+            "Provisioning dispatch failed",
+            extra={"connector_id": connector_id, "error": type(exc).__name__},
+        )
+        ProvisioningRun(
+            tenant_id=tenant_id, connector_id=connector_id, user_id=user_id, item=item, plan_keys=[]
+        ).failed(
+            "PROVISIONING_DISPATCH_FAILED",
+            "Provisioning could not be started. Retry it, or delete this connector.",
+        )
+        return item
+    publish_progress(connector_id, tenant_id, str(item.get("status") or ""), stored)
+    return item
+
+
+def request_webhook_activation(item: dict, user_id: str) -> None:
+    """Ask for the store webhook of a webhook-mode connector once it is provisioned.
+
+    The connector is created and polling exactly as in poll mode; the store webhook is
+    set up off the request path (``webhook_flow``). A refusal or a failure is recorded
+    on the connector's ``webhook`` block, never on the provisioning run: the connector
+    is provisioned either way.
+    """
+    from domain.ingest_mode import WEBHOOK, ingest_mode  # noqa: PLC0415
+
+    import webhook_flow  # noqa: PLC0415
+    from handler import declaration_for  # noqa: PLC0415
+    from repository import WebhookTransitionRefused  # noqa: PLC0415
+
+    try:
+        current = repository.get_connector(item["connector_id"], item["tenant_id"])
+        if current is None:
+            return  # erased since the run ended: no store webhook for a connector that is gone
+        if not (
+            declaration_for(current).supports("notify")
+            and ingest_mode(config_of(current)) == WEBHOOK
+        ):
+            return
+        webhook_flow.request_activation(current, user_id=user_id, now=webhook_flow.now_utc())
+    except WebhookTransitionRefused:  # pragma: no cover - a new record has no attempt
+        logger.error(
+            "Webhook activation not requested", extra={"connector_id": item["connector_id"]}
+        )
+    except Exception as exc:  # noqa: BLE001 — the connector is provisioned; the webhook is retried by the user
+        logger.error(
+            "Webhook activation not requested",
+            extra={"connector_id": item.get("connector_id"), "error": str(exc)},
+        )
 
 
 def as_deploying(item: dict, version: str, config: dict) -> dict:
@@ -1204,7 +1930,7 @@ def worker_provisioner(item: dict):
 
 def deploy_connector_version(
     item: dict, version_entry, deployed_version: str, config: dict
-) -> None:
+) -> dict:
     """Swap an existing Worker's code to ``version_entry`` with its settings and version marker.
 
     Wherever the Worker runs: this account and region, another region of this account,
@@ -1218,6 +1944,10 @@ def deploy_connector_version(
     on old settings. Raises ``RuntimeError`` when the Worker's account is a satellite the
     tenant no longer has active (nothing can be deployed to it), and lets AWS errors
     through.
+
+    A poll connector's declared worker functions are brought to what the target version
+    declares first (:func:`converge_worker_functions`). Answers the record fields that
+    changed with them, which the caller stores with the version.
     """
     function_name = item.get("lambda_function_name") or ""
     if not function_name:
@@ -1246,12 +1976,24 @@ def deploy_connector_version(
         _apply_bus_arn(variables)
     # A version change also brings a Worker created before the SDK retry policy onto it.
     variables = with_sdk_retry_env(variables, configuration.get("Timeout"))
+    if item.get("tick_schedule_name") and (
+        item.get("worker_function_names") or declaration_of(version_entry.template).functions
+    ):
+        # A poll worker reaches each declared function through its queue's URL: the
+        # target version's functions get one, those it no longer declares lose theirs.
+        declared = declaration_of(version_entry.template).functions
+        for name in _listed(item.get("worker_function_names")):
+            variables.pop(f"{name.rsplit('-fn-', 1)[-1].upper()}_QUEUE_URL", None)
+        variables.update(
+            function_queue_variables(provisioner, str(item.get("connector_id") or ""), declared)
+        )
     try:
         check_environment(variables)
     except ConfigInvalid as exc:
         raise _invalid(
             f"The connector's settings do not fit {deployed_version}'s worker", exc
         ) from exc
+    function_fields = converge_worker_functions(item, version_entry, variables, config)
 
     if active is provisioner:
         code: dict = {"S3Bucket": version_entry.s3_bucket, "S3Key": version_entry.s3_key}
@@ -1282,3 +2024,170 @@ def deploy_connector_version(
         active.set_hooks_visibility_timeout(
             str(hooks_queue_url), active.worker_timeout_seconds(function_name)
         )
+    return function_fields
+
+
+def _function_mappings(lambda_client, function_name: str) -> list[dict]:
+    """The event source mappings that feed a function (all pages)."""
+    out: list[dict] = []
+    kwargs: dict = {"FunctionName": function_name}
+    while True:
+        page = lambda_client.list_event_source_mappings(**kwargs)
+        out.extend(page.get("EventSourceMappings") or [])
+        if not page.get("NextMarker"):
+            return out
+        kwargs["Marker"] = page["NextMarker"]
+
+
+def converge_worker_functions(item: dict, version_entry, variables: dict, config: dict) -> dict:
+    """Bring a poll connector's worker functions to what ``version_entry`` declares.
+
+    - A function the version no longer declares is removed with its mapping, log group
+      and queues (a rollback to a version without it, say). Messages still on its queue
+      are dropped with the queue.
+    - A function it keeps gets the version's code, handler, limits and environment
+      (``variables``, the main worker's, plus ``WORKER_FUNCTION``), and its mapping's
+      concurrency cap from ``config``.
+    - A function it adds is built as provisioning builds one, on the worker's role.
+
+    Answers the record's worker-function fields when anything changed, else ``{}``.
+    Poll connectors run in this deployment's account and Region only, so the primary
+    provisioner reaches them.
+    """
+    if not item.get("tick_schedule_name"):
+        return {}
+    declared = declaration_of(version_entry.template).functions
+    existing = _listed(item.get("worker_function_names"))
+    if not declared and not existing:
+        return {}
+    names = provisioner._names
+    connector_id = str(item["connector_id"])
+    by_name = {names.worker_function(connector_id, f.name): f for f in declared}
+    queue_urls = _listed(item.get("worker_function_queue_urls"))
+    mapping_uuids = _listed(item.get("worker_function_mapping_uuids"))
+    lambda_client = provisioner.lambda_client
+    waiter = lambda_client.get_waiter("function_updated_v2")
+
+    for function_name in [n for n in existing if n not in by_name]:
+        stale_queues = [
+            u for u in queue_urls if u.rsplit("/", 1)[-1] in (function_name, f"{function_name}-dlq")
+        ]
+        stale_mappings = [m["UUID"] for m in _function_mappings(lambda_client, function_name)]
+        retained = provisioner._delete_worker_functions(
+            {
+                "workerFunctionNames": function_name,
+                "workerFunctionQueueUrls": ",".join(stale_queues),
+                "workerFunctionMappingUUIDs": ",".join(stale_mappings),
+            }
+        )
+        if retained:
+            logger.warning(
+                "A worker function the version no longer declares was not fully removed",
+                extra={"connector_id": connector_id, "retained": [r[1] for r in retained]},
+            )
+        queue_urls = [u for u in queue_urls if u not in stale_queues]
+        mapping_uuids = [m for m in mapping_uuids if m not in stale_mappings]
+        existing = [n for n in existing if n != function_name]
+
+    layers = list(_parse_lambda_layers())
+    for function_name in existing:
+        fn = by_name[function_name]
+        lambda_client.update_function_code(
+            FunctionName=function_name, S3Bucket=version_entry.s3_bucket, S3Key=version_entry.s3_key
+        )
+        waiter.wait(FunctionName=function_name, WaiterConfig={"Delay": 2, "MaxAttempts": 30})
+        environment = {**variables, "WORKER_FUNCTION": fn.name}
+        check_environment(environment)
+        settings: dict = {
+            "Handler": fn.handler,
+            "Timeout": fn.timeout_seconds,
+            "MemorySize": fn.memory_mb,
+            "EphemeralStorage": {"Size": fn.ephemeral_storage_mb},
+            "Environment": {"Variables": with_sdk_retry_env(environment, fn.timeout_seconds)},
+        }
+        if layers:
+            settings["Layers"] = layers
+        lambda_client.update_function_configuration(FunctionName=function_name, **settings)
+        waiter.wait(FunctionName=function_name, WaiterConfig={"Delay": 2, "MaxAttempts": 30})
+        cap = fn.max_concurrency(config)
+        for mapping in _function_mappings(lambda_client, function_name):
+            lambda_client.update_event_source_mapping(
+                UUID=mapping["UUID"],
+                BatchSize=fn.batch_size,
+                ScalingConfig={"MaximumConcurrency": cap} if cap else {},
+            )
+
+    missing = [f for n, f in by_name.items() if n not in existing]
+    if missing:
+        run = PlanRun(
+            provisioner=provisioner,
+            spec=WorkerFunctionsSpec(
+                connector_id=connector_id,
+                tenant_id=str(item.get("tenant_id") or ""),
+                version_s3_bucket=version_entry.s3_bucket,
+                version_s3_key=version_entry.s3_key,
+                lambda_layers=layers,
+                connector_config=config,
+                functions=tuple(missing),
+                lambda_settings=(version_entry.template or {}).get("lambda"),
+            ),
+            values={
+                "environment": variables,
+                "role_arn": str(item.get("connector_role_arn") or ""),
+            },
+        )
+        registration = EagerRegistration(
+            tenant_id=str(item.get("tenant_id") or ""),
+            connector_id=connector_id,
+            user_id="system:upgrade",
+        )
+        try:
+            with created_hook(registration):
+                run_plan(
+                    run,
+                    (worker_function_queues, worker_functions),
+                    failure_message="Building a declared worker function failed — rolling back",
+                )
+        except Exception as plan_failure:
+            registration.forget_rolled_back(plan_failure)
+            raise
+        existing += _listed(run.created.get("workerFunctionNames"))
+        queue_urls += _listed(run.created.get("workerFunctionQueueUrls"))
+        mapping_uuids += _listed(run.created.get("workerFunctionMappingUUIDs"))
+        _register_connector_runtime_resources(
+            tenant_id=str(item.get("tenant_id") or ""),
+            connector_id=connector_id,
+            user_id="system:upgrade",
+            resources={
+                WORKER_FUNCTION_FIELDS[k]: v
+                for k, v in run.created.items()
+                if k in WORKER_FUNCTION_FIELDS
+            },
+        )
+    # Every declared function's queue, as SQS named it, for the main worker.
+    for fn in declared:
+        queue_name = names.worker_function_queue(connector_id, fn.name)
+        url = next((u for u in queue_urls if u.rsplit("/", 1)[-1] == queue_name), None)
+        if url:
+            variables[fn.queue_url_variable] = url
+    return {
+        "worker_function_names": ",".join(existing),
+        "worker_function_queue_urls": ",".join(queue_urls),
+        "worker_function_mapping_uuids": ",".join(mapping_uuids),
+    }
+
+
+def set_worker_function_concurrency(item: dict, fn, config: dict) -> None:
+    """Cap (or uncap) a declared worker function's concurrent runs from ``config``."""
+    name = provisioner._names.worker_function(str(item["connector_id"]), fn.name)
+    if name not in _listed(item.get("worker_function_names")):
+        return
+    cap = fn.max_concurrency(config)
+    for mapping in _function_mappings(provisioner.lambda_client, name):
+        provisioner.lambda_client.update_event_source_mapping(
+            UUID=mapping["UUID"], ScalingConfig={"MaximumConcurrency": cap} if cap else {}
+        )
+    logger.info(
+        "Worker function concurrency set",
+        extra={"connector_id": item.get("connector_id"), "function": name, "cap": cap},
+    )

@@ -11,7 +11,7 @@ from moto import mock_aws
 
 REGION = "us-east-1"
 TABLE = "mlake-dev-pipeline-trigger-state"
-BUCKET = "mlake-dev-pipeline-data"
+BUCKET = "mlake-dev-runtime-data"
 T, P = "t-1", "pipe-1"
 
 

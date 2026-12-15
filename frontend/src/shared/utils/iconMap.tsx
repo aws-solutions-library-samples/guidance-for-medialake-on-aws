@@ -46,6 +46,7 @@ import {
   Cpu,
   Hash,
   MapPin,
+  MapPinned,
   Mic,
   Building2,
   Newspaper,
@@ -133,6 +134,16 @@ import {
   UserRoundSearch,
   CalendarX,
   Shield,
+  Clapperboard,
+  Drama,
+  Popcorn,
+  ScrollText,
+  Camera,
+  CalendarDays,
+  Gem,
+  Shirt,
+  Scissors,
+  Theater,
 } from 'lucide-react';
 
 /**
@@ -382,6 +393,34 @@ const ICON_MAP: Record<string, LucideIcon> = {
   building: Building2,
   tag: Tag,
   newspaper: Newspaper,
+  // The seeded `narrative-location` type (a story place, distinct from a real
+  // `location`): a film slate reads as "from the production" rather than as a pin, which
+  // is exactly the distinction the type exists to draw. Without this entry it would
+  // render the Box fallback with no warning (`useEntityIdentity`'s icon gotcha).
+  clapperboard: Clapperboard,
+  // The seeded `production-location` type (a real place a production uses, distinct from
+  // the general `location` it may sit in): a pin on a base reads as "a place in use", next
+  // to the general place's plain `map-pin`.
+  'map-pinned': MapPinned,
+  // The seeded `character` type (a role in a story, distinct from the `person` who
+  // plays it): theatre masks read as "a part someone plays", where `user` would put
+  // the role in the same visual bucket as the actor.
+  drama: Drama,
+  // The four `omc-narrative-package` types. Each is a distinct OMC thing and gets its own
+  // glyph, so a feature, a scene as written, a scene as shot and a shoot day stay
+  // distinguishable in a mixed list: the work (popcorn — `film` is the episode's), the
+  // script page, the camera, the calendar day.
+  popcorn: Popcorn,
+  'scroll-text': ScrollText,
+  camera: Camera,
+  'calendar-days': CalendarDays,
+  // The tier-2 OMC types (second tier): the story's object (a gem), the story's clothing (a
+  // shirt), the costume the department makes (scissors), the built set (a theatre). The
+  // production object reuses `box`.
+  gem: Gem,
+  shirt: Shirt,
+  scissors: Scissors,
+  theater: Theater,
   'cpu-chip': Cpu,
   inbox: Inbox,
   sparkles: Sparkles,

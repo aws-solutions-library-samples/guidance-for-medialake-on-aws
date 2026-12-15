@@ -12,6 +12,7 @@ from pydantic.alias_generators import to_camel
 from shared_utilities.webhooks.verifiers import AuthPolicy
 
 __all__ = [
+    "LEGACY_CONNECTOR_PROFILE",
     "BodyRef",
     "Endpoint",
     "EndpointKind",
@@ -22,6 +23,12 @@ __all__ = [
     "PlatformWebhookLimits",
     "TenantWebhookSettings",
 ]
+
+
+#: The profile of a connector endpoint stored before profiles existed (the field is absent
+#: on the record) and of a create request that names none. The one place the shared
+#: webhook code holds a profile name; ``connector_profiles`` checks it names a profile.
+LEGACY_CONNECTOR_PROFILE = "tams"
 
 
 class EndpointKind(StrEnum):
@@ -84,6 +91,11 @@ class EndpointSecret(_Model):
     #: old key's grace are written in one ``PutSecretValue`` and read in one refresh.
     #: System-assigned on connector endpoints only (connector rotation is worker-owned).
     grace_in_secret: bool = False
+    #: Names the JSON field of the secret this ref reads, for a secret that holds several
+    #: values (a profile may keep two signing keys in one integration secret).
+    #: ``None`` reads the first of the usual value fields. A field that is absent or empty
+    #: reads as no secret, so the verifier that needs it fails closed.
+    field: str | None = Field(default=None, pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 
 
 #: Mapped field names become ``params.<name>`` and EventBridge filter keys.
@@ -148,6 +160,10 @@ class Endpoint(_Model):
     #: platform's defaults for the endpoint's kind.
     rate_per_second: int | None = Field(default=None, ge=1)
     max_body_bytes: int | None = Field(default=None, ge=1024)
+    #: Connector endpoints: which connector type's profile (``connector_profiles``) shapes
+    #: the policy, the mapping and the message. A record written before profiles existed
+    #: has none stored and reads as :data:`LEGACY_CONNECTOR_PROFILE`.
+    connector_profile: str = Field(default=LEGACY_CONNECTOR_PROFILE, min_length=1, max_length=32)
 
     def secret(self, ref: str) -> EndpointSecret | None:
         return next((s for s in self.secrets if s.ref == ref), None)

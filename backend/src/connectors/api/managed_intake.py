@@ -35,6 +35,10 @@ SEEDED_BY = "cdk-seed"
 #: Must match ``infra/custom_resources/seed_managed_connector`` and the uploads alias seed.
 _ID_NAMESPACE = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
 
+#: Keys under this prefix are agent scratch files (``uploads_bucket.SCRATCH_PREFIX``) that
+#: expire after a day and never become assets, so the connector must not register them.
+SCRATCH_EXCLUDE = "scratch/"
+
 #: Fields the seed owns and may refresh on a redeploy (snake_case record fields).
 #: Never ``status``, ``status_message`` or a provisioned identifier.
 SEED_OWNED_FIELDS: dict[str, Any] = {
@@ -52,13 +56,14 @@ def intake_settings(bucket_name: str, bucket_region: str) -> dict[str, Any]:
     Provisioning validates them against the version it deploys and fills every default,
     so only what differs from the defaults is set. No prefix: the bucket has two
     ownership roots, ``shared/`` and ``user/``, and a connector scoped to one would
-    ignore the other. The intake alias presigns browser PUTs here, so uploads are
-    read-write.
+    ignore the other. ``scratch/`` is excluded: it shares the bucket but is ephemeral and
+    never an asset. The intake presigns browser PUTs here, so uploads are read-write.
     """
     return {
         "bucketName": bucket_name,
         "bucketRegion": bucket_region,
         "uploadPermission": "read_write",
+        "prefixFilter": {"include": [], "exclude": [SCRATCH_EXCLUDE]},
     }
 
 

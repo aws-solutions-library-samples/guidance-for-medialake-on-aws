@@ -501,7 +501,7 @@ def register_step_artifacts_route(app: APIGatewayRestResolver) -> None:
         if step is None:
             raise NotFoundError(f"Step {stepId} not found in execution {executionId}")
 
-        bucket = os.environ.get("PIPELINE_DATA_BUCKET", "")
+        bucket = os.environ.get("RUNTIME_DATA_BUCKET", "")
         scope_prefix = execution_prefix(ctx.tenant_id, pipelineId, executionId)
         documents = build_documents(
             step, bucket=bucket, scope_prefix=scope_prefix, discover=discover

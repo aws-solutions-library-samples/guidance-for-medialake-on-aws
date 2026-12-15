@@ -170,6 +170,34 @@ def list_upload_connectors(tenant_id: str) -> list[dict[str, Any]]:
     return out
 
 
+def managed_intake_destination(
+    chosen: str | None,
+    *,
+    tenant_id: str,
+    user_id: str,
+    shared_root: str,
+    user_root: str,
+) -> str:
+    """The destination folder for an upload into the managed intake (uploads) bucket.
+
+    The uploads bucket keeps assets under two ownership roots and nothing at its
+    top level: ``{shared_root}/{tenant}/`` (tenant-owned) and
+    ``{user_root}/{tenant}/{user}/`` (a person's own). The managed intake
+    connector has no prefix, so the generic jail would put an upload at the bucket
+    root, where neither the uploads API nor the intake connector's role may write
+    or read. A folder the caller picks under the tenant's shared root is kept;
+    anything else lands in, and must stay inside, the caller's own root.
+
+    Raises:
+        ValidationError: on traversal attempts, or a folder outside both roots.
+    """
+    shared = f"{shared_root.strip('/')}/{tenant_id}/"
+    own = f"{user_root.strip('/')}/{tenant_id}/{user_id}/"
+    raw = (chosen or "").strip().lstrip("/")
+    jail = shared if raw.startswith(shared) else own
+    return validate_destination_prefix(chosen, jail)
+
+
 def validate_destination_prefix(chosen: str | None, jail_prefix: str) -> str:
     """Normalize + jail-check a caller-chosen destination folder.
 

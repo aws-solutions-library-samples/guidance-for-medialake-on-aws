@@ -76,7 +76,10 @@ reads the input and output modalities and the declared specs of the row. The cap
 `chat`, `embed`, `image`, `audio`, `video`, `transcribe`, `media-embedding`, `rerank`, `decide`,
 `vision` and `segment`. A row that declares `audioAnalysis` derives neither `audio` nor `chat`, so
 an audio analysis model never appears in an audio generation picker or a chat picker. A row with
-audio input and text output still derives `transcribe`. The search indexer mirrors the derivation.
+audio input and text output still derives `transcribe`. `vision` comes only from a declared
+`vision` spec, which label and bounding-box detection models carry. A multimodal LLM that
+describes images or video derives `chat`, so nodes such as analyze-image declare `chat` on their
+model field and a `vision` filter does not list them. The search indexer mirrors the derivation.
 
 **Three states stop a row from being called, each with a different fix:**
 

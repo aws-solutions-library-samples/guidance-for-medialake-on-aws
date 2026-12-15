@@ -4,10 +4,11 @@
  *
  * Consumes the execution's step timeline via the inherited realtime rails
  * (`useExecutionTimeline` polling while live) so the panel shows each node's
- * canonical status and duration as it executes. Clicking a node opens a
- * Dialog with the step's structured summary (status, timing, branch taken,
- * error, manifest reference) rendered as text/structured output on the
- * existing node chassis — rich media previews are not built yet.
+ * canonical status and duration as it executes. Clicking a step opens the
+ * SAME step inspector the run page and the run canvas use (documents, calls,
+ * logs), with the step's error summary above it. This panel used to print a
+ * hand-built JSON summary instead, which made it the one step view with no
+ * logs and no outputs — during a test run, exactly when they are wanted.
  *
  * **Validates: per-node live status + inspectable outputs**
  */
@@ -15,10 +16,12 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
-import { Surface, Dialog, Button, Badge } from '@/shared/components/ui/primitives';
+import { Surface, Dialog, Button } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
+import { StatusPill, StepErrorDisplay, StepInspector } from '@/features/pipelines';
 import { useExecutionTimeline } from '@/features/pipelines/api/executions';
-import type { TimelineEntry, NodeStatus } from '@/features/pipelines/types';
+import { formatElapsed } from '@/shared/utils/format';
+import type { TimelineEntry } from '@/features/pipelines/types';
 
 // Types
 
@@ -37,30 +40,6 @@ export interface ExecutionOverlayProps {
   /** Static fallback nodes when no executionId is available. */
   nodes?: ExecutionOverlayNode[];
   onClose: () => void;
-}
-
-// Helpers
-
-function statusToVariant(s: NodeStatus | string): 'default' | 'primary' | 'success' | 'danger' {
-  switch (s) {
-    case 'running':
-      return 'primary';
-    case 'succeeded':
-    case 'reused':
-      return 'success';
-    case 'failed':
-    case 'timed_out':
-    case 'aborted':
-      return 'danger';
-    default:
-      return 'default';
-  }
-}
-
-function formatDuration(ms?: number): string | null {
-  if (ms === undefined || ms === null) return null;
-  if (ms < 1000) return `${ms}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 // Component
@@ -145,7 +124,7 @@ export const ExecutionOverlay = memo(function ExecutionOverlay({
               {hasTimeline ? (
                 <ul className="flex flex-col gap-2" data-testid="execution-timeline-list">
                   {entries.map((entry) => {
-                    const duration = formatDuration(entry.durationMs);
+                    const duration = formatElapsed(entry.durationMs);
                     return (
                       <li key={entry.stepName}>
                         <button
@@ -162,9 +141,9 @@ export const ExecutionOverlay = memo(function ExecutionOverlay({
                             )}
                           </div>
                           <div className="flex items-center gap-2">
-                            <Badge variant={statusToVariant(entry.status)}>
-                              {t(`EXECUTION.NODE_STATUS.${entry.status.toUpperCase()}`)}
-                            </Badge>
+                            {/* The shared pill: a stopped step reads as stopped
+                                here too, not as a second failure. */}
+                            <StatusPill status={entry.status} />
                             <span className="text-xs text-primary">
                               {t('EXECUTION.VIEW_OUTPUT')}
                             </span>
@@ -187,9 +166,7 @@ export const ExecutionOverlay = memo(function ExecutionOverlay({
                             {node.alias}
                           </span>
                         </div>
-                        <Badge variant={statusToVariant(node.status)}>
-                          {t(`EXECUTION.NODE_STATUS.${node.status.toUpperCase()}`)}
-                        </Badge>
+                        <StatusPill status={node.status} />
                       </div>
                     </li>
                   ))}
@@ -200,9 +177,10 @@ export const ExecutionOverlay = memo(function ExecutionOverlay({
         </motion.div>
       </motion.div>
 
-      <NodeOutputViewer
+      <StepDetailDialog
         key={selectedStep?.stepName ?? 'closed'}
         pipelineId={pipelineId}
+        executionId={executionId ?? null}
         step={selectedStep}
         onClose={handleViewerClose}
       />
@@ -212,57 +190,47 @@ export const ExecutionOverlay = memo(function ExecutionOverlay({
 
 ExecutionOverlay.displayName = 'ExecutionOverlay';
 
-// NodeOutputViewer — text/structured summary on the existing chassis.
+// StepDetailDialog — the shared step inspector for the selected step.
 
-interface NodeOutputViewerProps {
+interface StepDetailDialogProps {
   pipelineId: string;
+  executionId: string | null;
   step: TimelineEntry | null;
   onClose: () => void;
 }
 
-function NodeOutputViewer({ pipelineId, step, onClose }: NodeOutputViewerProps) {
+function StepDetailDialog({ pipelineId, executionId, step, onClose }: StepDetailDialogProps) {
   const { t } = useI18n(['workflows', 'common']);
-  void pipelineId;
-
-  // Structured summary of the completed node — status, timings, branch,
-  // error, and the by-reference output manifest. Rich media previews are
-  // not built yet; this is the text/structured summary path.
-  const summary = useMemo(() => {
-    if (!step) return null;
-    const data: Record<string, unknown> = {
-      step: step.stepName,
-      status: step.status,
-      attempt: step.attempt,
-      attemptCount: step.attemptCount,
-    };
-    if (step.startTime) data.startTime = step.startTime;
-    if (step.endTime) data.endTime = step.endTime;
-    if (step.durationMs !== undefined && step.durationMs !== null)
-      data.durationMs = step.durationMs;
-    if (step.branchTaken) data.branchTaken = step.branchTaken;
-    if (step.itemCount !== undefined && step.itemCount !== null) data.itemCount = step.itemCount;
-    if (step.errorType) data.errorType = step.errorType;
-    if (step.errorMessage) data.errorMessage = step.errorMessage;
-    if (step.stepManifestUri) data.outputManifest = step.stepManifestUri;
-    if (step.nodeVersion) data.nodeVersion = step.nodeVersion;
-    return JSON.stringify(data, null, 2);
-  }, [step]);
 
   return (
     <Dialog isOpen={!!step} onClose={onClose} size="lg">
-      <div className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-text">{t('EXECUTION.OUTPUT_TITLE')}</h2>
-        {step && (
-          <p className="text-sm text-text-secondary">
-            {t('EXECUTION.OUTPUT_SUBTITLE', { alias: step.stepName })}
-          </p>
+      <div className="flex flex-col gap-3" data-testid="execution-step-detail">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-text">{t('EXECUTION.OUTPUT_TITLE')}</h2>
+            {step && (
+              <p className="truncate text-sm text-text-secondary">
+                {t('EXECUTION.OUTPUT_SUBTITLE', { alias: step.stepName })}
+              </p>
+            )}
+          </div>
+          {step && <StatusPill status={step.status} />}
+        </div>
+        {step && (step.status === 'failed' || step.status === 'timed_out') && (
+          <StepErrorDisplay step={step} attemptCount={step.attemptCount} />
         )}
-        <pre
-          className="max-h-96 overflow-auto rounded-lg bg-surface-variant border border-border p-3 text-xs text-text"
-          data-testid="execution-output-summary"
-        >
-          {summary ?? t('EXECUTION.OUTPUT_NOT_AVAILABLE')}
-        </pre>
+        {step && executionId ? (
+          <StepInspector
+            pipelineId={pipelineId}
+            executionId={executionId}
+            step={step}
+            defaultTab={
+              step.status === 'failed' || step.status === 'timed_out' ? 'logs' : undefined
+            }
+          />
+        ) : (
+          <p className="text-sm text-text-secondary">{t('EXECUTION.OUTPUT_NOT_AVAILABLE')}</p>
+        )}
         <div className="flex justify-end">
           <Button variant="primary" onPress={onClose}>
             {t('common:ACTIONS.CLOSE')}

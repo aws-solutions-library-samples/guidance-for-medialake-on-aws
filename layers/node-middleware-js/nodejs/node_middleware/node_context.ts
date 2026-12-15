@@ -199,7 +199,7 @@ export class NodeOutput {
     readonly routingKey: string | null;
     /**
      * Map prepare control block. DECLARED FOR PARITY
-     * ONLY: Map/Reduce Phase 1 is Python-only — the JS decorator does not
+     * ONLY: inline Map/Reduce is Python-only — the JS decorator does not
      * process this field, and a JS node setting it is a contract error at
      * the compiled Map chain (the map-items node is Python).
      */
@@ -533,7 +533,7 @@ function toNonNegativeInt(value: unknown): number | undefined {
 /** Data bucket for this run: the ASL context block, then the deploy-injected envs. */
 export function resolveDataBucket(block: SfnContextBlock): string {
     return String(
-        block.data_bucket ?? process.env.PIPELINE_DATA_BUCKET ?? process.env.DATA_BUCKET ?? "",
+        block.data_bucket ?? process.env.RUNTIME_DATA_BUCKET ?? process.env.DATA_BUCKET ?? "",
     );
 }
 
@@ -725,7 +725,7 @@ export function mintNodeRunId(): string {
 
 /**
  * Resolve this node's input from S3, mirroring the Python decorator's
- * Phases 3 and 3b.
+ * own-input and fan-in input resolution.
  *
  * The SFN Task payload does NOT thread a `payload_uri`: a node reads its own
  * `input.json` (seeded by the trigger worker for wave-1 nodes) and, when
@@ -750,7 +750,7 @@ export async function resolveNodeInputs(
     // read, the same condition under which the wrapper skips every write.
     if (!ctx.s3.bucket) return primary;
 
-    // ---- Phase 3: this node's own input.json ----
+    // ---- This node's own input.json ----
     const inputUri = ctx.s3.nodeInputUri(ctx.instance_id);
     let rawInput: Record<string, unknown> | null = null;
     try {
@@ -780,7 +780,7 @@ export async function resolveNodeInputs(
         primary = envelopeToInput(rawInput, "trigger");
     }
 
-    // ---- Phase 3b: fan-in — assemble inputs keyed by upstream alias ----
+    // ---- Fan-in — assemble inputs keyed by upstream alias ----
     const sources = Array.isArray(block.input_sources) ? block.input_sources : [];
     const assembled: Record<string, NodeInput> = {};
     for (const [index, source] of sources.entries()) {

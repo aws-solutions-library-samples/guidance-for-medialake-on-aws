@@ -41,7 +41,6 @@ import urllib.request
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import unquote_plus
 
 import breaker
 import failure_store
@@ -1056,10 +1055,9 @@ class S3Object(BaseModel):
         default=None, validation_alias=AliasChoices("partETag", "part-etag")
     )
 
-    @field_validator("key", mode="before")
-    @classmethod
-    def decode_key(cls, v: str) -> str:
-        return unquote_plus(v) if v else v
+    # No key decoding: the only producer is an EventBridge S3 event, whose
+    # ``detail.object.key`` is NOT URL-encoded. Decoding it would turn ``a+b.png`` into
+    # ``a b.png`` and ``100%25.png`` into ``100%.png``.
 
     @field_validator("versionId", mode="before")
     @classmethod

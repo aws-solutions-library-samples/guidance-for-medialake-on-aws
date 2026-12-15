@@ -1,4 +1,4 @@
-"""Advanced V1.1 feature stub routes (Phases 13E-P).
+"""Advanced V1.1 feature stub routes.
 
 Minimal API stubs for:
 - Enhanced execution details (13E)

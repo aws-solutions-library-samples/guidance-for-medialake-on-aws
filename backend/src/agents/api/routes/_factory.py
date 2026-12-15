@@ -1,4 +1,4 @@
-"""Composition root helpers for the phase-1 run and session routes.
+"""Composition root helpers for the run and session routes.
 
 The ``api/routes`` modules are the composition root (AGENTS.md backend rule):
 they hand ``infra`` adapters to the committed ``domain`` services. This module

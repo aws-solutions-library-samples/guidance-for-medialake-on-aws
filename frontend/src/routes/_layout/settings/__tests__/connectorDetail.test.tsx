@@ -8,7 +8,7 @@
  * `upload`. A managed connector is never offered for deletion.
  */
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectorDetail } from '@/features/connectors/types';
@@ -32,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   chartSeries: [] as unknown[],
   debugProps: undefined as Record<string, unknown> | undefined,
   navigate: vi.fn(),
+  connectorOptions: undefined as Record<string, unknown> | undefined,
+  retry: vi.fn(),
+  live: null as { isLive: boolean } | null,
 }));
 
 vi.mock('@tanstack/react-router', () => ({
@@ -85,7 +88,11 @@ vi.mock('@/shared/components/charts', () => ({
 
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 vi.mock('@/features/connectors/api', () => ({
-  useConnector: () => ({ data: mocks.connector, isLoading: false, error: null }),
+  useConnector: (_id: string, options?: Record<string, unknown>) => {
+    mocks.connectorOptions = options;
+    return { data: mocks.connector, isLoading: false, error: null };
+  },
+  useProvisionConnector: () => ({ mutate: mocks.retry, isPending: false }),
   useActiveSyncJob: () => undefined,
   useSyncHistory: (id: string) => {
     mocks.syncHistoryIds.push(id);
@@ -102,6 +109,9 @@ vi.mock('@/features/connectors/api', () => ({
   useUpdateConnector: () => mutation,
 }));
 
+vi.mock('@/features/connectors/hooks/useConnectorQueueLive', () => ({
+  useConnectorLive: () => mocks.live,
+}));
 vi.mock('@/features/connectors/components/ConnectorEditModal', () => ({
   ConnectorEditModal: () => null,
 }));
@@ -139,6 +149,10 @@ vi.mock('@/features/connectors/components/sources', () => ({
   ),
 }));
 
+vi.mock('@/features/connectors/components/box/BoxOverview', () => ({
+  BoxOverview: () => <div data-testid="box-overview" />,
+}));
+
 import { Route } from '../connectors.$connectorId';
 
 const Page = (Route as unknown as { component: () => React.ReactElement }).component;
@@ -167,6 +181,9 @@ afterEach(() => {
   mocks.chartSeries = [];
   mocks.debugProps = undefined;
   mocks.navigate.mockClear();
+  mocks.connectorOptions = undefined;
+  mocks.retry.mockClear();
+  mocks.live = null;
 });
 
 const series = (metric: string, overview: boolean) => ({
@@ -472,5 +489,154 @@ describe('connector detail — stats only for what the connector has', () => {
     cleanup();
     renderPage(s3Connector({ hasBreaker: true }), { tab: 'debug' });
     expect(mocks.debugProps).toMatchObject({ canTrace: true, hasBreaker: true });
+  });
+});
+
+describe('connector detail — a Box connector has its own page', () => {
+  const boxConnector = () =>
+    s3Connector({
+      connectorId: 'conn-box',
+      connectorType: 'box',
+      config: { integrationId: 'int-box', destinationConnectorId: 'conn-s3' },
+      capabilities: ['poll', 'browse', 'sources', 'sync', 'cleanup', 'stats'],
+      hasQueue: false,
+      deployedVersion: 'box#1.0.0',
+    });
+
+  it('shows the Box overview instead of the generic cards', () => {
+    renderPage(boxConnector());
+
+    expect(screen.getByTestId('box-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('connector-sources-watched')).toBeNull();
+    expect(screen.queryByTestId('connector-last-24h-failed')).toBeNull();
+  });
+
+  it('words its Sources tab as watched folders', () => {
+    renderPage(boxConnector());
+
+    expect(screen.getByRole('tab', { name: /CONNECTORS\.BOX\.SOURCES\.TAB/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /CONNECTORS\.DETAIL\.TAB_SOURCES/ })).toBeNull();
+  });
+
+  it('leaves S3 and TAMS with the generic overview and Sources wording', () => {
+    renderPage(s3Connector());
+    expect(screen.queryByTestId('box-overview')).toBeNull();
+    expect(screen.getByTestId('connector-last-24h-failed')).toBeInTheDocument();
+    cleanup();
+
+    renderPage(tamsConnector());
+    expect(screen.queryByTestId('box-overview')).toBeNull();
+    expect(screen.getByTestId('connector-sources-watched')).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: /CONNECTORS\.DETAIL\.TAB_SOURCES/ })
+    ).toBeInTheDocument();
+  });
+});
+
+describe('connector detail — Box wording of the quick stat', () => {
+  const box = () =>
+    s3Connector({
+      connectorId: 'conn-box',
+      connectorType: 'box',
+      capabilities: ['poll', 'browse', 'sources', 'sync', 'cleanup', 'stats'],
+      hasQueue: false,
+    });
+
+  it('says folders for a Box connector and sources for S3 and TAMS', () => {
+    renderPage(box());
+    expect(screen.getByRole('button', { name: 'CONNECTORS.BOX.SOURCES.QUICK_STAT' })).toBeVisible();
+    expect(screen.queryByText('CONNECTORS.DETAIL.SOURCES_LIVE_FAILING')).toBeNull();
+    cleanup();
+
+    renderPage(tamsConnector());
+    expect(
+      screen.getByRole('button', { name: 'CONNECTORS.DETAIL.SOURCES_LIVE_FAILING' })
+    ).toBeVisible();
+  });
+});
+
+describe('connector detail — the Box quick stat counts watched folders', () => {
+  it('counts every watched folder, since a Box folder is never live', () => {
+    mocks.sources = [
+      { sourceRef: '0', liveness: 'complete' },
+      { sourceRef: '123', liveness: 'complete', error: { code: 'BOX_ERROR', message: 'm' } },
+    ];
+    renderPage(
+      s3Connector({
+        connectorId: 'conn-box',
+        connectorType: 'box',
+        capabilities: ['poll', 'browse', 'sources', 'sync', 'cleanup', 'stats'],
+        hasQueue: false,
+      })
+    );
+
+    expect(screen.getByTestId('connector-quick-sources')).toHaveTextContent('2 / 1');
+  });
+});
+
+describe('connector detail — a connector being created', () => {
+  const provisioning = (over: Record<string, unknown> = {}) =>
+    s3Connector({
+      status: 'provisioning',
+      capabilities: [],
+      provisioning: { state: 'running', step: 3, totalSteps: 9, stepKey: 'worker_role', ...over },
+    });
+
+  it('shows the progress panel instead of the stats, tabs and actions', () => {
+    renderPage(provisioning());
+
+    expect(screen.getByTestId('connector-provisioning')).toBeInTheDocument();
+    expect(screen.queryByTestId('connector-identity')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'CONNECTORS.DETAIL.SYNC_NOW' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'common:ACTIONS.EDIT' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'CONNECTORS.DETAIL.PAUSE_CONNECTOR' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'CONNECTORS.DETAIL.DELETE_CONNECTOR' })).toBeNull();
+  });
+
+  it('polls the connector every 3 s while provisioning and the socket is not live', () => {
+    renderPage(provisioning());
+    const interval = mocks.connectorOptions?.refetchInterval as (q: unknown) => unknown;
+    const query = (status: string) => ({ state: { data: { status } } });
+
+    expect(interval(query('provisioning'))).toBe(3000);
+    // The run ended: the poll stops.
+    expect(interval(query('active'))).toBe(false);
+    expect(interval(query('error'))).toBe(false);
+  });
+
+  it('does not poll while the socket delivers', () => {
+    mocks.live = { isLive: true };
+    renderPage(provisioning());
+    const interval = mocks.connectorOptions?.refetchInterval as (q: unknown) => unknown;
+    expect(interval({ state: { data: { status: 'provisioning' } } })).toBe(false);
+  });
+
+  it('gives way to the normal page once the connector is active', () => {
+    renderPage(s3Connector({ provisioning: { state: 'succeeded', step: 9, totalSteps: 9 } }));
+
+    expect(screen.queryByTestId('connector-provisioning')).toBeNull();
+    expect(screen.getByTestId('connector-identity')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the panel for a failed creation and retries it', () => {
+    renderPage(
+      s3Connector({
+        status: 'error',
+        provisioning: {
+          state: 'failed',
+          step: 4,
+          totalSteps: 9,
+          stepKey: 'queue_worker_role',
+          error: { code: 'ROLE_FAILED', message: 'The role could not be created' },
+        },
+      })
+    );
+
+    expect(screen.getByTestId('provisioning-error')).toHaveTextContent('ROLE_FAILED');
+    fireEvent.click(screen.getByTestId('provisioning-retry'));
+    expect(mocks.retry).toHaveBeenCalledWith('conn-1', expect.any(Object));
+    expect(screen.getByTestId('provisioning-delete')).toBeInTheDocument();
   });
 });

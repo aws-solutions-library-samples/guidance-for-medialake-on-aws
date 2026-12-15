@@ -17,15 +17,23 @@ import yaml
 
 _CONNECTORS = Path(__file__).resolve().parents[3] / "extensions" / "connectors"
 
-#: Every connector ships one release, so the shipped template is always the 1.0.0 one.
+#: The version a test means when it names none, and the one a connector with a single
+#: release ships. S3 ships 1.1.0 beside it (a reorganised worker, same settings).
 S3_VERSION = "1.0.0"
+#: The version a test names that no directory ships (a made-up "4.0.0") reads this one.
 SHIPPED_VERSION = "1.0.0"
 
 
 @cache
 def template(connector_type: str, version: str) -> dict[str, Any]:
-    """A shipped ``template.yaml`` as the version catalog stores it."""
-    path = _CONNECTORS / connector_type / SHIPPED_VERSION / "template.yaml"
+    """A shipped ``template.yaml`` as the version catalog stores it.
+
+    A version that ships is read as itself (S3 and TAMS have 1.0.0 and 1.1.0); a version
+    no directory holds reads the 1.0.0 template, as every test did before a type had two.
+    """
+    path = _CONNECTORS / connector_type / version / "template.yaml"
+    if not path.is_file():
+        path = _CONNECTORS / connector_type / SHIPPED_VERSION / "template.yaml"
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 

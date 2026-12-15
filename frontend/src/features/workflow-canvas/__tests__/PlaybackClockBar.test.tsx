@@ -132,4 +132,85 @@ describe('PlaybackClockBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.RESTART' }));
     expect(onPositionChange).toHaveBeenCalledWith(BOUNDS.startMs);
   });
+
+  describe('before the recording is loaded', () => {
+    const bar = (overrides: Record<string, unknown> = {}) => {
+      const onEngage = vi.fn();
+      const onPositionChange = vi.fn();
+      render(
+        <PlaybackClockBar
+          gate="scrub"
+          bounds={BOUNDS}
+          positionMs={BOUNDS.endMs}
+          onPositionChange={onPositionChange}
+          terminal
+          engaged={false}
+          onEngage={onEngage}
+          {...overrides}
+        />
+      );
+      return { onEngage, onPositionChange };
+    };
+
+    it('is already drawn, with no mode to enter first', () => {
+      bar();
+      expect(screen.getByTestId('playback-clock-bar')).toBeInTheDocument();
+    });
+
+    it('asks for the recording on the first Play, without starting to play yet', () => {
+      const { onEngage, onPositionChange } = bar();
+      fireEvent.click(screen.getByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.PLAY' }));
+      expect(onEngage).toHaveBeenCalledWith({ play: true });
+      // Nothing is played or moved: there is nothing recorded to derive from yet.
+      expect(onPositionChange).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.PAUSE' })
+      ).not.toBeInTheDocument();
+    });
+
+    it('asks for the recording on Restart too, without playing', () => {
+      const { onEngage } = bar();
+      fireEvent.click(screen.getByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.RESTART' }));
+      expect(onEngage).toHaveBeenCalledWith({ play: false });
+    });
+
+    it('does not ask again once the recording is here', () => {
+      const onEngage = vi.fn();
+      render(
+        <PlaybackClockBar
+          gate="scrub"
+          bounds={BOUNDS}
+          positionMs={BOUNDS.endMs}
+          onPositionChange={() => {}}
+          terminal
+          engaged
+          onEngage={onEngage}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.PLAY' }));
+      expect(onEngage).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.PAUSE' })
+      ).toBeInTheDocument();
+    });
+
+    it('starts playing from the beginning when it arrives as the answer to a Play press', () => {
+      const onPositionChange = vi.fn();
+      render(
+        <PlaybackClockBar
+          gate="scrub"
+          bounds={BOUNDS}
+          positionMs={BOUNDS.endMs}
+          onPositionChange={onPositionChange}
+          terminal
+          engaged
+          autoPlay
+        />
+      );
+      expect(onPositionChange).toHaveBeenCalledWith(BOUNDS.startMs);
+      expect(
+        screen.getByRole('button', { name: 'PIPELINES.PLAYBACK.CLOCK.PAUSE' })
+      ).toBeInTheDocument();
+    });
+  });
 });

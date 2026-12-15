@@ -571,7 +571,7 @@ class PathTypeChangedError(UnprocessableEntityError):
 class FieldBudgetExceededError(UnprocessableEntityError):
     """A publish would take the tenant past its content-index field budget (SCHEMA-067, 422).
 
-    Each tenant has one physical index per family capped at 3,000 mapped fields, less the
+    Each tenant has one physical index per family capped at 12,000 mapped fields, less the
     baseline and system reserves. Refused at publish so the major never becomes active with
     paths the index would refuse to map.
     """

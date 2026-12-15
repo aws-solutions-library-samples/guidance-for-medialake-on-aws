@@ -117,11 +117,28 @@ def parse_request_body(app: APIGatewayRestResolver, model: type[BaseModel]) -> B
         body = app.current_event.json_body or {}
         return model.model_validate(body)
     except ValidationError as e:
-        errors = e.errors()
-        first = errors[0] if errors else {}
-        field = ".".join(str(loc) for loc in first.get("loc", []))
-        message = first.get("msg", "Validation failed")
-        raise BadRequestError(f"{field}: {message}" if field else message) from None
+        raise BadRequestError(_validation_message(e.errors())) from None
+
+
+#: How many field errors one 400 names. Enough to cover a request missing several
+#: required fields (tenant delete needs three confirmations), short enough to read.
+_MAX_REPORTED_ERRORS = 5
+
+
+def _validation_message(errors: list) -> str:
+    """Every failing field in one message, so a caller fixes them in one round trip.
+
+    Naming only the first failure made a request missing three fields take three
+    attempts, each 400 revealing the next one. A single error reads exactly as before.
+    """
+    parts = []
+    for err in errors[:_MAX_REPORTED_ERRORS]:
+        field = ".".join(str(loc) for loc in err.get("loc", []))
+        message = err.get("msg", "Validation failed")
+        parts.append(f"{field}: {message}" if field else message)
+    if len(errors) > _MAX_REPORTED_ERRORS:
+        parts.append(f"and {len(errors) - _MAX_REPORTED_ERRORS} more")
+    return "; ".join(parts) or "Validation failed"
 
 
 def json_response(

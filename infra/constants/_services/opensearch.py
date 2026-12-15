@@ -279,7 +279,6 @@ class OpenSearch:
     CATEGORY_ACTIVITY_AUDIT = "activity-audit"
     CATEGORY_ASSETS = "assets"
     CATEGORY_SEARCH = "search"
-    CATEGORY_COLLECTIONS = "collections"
     CATEGORY_CONNECTORS = "connectors"
     CATEGORY_CHAT = "chat"
     CATEGORY_PIPELINES = "pipelines"
@@ -300,115 +299,113 @@ class OpenSearch:
     INDEX_ML_TEMPLATES = _templates_mappings.INDEX_TEMPLATES
     INDEX_REVIEWS = "reviews-0001"
 
-    #: Collections projection (fed by the collections index worker off DynamoDB
-    #: Streams). The ``collections`` FGAC category / ``collections-*`` pattern is
-    #: registered in ``DataPlaneStack``.
-    INDEX_COLLECTIONS = "collections-0001"
-    COLLECTIONS_INDEX_TEMPLATE = "collections-template"
-
-    #: Explicit mapping for the collections projection. ``dynamic: False`` on
-    #: purpose: the worker projects a known field set, and a dynamically mapped
-    #: index silently maps whatever a future field happens to look like — which
-    #: is how a keyword filter starts missing documents.
+    #: Collections indexes (design: Data model, OpenSearch). Both are filled by one
+    #: indexer from the collections table stream, which writes with
+    #: ``version_type=external`` and the row version so an out-of-order write loses.
     #:
-    #: ``shared_with_users`` / ``shared_with_teams`` are deliberately NOT
-    #: projected: they are the access-control list, and the API never returns
-    #: them either. Only the flattened ``shared_with`` nested array is indexed,
-    #: which is what a "shared with me" query needs.
-    COLLECTIONS_TEMPLATE_BODY: dict = {
-        "index_patterns": ["collections-*"],
-        "template": {
-            "settings": {
-                "number_of_shards": 1,
-                "number_of_replicas": 1,
-                "index.refresh_interval": "1s",
-                "index.mapping.nested_fields.limit": 50,
+    #: The two patterns do NOT overlap: ``collections-v2-*`` does not match
+    #: ``collection-items-*``. An environment deployed before the redesign still holds
+    #: the former ``collections-template`` (pattern ``collections-*``, priority 0),
+    #: which does match ``collections-v2-*``. The provisioner never deletes a template,
+    #: so both templates here carry :data:`COLLECTIONS_TEMPLATE_PRIORITY`: OpenSearch
+    #: refuses two overlapping templates of equal priority, and applies only the
+    #: higher one, so the former template's mapping never reaches these indexes.
+    #: A breaking mapping change creates a new index name (``-0002``) and a reindex
+    #: job; it never edits a live mapping in place.
+    INDEX_COLLECTIONS = "collections-v2-0001"
+    COLLECTIONS_INDEX_TEMPLATE = "collections-v2-template"
+    COLLECTIONS_INDEX_PATTERN = "collections-v2-*"
+    INDEX_COLLECTION_ITEMS = "collection-items-0001"
+    COLLECTION_ITEMS_INDEX_TEMPLATE = "collection-items-template"
+    COLLECTION_ITEMS_INDEX_PATTERN = "collection-items-*"
+    #: Same value as every other composable template in this file.
+    COLLECTIONS_TEMPLATE_PRIORITY = 200
+
+    #: Index settings shared by both Collections indexes.
+    COLLECTIONS_INDEX_SETTINGS: dict = {
+        "number_of_shards": 1,
+        "number_of_replicas": 1,
+        "index.refresh_interval": "1s",
+    }
+
+    #: Mapping of the collections index: one document per collection.
+    #:
+    #: ``dynamic: strict`` on purpose. The indexer writes a known field set, and a
+    #: field the mapping does not declare must fail the bulk item loudly (reported
+    #: per record, retried or dead-lettered) instead of being dropped from queries
+    #: or mapped by whatever its first value looks like.
+    #:
+    #: ``path`` holds the ancestor ids, root first (a keyword array, so a subtree is
+    #: one ``term`` filter). The document carries no access data: a list reads candidate
+    #: ids from this index and decides access on rows read from the table (design: Access).
+    COLLECTIONS_MAPPING: dict = {
+        "dynamic": "strict",
+        "properties": {
+            "tenantId": {"type": "keyword"},
+            "collectionId": {"type": "keyword"},
+            "name": {
+                "type": "text",
+                "fields": {"keyword": {"type": "keyword", "ignore_above": 256}},
             },
-            "mappings": {
-                "dynamic": False,
+            "description": {"type": "text"},
+            "owner": {
                 "properties": {
-                    "collection_id": {"type": "keyword"},
-                    "tenant_id": {"type": "keyword"},
-                    "name": {
-                        "type": "text",
-                        "fields": {
-                            "keyword": {"type": "keyword", "ignore_above": 256},
-                            "suggest": {"type": "completion"},
-                        },
-                    },
-                    "description": {"type": "text"},
-                    "collection_type_id": {"type": "keyword"},
-                    # Ownership is user XOR team; both are filterable.
-                    "owner_id": {"type": "keyword"},
-                    "owner_team_id": {"type": "keyword"},
-                    "parent_collection_id": {"type": "keyword"},
-                    # Denormalized ancestor path — enables subtree queries
-                    # without a recursive walk.
-                    "ancestor_ids": {"type": "keyword"},
-                    "membership_type": {"type": "keyword"},
-                    "asset_count": {"type": "integer"},
-                    "sub_collection_count": {"type": "integer"},
-                    "status": {"type": "keyword"},
-                    "tags": {"type": "keyword"},
-                    "cover_image_asset_id": {"type": "keyword"},
-                    "color": {"type": "keyword"},
-                    "schema_id": {"type": "keyword"},
-                    # Type-specific metadata: stored and queryable, but not
-                    # dynamically mapped field-by-field.
-                    "metadata": {"type": "object", "enabled": True},
-                    #: Denormalised read authorization. Every principal that may read
-                    #: this collection through a grant that CANNOT expire: the owner, the
-                    #: owning team, and every share with no ``expiresAt``. Prefixed
-                    #: (``user:`` / ``team:``) so a team id can never be matched by a
-                    #: user id that happens to be equal.
-                    #:
-                    #: This is what keeps the read query cheap: the common case is one
-                    #: ``terms`` filter instead of a nested query per share kind. It is
-                    #: maintained by the index worker from the same record the ACL lives
-                    #: on, so it cannot drift from the source of truth without the
-                    #: document being rewritten.
-                    #:
-                    #: Time-bounded shares are deliberately NOT in here — a flat list
-                    #: cannot express "until". Those stay in ``sharedWith`` and are
-                    #: matched with an expiry range, because a principal that has to
-                    #: disappear at a wall-clock time cannot be denormalised without a
-                    #: re-index at that instant, and a stale entry would be a leak.
-                    "readable_by": {"type": "keyword"},
-                    #: True when at least one grant carries an ``expiresAt``. Lets the
-                    #: query skip the nested clause entirely for the overwhelming
-                    #: majority of collections, which have no expiring shares at all.
-                    "has_expiring_shares": {"type": "boolean"},
-                    "sharedWith": {
-                        "type": "nested",
-                        "properties": {
-                            "principalId": {"type": "keyword"},
-                            "principalType": {"type": "keyword"},
-                            "permission": {"type": "keyword"},
-                            "expiresAt": {"type": "date"},
-                        },
-                    },
-                    "creation_context": {
-                        "properties": {
-                            "source": {"type": "keyword"},
-                            "pipeline_id": {"type": "keyword"},
-                            "pipeline_name": {
-                                "type": "text",
-                                "fields": {"keyword": {"type": "keyword"}},
-                            },
-                            "execution_id": {"type": "keyword"},
-                            "node_id": {"type": "keyword"},
-                        }
-                    },
-                    "created_at": {"type": "date"},
-                    "created_by": {"type": "keyword"},
-                    "updated_at": {"type": "date"},
-                    "updated_by": {"type": "keyword"},
-                    "deleted_at": {"type": "date"},
-                    "scheduled_purge_at": {"type": "date"},
-                    "version": {"type": "integer"},
-                },
+                    "kind": {"type": "keyword"},
+                    "id": {"type": "keyword"},
+                }
             },
+            "parentId": {"type": "keyword"},
+            "path": {"type": "keyword"},
+            "pathVersion": {"type": "integer"},
+            "typeId": {"type": "keyword"},
+            "status": {"type": "keyword"},
+            "tags": {"type": "keyword"},
+            "createdAt": {"type": "date"},
+            "createdBy": {"type": "keyword"},
+            "updatedAt": {"type": "date"},
+            "updatedBy": {"type": "keyword"},
+            "deletedAt": {"type": "date"},
+            "version": {"type": "long"},
         },
+    }
+
+    #: Mapping of the items index: one document per item. No access data. ``path``
+    #: is copied from the collection so a subtree count is one filtered aggregate.
+    #:
+    #: ``inclusions`` is a map from inclusion id (``manual``, ``rule:{id}``) to a
+    #: record. The keys are data, so the object is stored and not indexed
+    #: (``enabled: false``); presence is queried through ``excluded``.
+    COLLECTION_ITEMS_MAPPING: dict = {
+        "dynamic": "strict",
+        "properties": {
+            "tenantId": {"type": "keyword"},
+            "collectionId": {"type": "keyword"},
+            "path": {"type": "keyword"},
+            "refKey": {"type": "keyword"},
+            "kind": {"type": "keyword"},
+            "refId": {"type": "keyword"},
+            "orderKey": {"type": "keyword"},
+            "inclusions": {"type": "object", "enabled": False},
+            "excluded": {"type": "boolean"},
+            "itemVersion": {"type": "long"},
+        },
+    }
+
+    COLLECTIONS_TEMPLATE_BODY: dict = {
+        "index_patterns": [COLLECTIONS_INDEX_PATTERN],
+        "template": {
+            "settings": COLLECTIONS_INDEX_SETTINGS,
+            "mappings": COLLECTIONS_MAPPING,
+        },
+        "priority": COLLECTIONS_TEMPLATE_PRIORITY,
+    }
+    COLLECTION_ITEMS_TEMPLATE_BODY: dict = {
+        "index_patterns": [COLLECTION_ITEMS_INDEX_PATTERN],
+        "template": {
+            "settings": COLLECTIONS_INDEX_SETTINGS,
+            "mappings": COLLECTION_ITEMS_MAPPING,
+        },
+        "priority": COLLECTIONS_TEMPLATE_PRIORITY,
     }
 
     REVIEWS_INDEX_TEMPLATE = "reviews-template"
@@ -842,8 +839,7 @@ class OpenSearch:
         return {
             "policy": {
                 "description": (
-                    "Manages search-telemetry rollover and deletion "
-                    f"(PLAN.md Phase 0; delete at {total_days}d)"
+                    f"Manages search-telemetry rollover and deletion (delete at {total_days}d)"
                 ),
                 "default_state": "hot",
                 "states": [
@@ -891,7 +887,7 @@ class OpenSearch:
     #: environment's configured values; this exists so a test or a tool can reference the
     #: shipped default without re-deriving it.
     SEARCH_TELEMETRY_ISM_POLICY_BODY: dict = search_telemetry_ism_policy_body.__func__()  # type: ignore[attr-defined]
-    #: The query → impression → click document (search PLAN.md).
+    #: The query → impression → click document.
     #:
     #: `dynamic: strict`, like audit-logs, and for the reason recorded there: an undeclared
     #: top-level field is not ignored, it makes OpenSearch reject the whole document with a 400.
@@ -901,7 +897,7 @@ class OpenSearch:
     #: **The stage summary is declared field by field rather than as a `dynamic: true` blob.**
     #: The full `searchPlan` is large and evolves per revision; letting it map dynamically would
     #: grow the field count without bound on the one index whose write rate is highest. These are
-    #: the summary axes Phase 0 names — channels hit, fusion strategy, rerank applied, diversity
+    #: the summary axes —  channels hit, fusion strategy, rerank applied, diversity
     #: suppressions — plus the degradation kinds, which is what tells a poor result from a
     #: degraded one when the data is finally read.
     SEARCH_TELEMETRY_TEMPLATE_BODY: dict = {
@@ -931,7 +927,7 @@ class OpenSearch:
                     "impression_id": {"type": "keyword"},
                     "occurred_at": {"type": "date"},
                     "ingested_at": {"type": "date"},
-                    # --- Reformulation (search PLAN.md Phase 0's last collection gap) ---
+                    # --- Reformulation (the last telemetry collection gap) ---
                     #
                     # "Search effectiveness — lower reformulation is better" needs consecutive
                     # queries linked into a chain. These three are what make that chain readable
@@ -974,7 +970,7 @@ class OpenSearch:
                     "channels_dispatched": {"type": "keyword"},
                     "channels_skipped": {"type": "keyword"},
                     "fusion_strategy": {"type": "keyword"},
-                    # --- Routing (search plan Phase 4 R3) ---
+                    # --- Routing ---
                     # Which weights ordered the page and what the intent router did, so routing
                     # modes can be compared from impressions. `channel_weights` is stored, not
                     # indexed: its keys are tenant channel ids, and dynamic keys in a strict,
@@ -989,7 +985,7 @@ class OpenSearch:
                     "diversity_suppressed": {"type": "integer"},
                     "degradation_kinds": {"type": "keyword"},
                     "matched_documents": {"type": "long"},
-                    # --- Scope (search plan) ---
+                    # --- Scope ---
                     #
                     # What the page searched (`assets` | `entities` | `all`), where that came
                     # from (`query` | `url` | `profile` | `unavailable`), how this search was
@@ -1000,7 +996,7 @@ class OpenSearch:
                     "scope_source": {"type": "keyword"},
                     "transition_origin": {"type": "keyword"},
                     "rail_rows_removed": {"type": "integer"},
-                    # Impression only. `nested` rather than `object`: the whole point of Phase 0
+                    # Impression only. `nested` rather than `object`: the whole point of this telemetry
                     # is that a click is joinable to a POSITION, and a flat object array would
                     # cross-match doc_id from one row with position from another.
                     "rows": {

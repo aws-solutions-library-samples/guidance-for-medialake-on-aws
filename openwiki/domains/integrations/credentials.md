@@ -72,6 +72,8 @@ the schema, is refused.
 | `aws_iam_role` | `roleArn` | `externalId`, `sessionDuration` |
 | `oauth2_client_credentials` | `clientId`, `clientSecret`, `tokenUrl` | `scopes`, `audience`, `endpoint` |
 | `oauth2_authorization_code` | `clientId`, `clientSecret`, `authorizationUrl`, `tokenUrl` | `redirectUri`, `scopes` |
+
+The tokens (`accessToken`, `refreshToken`, `tokenExpiresAt`) of an `oauth2_authorization_code` secret are written by the [sign-in](oauth-sign-in.md) and the token refresh worker. The schema refuses them as input, and a rotation of the client credentials carries them over when `clientId` is unchanged.
 | `opaque` | `value` | None |
 
 ### Provider rules
@@ -82,6 +84,7 @@ case.
 | Provider | Rules |
 |---|---|
 | `tams` | The method must be `oauth2_client_credentials`, and `endpoint` and `scopes` must be present. |
+| `box` | The method must be `oauth2_authorization_code`. The person enters `clientId` and `clientSecret` only, plus the optional `webhookSigningKeyPrimary` and `webhookSigningKeySecondary` (masked like other secrets; an empty one is dropped). The service stores Box's `authorizationUrl`, `tokenUrl` and `scopes` (`root_readwrite manage_webhook`); a typed one is refused. |
 | `huggingface` | The method must be `api_key`. The credential holds `apiKey` and nothing else. The key must be `hf_` followed by at least 30 letters and digits. The error never echoes the value. |
 
 Other provider names add no rules.
@@ -229,7 +232,7 @@ status of the record before it deletes, so a second delete of a deleted record r
 read succeeded. It does not contact the external system, so a result of `success` means only that
 the credential is readable. The response carries `status` (`success` or `failure`), `latencyMs`,
 `message` and `testedAt`. Every test writes a `connection_tested` audit row. A missing record returns
-`404`.
+`404`. A `box` integration has a probe: it asks Box for the current user (`users/me`) with the stored access token and checks that the sign-in requests the scopes the stated purpose needs. It never refreshes the token. An integration nobody has signed in to answers `NOT_SIGNED_IN`; a refused token answers `AUTH_REFUSED`. The purpose `webhook_signing` (a Box connector in webhook mode) also asks that at least one of `webhookSigningKeyPrimary` and `webhookSigningKeySecondary` is stored and non-blank, before any call to Box: without one the test fails with `WEBHOOK_KEY_MISSING`. The answer says whether a key is stored, never the key; the sign-in must also request `manage_webhook`.
 
 ### Resolve
 

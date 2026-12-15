@@ -25,10 +25,10 @@ import { useCuedPosterResolver } from '../model/cuedPoster';
  * model's own `?? null` defaults apply and those cards are byte-identical to before.
  *
  * `identityKind` becomes the SUBTITLE only when the type's Presentation Block names
- * none: a list of People necessarily mixes real people with fictional characters and
- * unnamed recurring identities, and which one a row is matters more at a glance than
- * any other attribute — but an authored Block still wins, so this stays data-driven
- * rather than reintroducing per-type hardcoding.
+ * none: a list of People necessarily mixes identified people with unnamed recurring
+ * identities, and which one a row is matters more at a glance than any other
+ * attribute — but an authored Block still wins, so this stays data-driven rather
+ * than reintroducing per-type hardcoding.
  */
 function identityLabelsFor(
   entity: Entity,

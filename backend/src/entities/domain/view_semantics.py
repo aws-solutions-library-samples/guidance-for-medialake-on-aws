@@ -309,6 +309,10 @@ class ResolutionInputs:
     #: EXISTING but empty set is authoritative verbatim, matching the read plane's
     #: own semantics: capabilities said nothing is filterable.
     asset_predicate_fields: frozenset[str] | None = None
+    #: The entity types whose catalog row declares a geo display role
+    #: (``geo_field``) — i.e. the types a relationship-sourced map can plot. ``None``
+    #: = unknown ⇒ the map-source rule's relationship half skips.
+    geo_types: frozenset[str] | None = None
 
 
 def unresolved_field_set(definition: Any, inputs: ResolutionInputs) -> bool:
@@ -401,6 +405,14 @@ class ComponentContract:
     #: 017 already prevents for ``selection``. Narrowing this set later is a contract
     #: change; widening it is safe, and must be done in step with a renderer that draws it.
     offers_rows: bool = False
+    #: Does this component read ``style.size`` (``compact | standard | hero``)? Only the
+    #: map does: its box is the one whose right height depends on where it is placed (a
+    #: rail minimap, a content card, a page hero), and a closed preset is how that is
+    #: authorable without a raw dimension ever reaching the style block.
+    consumes_size_preset: bool = False
+    #: Does this component draw POINTS (pins), so that a relationship source is only
+    #: useful when the far side of the relationship can carry a geo value? The ``map``.
+    plots_points: bool = False
 
 
 #: Field type tokens the map component accepts. ``geoPoint`` is the geo field type
@@ -450,10 +462,28 @@ COMPONENT_CONTRACTS: dict[str, ComponentContract] = {
     # component that reads NONE of it, which is what two shipped seeds actually
     # put on a ``timeline``.
     "hierarchy-cards": ComponentContract(consumes_relationship_profile=True),
+    # Two DATA SOURCES, either or both: the page entity's
+    # own date fields (``bindings.fields``) and a relationship's edges
+    # (``relationshipProfile`` — one lane per counterpart, one bar per edge spanning its
+    # ``startDate → endDate``). The relationship half is why a profile here is no longer
+    # inert: a profile on a timeline that READ NOTHING, which is the
+    # case rule 012 exists for, and that case is gone rather than whitelisted.
     "timeline": ComponentContract(
-        field_bindings=("fields",), required_field_types=TIMELINE_FIELD_TYPES
+        field_bindings=("fields",),
+        required_field_types=TIMELINE_FIELD_TYPES,
+        consumes_relationship_profile=True,
     ),
-    "map": ComponentContract(field_bindings=("fields",), required_field_types=GEO_FIELD_TYPES),
+    # Same two sources: the page entity's own geoPoint (``bindings.fields``) is the
+    # anchor pin, and a relationship's counterparts — each carrying the ``geo`` its
+    # type's display role projected — are the numbered pins. A narrative location has
+    # no point of its own and maps only the second.
+    "map": ComponentContract(
+        field_bindings=("fields",),
+        required_field_types=GEO_FIELD_TYPES,
+        consumes_relationship_profile=True,
+        consumes_size_preset=True,
+        plots_points=True,
+    ),
     # Chrome, not content: a page whose only visible section is the graph
     # launcher has nothing to read, which is why it does not count as content.
     "graph-launcher": ComponentContract(is_content=False),
@@ -519,6 +549,9 @@ CODE_DUPLICATE_SECTION_ID = "ENTITYVIEW-044"
 #: one of them; a value outside the relationship's endpoint set is a section that can never
 #: have rows, which is the same defect ENTITYVIEW-020 catches for the page's own type.
 CODE_COUNTERPART_TYPE = "ENTITYVIEW-045"
+#: A ``map`` must have something to plot: a geo-typed field of its own, or a
+#: relationship whose far side can carry a point.
+CODE_MAP_SOURCE = "ENTITYVIEW-047"
 
 #: ``relationshipProfile.renderer`` ``parts`` or ``proposals`` on a section they cannot draw.
 #: Each reads the edge metadata of exactly one relationship type, so
@@ -653,8 +686,97 @@ def _section_findings(
         out.extend(_binding_shape_findings(section, contract, path))
         out.extend(_field_findings(section, contract, path, field_set))
         out.extend(_relationship_findings(section, contract, path, inputs, entity_type_id))
+        out.extend(_map_source_findings(section, contract, path, inputs, entity_type_id))
         out.extend(_saved_filter_findings(section, contract, path, inputs.asset_predicate_fields))
     return out
+
+
+def far_side_types(contract_row: RelationshipContract, entity_type_id: str) -> frozenset[str]:
+    """The types a relationship can put OPPOSITE ``entity_type_id``.
+
+    Direction is derived at render from these same endpoint sets: a page
+    type on the source side faces the targets, on the target side faces the sources,
+    and on both (a self-typed contract) faces either.
+    """
+    far: set[str] = set()
+    if entity_type_id in contract_row.source_types:
+        far |= contract_row.target_types
+    if entity_type_id in contract_row.target_types:
+        far |= contract_row.source_types
+    if not entity_type_id or not far:
+        # An unconstrained endpoint (empty list) or an unknown page type: any type
+        # could be opposite, which this rule cannot judge.
+        return frozenset()
+    return frozenset(far)
+
+
+def _map_source_findings(
+    section: dict[str, Any],
+    contract: ComponentContract,
+    path: str,
+    inputs: ResolutionInputs,
+    entity_type_id: str,
+) -> list[SemanticFinding]:
+    """A relationship-sourced point section must face types that can carry a point (046).
+
+    A map on ``based-in`` from a LOCATION page faces people, and no person carries a geo
+    display role — it publishes cleanly today and renders an empty map forever. Judged
+    only when both the relationship catalog and the geo-capable type set are
+    authoritative; a counterpart filter narrows the far side first, because a filter is
+    what an author uses to say which of the far types the section is about.
+
+    A map with NO source at all is deliberately not refused here: the renderer already
+    draws an explicit authoring state for it, and the wizard's hidden placeholder
+    sections are exactly that shape. Whether the page's OWN bound fields are geo-typed
+    is rule 022's question, so a fields-only map is left to it.
+    """
+    if not contract.plots_points:
+        return []
+    profile = section.get("relationshipProfile")
+    if not isinstance(profile, dict):
+        return []
+    catalog = inputs.relationship_types
+    rel_id = profile.get("relationshipType")
+    if (
+        catalog is None
+        or inputs.geo_types is None
+        or not inputs.relationship_catalog_authoritative
+        or not isinstance(rel_id, str)
+    ):
+        return []
+    contract_row = catalog.get(rel_id)
+    if contract_row is None:
+        return []  # rule 019 already reports the unknown type
+    field = f"{path}.relationshipProfile.relationshipType"
+    reached = f"relationship '{rel_id}'"
+    via = profile.get("via")
+    if isinstance(via, dict):
+        # The pins are the SECOND hop's counterparts.
+        via_row = catalog.get(via.get("relationshipType"))
+        if via_row is None:
+            return []  # 019 reports the unknown via type
+        _near, far = _via_sides(via_row, via.get("direction"))
+        field = f"{path}.relationshipProfile.via.relationshipType"
+        reached = f"relationship '{via_row.id}' (via)"
+    else:
+        far = far_side_types(contract_row, entity_type_id)
+    counterpart_types = _string_list(profile.get("counterpartTypes"))
+    if counterpart_types:
+        far = far & frozenset(counterpart_types) if far else frozenset(counterpart_types)
+    if not far or far & inputs.geo_types:
+        return []
+    return [
+        SemanticFinding(
+            code=CODE_MAP_SOURCE,
+            field=field,
+            rule="map-source",
+            message=(
+                f"{reached} puts {sorted(far)} opposite '{entity_type_id}', and "
+                "none of those types declares a geo display role, so this map would never "
+                "plot a pin"
+            ),
+        )
+    ]
 
 
 def _inert_config_findings(
@@ -682,6 +804,37 @@ def _inert_config_findings(
                     f"component '{component}' does not read relationshipProfile; "
                     "this block is inert and the section will render without it"
                 ),
+            )
+        )
+    profile = section.get("relationshipProfile")
+    if (
+        isinstance(profile, dict)
+        and profile.get("via") is not None
+        and str(component) in _VIA_INERT_COMPONENTS
+    ):
+        out.append(
+            SemanticFinding(
+                code=CODE_INERT_CONFIG,
+                field=f"{path}.relationshipProfile.via",
+                rule="inert-configuration",
+                message=(
+                    f"component '{component}' draws only the first hop; "
+                    "relationshipProfile.via is inert"
+                ),
+            )
+        )
+    style = section.get("style")
+    if (
+        isinstance(style, dict)
+        and style.get("size") is not None
+        and not contract.consumes_size_preset
+    ):
+        out.append(
+            SemanticFinding(
+                code=CODE_INERT_CONFIG,
+                field=f"{path}.style.size",
+                rule="inert-configuration",
+                message=f"component '{component}' does not read style.size",
             )
         )
     # ``is not None``, symmetric with ``relationshipProfile`` above: an empty
@@ -962,8 +1115,6 @@ def _relationship_findings(
         # type should see the other problems in the same pass rather than
         # discovering them one save at a time.
 
-    out.extend(_edge_field_findings(profile, contract_row, path))
-
     # Endpoint legality: this type must be a legal END of the relationship, on
     # either side — direction is derived at render from these same sets (Story
     # 1.13), so requiring one specific side here would contradict the renderer.
@@ -981,6 +1132,13 @@ def _relationship_findings(
                 ),
             )
         )
+    via = profile.get("via")
+    if isinstance(via, dict):
+        # The rows are the SECOND hop's edges: the edge fields and the counterpart filter
+        # describe that hop, so they are judged there, not against the first contract.
+        out.extend(_via_findings(via, profile, contract_row, path, catalog, entity_type_id))
+        return out
+    out.extend(_edge_field_findings(profile, contract_row, path))
     # The counterpart filter must name types the relationship can actually put on the
     # far side. Judged against the WHOLE endpoint set rather than one side, for the same
     # reason the rule above is: direction is derived at render, so a filter written for
@@ -1035,6 +1193,98 @@ def _story_renderer_findings(
             ),
         )
     ]
+
+
+#: Components that draw one fixed shape from the FIRST hop and so cannot read a second:
+#: the ancestry chain comes off the context summary and the strip is a sequence of the
+#: page entity's own neighbours.
+_VIA_INERT_COMPONENTS = frozenset({"hierarchy-cards", "sequence-strip"})
+
+
+def _via_sides(
+    via_row: RelationshipContract, direction: Any
+) -> tuple[frozenset[str], frozenset[str]]:
+    """``(near, far)`` of a second hop read in ``direction`` (explicit, never derived)."""
+    if direction == "incoming":
+        return via_row.target_types, via_row.source_types
+    return via_row.source_types, via_row.target_types
+
+
+def _via_findings(
+    via: dict[str, Any],
+    profile: dict[str, Any],
+    first_row: RelationshipContract,
+    path: str,
+    catalog: dict[str, RelationshipContract],
+    entity_type_id: str,
+) -> list[SemanticFinding]:
+    """The second hop of a ``via`` profile, judged like the first (019/020/028/045).
+
+    Its near side is the first hop's FAR side, so legality reads "can a counterpart of the
+    first hop sit at the ``via.direction`` end of the second contract". That check is
+    one-sided because the second hop's direction is authored, unlike the first hop's,
+    which is derived at render and so is judged against both endpoint sets.
+    """
+    field = f"{path}.relationshipProfile.via.relationshipType"
+    via_id = via.get("relationshipType")
+    if not isinstance(via_id, str) or not via_id:
+        return []  # the schema refuses a via without a type
+    via_row = catalog.get(via_id)
+    if via_row is None:
+        return [
+            SemanticFinding(
+                code=CODE_RELATIONSHIP_UNKNOWN,
+                field=field,
+                rule="relationship-exists",
+                message=f"relationship type '{via_id}' is not a published relationship type",
+            )
+        ]
+    out: list[SemanticFinding] = []
+    if via_row.deprecated:
+        out.append(
+            SemanticFinding(
+                code=CODE_RELATIONSHIP_UNKNOWN,
+                field=field,
+                rule="relationship-exists",
+                message=f"relationship type '{via_id}' is deprecated",
+            )
+        )
+    # The rows' metadata is the SECOND hop's edge metadata.
+    out.extend(_edge_field_findings(profile, via_row, path))
+
+    direction = via.get("direction")
+    near, far = _via_sides(via_row, direction)
+    first_far = far_side_types(first_row, entity_type_id)
+    if first_far and near and not first_far & near:
+        out.append(
+            SemanticFinding(
+                code=CODE_RELATIONSHIP_ENDPOINT,
+                field=field,
+                rule="relationship-endpoint",
+                message=(
+                    f"the first hop reaches {sorted(first_far)} and relationship '{via_id}' "
+                    f"read {direction} starts from {sorted(near)}; no first-hop counterpart "
+                    "can start the second hop, so this section can never have rows"
+                ),
+            )
+        )
+    counterpart_types = _string_list(profile.get("counterpartTypes"))
+    if counterpart_types and far:
+        foreign = sorted(t for t in counterpart_types if t not in far)
+        if foreign:
+            out.append(
+                SemanticFinding(
+                    code=CODE_COUNTERPART_TYPE,
+                    field=f"{path}.relationshipProfile.counterpartTypes",
+                    rule="counterpart-type",
+                    message=(
+                        f"relationship '{via_id}' read {direction} reaches {sorted(far)}; "
+                        f"counterpartTypes {foreign} can never be on its far side, so the "
+                        "filter would leave this section without rows"
+                    ),
+                )
+            )
+    return out
 
 
 def _saved_filter_findings(

@@ -1,0 +1,11 @@
+{
+  "detail-type": "IntegrationReconnectRequired",
+  "source": "media-lake.connectors",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "reason": "invalid_grant",
+    "occurred_at": "2026-12-03T10:16:00Z",
+    "connector_count": 0,
+    "connectors": []
+  }
+}

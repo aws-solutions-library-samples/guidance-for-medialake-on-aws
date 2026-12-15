@@ -99,8 +99,8 @@ The diagram shows which events feed which graph worker, and the stores each work
 - **Handled types.** `AssetCreated`, `AssetUpdated`, `AssetPermanentlyDeleted`, `EntityCreated`,
   `EntityUpdated`, `EntityDeleted`, `EntityMerged`, `RelationshipCreated`, `RelationshipDeleted`,
   `AssetRelationshipCreated`, `AssetRelationshipDeleted`, `AssetRelationshipAdded`,
-  `AssetRelationshipRemoved`, `CollectionMemberAdded`, `CollectionMemberRemoved`, `ComponentCreated` and
-  `ComponentDeleted`. The handler's `EVENT_HANDLER_MAP` mirrors the infrastructure list. An unmapped type
+  `AssetRelationshipRemoved`, `ComponentCreated` and `ComponentDeleted`. Collection membership is not a
+  graph edge, and no `CollectionMember*` event exists. The handler's `EVENT_HANDLER_MAP` mirrors the infrastructure list. An unmapped type
   raises `ValueError`, which becomes a batch item failure. `FifoGroupGate` fails every later record of a
   failed record's group in the batch, so a group is never applied out of order.
 - **Vertices.** Vertex events `MERGE` on `id` and `tenantId`. Delete events remove the vertex and its

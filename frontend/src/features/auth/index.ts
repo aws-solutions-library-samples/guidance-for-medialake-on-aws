@@ -67,7 +67,14 @@ export { createAuthKy, createTokenInjectionHook, createUnauthorizedHandler } fro
 export type { AuthKyConfig, AuthenticatedKyInstance } from './api';
 
 // Redirect URL Utilities
-export { isValidRedirectUrl, getRedirectUrl, createLoginUrl, getCurrentPath } from './utils';
+export {
+  isValidRedirectUrl,
+  getRedirectUrl,
+  createLoginUrl,
+  getCurrentPath,
+  saveOAuthRedirect,
+  takeOAuthRedirect,
+} from './utils';
 
 // UI Components
 export { AuthLoadingScreen, AuthStateWatcher } from './components';

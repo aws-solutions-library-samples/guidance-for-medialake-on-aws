@@ -32,7 +32,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from botocore.exceptions import ClientError
 from domain.events import TenantDataErased, UserDeleted
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -107,13 +107,14 @@ def handler(event: dict[str, Any], context: LambdaContext) -> None:  # noqa: ARG
     )
 
     # Ack completion for the 8.5 verification.
-    publish_event(
+    tenant_erasure.publish_ack(
         TenantDataErased(
             tenant_id=tenant_id,
             memberships_deleted=memberships_deleted,
             principals_erased=principals_erased,
             erasure_contract_version=contract_version,
-        )
+        ),
+        publish=publish_event,
     )
 
 

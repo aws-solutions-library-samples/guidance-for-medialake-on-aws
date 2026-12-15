@@ -7,7 +7,7 @@ interfaceAgent:
   displayName: Interface Agent
   # The published version. A content change is a new version: versions are
   # immutable (ENT-028), and the digest tells CloudFormation to re-run.
-  version: "3.12.0"
+  version: "3.13.1"
   instructionsFile: interface-instructions.md
   supportedModels: { rule: all-active-chat-profiles }
   acceptsUserSuppliedTools: true
@@ -46,7 +46,7 @@ skills:
   - name: graph-search
     version: "1.2.1"
   - name: pipeline-authoring
-    version: "4.3.3"
+    version: "4.3.4"
   - name: pipeline-troubleshooting
     version: "1.1.2"
 # Seeded skills no longer shipped: the seeder retires them.

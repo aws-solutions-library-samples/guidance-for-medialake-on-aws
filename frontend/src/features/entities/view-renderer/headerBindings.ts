@@ -48,7 +48,9 @@
  * `.ts`, not `.tsx`: pure functions only.
  */
 
+import { formatDateTime, formatReleaseDate } from '@/shared/utils';
 import type { EntityTypePresentation } from '../api';
+import { readAnalysisStatus } from '../model/analysisStatus';
 import { isMapKeyArt } from '../model/keyArt';
 import type { Entity } from '../types';
 import type { ViewHeader, ViewSectionStyle } from './types';
@@ -280,6 +282,43 @@ export function resolveFirstMetadataKey(
   return firstResolved(entity, [...keys]);
 }
 
+// Header value display
+
+/** A full ISO 8601 instant, as a pipeline writes one (`2026-12-11T19:00:00.161Z`). */
+const ISO_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+/** Midnight UTC is how the wire widens a calendar day, so it is shown as that day. */
+const UTC_MIDNIGHT_RE = /T00:00:00(?:\.0+)?Z$/;
+
+/**
+ * A resolved header value as a reader should see it.
+ *
+ * Only one shape is rewritten: a machine timestamp, which a subtitle or badge otherwise
+ * prints verbatim (`2026-12-11T19:00:00.161Z`). It becomes the viewer's local date and
+ * time, or the calendar day when the value is a day widened to midnight UTC (the rule
+ * `formatReleaseDate` owns). Every other value is returned as entered.
+ */
+export function displayHeaderValue(value: string): string {
+  if (!ISO_INSTANT_RE.test(value)) return value;
+  const formatted = UTC_MIDNIGHT_RE.test(value) ? formatReleaseDate(value) : formatDateTime(value);
+  return formatted || value;
+}
+
+/**
+ * Whether a binding would restate the analysis status the header already shows.
+ *
+ * An entity analysed from a live source carries `analysisStatus` (`live` / `final`), and
+ * every surface that draws its header or card also draws the labelled status badge from
+ * that same field. A view that binds the field as a subtitle part or a badge then printed
+ * the fact twice, once raw (`final`) and once labelled ("Final"). The badge is the better
+ * statement (it is translated, and it carries the closed-early reason), so the raw copy is
+ * the one dropped. Keyed on the field NAME, not the value, so another field that happens
+ * to hold the word `final` is untouched.
+ */
+function restatesAnalysisStatus(entity: Entity | undefined, path: string): boolean {
+  const field = path.slice(path.lastIndexOf('.') + 1);
+  return field === 'analysisStatus' && readAnalysisStatus(entity) !== null;
+}
+
 // Title
 
 /**
@@ -319,11 +358,17 @@ export function resolveTitle(
  * single-field and the view extends it (DESIGN), so the authored ordered list
  * replaces the seed rather than appending to it — otherwise the seed would
  * silently reappear in a list the author curated.
+ *
+ * A part that only restates the analysis-status badge is dropped (see
+ * {@link restatesAnalysisStatus}). `formatPart` is how a caller that shows the text as is
+ * (the page header) makes a machine timestamp readable; a caller with its own typed
+ * formatter (the card) omits it and receives the raw values.
  */
 export function resolveSubtitle(
   entity: Entity | undefined,
   header: ViewHeader | undefined,
-  presentation: EntityTypePresentation | null
+  presentation: EntityTypePresentation | null,
+  formatPart?: (value: string) => string
 ): string | null {
   const authored = header?.subtitleBindings;
   const paths =
@@ -334,8 +379,9 @@ export function resolveSubtitle(
         : [];
   const parts: string[] = [];
   for (const path of paths) {
+    if (restatesAnalysisStatus(entity, path)) continue;
     const value = resolveBinding(entity, path);
-    if (value !== null) parts.push(value);
+    if (value !== null) parts.push(formatPart ? formatPart(value) : value);
   }
   return parts.length === 0 ? null : parts.join(SUBTITLE_SEPARATOR);
 }
@@ -429,8 +475,9 @@ export function resolveBoundBadges(
 ): HeaderBadge[] {
   const badges: HeaderBadge[] = [];
   for (const path of header?.badgeBindings ?? []) {
+    if (restatesAnalysisStatus(entity, path)) continue;
     const text = resolveBinding(entity, path);
-    if (text !== null) badges.push({ id: path, text, kind: 'bound' });
+    if (text !== null) badges.push({ id: path, text: displayHeaderValue(text), kind: 'bound' });
   }
   return badges;
 }

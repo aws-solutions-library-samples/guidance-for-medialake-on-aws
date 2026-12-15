@@ -125,11 +125,15 @@ function routeGet(url: string) {
   return Promise.reject(new Error(`unexpected GET ${url}`));
 }
 
-function renderSection(declaration: SourceDeclaration | null) {
+function renderSection(declaration: SourceDeclaration | null, connectorType?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ConnectorSourcesSection connectorId="conn-1" declaration={declaration} />
+      <ConnectorSourcesSection
+        connectorId="conn-1"
+        declaration={declaration}
+        connectorType={connectorType}
+      />
     </QueryClientProvider>
   );
 }
@@ -267,5 +271,59 @@ describe('a type that declares no source settings', () => {
         label: 'Studio B',
       })
     );
+  });
+});
+
+describe('the wording of the settings dialogs follows the connector type', () => {
+  const openEdit = async (user: ReturnType<typeof userEvent.setup>, type?: string) => {
+    renderSection(DECLARATION, type);
+    const row = await waitFor(() => {
+      const r = rowFor(WATCHED_REF);
+      expect(r).not.toBeNull();
+      return r as HTMLElement;
+    });
+    await user.click(within(row).getByTestId('connector-source-settings-btn'));
+    return screen.findByRole('dialog');
+  };
+
+  const openAdd = async (user: ReturnType<typeof userEvent.setup>, type?: string) => {
+    renderSection(DECLARATION, type);
+    await waitFor(() => expect(rowFor(WATCHED_REF)).not.toBeNull());
+    await user.click(screen.getByTestId('add-source-btn'));
+    let dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Studio B');
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: 'CONNECTORS.SOURCES.WATCH_ARIA:{"label":"Studio B"}',
+      })
+    );
+    dialog = await screen.findByRole('dialog');
+    return dialog;
+  };
+
+  it('keeps the generic sentences for S3 and TAMS', async () => {
+    const user = userEvent.setup();
+    const edit = await openEdit(user, 'tams');
+    expect(within(edit).getByText('CONNECTORS.SOURCES.SETTINGS_DESC')).toBeInTheDocument();
+    cleanup();
+
+    const add = await openAdd(user, 's3');
+    expect(
+      within(add).getByText('CONNECTORS.SOURCES.SETTINGS_BEFORE_WATCH_DESC')
+    ).toBeInTheDocument();
+  });
+
+  it('gives Box its own sentences, about copying files', async () => {
+    const user = userEvent.setup();
+    const edit = await openEdit(user, 'box');
+    expect(within(edit).getByText('CONNECTORS.BOX.SOURCES.SETTINGS_DESC')).toBeInTheDocument();
+    expect(within(edit).queryByText('CONNECTORS.SOURCES.SETTINGS_DESC')).toBeNull();
+    cleanup();
+
+    const add = await openAdd(user, 'box');
+    expect(
+      within(add).getByText('CONNECTORS.BOX.SOURCES.SETTINGS_BEFORE_WATCH_DESC')
+    ).toBeInTheDocument();
+    expect(within(add).queryByText('CONNECTORS.SOURCES.SETTINGS_BEFORE_WATCH_DESC')).toBeNull();
   });
 });

@@ -105,6 +105,7 @@ from ..state.enums import (
 from ..state.estimates import (
     BUDGET_SOFT_BREACH,
     HOURS_PER_MONTH,
+    POOL_TYPE_DROPPED,
     Budget,
     EstimateInputs,
     apply_estimate_rules,
@@ -197,7 +198,7 @@ logger = Logger(child=True)
 PACKAGE_PROFILE = "package"
 #: How long a fresh Deployment may wait for artifacts before reconcile looks again.
 ARTIFACT_WAIT = timedelta(minutes=15)
-_PHASE1_PREVIEWS = (
+_SUPPORTED_PREVIEWS = (
     PreviewOperation.INSTALL,
     PreviewOperation.UPGRADE,
     PreviewOperation.FAILOVER,
@@ -427,6 +428,14 @@ def _validator(
         refusal = _offering_refusal(rt, member, config)
         if refusal is not None:
             return refusal
+        refusal, dropped = _pool_headroom_check(rt, member, config)
+        if refusal is not None:
+            return refusal
+        if dropped:
+            config = {
+                **config,
+                "instance_types": [t for t in config["instance_types"] if t not in dropped],
+            }
         # Cost: the home SageMaker instance and its on-demand rate. Quota and
         # latency estimates are not evaluated yet.
         return MemberEvaluation(
@@ -436,6 +445,7 @@ def _validator(
                 **_cost_estimates(rt, member, config),
                 **_storage_transfer_estimates(rt, member, sizes),
             },
+            warnings=[f"{POOL_TYPE_DROPPED}:{t}" for t in dropped],
         )
 
     return validate
@@ -501,7 +511,7 @@ def _package_identity(model: Model) -> tuple[str, str]:
 def create_preview(rt: Runtime, body: PreviewCreateBody, *, actor: str) -> PlacementPreview:
     """Evaluate and store one immutable preview; a refusal is recorded on it."""
     now = rt.clock()
-    if body.operation not in _PHASE1_PREVIEWS:
+    if body.operation not in _SUPPORTED_PREVIEWS:
         raise PlacementError(
             ErrorCode.PLACEMENT_UNSUPPORTED,
             f"{body.operation.value} previews are not supported",
@@ -523,12 +533,20 @@ def create_preview(rt: Runtime, body: PreviewCreateBody, *, actor: str) -> Place
         src = body.source
         if isinstance(src, HubInstallSourceBody):
             preflight, package = _hub_package(
-                rt, src.preflight_id, idempotency_key="", instance_type=src.instance_type
+                rt,
+                src.preflight_id,
+                idempotency_key="",
+                instance_type=src.instance_type,
+                instance_types=src.instance_types,
             )
             b = preflight.binding
             source_key = b.source_key
             evidence = dict(_hub_trust(preflight)[1] or {})
-            extra = {"source": _hub_source_input(preflight, package, src.instance_type)}
+            extra = {
+                "source": _hub_source_input(
+                    preflight, package, src.instance_type, src.instance_types
+                )
+            }
         else:
             package, variant = _resolve_package(rt, src.model_id, src.version, src.variant)
             source_key = package_source_key(src.model_id, variant)
@@ -771,10 +789,17 @@ def _image_source_hash(package: ValidatedModelPackage, image_key: str) -> str:
 
 
 def _artifact_set(
-    iid: str, version: str, profile: str, image_keys: list[str], package: ValidatedModelPackage
+    iid: str,
+    version: str,
+    profile: str,
+    image_keys: list[str],
+    package: ValidatedModelPackage,
+    *,
+    reuse_from: str | None = None,
 ) -> ArtifactSet:
     return ArtifactSet(
         installation_id=iid,
+        reuse_from=reuse_from,
         version=version,
         profile=profile,
         # The bundle is built and its digest recorded by the build.
@@ -891,6 +916,7 @@ def install(rt: Runtime, body: InstallBody, idempotency_key: str, *, actor: str)
             body.source.preflight_id,
             idempotency_key=idempotency_key,
             instance_type=body.source.instance_type,
+            instance_types=body.source.instance_types,
         )
         package, variant = hub[1], hub[0].binding.variant
     else:
@@ -987,6 +1013,13 @@ def install(rt: Runtime, body: InstallBody, idempotency_key: str, *, actor: str)
         trust, evidence = _hub_trust(preflight)
         version = version.model_copy(update={"trust": trust, "trust_evidence": evidence})
         hub_package = _hub_package_item(preflight, package, source_key, actor=actor, now=now)
+        # The installation that last installed this commit: its ArtifactSet is reused when it
+        # still holds, so a reinstall does not stage the same weights again.
+        earlier = rt.table.get_hub_package(source_key, meta.version)
+        reuse_from = earlier.installation_id if earlier is not None else None
+        hub_package = hub_package.model_copy(update={"installation_id": iid})
+    else:
+        reuse_from = None
     result = rt.table.install(
         InstallRequest(
             idempotency_key=idempotency_key,
@@ -994,7 +1027,9 @@ def install(rt: Runtime, body: InstallBody, idempotency_key: str, *, actor: str)
             model=model,
             version=version,
             artifact_sets=[
-                _artifact_set(iid, meta.version, profile, sorted(keys), package)
+                _artifact_set(
+                    iid, meta.version, profile, sorted(keys), package, reuse_from=reuse_from
+                )
                 for profile, keys in sorted(keys_by_profile.items())
             ],
             deployments=deployments,
@@ -2732,6 +2767,26 @@ def _hub_binding(
     )
 
 
+#: Profiles whose vetting picks one of several weight files, so it needs the entry's file list
+#: (``hub_vetting.Profile.one_of``).
+ALTERNATIVE_WEIGHT_PROFILES = frozenset({"seedvr-async"})
+
+
+def _companion_decisions(c: Any) -> dict[str, Any]:
+    """One companion repository and its reviewed decisions, for ``hub_preflight.py``."""
+    out: dict[str, Any] = {
+        "repo": c.repo,
+        "revision": c.revision,
+        "mount": c.mount,
+        "spdx": c.license,
+    }
+    if c.license_override is not None:
+        out["license_override"] = c.license_override.model_dump(mode="json")
+    if c.scan_review is not None:
+        out["scan_review"] = c.scan_review.model_dump(mode="json")
+    return out
+
+
 def create_preflight(rt: Runtime, body: PreflightCreateBody, *, actor: str) -> Preflight:
     """Start ``modelctl-preflight`` in ``VET_ONLY`` mode for one Hub source."""
     src = body.source
@@ -2776,6 +2831,11 @@ def create_preflight(rt: Runtime, body: PreflightCreateBody, *, actor: str) -> P
         decisions.update({"spdx": entry.license, **entry.license_override.model_dump(mode="json")})
     if entry is not None and entry.scan_review is not None:
         decisions["scan_review"] = entry.scan_review.model_dump(mode="json")
+    if entry is not None and entry.profile in ALTERNATIVE_WEIGHT_PROFILES:
+        # Which of the profile's alternative weight files this entry installs.
+        decisions["files"] = [f.file for f in entry.files]
+    if entry is not None and entry.companions:
+        decisions["companions"] = [_companion_decisions(c) for c in entry.companions]
     override = json.dumps(decisions) if decisions else ""
     try:
         _hub_ports(rt).preflights.start(
@@ -2902,6 +2962,7 @@ def _hub_package(
     installation_id: str | None = None,
     source_key: str | None = None,
     instance_type: str | None = None,
+    instance_types: list[str] | None = None,
 ) -> tuple[Preflight, ValidatedModelPackage]:
     """A usable install preflight and the package generated from it.
 
@@ -2937,15 +2998,21 @@ def _hub_package(
         profile=b.profile,
         vetting=preflight.result,
         instance_type=instance_type,
+        instance_types=instance_types,
     )
     return preflight, load_model_package(manifest, rt.registry)
 
 
 def _hub_source_input(
-    preflight: Preflight, package: ValidatedModelPackage, instance_type: str | None = None
+    preflight: Preflight,
+    package: ValidatedModelPackage,
+    instance_type: str | None = None,
+    instance_types: list[str] | None = None,
 ) -> dict[str, Any]:
     b = preflight.binding
-    extra = {"instance_type": instance_type} if instance_type else {}
+    extra: dict[str, Any] = {"instance_type": instance_type} if instance_type else {}
+    if instance_types:
+        extra["instance_types"] = list(instance_types)
     return {
         **extra,
         "type": SourceKind.HF.value,
@@ -2968,6 +3035,12 @@ def _check_hub_source(preview: PlacementPreview, source: HubInstallSourceBody) -
         raise PreviewError(
             ErrorCode.PREVIEW_MISMATCH,
             f"preview {preview.preview_id} was for instance {bound.get('instance_type')!r}",
+        )
+    wanted = list(source.instance_types) if source.instance_types else None
+    if bound.get("instance_types") != wanted:
+        raise PreviewError(
+            ErrorCode.PREVIEW_MISMATCH,
+            f"preview {preview.preview_id} was for instances {bound.get('instance_types')!r}",
         )
 
 
@@ -3099,6 +3172,41 @@ def _offering_refusal(
     )
 
 
+def _pool_headroom_check(
+    rt: Runtime, member: PlacementMember, config: dict[str, Any]
+) -> tuple[MemberEvaluation | None, list[str]]:
+    """A home pooled member: the pool types whose endpoint quota is used up, or a refusal.
+
+    SageMaker fails the whole InstancePools endpoint (ResourceLimitExceeded) when any listed
+    type has no headroom, so the driver drops those types at create time; the preview names
+    them here and refuses only when none is left. An unreadable quota drops nothing.
+    """
+    headroom_of = getattr(rt.offering, "headroom", None)
+    types = [t for t in config.get("instance_types") or [] if isinstance(t, str)]
+    if (
+        headroom_of is None
+        or member.driver != "sagemaker-async"
+        or member.location_id != HOME_LOCATION_ID
+        or len(types) < 2
+    ):
+        return None, []
+    headroom = headroom_of(types)
+    dropped = [t for t in types if headroom.get(t) == 0]
+    if len(dropped) < len(types):
+        return None, dropped
+    return (
+        MemberEvaluation(
+            member=member,
+            accepted=False,
+            refusal_code=ErrorCode.QUOTA_EXCEEDED.value,
+            message=(
+                "no instance type in the pool has endpoint quota headroom: " + ", ".join(types)
+            ),
+        ),
+        dropped,
+    )
+
+
 def _satellite_quota_refusal(
     rt: Runtime, member: PlacementMember, types: list[str]
 ) -> MemberEvaluation | None:
@@ -3109,25 +3217,32 @@ def _satellite_quota_refusal(
     """
     if rt.location_quotas is None:
         return None
-    report = rt.location_quotas.check(member.location_id, types[:1])
+    report = rt.location_quotas.check(member.location_id, types)
     if not report:
         return None
-    q = report[0]
-    if q.get("offered") is False:
-        return MemberEvaluation(
-            member=member,
-            accepted=False,
-            refusal_code=ErrorCode.INSTANCE_TYPE_UNAVAILABLE.value,
-            message=f"{types[0]} is not offered for SageMaker endpoints in {member.location_id}",
-        )
-    if q.get("ok") is False:
+    # A type the region does not offer makes SageMaker refuse the whole pool.
+    for q in report:
+        if q.get("offered") is False:
+            return MemberEvaluation(
+                member=member,
+                accepted=False,
+                refusal_code=ErrorCode.INSTANCE_TYPE_UNAVAILABLE.value,
+                message=(
+                    f"{q.get('instanceType') or types[0]} is not offered for SageMaker "
+                    f"endpoints in {member.location_id}"
+                ),
+            )
+    # A pool falls back across its types, so it is refused only when none has room.
+    if all(q.get("ok") is False for q in report):
+        q = report[0]
+        names = ", ".join(types)
         return MemberEvaluation(
             member=member,
             accepted=False,
             refusal_code=ErrorCode.QUOTA_EXCEEDED.value,
             message=(
-                f"{member.location_id}: no room in the '{types[0]} for endpoint usage' quota "
-                f"(limit {q.get('limit')}, {q.get('available')} available)"
+                f"{member.location_id}: no room in the endpoint-usage quota of {names} "
+                f"(first: limit {q.get('limit')}, {q.get('available')} available)"
             ),
         )
     return None

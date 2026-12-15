@@ -16,7 +16,7 @@ is most of the service, which is why this is an extension and not a second one.
 populated by COPYING from the ``candidate`` run artifact at review-creation time, and
 the crops it references are published to the derived bucket first rather than
 pointed at the execution prefix. A review can sit in a queue for weeks; the run that
-produced it cannot be a dependency, and the 90-day pipeline-data lifecycle would
+produced it cannot be a dependency, and the 90-day runtime-data lifecycle would
 otherwise silently empty the crop gallery of an unresolved review.
 :class:`CandidateRef` is kept for provenance and audit — "this decision came from that
 cluster in that run" — not as a pointer anything dereferences.
@@ -100,12 +100,14 @@ NEGATIVE_CONSTRAINT_DEFAULT_TTL_DAYS = 180
 #: does not import another service's domain — and enforced HERE as well so an invalid
 #: kind is refused while the reviewer is still on the screen, not discovered by the
 #: pipeline step that tries to mint with it.
+#:
+#: Both values are real identities: a face review names a PERSON. A character is a
+#: separate entity type now, linked to the person who plays it with ``depicts``, so
+#: there is no "this face is a character" decision to record.
 IDENTITY_KINDS: frozenset[str] = frozenset(
     {
         "unknown_recurring_identity",
         "human_person",
-        "fictional_character",
-        "animated_character",
     }
 )
 

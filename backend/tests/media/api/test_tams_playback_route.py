@@ -71,6 +71,9 @@ class FakeApi:
 class FakeStore:
     """``get_page`` over a tiny store: one multi source collecting audio + video."""
 
+    #: When set (by a test, on the class), every read of the flow itself fails with this status.
+    flow_fails_with: int | None = None
+
     def __init__(self, config):
         self.config = config
         self.calls: list[tuple[str, dict]] = []
@@ -94,6 +97,12 @@ class FakeStore:
 
     def get_page(self, path, params=None):
         self.calls.append((path, dict(params or {})))
+        if self.flow_fails_with is not None and path == f"/flows/{FLOW}":
+            from shared_utilities.http_exceptions import HttpClientError
+
+            exc = HttpClientError("upstream")
+            exc.upstream_status_code = self.flow_fails_with
+            raise exc
         if path == f"/sources/{SOURCE}":
             return {
                 "id": SOURCE,
@@ -1276,3 +1285,28 @@ class TestStoreReadDeadline:
         assert tams_store.STORE_RETRY.min_remaining_ms_for_retry > (
             tams_store.STORE_ATTEMPT_SECONDS * 1000
         )
+
+
+# --- a store 4xx is answered as a 4xx, not as an outage -------------------------------------
+
+
+class TestStoreClientErrors:
+    @pytest.mark.parametrize("upstream", [400, 422])
+    def test_a_store_that_rejects_the_request_answers_400(self, env, monkeypatch, upstream):
+        monkeypatch.setattr(FakeStore, "flow_fails_with", upstream)
+        status, headers, body = get(FLOW_PATH)
+        assert status == 400, body
+        assert body["error"]["code"] == "PLAYBACK_REQUEST_INVALID"
+        assert "retry-after" not in headers
+
+    @pytest.mark.parametrize("upstream", [401, 403, 408, 429, 500, 502])
+    def test_credentials_busy_and_server_failures_stay_503(self, env, monkeypatch, upstream):
+        monkeypatch.setattr(FakeStore, "flow_fails_with", upstream)
+        status, headers, body = get(FLOW_PATH)
+        assert status == 503, body
+        assert body["error"]["code"] == "PLAYBACK_SOURCE_UNAVAILABLE"
+        assert headers["retry-after"]
+
+    def test_a_missing_flow_stays_404(self, env, monkeypatch):
+        monkeypatch.setattr(FakeStore, "flow_fails_with", 404)
+        assert get(FLOW_PATH)[0] == 404

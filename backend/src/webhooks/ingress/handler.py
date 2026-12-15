@@ -5,12 +5,13 @@ auth policy, evaluated in :class:`IngressService`. Nothing here trusts a header 
 tenancy; the tenant comes from the endpoint record.
 
 Environment:
-    WEBHOOKS_TABLE         endpoints, settings, deliveries, rate counters
-    WEBHOOKS_BODY_BUCKET   claim-check bucket (KMS default encryption)
-    EVENT_BUS_NAME         central bus WebhookReceived is published to
-    WEBHOOKS_PLATFORM      JSON of PlatformWebhookLimits (from deploy config)
+    WEBHOOKS_TABLE             endpoints, settings, deliveries, rate counters
+    WEBHOOKS_BODY_BUCKET       claim-check bucket (runtime-data, webhooks/ prefix)
+    WEBHOOKS_BODY_KMS_KEY_ARN  the body key, passed on every put
+    EVENT_BUS_NAME             central bus WebhookReceived is published to
+    WEBHOOKS_PLATFORM          JSON of PlatformWebhookLimits (from deploy config)
 
-Connector endpoints (webhook-triggered ingest on live TAMS sources) send their hint to
+Connector endpoints (webhook-triggered ingest on a connector's source) send their hint to
 the connector's own FIFO queue, named in the endpoint record, instead of publishing; their
 ``WebhookDeliveries`` and ``WebhookVerifyFailures`` are reported in the connectors'
 namespace with the ``ConnectorId`` from the record. Nothing here logs a header, the body
@@ -77,7 +78,10 @@ def _get_service() -> IngressService:
             settings=DynamoSettingsStore(table),
             secrets=SecretsManagerReader(),
             ledger=DynamoDeliveryLedger(table),
-            bodies=S3BodyStore(os.environ["WEBHOOKS_BODY_BUCKET"]),
+            bodies=S3BodyStore(
+                os.environ["WEBHOOKS_BODY_BUCKET"],
+                kms_key_id=os.environ.get("WEBHOOKS_BODY_KMS_KEY_ARN", ""),
+            ),
             publisher=EventBridgePublisher(os.environ["EVENT_BUS_NAME"]),
             rate_limiter=DynamoRateLimiter(table),
             platform=PlatformWebhookLimits.model_validate_json(

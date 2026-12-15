@@ -21,9 +21,6 @@
               "classification": {
                 "type": "keyword"
               },
-              "collection_ids": {
-                "type": "keyword"
-              },
               "policy_version": {
                 "type": "integer"
               },
@@ -45,7 +42,7 @@
           "audio_dialogue": {
             "type": "boolean"
           },
-          "collections": {
+          "collection_ids": {
             "type": "keyword"
           },
           "compliance_status": {
@@ -342,6 +339,9 @@
             "enabled": false,
             "type": "object"
           },
+          "removed_at_source": {
+            "type": "boolean"
+          },
           "rendition_bit_rates": {
             "type": "long"
           },
@@ -519,6 +519,9 @@
           "search_text": {
             "type": "text"
           },
+          "source_system": {
+            "type": "keyword"
+          },
           "status": {
             "type": "keyword"
           },
@@ -604,9 +607,6 @@
               "classification": {
                 "type": "keyword"
               },
-              "collection_ids": {
-                "type": "keyword"
-              },
               "policy_version": {
                 "type": "integer"
               },
@@ -643,6 +643,9 @@
           },
           "chunk_start_ms": {
             "type": "long"
+          },
+          "collection_ids": {
+            "type": "keyword"
           },
           "confidence": {
             "type": "float"

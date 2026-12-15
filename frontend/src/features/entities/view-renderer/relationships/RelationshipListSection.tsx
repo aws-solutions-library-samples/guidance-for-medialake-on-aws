@@ -18,12 +18,33 @@
  * the counterpart's title, with the first configured edge column as a trailing
  * detail. It is still a `CounterpartLink`, so it navigates like every other row.
  *
- * ## `map-linked-cards` renders cards, and nothing more, on purpose
+ * ## `map-linked-cards` renders cards with a ⌖ that pans the linked map
  *
- * Its ⌖ pan affordance needs a map section to pan, and the map component is Story
- * 1.15. Rendering the cards now and leaving the affordance to the story that has
- * something to pan is the honest split; recorded as a residual rather than shipped
- * as a dead ⌖.
+ * The first version rendered these as plain cards and recorded the ⌖ as a residual: the pan
+ * affordance needs a map section to pan, and there was none. The `map` component now
+ * reads a relationship, so the affordance is built — and
+ * built HONESTLY: a card's ⌖ renders only when a map on the same `(relationshipType,
+ * direction)` link key is mounted and listening (`useHasPanTarget`) AND the card's
+ * counterpart has a `geo` to pan to. Anything else would be a button that moves nothing.
+ * It sits beside the card's anchor, never inside it, because a button nested in a link
+ * is invalid HTML and would swallow the navigation.
+ *
+ * ## A card wears its pin's number while a map draws that pin
+ *
+ * Every card renderer on the link bus shows, at its top-left, the number (and category
+ * ring) a linked map gives its counterpart's pin, in the pin's own face — so a reader
+ * matches card and pin without hovering. Only while a map on the page DRAWS that pin as
+ * its own number (the bus `pins` channel): no badge without a map, on a placeholder or
+ * loading map, or for a pin merged into a cluster, because a number nobody can find on a
+ * map is noise.
+ *
+ * ## Linking
+ *
+ * Every renderer here is on the link bus unless `linking: false`: hovering or focusing a
+ * row/card/chip PUBLISHES its counterpart (a linked map raises that pin), the matching
+ * counterpart hovered elsewhere outlines here, and a timeline's period brush FADES the
+ * rows whose edge period lies wholly outside it. Only `transform`/`opacity`/`box-shadow`
+ * change, never layout.
  *
  * ## The card is the SAME card the entities list draws
  *
@@ -33,8 +54,10 @@
  * `CardConfigProvider`, which meant one person rendered as two visibly different cards
  * depending on whether you were looking at the list or at a detail page's section. The
  * model comes from `counterpartCardModel`, which projects the row's counterpart snapshot
- * and leaves the two fields that snapshot cannot carry (summary columns, verification)
- * honestly empty.
+ * and leaves verification honestly empty. Its summary rows are the LINK's own fields — the
+ * section's `edgeFields`, formatted here (`edgeCellText`) — because a counterpart snapshot
+ * carries no metadata of its own; a `map-linked-cards` depiction card therefore shows its
+ * scope and period, which is what mockup B drew and what the shipped page authors.
  *
  * No `CardConfigProvider`: `PresentationCard` takes its box and fit as PROPS precisely so
  * it can render without one (its own docstring says so), and the list renders it that way
@@ -44,9 +67,12 @@
  */
 
 import { clsx } from 'clsx';
+import { LocateFixed } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { Button } from '@/shared/components/ui/primitives';
 import { DynamicIcon } from '@/shared/utils/iconMap';
 import { SectionEntityCard } from '../SectionEntityCard';
+import { edgeCellText } from '../edgeDates';
 import { useCuedPosterResolver } from '../../model/cuedPoster';
 import { readAnalysisStatus } from '../../model/analysisStatus';
 import { AnalysisStatusBadge } from '../../components/AnalysisStatusBadge';
@@ -54,6 +80,14 @@ import { humanizeFieldName } from '../../components/entity-metadata-model';
 import type { ViewComponentProps } from '../componentContract';
 import { sectionPrimaryCount } from '../groupCounts';
 import { identitySurface, useEntityIdentityResolver } from '../identity';
+import { useHasPanTarget, useLinkedPinBadge, useSectionLink } from '../linking/LinkBusContext';
+import { sectionLinkKey } from '../linking/linkBus';
+import {
+  CATEGORY_RING_CLASS,
+  PIN_FACE_CLASS,
+  edgePeriodOf,
+  isOutsideBrush,
+} from '../linking/linkedRows';
 import { sectionGridClass } from '../sectionSkeletons';
 import { SectionErrorState } from '../ViewSection';
 import {
@@ -64,13 +98,16 @@ import {
   RelationshipFooter,
   RelationshipPending,
   RelationshipUnbound,
+  RelationshipUnpublished,
 } from './RelationshipChrome';
 import {
   counterpartCardModel,
+  canUnlinkRows,
   counterpartTitle,
   counterpartTypeLabels,
   interviewCardContext,
   relationshipSectionHeading,
+  counterpartSubtitle,
   edgeColumns,
   edgeValueOf,
   previewKindOfListRenderer,
@@ -79,6 +116,7 @@ import {
 } from './relationshipSectionModel';
 import { useRelationshipSection } from './useRelationshipSection';
 import { InterviewRangeLink } from './InterviewRangeLink';
+import { UnlinkButton } from './UnlinkRelationship';
 import { StoryPartsList } from './StoryPartsList';
 import { StoryProposalsSection } from './StoryProposalsSection';
 import { useRelationshipTypes } from '../../api';
@@ -95,6 +133,17 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
   const renderer = rendererOf(section);
   const previewSize = relationshipPreviewSize(section, previewKindOfListRenderer(renderer));
   const state = useRelationshipSection({ section, entityId, entity, summary, previewSize });
+  // The link bus — `null` key (linking off, or direction undecided) makes
+  // every read below `null` and every publish a no-op.
+  const link = useSectionLink(
+    sectionLinkKey(
+      section,
+      state.profile?.relationshipType,
+      state.direction,
+      state.isDirectionDecided
+    )
+  );
+  const mapListening = useHasPanTarget(link.key);
   // The same shared catalog read `useRelationshipSection` already issued — this is
   // its data, not a second request, and it is what makes the header count agree
   // with the direction the rows were fetched with.
@@ -117,10 +166,20 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
     entity
   );
   const cuedPosterFor = useCuedPosterResolver(
-    cardModels.map(({ row, identity }) => counterpartCardModel(row, identity, '', cardContext).art)
+    cardModels.map(
+      ({ row, identity }) => counterpartCardModel(row, identity, '', [], cardContext).art
+    )
   );
 
   if (state.profile === null) return <RelationshipUnbound sectionId={section.id} />;
+  if (state.isUnpublished) {
+    return (
+      <RelationshipUnpublished
+        sectionId={section.id}
+        relationshipType={state.profile.relationshipType}
+      />
+    );
+  }
 
   // Held until the direction is a decision — see `useRelationshipSection`'s doc.
   if (!state.isDirectionDecided) return <RelationshipPending section={section} />;
@@ -129,6 +188,25 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
   const label = relationshipSectionHeading(section, t, t('VIEW_RENDERER.UNTITLED_SECTION'));
   const untitled = t('VIEW_RENDERER.UNTITLED_ENTITY');
   const columns = edgeColumns(state.profile, humanizeFieldName);
+  const unlinkable = canUnlinkRows(summary, state.direction, Boolean(state.profile.via));
+
+  /*
+    The linked treatment, shared by all four renderers. Publishing on hover AND focus, so
+    the linked highlight follows the keyboard too. `outsideBrush` is per ROW —
+    one row is one edge, and its own period is what the brush is about.
+  */
+  const linkHandlers = (counterpartId: string) => ({
+    onMouseEnter: () => link.publishHover(counterpartId),
+    onMouseLeave: () => link.publishHover(null),
+    onFocus: () => link.publishHover(counterpartId),
+    onBlur: () => link.publishHover(null),
+  });
+  const outsideBrush = (row: (typeof state.rows)[number]) =>
+    isOutsideBrush([edgePeriodOf(row)], link.brush);
+  const linkedState = (row: (typeof state.rows)[number]) => ({
+    'data-outside-brush': outsideBrush(row) ? 'true' : 'false',
+    'data-highlighted': link.hover === row.counterpart.entityId ? 'true' : 'false',
+  });
 
   // Summary-borne, so it is on screen while the rows are still in flight.
   const count = (
@@ -160,13 +238,19 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
         // the source and filters to `sourceTypes.includes(pageType)` — the exact
         // negation of the condition that derived `incoming`, so on an incoming section
         // this section's own relationship type is not in the picker at all.
-        canLink={summary?.actions?.link === true && state.direction === 'outgoing'}
+        // A two-hop section cannot be linked into: its rows are the SECOND hop's links.
+        canLink={
+          summary?.actions?.link === true && state.direction === 'outgoing' && !state.profile.via
+        }
         counterpartTypes={counterpartTypeLabels(
           state.profile.relationshipType,
           state.direction,
           relationshipTypes,
           (slug) => resolveIdentity(slug).label,
-          state.profile.counterpartTypes
+          {
+            pageTypeId: entity?.entityTypeId || summary?.entityType || null,
+            declared: state.profile.counterpartTypes,
+          }
         )}
       />
     ) : renderer === 'parts' ? (
@@ -195,7 +279,16 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
           const detailCell = columns.length > 0 ? edgeValueOf(row, columns[0].field) : null;
           const detail = detailCell && detailCell.kind !== 'absent' ? detailCell : null;
           return (
-            <li key={row.relationshipId} className="flex min-w-0 items-center gap-1">
+            <li
+              key={row.relationshipId}
+              className={clsx(
+                'flex min-w-0 items-center gap-1 rounded-lg transition-opacity duration-150 motion-reduce:transition-none',
+                outsideBrush(row) && 'opacity-40',
+                link.hover === row.counterpart.entityId && 'ring-2 ring-ev-selection'
+              )}
+              {...linkedState(row)}
+              {...linkHandlers(row.counterpart.entityId)}
+            >
               <CounterpartLink
                 entityId={entityId}
                 row={row}
@@ -238,7 +331,16 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
     ) : renderer === 'list' ? (
       <ul className="divide-y divide-[var(--surface-border)]">
         {state.rows.map((row) => (
-          <li key={row.relationshipId} className="flex items-center gap-1">
+          <li
+            key={row.relationshipId}
+            className={clsx(
+              'group/row flex items-center gap-1 transition-opacity duration-150 motion-reduce:transition-none',
+              outsideBrush(row) && 'opacity-40',
+              link.hover === row.counterpart.entityId && 'bg-[var(--surface-bg-hover)]'
+            )}
+            {...linkedState(row)}
+            {...linkHandlers(row.counterpart.entityId)}
+          >
             <CounterpartLink
               entityId={entityId}
               row={row}
@@ -256,9 +358,17 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
                 info={readAnalysisStatus(row.counterpart)}
                 data-testid={`relationship-row-analysis-status-${row.relationshipId}`}
               />
-              {row.counterpart.subtitle ? (
+              {counterpartSubtitle(row.counterpart) ? (
                 <span className="hidden min-w-0 max-w-[40%] truncate text-micro-1 text-ev-micro-muted @min-[640px]:inline">
-                  {row.counterpart.subtitle}
+                  {counterpartSubtitle(row.counterpart)}
+                </span>
+              ) : null}
+              {row.via?.title ? (
+                <span
+                  className="min-w-0 max-w-[40%] shrink truncate text-micro-1 text-ev-micro-muted"
+                  data-testid={`relationship-row-via-${row.relationshipId}`}
+                >
+                  {t('VIEW_RENDERER.RELATIONSHIP_VIA_INLINE', { title: row.via.title })}
                 </span>
               ) : null}
               {columns.map((column) => (
@@ -268,6 +378,13 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
               ))}
             </CounterpartLink>
             <InterviewRangeLink row={row} />
+            {unlinkable ? (
+              <UnlinkButton
+                entityId={entityId}
+                relationshipId={row.relationshipId}
+                name={counterpartTitle(row, untitled)}
+              />
+            ) : null}
           </li>
         ))}
       </ul>
@@ -282,22 +399,80 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
       */}
         <div className={`grid gap-2 ${sectionGridClass(section)}`}>
           {cardModels.map(({ row, identity }) => {
-            const model = counterpartCardModel(row, identity, untitled, cardContext);
+            const model = counterpartCardModel(
+              row,
+              identity,
+              untitled,
+              // The link's own fields as the card's summary rows, in the author's order —
+              // led, on a two-hop row, by the entity it was reached through.
+              [
+                ...(row.via?.title
+                  ? [
+                      {
+                        id: 'via',
+                        label: t('VIEW_RENDERER.RELATIONSHIP_VIA'),
+                        value: row.via.title,
+                      },
+                    ]
+                  : []),
+                ...columns.map((column) => ({
+                  id: column.field,
+                  label: column.label,
+                  value: edgeCellText(edgeValueOf(row, column.field)),
+                })),
+              ],
+              cardContext
+            );
+            // The ⌖ only when it can do something: a linked map is listening AND this
+            // counterpart has a projected point to pan to (see the module doc).
+            const canPan =
+              renderer === 'map-linked-cards' &&
+              mapListening &&
+              row.counterpart.geo !== null &&
+              row.counterpart.geo !== undefined;
             return (
-              <CounterpartLink
+              <div
                 key={row.relationshipId}
-                entityId={entityId}
-                row={row}
-                via="relationship-card"
-                testId={`relationship-card-${row.relationshipId}`}
-                className="block min-w-0"
+                data-testid={`relationship-card-slot-${row.relationshipId}`}
+                className={clsx(
+                  'relative min-w-0 rounded-xl transition-opacity duration-150 motion-reduce:transition-none',
+                  outsideBrush(row) && 'opacity-40',
+                  link.hover === row.counterpart.entityId && 'ring-2 ring-ev-selection'
+                )}
+                {...linkedState(row)}
+                {...linkHandlers(row.counterpart.entityId)}
               >
-                <SectionEntityCard
-                  model={model}
-                  identity={identity}
-                  cuedPosterUrl={cuedPosterFor(model.art)}
+                <CounterpartLink
+                  entityId={entityId}
+                  row={row}
+                  via="relationship-card"
+                  testId={`relationship-card-${row.relationshipId}`}
+                  className="block min-w-0"
+                >
+                  <SectionEntityCard
+                    model={model}
+                    identity={identity}
+                    cuedPosterUrl={cuedPosterFor(model.art)}
+                  />
+                </CounterpartLink>
+                {canPan ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => link.requestPan(row.counterpart.entityId)}
+                    aria-label={t('VIEW_RENDERER.MAP_PAN_TO', { title: model.title })}
+                    data-testid={`relationship-card-pan-${row.relationshipId}`}
+                    className="absolute right-1.5 top-1.5 z-20 h-7 min-w-0 px-1.5 shadow-sm"
+                  >
+                    <LocateFixed aria-hidden="true" className="size-3.5" />
+                  </Button>
+                ) : null}
+                <LinkedPinBadge
+                  linkKey={link.key}
+                  counterpartId={row.counterpart.entityId}
+                  testId={`relationship-card-pin-${row.relationshipId}`}
                 />
-              </CounterpartLink>
+              </div>
             );
           })}
         </div>
@@ -318,5 +493,40 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The number a linked map shows for this card's counterpart, worn on the card as the
+ * same pin face and category ring, so card and pin match at a glance — or nothing, when
+ * no map on the page is drawing that pin (see the link bus `pins`). Decorative: the map's
+ * keyboard pin list already names every pin with its title.
+ */
+function LinkedPinBadge({
+  linkKey,
+  counterpartId,
+  testId,
+}: {
+  linkKey: string | null;
+  counterpartId: string;
+  testId: string;
+}) {
+  const { t } = useI18n('entities');
+  const badge = useLinkedPinBadge(linkKey, counterpartId);
+  if (badge === null) return null;
+  return (
+    <span
+      aria-hidden="true"
+      title={t('VIEW_RENDERER.MAP_PIN_BADGE', { index: badge.index })}
+      data-testid={testId}
+      data-pin-index={badge.index}
+      className={clsx(
+        'pointer-events-none absolute left-1.5 top-1.5 z-20 shadow-sm',
+        PIN_FACE_CLASS,
+        badge.slot !== null && ['ring-2', CATEGORY_RING_CLASS[badge.slot]]
+      )}
+    >
+      {badge.index}
+    </span>
   );
 }

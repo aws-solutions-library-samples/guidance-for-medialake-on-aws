@@ -118,5 +118,5 @@ the window run.
   once per crop (the matches stay in the hour document as `celebrity_crops` until the seal)
   instead of again for every best crop whenever one changed. On a test deployment, 1.0.0's assign step
   took 4.5 s p50 and 11.6 s p95 per window run.
-- **1.0.0**: first version. Phase 3 (amended before its first deploy): the face
+- **1.0.0**: first version (amended before its first deploy): the face
   `basis` and the hour's on-screen decision, above.

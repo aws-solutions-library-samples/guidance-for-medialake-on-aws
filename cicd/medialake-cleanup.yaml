@@ -49,7 +49,7 @@ Resources:
       # makes a multi-region teardown impossible under one stack name.
       RoleName: !Sub '${AWS::StackName}-${AWS::Region}-cleanup-lambda-role'
       # TenantId principal tag: Media Lake tenant-isolation bucket policies
-      # (pipeline-data / derived) DENY principals WITHOUT this tag via
+      # (runtime-data / derived) DENY principals WITHOUT this tag via
       # Null aws:PrincipalTag/TenantId = true — legacy variants use s3:* and
       # even deny DeleteBucketPolicy, permanently orphaning the bucket. IAM
       # role tags surface as aws:PrincipalTag in the Lambda's assumed-role
@@ -103,7 +103,7 @@ Resources:
                   - s3:GetBucketPolicy
                   # Strip tenant-isolation bucket policies (explicit denies
                   # that block listing/emptying) before the sweep deletes a
-                  # bucket — without this the pipeline-data/derived buckets
+                  # bucket — without this the runtime-data/derived buckets
                   # can never be emptied by this role.
                   - s3:DeleteBucketPolicy
                   - s3:ListAllMyBuckets
@@ -1122,10 +1122,12 @@ Resources:
           def find_vpc_id_in_stack(stack_name):
               """Return the VpcId of any VPC in this stack (None if no VPC)."""
               try:
-                  resp = cfn.list_stack_resources(StackName=stack_name)
-                  for r in resp.get('StackResourceSummaries', []):
-                      if r['ResourceType'] == 'AWS::EC2::VPC':
-                          return r.get('PhysicalResourceId')
+                  for page in cfn.get_paginator('list_stack_resources').paginate(
+                      StackName=stack_name
+                  ):
+                      for r in page.get('StackResourceSummaries', []):
+                          if r['ResourceType'] == 'AWS::EC2::VPC':
+                              return r.get('PhysicalResourceId')
               except Exception:
                   pass
               return None
@@ -1834,7 +1836,7 @@ Resources:
                   def delete_bucket(name):
                       try:
                           # Strip any bucket policy FIRST. Tenant-isolation
-                          # policies (pipeline-data / derived buckets) carry
+                          # policies (runtime-data / derived buckets) carry
                           # explicit DENYs that block ListBucket*/GetObject/
                           # DeleteObject for principals without a TenantId tag,
                           # which would break the empty+delete below. Legacy
@@ -2448,7 +2450,11 @@ Resources:
               cleaned, errors = [], []
               sqs = make_client('sqs')
               try:
-                  queues = set(sqs.list_queues(QueueNamePrefix=prefix).get('QueueUrls', []))
+                  queues = set()
+                  for page in sqs.get_paginator('list_queues').paginate(
+                      QueueNamePrefix=prefix
+                  ):
+                      queues.update(page.get('QueueUrls', []))
 
                   # Tagged SQS resources are returned as queue ARN/name; convert
                   # to URLs since SQS delete_queue uses the URL.
@@ -3726,7 +3732,9 @@ Resources:
               cleaned, errors = [], []
               kms = make_client('kms')
               try:
-                  aliases = kms.list_aliases().get('Aliases', [])
+                  aliases = []
+                  for page in kms.get_paginator('list_aliases').paginate():
+                      aliases.extend(page.get('Aliases', []))
                   matching = [
                       a for a in aliases
                       if a.get('AliasName', '').startswith(f"alias/{prefix}")
@@ -4341,7 +4349,7 @@ Resources:
 
               # Bounded wait, re-advancing each cluster every round: the cluster
               # delete is only accepted once its instances are gone, and the
-              # instance ENIs must release before phase-2 VPC teardown. Anything
+              # instance ENIs must release before the VPC teardown. Anything
               # left when the budget runs out is finished on a later pass.
               attempt = 0
               while True:
@@ -4629,7 +4637,7 @@ Resources:
                       errors.append(f"opensearch-domain:{name}: {e}")
 
               # Bounded wait until the domains are actually gone so their VPC
-              # ENIs release before phase-2 VPC teardown.
+              # ENIs release before the VPC teardown.
               attempt = 0
               while has_time_budget(_LAMBDA_CONTEXT):
                   if not list_opensearch_domains(prefix):
@@ -4651,10 +4659,17 @@ Resources:
                   return cleaned, errors
               try:
                   collections = []
-                  resp = aoss.list_collections()
-                  for c in resp.get('collectionSummaries', []):
-                      if c.get('name', '').startswith(pfx(prefix)):
-                          collections.append(c['id'])
+                  # No paginator for this service in older boto3: drive nextToken.
+                  next_token = None
+                  while True:
+                      kwargs = {'nextToken': next_token} if next_token else {}
+                      resp = aoss.list_collections(**kwargs)
+                      for c in resp.get('collectionSummaries', []):
+                          if c.get('name', '').startswith(pfx(prefix)):
+                              collections.append(c['id'])
+                      next_token = resp.get('nextToken')
+                      if not next_token:
+                          break
                   collections.extend(get_tagged_names(prefix, 'aoss'))
 
                   def delete_coll(cid):
@@ -4676,8 +4691,17 @@ Resources:
               try:
                   for policy_type in ('encryption', 'network'):
                       try:
-                          resp = aoss.list_security_policies(type=policy_type)
-                          for sp in resp.get('securityPolicySummaries', []):
+                          # Collect every page first, then delete (no deleting mid-paging).
+                          sec_policies = []
+                          next_token = None
+                          while True:
+                              kwargs = {'nextToken': next_token} if next_token else {}
+                              resp = aoss.list_security_policies(type=policy_type, **kwargs)
+                              sec_policies.extend(resp.get('securityPolicySummaries', []))
+                              next_token = resp.get('nextToken')
+                              if not next_token:
+                                  break
+                          for sp in sec_policies:
                               if sp.get('name', '').startswith(pfx(prefix)):
                                   try:
                                       aoss.delete_security_policy(
@@ -4694,8 +4718,16 @@ Resources:
                           errors.append(f"aoss-secpolicies-{policy_type}: {e}")
 
                   try:
-                      resp = aoss.list_access_policies(type='data')
-                      for ap in resp.get('accessPolicySummaries', []):
+                      acc_policies = []
+                      next_token = None
+                      while True:
+                          kwargs = {'nextToken': next_token} if next_token else {}
+                          resp = aoss.list_access_policies(type='data', **kwargs)
+                          acc_policies.extend(resp.get('accessPolicySummaries', []))
+                          next_token = resp.get('nextToken')
+                          if not next_token:
+                              break
+                      for ap in acc_policies:
                           if ap.get('name', '').startswith(pfx(prefix)):
                               try:
                                   aoss.delete_access_policy(name=ap['name'], type='data')
@@ -5843,7 +5875,7 @@ Resources:
           # Main handler — two-phase sweep, re-invoked by the state machine
           # =============================================================
           #
-          # Phase 1 (parallel): every resource cleanup EXCEPT the VPC teardown.
+          # First pass (parallel): every resource cleanup EXCEPT the VPC teardown.
           #   This includes the "ENI producers" — Lambda functions, the
           #   managed OpenSearch domain and the Neptune cluster instances —
           #   which must be gone (and their ENIs released) before a VPC/security
@@ -5929,7 +5961,7 @@ Resources:
               # Everything except the VPC teardown. Includes the
               # runtime ESM/scheduler cleanups so orphans are still swept even
               # if the pre-stack phase was skipped or missed something.
-              phase1_tasks = [
+              first_pass_tasks = [
                   ('S3 Buckets', cleanup_s3_buckets),
                   # Inventory configurations live on the connector's SOURCE bucket,
                   # which this deployment does not own and cleanup_s3_buckets does
@@ -5977,13 +6009,13 @@ Resources:
                   ('Bedrock AgentCore', cleanup_agentcore),
               ]
 
-              # Run phase-1 cleanups in parallel threads. Each task internally
+              # Run first-pass cleanups in parallel threads. Each task internally
               # parallelizes individual resource deletions; botocore adaptive
               # retry handles rate-limit backoff per client.
-              with ThreadPoolExecutor(max_workers=len(phase1_tasks)) as pool:
+              with ThreadPoolExecutor(max_workers=len(first_pass_tasks)) as pool:
                   future_to_name = {
                       pool.submit(task_fn, prefix): task_name
-                      for task_name, task_fn in phase1_tasks
+                      for task_name, task_fn in first_pass_tasks
                   }
                   for future in as_completed(future_to_name):
                       task_name = future_to_name[future]
@@ -5998,7 +6030,7 @@ Resources:
 
               # IAM policies AFTER roles. A customer-managed policy (e.g. the
               # shared pipeline perms-boundary) can't be deleted while any role
-              # still references it, so it must run once phase-1 (which deletes
+              # still references it, so it must run once the first pass (which deletes
               # the roles) has fully completed — not in parallel with role
               # deletion, which previously left the boundary policy orphaned.
               try:

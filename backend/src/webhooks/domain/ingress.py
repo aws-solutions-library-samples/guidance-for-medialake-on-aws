@@ -15,14 +15,16 @@ checks is deliberate:
 
 The tenant is taken from the endpoint record and nothing else.
 
-A ``connector`` endpoint (webhook-triggered ingest on a live TAMS source) branches after
+A ``connector`` endpoint (webhook-triggered ingest on a connector's source) branches after
 step 5 (the design notes): its tenant
 settings are not read (``enabled``, ``rate_per_*`` and the policy limits apply to
 user-configured endpoints, not to platform plumbing), its rate buckets are its own
 (``E#{endpoint}`` and ``TC#{tenant}``, never ``T#{tenant}``), its body cap is the record's,
-and once the store's key is verified it sends one hint to the connector's FIFO queue
-named in the record — no ledger claim, no S3 copy, no ``PutEvents`` — and answers ``202``
-only after ``SendMessage`` succeeded. Nothing is enqueued without a verified key.
+and once the sender's key or signature is verified it sends one hint to the connector's
+FIFO queue named in the record — no ledger claim, no S3 copy, no ``PutEvents`` — and
+answers ``202`` only after ``SendMessage`` succeeded. Nothing is enqueued without a
+verified key. What "verified" and "a hint" mean is the record's connector profile
+(``connector_profiles``): the ingress holds no sender-specific rule.
 """
 
 from __future__ import annotations
@@ -41,13 +43,8 @@ from shared_utilities.webhooks.verifiers import (
 )
 
 from . import ids
-from .connector_notification import (
-    CONNECTOR_SECRET_REF,
-    NotificationInvalid,
-    build_hint,
-    build_message,
-    deduplication_id,
-)
+from .connector_notification import NotificationInvalid
+from .connector_profiles import profile_for
 from .events import build_webhook_received
 from .mapping import MappingError, apply_mapping
 from .models import (
@@ -492,17 +489,22 @@ class IngressService:
         ctx: dict[str, Any],
     ) -> IngressResponse:
         """A verified delivery on a connector endpoint → one hint on its FIFO queue."""
-        # Fail closed twice over: the policy passed, AND the store's header key itself
-        # was verified. A record whose policy no longer carries the key (it never
-        # should: only the connectors service writes one) enqueues nothing.
-        if not any(r.ok and r.verifier == "bearer" for r in getattr(verdict, "results", ()) or ()):
+        profile = profile_for(endpoint.connector_profile)
+        if profile is None:
+            return _error(500, "connector_profile_invalid", **ctx)
+        # Fail closed twice over: the policy passed, AND the profile's own proof (the
+        # sender's key or signature, as the profile names it) itself was verified. A record whose policy
+        # no longer carries it, or whose secrets lost a ref the profile reads (it never
+        # should: only the connectors service writes one), enqueues nothing.
+        results = getattr(verdict, "results", ()) or ()
+        if not any(r.ok and r.verifier == profile.proof_verifier for r in results):
             return self._reject(401, "key_not_verified", endpoint, now)
-        if endpoint.secret(CONNECTOR_SECRET_REF) is None:
+        if any(endpoint.secret(secret.ref) is None for secret in profile.secrets):
             return self._reject(401, "key_not_verified", endpoint, now)
 
         content_type = request.header("content-type") or ""
         try:
-            hint = build_hint(request.body, content_type)
+            hint = profile.build_hint(request.body, content_type)
         except NotificationInvalid as exc:
             return self._reject(422, exc.code, endpoint, now)
 
@@ -515,7 +517,7 @@ class IngressService:
             return _error(500, "connector_target_invalid", **ctx)
 
         delivery_id = ids.new_delivery_id()
-        message = build_message(
+        message = profile.build_message(
             endpoint=endpoint, delivery_id=delivery_id, received=received, hint=hint
         )
         try:
@@ -523,7 +525,7 @@ class IngressService:
                 queue_url=target.queue_url,
                 body=json.dumps(message, separators=(",", ":")),
                 group_id=target.connector_id,
-                deduplication_id=deduplication_id(
+                deduplication_id=profile.deduplication_id(
                     endpoint_id=endpoint.endpoint_id,
                     hint=hint,
                     body=request.body,

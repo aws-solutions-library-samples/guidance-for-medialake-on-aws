@@ -18,6 +18,7 @@ from aws_cdk.assertions import Match
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from constants import VpcEndpoints
 from stacks.core_stack import CoreStack, CoreStackProps
 
 
@@ -100,6 +101,116 @@ class TestVpc:
             "AWS::EC2::VPCEndpoint",
             {"ServiceName": Match.string_like_regexp("events"), "PrivateDnsEnabled": True},
         )
+
+
+def _extra_endpoints_template(region: str, *keys: str) -> tuple[assertions.Template, CoreStack]:
+    stack = CoreStack(
+        App(),
+        "TestCoreExtraEndpoints",
+        props=CoreStackProps(
+            environment="dev",
+            resource_prefix="mlake",
+            extra_endpoints=list(keys),
+        ),
+        env=Environment(account="123456789012", region=region),
+    )
+    return assertions.Template.from_stack(stack), stack
+
+
+class TestAdditionalEndpoints:
+    """The additional interface endpoints (``network.endpoints``) are off by default."""
+
+    def test_none_by_default(self, template):
+        template.resource_count_is("Custom::MediaLakeEndpointSubnets", 0)
+        template.resource_count_is("Custom::MediaLakeNetworkLookup", 0)
+        services = [
+            str(e["Properties"]["ServiceName"])
+            for e in template.find_resources("AWS::EC2::VPCEndpoint").values()
+        ]
+        assert not [s for s in services if ".sqs" in s or ".kms" in s]
+
+    def test_every_one_in_a_region_that_offers_them_all(self):
+        template, stack = _extra_endpoints_template("us-east-1", *VpcEndpoints.EXTRA)
+        assert stack.skipped_endpoints == []
+        endpoints = template.find_resources(
+            "AWS::EC2::VPCEndpoint", {"Properties": {"VpcEndpointType": "Interface"}}
+        )
+        names = {e["Properties"]["ServiceName"] for e in endpoints.values()}
+        for key in VpcEndpoints.EXTRA:
+            assert VpcEndpoints.service_name(key, "us-east-1") in names
+        # Three lookups of at most 11 endpoints: a custom resource answer is at most 4 KB.
+        lookups = template.find_resources("Custom::MediaLakeEndpointSubnets")
+        assert len(lookups) == 3
+        assert max(len(r["Properties"]["Services"]) for r in lookups.values()) <= 11
+
+    def test_an_endpoint_is_placed_by_the_deploy_time_lookup(self):
+        template, _ = _extra_endpoints_template("us-east-1", "sqs")
+        template.has_resource_properties(
+            "AWS::EC2::VPCEndpoint",
+            {
+                "ServiceName": "com.amazonaws.us-east-1.sqs",
+                "VpcEndpointType": "Interface",
+                "PrivateDnsEnabled": True,
+                "SubnetIds": {"Fn::Split": [",", {"Fn::GetAtt": ["EndpointSubnets0", "Sqs"]}]},
+            },
+        )
+        template.has_resource_properties(
+            "Custom::MediaLakeEndpointSubnets",
+            {
+                "Action": "endpoint-subnets",
+                "Services": {"sqs": "com.amazonaws.us-east-1.sqs"},
+            },
+        )
+
+    def test_the_endpoints_share_one_closed_security_group(self):
+        template, _ = _extra_endpoints_template("us-east-1", "sqs", "kms")
+        groups = template.find_resources(
+            "AWS::EC2::SecurityGroup",
+            {"Properties": {"GroupDescription": assertions.Match.string_like_regexp("interface")}},
+        )
+        assert len(groups) == 1
+        props = next(iter(groups.values()))["Properties"]
+        # HTTPS from the three private subnets only, and no way out.
+        assert [(r["CidrIp"], r["FromPort"]) for r in props["SecurityGroupIngress"]] == [
+            ("10.0.4.0/22", 443),
+            ("10.0.8.0/22", 443),
+            ("10.0.12.0/22", 443),
+        ]
+        assert props["SecurityGroupEgress"][0]["CidrIp"] == "255.255.255.255/32"
+        template.has_resource_properties(
+            "AWS::EC2::SecurityGroupIngress",
+            {"Description": "Media Lake Lambdas", "FromPort": 443, "ToPort": 443},
+        )
+
+    def test_the_lookup_may_only_describe(self):
+        template, _ = _extra_endpoints_template("us-east-1", "sqs")
+        statements = [
+            statement
+            for name, policy in template.find_resources("AWS::IAM::Policy").items()
+            if name.startswith("NetworkLookupFn")
+            for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+        ]
+        assert len(statements) == 1
+        assert statements[0]["Effect"] == "Allow"
+        assert set(statements[0]["Action"]) == {
+            "ec2:DescribeSubnets",
+            "ec2:DescribeVpcEndpointServices",
+        }
+
+    def test_one_the_region_does_not_offer_is_left_out(self):
+        template, stack = _extra_endpoints_template("eu-west-3", "sqs", "rekognition")
+        assert stack.skipped_endpoints == ["rekognition"]
+        names = [
+            str(e["Properties"]["ServiceName"])
+            for e in template.find_resources("AWS::EC2::VPCEndpoint").values()
+        ]
+        assert "com.amazonaws.eu-west-3.sqs" in names
+        assert not [n for n in names if "rekognition" in n]
+
+    def test_nothing_is_created_when_the_region_offers_none_of_them(self):
+        template, stack = _extra_endpoints_template("eu-west-1", "cost_explorer")
+        assert stack.skipped_endpoints == ["cost_explorer"]
+        template.resource_count_is("Custom::MediaLakeEndpointSubnets", 0)
 
 
 class TestSecurityGroups:

@@ -38,7 +38,7 @@ The rules, in order:
    under the safeguards of (the rest become proposals), and the voiceprints to
    store are selected (:mod:`voice`).
 6. **Actions.** Both modes emit ``attach_voice_evidence`` for the voiceprints selected
-   for storage (so rollout phase 2 builds cross-hour voiceprints in shadow).
+   for storage (so shadow mode builds cross-hour voiceprints in shadow).
    ``mode: decide`` also emits, with deterministic ids ``a{outbox.seq}``,
    ``upsert_interview`` for an interview that settles (``on_close``) or opens
    (``on_open``, status ``live``), ``close_interview`` for a minted ``live`` one that

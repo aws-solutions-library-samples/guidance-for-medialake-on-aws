@@ -269,7 +269,7 @@ class TestGetRegion:
             displayName="Europe",
             status="active",
             eventBusArn="arn:aws:events:eu-west-1:123456789012:event-bus/ml-dev-satellite-bus",
-            artifactBucket="ml-dev-connector-artifacts-123456789012-eu-west-1",
+            artifactBucket="ml-dev-artifacts-123456789012-eu-west-1",
             activeConnectors=3,
             activePipelines=1,
         )

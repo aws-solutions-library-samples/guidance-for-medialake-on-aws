@@ -3,6 +3,8 @@
   "ASSETS": "Ressources",
   "VIDEO_EDITOR": "Éditeur vidéo",
   "COLLECTIONS": "Collections",
+  "COLLECTIONS_ORPHANED": "Orphelines",
+  "COLLECTIONS_TYPES": "Types de collection",
   "ENTITIES": "Entités",
   "SCHEMA": "Schéma",
   "WORKFLOWS": "Flux de travail",

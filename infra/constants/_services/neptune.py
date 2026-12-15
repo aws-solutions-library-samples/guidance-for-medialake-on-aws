@@ -87,8 +87,6 @@ class NeptuneGraph:
         # reads DynamoDB directly — showed them all along.
         "AssetRelationshipAdded",
         "AssetRelationshipRemoved",
-        "CollectionMemberAdded",
-        "CollectionMemberRemoved",
         "ComponentCreated",
         "ComponentDeleted",
     ]
@@ -142,6 +140,17 @@ class NeptuneGraph:
     def entities_api_role_name(resource_prefix: str, environment: str) -> str:
         """``{prefix}-{env}-entities-api-role``."""
         return f"{resource_prefix}-{environment}-{NeptuneGraph.ENTITIES_API_ROLE_SUFFIX}"
+
+    #: The Entities indexer's own execution role, created in EntityServiceStack and mapped
+    #: into the entities OpenSearch FGAC category by ARN (see ``ENTITIES_API_ROLE_SUFFIX``).
+    #: It is the only entities worker that may delete a row (the search sequence of an
+    #: entity that is gone); the shared category role the other workers run as may not.
+    ENTITIES_INDEXER_ROLE_SUFFIX = "entities-indexer-role"
+
+    @staticmethod
+    def entities_indexer_role_name(resource_prefix: str, environment: str) -> str:
+        """``{prefix}-{env}-entities-indexer-role``."""
+        return f"{resource_prefix}-{environment}-{NeptuneGraph.ENTITIES_INDEXER_ROLE_SUFFIX}"
 
     class SSMPaths:
         """SSM parameter paths for the Neptune cluster."""

@@ -779,6 +779,7 @@
     "STATUS_INACTIVE": "Paused",
     "STATUS_ERROR": "Error",
     "STATUS_SYNCING": "Syncing",
+    "STATUS_PROVISIONING": "Setting up",
     "PAUSE": "Pause",
     "RESUME": "Resume",
     "BUFFERED_one": "{{count}} buffered",
@@ -1085,6 +1086,7 @@
       "STATUS_INACTIVE": "Paused",
       "STATUS_ERROR": "Error",
       "STATUS_SYNCING": "Syncing",
+      "STATUS_PROVISIONING": "Setting up",
       "TESTING": "Testing...",
       "TEST_PASSED": "Connection OK",
       "TEST_FAILED": "Connection Failed",
@@ -1105,7 +1107,28 @@
       "WARNING_ARCHIVE_ASSETS": "The connector will be removed and its assets archived (hidden from default views); they are retained.",
       "SOURCE_SAFE": "Source objects in the S3 bucket are never modified or deleted.",
       "TYPE_TO_CONFIRM": "Type {{name}} to confirm",
-      "CONFIRM": "Delete Connector"
+      "CONFIRM": "Delete Connector",
+      "TARGETED": "This connector can't be deleted yet: other connectors copy into it.",
+      "TARGETED_HINT": "Delete these connectors first, then delete this one.",
+      "CLEANING_UP": "Cleaning up…",
+      "CLEANUP_TIMEOUT": "The connector is still cleaning up after 10 minutes. Its cleanup carries on; try deleting it again later.",
+      "CLEANUP_FAILED": "The connector's own clean-up failed, so nothing was deleted.",
+      "CLEANUP_FAILED_HINT": "Try again later. If it keeps failing, ask an administrator to delete it anyway.",
+      "CLEANUP_FAILED_HINT_ADMIN": "Try again, or delete it anyway without its clean-up.",
+      "DELETE_ANYWAY": "Delete anyway",
+      "FORCE_TITLE": "Delete without the connector's clean-up?",
+      "FORCE_BODY": "Media Lake will remove the connector's functions, queues and records itself. Anything the connector keeps in other systems is not cleaned up.",
+      "FORCE_CONFIRM": "Yes, delete anyway",
+      "FORCE_FORBIDDEN": "You do not have the right to delete this connector anyway. Ask an administrator.",
+      "FORCE_DONE_TITLE": "Connector deleted without its clean-up",
+      "FORCE_MAY_REMAIN": "These may still exist outside Media Lake:",
+      "FORCE_NOTHING_REMAINS": "Nothing is known to remain outside Media Lake.",
+      "FORCE_ROWS_PENDING": "Some of the connector's records are still being removed in the background.",
+      "MAY_REMAIN": {
+        "SOURCE_STATE": "The connector's own clean-up was skipped: anything it keeps in the connected system was not removed there.",
+        "SOURCE_WEBHOOKS": "Webhooks the connector registered in the connected system may still be there. They deliver nothing; remove them in the connected system.",
+        "OPEN_UPLOADS": "Unfinished uploads under this connector's path in the destination bucket were not aborted. A bucket rule that aborts incomplete uploads removes them."
+      }
     },
     "SYNC_CONFIRM": {
       "TITLE": "Sync {{name}}?",
@@ -1114,7 +1137,9 @@
       "KNOWN_OBJECTS": "Objects cataloged so far:",
       "PIPELINES_WARNING": "Pipelines run for every new object, which costs compute and storage.",
       "CONFIRM": "Start sync",
-      "IN_PROGRESS": "Syncing…"
+      "IN_PROGRESS": "Syncing…",
+      "WORKER_DESCRIPTION": "The connector walks every folder it watches again and copies the files that are missing. Files already copied are skipped.",
+      "WORKER_WARNING": "Every file that is copied is registered by the destination connector and runs its pipelines."
     },
     "DLQ_MODAL": {
       "TITLE": "DLQ Management",
@@ -1222,7 +1247,9 @@
         "REMOVED": "Stopped watching {{label}}",
         "REMOVE_FAILED": "The source could not be removed.",
         "SETTINGS_SAVED": "Settings saved for {{label}}",
-        "SETTINGS_FAILED": "The source's settings could not be saved."
+        "SETTINGS_FAILED": "The source's settings could not be saved.",
+        "SYNC_STARTED": "Sync of {{label}} started",
+        "SYNC_FAILED": "The sync could not be started"
       },
       "SETTINGS_TITLE": "Settings for {{label}}",
       "SETTINGS_DESC": "How this source is divided into assets and announced for analysis. Saving applies from the connector's next observation; assets already derived are kept.",
@@ -1238,7 +1265,21 @@
       "PREVIEW_NOTHING": "This source has no media to play yet.",
       "PREVIEW_FAILED": "The preview could not be loaded.",
       "PREVIEW_UNDESCRIBED": "The store doesn't describe this source's media, so it can't be previewed.",
-      "PREVIEW_NO_ASSET": "Previewing creates nothing. Watch the source to keep it as an asset."
+      "PREVIEW_NO_ASSET": "Previewing creates nothing. Watch the source to keep it as an asset.",
+      "SYNC_ARIA": "Sync {{label}}",
+      "TREE": {
+        "LOADING": "Loading folders…",
+        "EMPTY": "No folders inside",
+        "EXPAND": "Open {{label}}",
+        "COLLAPSE": "Close {{label}}",
+        "WHOLE_ACCOUNT": "All Files (whole Box account)"
+      },
+      "WATCH_REFUSAL": {
+        "ROOT_WATCHED": "The whole Box account is already watched, by this connector or another on the same Box integration. Stop watching it to watch a single folder.",
+        "ROOT_WATCH_OVERLAP": "The whole Box account cannot be watched while a folder of it is watched, by this connector or another on the same Box integration. Stop watching those folders first.",
+        "FOLDER_OVERLAP": "This folder is inside, around or the same as a folder already watched, by this connector or another on the same Box integration.",
+        "TOO_MANY_FOLDERS": "A Box connector watches at most 100 folders."
+      }
     },
     "INTEGRATION_CHECK": {
       "MISSING": "Choose an integration: one is required while this option is on",
@@ -1255,7 +1296,8 @@
       "AUTH_REFUSED": "The store refused this integration's client credentials",
       "UNREACHABLE": "The store or its token endpoint could not be reached",
       "NOT_A_TAMS_STORE": "This integration's endpoint did not answer as a TAMS store",
-      "UPSTREAM_ERROR": "The store or its token endpoint returned an error"
+      "UPSTREAM_ERROR": "The store or its token endpoint returned an error",
+      "WEBHOOK_KEY_MISSING": "This Box account holds no webhook signing key. Add one to the integration to use webhooks"
     },
     "WEBHOOK": {
       "TITLE": "Store webhook",
@@ -1264,7 +1306,8 @@
         "ACTIVE": "Active",
         "REPAIRING": "Repairing",
         "DEGRADED": "Not working: media is found by the safety check only",
-        "DEACTIVATING": "Turning off"
+        "DEACTIVATING": "Turning off",
+        "PAUSED": "Paused"
       },
       "RETRY_ACTIVATION": "Try again",
       "LAST_DELIVERY": "Last notification {{age}} ago",
@@ -1283,7 +1326,14 @@
         "WEBHOOK_KEY_NAME_IN_USE": "The previous webhook key of this connector is still being deleted. Try again in a few minutes.",
         "WEBHOOK_KEY_UNAVAILABLE": "The connector could not read its webhook key",
         "WEBHOOK_TRANSITION_IN_PROGRESS": "The store webhook is being set up or turned off. Try again when it has finished.",
-        "WEBHOOK_WORKER_UNCONFIGURED": "The connector's worker lost its webhook settings, so media is found by the safety check only. Switch to checking on a schedule and back to repair it."
+        "WEBHOOK_WORKER_UNCONFIGURED": "The connector's worker lost its webhook settings, so media is found by the safety check only. Switch to checking on a schedule and back to repair it.",
+        "WEBHOOK_INTEGRATION_UNAVAILABLE": "The Box account's details could not be read to set up the webhook",
+        "WEBHOOK_REFUSED": "Box refused to create the webhook. Check that the Box app may manage webhooks",
+        "WEBHOOK_CONFLICT": "Box already has a webhook on this folder that does not belong to this connector",
+        "SOURCE_NOT_FOUND": "The Box folder does not exist",
+        "BOX_SIGN_IN_LOST": "The Box sign-in was lost. Reconnect Box",
+        "BOX_RATE_LIMITED": "Box is limiting requests. Try again in a minute",
+        "BOX_UNAVAILABLE": "Box did not answer. Try again in a minute"
       }
     },
     "TAMS_PACKAGE": {
@@ -1357,7 +1407,8 @@
       "NO_LOGS": "No log lines yet.",
       "LOAD_FAILED": "The sync's live view could not be loaded.",
       "SHOW": "Details",
-      "HIDE": "Hide details"
+      "HIDE": "Hide details",
+      "WORKER_NOTE": "This sync runs in the connector's own worker, so there is no batch job, queue or log stream to show."
     },
     "SYNC_FAILURES": {
       "TITLE": "Failed objects ({{count}})",
@@ -1392,6 +1443,170 @@
       "TIER_ONLINE": "Online",
       "TIER_NEARLINE": "Nearline",
       "TIER_OFFLINE": "Offline"
+    },
+    "SYNC_SOURCE": "One source",
+    "PROVISIONING": {
+      "TITLE": "Setting up this connector",
+      "DESC": "This takes about half a minute. You can leave this page: the setup carries on.",
+      "FAILED_TITLE": "Setup failed",
+      "FAILED_DESC": "The connector could not be set up. What was built has been removed. You can try again or delete it.",
+      "ERROR_CODE": "Error code: {{code}}",
+      "PROGRESS_ARIA": "Connector setup progress",
+      "STEPS_ARIA": "Setup steps",
+      "STEP_OF": "Step {{step}} of {{total}}",
+      "MARK_DONE": "done",
+      "MARK_CURRENT": "in progress",
+      "MARK_TODO": "to do",
+      "MARK_FAILED": "failed",
+      "LIST_SETTING_UP": "Setting up… step {{step}} of {{total}}",
+      "LIST_FAILED": "Setup failed",
+      "RETRY": "Retry",
+      "DELETE": "Delete",
+      "RETRY_STARTED": "Setup restarted",
+      "RETRY_FAILED": "The setup could not be restarted.",
+      "REFUSED": "This connector is still being set up. Try again once it is ready.",
+      "ACCEPTED": "Connector accepted. It is being set up.",
+      "STEPS": {
+        "RECORD": "Settings saved",
+        "DEAD_LETTER_QUEUE": "Creating the dead-letter queue",
+        "INGESTION_QUEUE": "Creating the ingestion queue",
+        "QUEUE_WORKER_ROLE": "Creating the worker's role",
+        "QUEUE_WORKER_FUNCTION": "Creating the worker function",
+        "POLL_WORKER_ROLE": "Creating the worker's role",
+        "POLL_WORKER_FUNCTION": "Creating the worker function",
+        "WORKER_FUNCTIONS": "Creating the worker functions",
+        "TICK_SCHEDULE": "Creating the schedule",
+        "DLQ_ESCALATOR": "Connecting the failed-message inbox",
+        "S3_EVENT_ROUTE": "Routing the bucket's events",
+        "QUEUE_TRIGGER": "Connecting the queue to the worker",
+        "BUCKET_EVENT_NOTIFICATIONS": "Turning on the bucket's notifications",
+        "UPLOAD_CORS": "Allowing uploads from the web app",
+        "ERROR_ALARM": "Creating the error alarm",
+        "INVENTORY": "Setting up the bucket inventory",
+        "WORKER_FUNCTION_QUEUES": "Creating the copy queues",
+        "REGISTER": "Recording the resources",
+        "CONNECTIVITY": "Checking the connection",
+        "FINISH": "Activating the connector"
+      }
+    },
+    "BOX": {
+      "SOURCES": {
+        "QUICK_STAT": "Folders watched / failing",
+        "SETTINGS_DESC": "How the files of this folder are copied into the destination. Saving applies from the connector's next check; files already copied are kept.",
+        "SETTINGS_BEFORE_WATCH_DESC": "Choose how the files of this folder are copied into the destination. You can change these later.",
+        "TAB": "Watched folders",
+        "TITLE": "Watched folders",
+        "DESC": "The files of each watched folder are copied into the destination path, and kept in step with Box.",
+        "ADD": "Add folder",
+        "ADD_TITLE": "Add a folder",
+        "ADD_DESC": "Open the folders of the Box account and choose one to watch.",
+        "SEARCH_LABEL": "Search folders",
+        "SEARCH_PLACEHOLDER": "Search by folder name",
+        "EMPTY": "No folders are watched yet. Add one to start copying its files.",
+        "LOAD_FAILED": "The watched folders could not be loaded.",
+        "COL_FOLDER": "Folder",
+        "REMOVE_ARIA": "Stop watching {{label}}",
+        "REMOVE_TITLE": "Stop watching this folder?",
+        "REMOVE_DESC": "Media Lake stops copying files from {{label}}. The copies and their assets are kept.",
+        "REMOVE_CONFIRM": "Stop watching"
+      },
+      "OVERVIEW": {
+        "NEVER": "Not yet",
+        "LOAD_FAILED": "The Box statistics could not be read. The connector's worker did not answer.",
+        "UNREADABLE": "The Box statistics are not available.",
+        "FILES_TRACKED": "Files tracked",
+        "AT_LEAST": "At least this many: the count is capped",
+        "COPIED": "Copied",
+        "COPYING": "Waiting or copying",
+        "OPEN_COPIES": "{{count}} copies open",
+        "FAILED": "Failed",
+        "REMOVED_AT_SOURCE": "Removed in Box",
+        "BYTES_COPIED": "Data copied",
+        "WATCHED_FOLDERS": "Watched folders",
+        "NOT_COPIED": "Not copied",
+        "NOT_COPIED_HINT": "Already in the folder when it was watched",
+        "CHANGES": "Changes in Box",
+        "CHECK_EVERY": "Checked every",
+        "MINUTES": "{{count}} min",
+        "LAST_CHECK": "Last check",
+        "BEHIND": "Age of the change position",
+        "LAST_WALK": "Last full folder scan",
+        "DESTINATION": "Destination",
+        "TARGET_CONNECTOR": "Connector",
+        "BUCKET": "Bucket",
+        "PATH": "Path",
+        "ACCOUNT": "Box account",
+        "ACCOUNT_DESC": "The account this connector signs in as to read the watched folders.",
+        "SYNC": "Sync",
+        "SYNC_STATUS": "Status",
+        "SYNCING": "Syncing",
+        "NO_SYNC": "No sync yet",
+        "LAST_SYNC": "Last sync",
+        "SYNC_A_FOLDER": "Sync one folder",
+        "COPY_FAILURES": "Recent copy failures",
+        "NO_COPY_FAILURES": "No copy failed in the latest syncs.",
+        "WEBHOOKS": "Webhooks",
+        "MODE": "How changes arrive",
+        "MODE_WEBHOOK": "Box calls Media Lake",
+        "MODE_POLL": "Checked on a schedule",
+        "MODE_PENDING": "Webhook mode is being set up. Until it works, changes are checked on a schedule.",
+        "WEBHOOKS_IN_PLACE": "Webhooks in place",
+        "WEBHOOKS_COUNT": "{{active}} of {{expected}}",
+        "LAST_NOTIFICATION": "Last notification from Box",
+        "LAST_WEBHOOK_CHECK": "Webhooks last checked",
+        "FOLDER_WITHOUT_WEBHOOK": "Folder {{folder}} has no webhook:",
+        "ROOT_NOTE": "The whole Box account (All Files) is watched. Box allows no webhook on All Files itself, so its changes are found by the change list, read every {{count}} min.",
+        "ASSET_UPDATES_FAILED": "Asset updates given up",
+        "ASSET_UPDATES_HINT": "Changes in Box (a rename, a move, a trash) that did not reach the asset within 2 days.",
+        "ASSET_UPDATES_RETRY": "Retry",
+        "ASSET_UPDATES_RETRY_MORE": "Run again for the rest",
+        "ASSET_UPDATES_QUEUED": "{{count}} asset updates queued again.",
+        "ASSET_UPDATES_RETRY_FAILED": "The retry could not be started.",
+        "ROOT_NOTE_WEBHOOK": "The whole Box account (All Files) is watched. Box allows no webhook on All Files itself, so there is one webhook on each top-level folder. Files at the top level are found by the check, read every {{count}} min.",
+        "FALLBACK": {
+          "WEBHOOK_LIMIT": "There are {{folders}} top-level folders, more than the 1,000 webhooks Box allows, so none was made. Changes are found by the check alone, read every {{count}} min."
+        }
+      },
+      "WEBHOOK": {
+        "TITLE": "Box webhooks"
+      },
+      "DELETE_DIALOG": {
+        "SOURCE_SAFE": "Files in Box are never modified or deleted. Copies already made in the destination bucket stay there."
+      }
+    },
+    "AUTHORIZATION_LOST": {
+      "TITLE": "Sign-in lost",
+      "DESCRIPTION": "The account this connector reads with needs to sign in again. Nothing is read or copied until it does.",
+      "SINCE": "Lost {{when}}."
+    },
+    "HEALTH_ISSUE": {
+      "INTEGRATION_AUTHORIZATION_LOST": "An integration this connector uses needs a new sign-in: reconnect it",
+      "QUEUE_DLQ_BACKLOG": "Messages are waiting in a dead-letter queue. See Dead-letter queues below."
+    },
+    "COPY_TARGET": {
+      "MANAGED_OPTION": "{{name}} (Media Lake intake)",
+      "LOADING": "Loading the connectors you can copy into…",
+      "REFUSAL": {
+        "REQUIRED": "Choose the connector that receives the copies.",
+        "NOT_FOUND": "That connector does not exist any more. Choose another.",
+        "TYPE": "Copies can only go into an S3 connector.",
+        "ACCOUNT": "Copies can only go into a bucket in this account, reached without an access role.",
+        "PREFIX": "The path must be a relative folder path ending in /, with no empty parts.",
+        "OUTSIDE_SCOPE": "The path must be inside the prefix the target connector watches. In the Media Lake intake bucket it starts with shared/ and your tenant id.",
+        "OVERLAP": "Another connector already copies into an overlapping path of this target. Choose a different path.",
+        "NOT_VERSIONED": "The target bucket must have versioning turned on, so a new version of a file is kept beside the old one.",
+        "UNREADABLE": "The target bucket's versioning could not be read. Try again."
+      }
+    },
+    "QUEUES": {
+      "TITLE": "Dead-letter queues",
+      "DESC": "Messages here failed all their tries.",
+      "KIND": {
+        "HOOKS_DLQ": "Incoming events",
+        "FUNCTION_DLQ": "Worker function"
+      },
+      "NEEDS_ATTENTION": "Needs attention",
+      "UNKNOWN": "Unknown"
     }
   },
   "AI_MODELS": {
@@ -2159,7 +2374,7 @@
       "PROVISIONING": "Provisioning",
       "PENDING_SCHEMAS": "Waiting for schemas",
       "ACTIVE": "Active",
-      "REFUSED_CAPACITY": "Over field limit",
+      "REFUSED_CAPACITY": "Over capacity",
       "TOMBSTONED": "Being erased"
     },
     "TYPE": {
@@ -2464,7 +2679,6 @@
     "CAP_FEATURES": "Feature toggles",
     "CAP_ONBOARDING_EXPERIENCE": "Onboarding experience",
     "CAP_LIMITS": "Tenant limits",
-    "CAP_COLLECTION_TYPES": "Collection types",
     "CAP_SCHEMAS": "Schemas",
     "CAP_PROMPTS": "Prompts",
     "CAP_TEMPLATES": "Templates",

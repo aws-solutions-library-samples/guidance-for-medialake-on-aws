@@ -101,7 +101,7 @@ and `done` (match).
   voiceprint chain. A 1.2.0 wiring on `match` / `done` moves to `output`.
 - **1.2.0** (person-faces): the turns vocabulary gains the face name sources
   `face_match` (a speaker named through the on-screen face under the co-occurrence rule)
-  and `voice_face_match` (voice and face agree), each mapped to itself. Phase 3 (amended before its first deploy): a turn row takes its `personId` (merges followed; a
+  and `voice_face_match` (voice and face agree), each mapped to itself. Amended before its first deploy: a turn row takes its `personId` (merges followed; a
   deleted or erased person drops the person and the name) and `nameSource` from the hour's
   decision, `hour.speakers[H].decided`, which `reconcile-live-partition` 1.6.0 writes from
   one precedence over the human, the card, the voice cluster, the face, the voice tag and

@@ -38,6 +38,7 @@ import { requeueJob } from '../../infra/sqs-client.js';
 import { currentPollGeneration, redriveJob } from '../../application/job-redrive.js';
 import { PROCESSORS } from './processors/index.js';
 import { recordDeploymentOutcome } from './deployment-outcome.js';
+import { provisioningWaitSeconds } from './provisioning-wait.js';
 import { workerMetrics } from './worker-metrics.js';
 import { MetricUnit } from '@aws-lambda-powertools/metrics';
 import { JobBudgetExceededError } from '../../application/errors.js';
@@ -579,6 +580,34 @@ export async function runJob(
         // provider again.
         if (error instanceof JobResultPersistFailedError) {
             throw error;
+        }
+
+        // The Deployment is still being set up: wait for it like a cold start instead of
+        // failing at once. Parked and re-driven with a backoff, bounded from submission.
+        const waitSeconds = budget.signal.aborted
+            ? null
+            : provisioningWaitSeconds(error, {
+                  queuedAt: stored.timing?.queuedAt,
+                  pollAttempts: stored.pollAttempts,
+              });
+        if (waitSeconds !== null) {
+            try {
+                const parked = await markProcessing(tenantId, jobId, {
+                    deadlineAt: new Date(Date.now() + heartbeatDeadlineMs(waitSeconds)).toISOString(),
+                    pollAttempts: (stored.pollAttempts ?? 0) + 1,
+                    lease: 'release',
+                });
+                const generation = currentPollGeneration(parked ?? leased ?? stored, payload);
+                await redriveJob(payload, generation, waitSeconds);
+                logger.info('Deployment not ready; job waits', { jobId, waitSeconds });
+                return;
+            } catch (parkError) {
+                // Could not park: fall through and report the original failure.
+                logger.warn('Could not park the job for the Deployment; failing it', {
+                    jobId,
+                    error: String(parkError),
+                });
+            }
         }
 
         // Relabelled only when the abort is what ended it: an SDK abort surfaces as an

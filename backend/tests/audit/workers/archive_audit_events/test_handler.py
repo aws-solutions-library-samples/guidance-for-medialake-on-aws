@@ -73,6 +73,7 @@ def archiver(monkeypatch):
     D = "audit"
     mod = importlib.import_module(f"workers.archive_{D}_events.handler")
     importlib.reload(mod)
+    mod._table = _Marker(())  # no tenant is erasing unless a test says so
     return mod
 
 
@@ -93,6 +94,62 @@ def test_a_batch_is_one_merge_of_one_row_per_event(archiver, monkeypatch):
     assert row["event_date"] == "2026-11-07"
     assert json.loads(row["detail"])["audit_type"] == "tool_called"
     assert set(row) <= set(archiver.COLUMN_TYPES)
+
+
+class _Marker:
+    def __init__(self, erasing):
+        self.erasing, self.reads = set(erasing), []
+
+    def get_item(self, Key, ConsistentRead):  # noqa: N803
+        self.reads.append(Key["PK"])
+        return {"Item": Key} if Key["PK"].removeprefix("ERASURE#") in self.erasing else {}
+
+
+def _typed(message_id, detail_type, tenant, detail):
+    body = json.loads(_message(message_id, event_id=message_id, tenant=tenant)["body"])
+    body["detail-type"] = detail_type
+    body["detail"] = {"tenant_id": tenant, **detail}
+    return {"messageId": message_id, "body": json.dumps(body)}
+
+
+def test_events_of_an_erasing_tenant_are_dropped_except_scrubbed_erasure_events(
+    archiver, monkeypatch
+):
+    store, marker = _Store(), _Marker({"t-gone"})
+    monkeypatch.setattr(archiver, "cold_store", lambda: store)
+    monkeypatch.setattr(archiver, "_table", marker)
+    out = archiver.handler(
+        {
+            "Records": [
+                _typed("a", "UserDeleted", "t-gone", {}),
+                _typed("b", "TenantDataErased", "t-gone", {"domain": "x", "email": "a@b.c"}),
+                _typed("c", "UserDeleted", "t-live", {}),
+                _typed("d", "UserDeleted", "t-live", {}),
+            ]
+        },
+        _CTX,
+    )
+    assert out == {"batchItemFailures": []}
+    (rows,) = store.batches
+    assert sorted(r["event_id"] for r in rows) == ["b", "c", "d"]
+    assert json.loads(next(r for r in rows if r["event_id"] == "b")["detail"]) == {
+        "domain": "x",
+        "tenant_id": "t-gone",
+    }
+    assert sorted(marker.reads) == ["ERASURE#t-gone", "ERASURE#t-live"]  # once per tenant
+
+
+def test_a_failed_marker_read_redelivers_the_batch(archiver, monkeypatch):
+    class _Broken:
+        def get_item(self, **_kw):
+            raise RuntimeError("throttled")
+
+    store = _Store()
+    monkeypatch.setattr(archiver, "cold_store", lambda: store)
+    monkeypatch.setattr(archiver, "_table", _Broken())
+    out = archiver.handler({"Records": [_message("m-1")]}, _CTX)
+    assert out == {"batchItemFailures": [{"itemIdentifier": "m-1"}]}
+    assert store.batches == []
 
 
 def test_a_bad_message_is_isolated(archiver, monkeypatch):

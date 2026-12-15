@@ -34,6 +34,9 @@ export function ConfirmHost() {
   const isDanger = current.tone === 'danger';
   const title = current.title ?? t('CONFIRMATION.DEFAULT_TITLE');
   const message = current.message;
+  // The dialog is named by its title, so a screen reader announces the question. A title that
+  // is not plain text falls back to the default title.
+  const dialogName = typeof title === 'string' ? title : t('CONFIRMATION.DEFAULT_TITLE');
   const confirmLabel = current.confirmLabel ?? t('ACTIONS.CONFIRM');
   const cancelLabel = current.cancelLabel ?? t('ACTIONS.CANCEL');
 
@@ -48,7 +51,7 @@ export function ConfirmHost() {
   };
 
   return (
-    <Dialog isOpen onClose={handleCancel} size="sm">
+    <Dialog isOpen onClose={handleCancel} size="sm" aria-label={dialogName}>
       <div className="flex flex-col gap-4">
         <header className="flex items-center gap-2">
           {isDanger && (

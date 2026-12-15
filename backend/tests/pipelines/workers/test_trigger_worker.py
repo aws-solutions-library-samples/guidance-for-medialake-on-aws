@@ -25,7 +25,7 @@ from shared_utilities.trigger_envelope import OriginKind, build_envelope  # noqa
 
 REGION = "us-east-1"
 ACCOUNT_ID = "123456789012"
-DATA_BUCKET = "test-pipeline-data"
+DATA_BUCKET = "test-runtime-data"
 PIPELINE_ID = "pipe-integration-001"
 TENANT_ID = "tenant-abc"
 ENTRY_INSTANCE_IDS = ["n_00001"]
@@ -447,6 +447,57 @@ class TestCompletionEventSynthesisesSubject:
             "detail-type": "ExecutionCompleted",
             "detail": {"tenant_id": TENANT_ID, "execution_id": "exec-up", "asset_ids": []},
         }
+        assert _synthesize_service_event_envelope(event) is None
+
+
+class TestCollectionSubjectEvents:
+    """CollectionCreated / Updated / RuleStateChanged carry only ``collection_id``."""
+
+    @staticmethod
+    def _event(detail_type="CollectionCreated", source="media-lake.collections", **detail):
+        return {
+            "source": source,
+            "detail-type": detail_type,
+            "detail": {"tenant_id": TENANT_ID, "collection_id": "col-1", **detail},
+        }
+
+    @pytest.mark.parametrize(
+        "detail_type", ["CollectionCreated", "CollectionUpdated", "CollectionRuleStateChanged"]
+    )
+    def test_a_collection_event_yields_a_run_input_with_the_collection_id(self, detail_type):
+        from pipelines.workers.trigger.handler import (
+            _normalize_trigger_output,
+            _synthesize_service_event_envelope,
+        )
+        from shared_utilities.trigger_envelope import parse_envelope
+
+        event = self._event(detail_type)
+        envelope = _synthesize_service_event_envelope(event)
+        assert envelope is not None
+        assert envelope["subjects"] == [] and envelope["params"] == {"collectionId": "col-1"}
+        parse_envelope(envelope)
+        output = _normalize_trigger_output({"detail": {"envelope": envelope}})
+        assert output["collectionId"] == "col-1" and output["subject"] is None
+
+    def test_an_item_event_keeps_its_asset_subject(self):
+        from pipelines.workers.trigger.handler import _synthesize_service_event_envelope
+
+        envelope = _synthesize_service_event_envelope(
+            self._event("CollectionItemAdded", asset_id="a-1")
+        )
+        assert [s["assetId"] for s in envelope["subjects"]] == ["a-1"]
+        assert "collectionId" not in envelope["params"]
+
+    def test_another_domain_naming_a_collection_is_still_refused(self):
+        from pipelines.workers.trigger.handler import _synthesize_service_event_envelope
+
+        assert _synthesize_service_event_envelope(self._event(source="media-lake.assets")) is None
+
+    def test_an_event_without_a_collection_id_is_refused(self):
+        from pipelines.workers.trigger.handler import _synthesize_service_event_envelope
+
+        event = self._event()
+        del event["detail"]["collection_id"]
         assert _synthesize_service_event_envelope(event) is None
 
 

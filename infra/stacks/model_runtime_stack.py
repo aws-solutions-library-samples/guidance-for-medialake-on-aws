@@ -71,7 +71,15 @@ from aws_cdk import aws_ssm as ssm
 from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 
-from constants import CloudWatch, CodeBuild, LambdaLayers, ModelRuntime, ResourceNames, SSMPaths
+from constants import (
+    CloudWatch,
+    CodeBuild,
+    LambdaLayers,
+    ModelRuntime,
+    PlatformBuckets,
+    ResourceNames,
+    SSMPaths,
+)
 from constants import Lambda as LambdaConstants
 from constructs._cdk import Construct
 from constructs.compute.api_lambda import ApiLambdaConstruct
@@ -88,6 +96,8 @@ from constructs.compute.model_runtime_asset import (
 from constructs.compute.python_lambda import PythonLambdaConstruct
 from constructs.core.encrypted_topic import EncryptedTopic
 from constructs.core.managed_queue import import_alarm_topic
+from constructs.core.policy_names import replacement_safe_policy_name
+from constructs.core.s3_grants import outside_platform_buckets
 from constructs.core.vpc_import import core_model_subnet_attributes
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
 from constructs.data.tables import (
@@ -322,7 +332,7 @@ class ModelRuntimeStack(Stack):
         )
         self._network = core_model_subnet_attributes(self, resource_prefix=prefix, environment=env)
         self._pipeline_bucket_name = ssm.StringParameter.value_for_string_parameter(
-            self, SSMPaths.pipeline_data_bucket_name(prefix, env)
+            self, SSMPaths.runtime_data_bucket_name(prefix, env)
         )
         self._derived_bucket_name = ssm.StringParameter.value_for_string_parameter(
             self, SSMPaths.derived_bucket_name(prefix, env)
@@ -545,6 +555,11 @@ class ModelRuntimeStack(Stack):
         group = self._arn("logs", f"log-group:{self._runtime_prefix}*")
         return [group, f"{group}:*"]
 
+    def _endpoint_log_group_arns(self) -> list[str]:
+        """``/aws/sagemaker/Endpoints/<prefix>*``: SageMaker's log groups for our endpoints."""
+        group = self._arn("logs", f"log-group:/aws/sagemaker/Endpoints/{self._runtime_prefix}*")
+        return [group, f"{group}:*"]
+
     def _sagemaker_arns(self, *types: str) -> list[str]:
         return [self._arn("sagemaker", f"{t}/{self._runtime_prefix}*") for t in types]
 
@@ -732,6 +747,103 @@ class ModelRuntimeStack(Stack):
     # IAM
     # ------------------------------------------------------------------
 
+    def _boundary_s3_resources(self) -> list[str]:
+        """The platform buckets any model-runtime role may ever use, by name.
+
+        Bucket-level, not per prefix: the boundary sits at IAM's 6,144-character limit.
+        Each role's own policy names the prefixes (``_grant_runtime_io``, the build roles).
+        """
+        # No account segment, for the size limit: a same-named bucket of another account
+        # is still out of reach without its own bucket policy.
+        return [
+            f"arn:aws:s3:::{self._prefix}-{self._env}-{name}-*"
+            for name in ("modelctl-artifacts", "runtime-data", "derived")
+        ]
+
+    def _build_source_arns(self) -> list[str]:
+        """The build-source asset's bucket and object (the CDK bootstrap assets bucket)."""
+        # The CDK bootstrap assets bucket (any qualifier) and its objects in one short
+        # pattern, read only, for the boundary's size limit; the roles name the one object.
+        self._build_source_asset()
+        return ["arn:aws:s3:::cdk-*-assets-*"]
+
+    def _build_source_asset(self) -> s3_assets.Asset:
+        """The SOURCE of both kinds of build, created on first use.
+
+        Only the image and package trees, the staging script, the image registry and the
+        two buildspecs. The boundary names it before the build workflow is built, so it
+        is created by whichever reaches it first.
+        """
+        existing = getattr(self, "_build_source", None)
+        if existing is None:
+            existing = s3_assets.Asset(self, "ModelBuildSource", path=str(model_build_source_dir()))
+            self._build_source = existing
+        return existing
+
+    def _grant_runtime_io(self, role: iam.IRole, sid_prefix: str) -> None:
+        """A runtime model's data contract, by bucket and prefix.
+
+        One shared role per runtime cannot isolate one model's prefixes from another's
+        (which also covers ``reuses_outputs_from``), so the prefixes are per contract,
+        not per model: async I/O under ``audio-models/<id>/async-*``, inputs under
+        ``executions/``, the analysis master ``audio-normalize`` publishes
+        (``tenant/{tenantId}/assets/...``) and the content-addressed weight bundles.
+
+        Bucket-level ListBucket carries an ``s3:prefix`` condition with the same roots,
+        so the role cannot enumerate agent runs, model output or webhook bodies in the
+        runtime-data bucket. ``s3:ListBucketMultipartUploads`` is not granted: it does
+        not support ``s3:prefix``, and nothing here lists uploads.
+        """
+        pipeline = f"arn:aws:s3:::{self._pipeline_bucket_name}"
+        derived = f"arn:aws:s3:::{self._derived_bucket_name}"
+        artifacts = self._artifacts_bucket.bucket_arn
+        role.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"{sid_prefix}ReadInputs",
+                actions=["s3:GetObject"],
+                resources=[
+                    f"{pipeline}/audio-models/*/async-input/*",
+                    f"{pipeline}/executions/*",
+                    f"{derived}/tenant/*/assets/*",
+                    f"{artifacts}/models/*",
+                ],
+            )
+        )
+        role.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"{sid_prefix}WriteResults",
+                actions=[
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject",
+                    "s3:AbortMultipartUpload",
+                ],
+                resources=[
+                    f"{pipeline}/audio-models/*/async-output/*",
+                    f"{pipeline}/audio-models/*/async-failure/*",
+                ],
+            )
+        )
+        role.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"{sid_prefix}ListOwnPrefixes",
+                actions=["s3:ListBucket"],
+                resources=[pipeline, derived, artifacts],
+                conditions={
+                    "StringLike": {
+                        "s3:prefix": ["audio-models/*", "executions/*", "tenant/*", "models/*"]
+                    }
+                },
+            )
+        )
+        role.add_to_principal_policy(
+            iam.PolicyStatement(
+                sid=f"{sid_prefix}BucketLocation",
+                actions=["s3:GetBucketLocation"],
+                resources=[pipeline, derived, artifacts],
+            )
+        )
+
     def _create_boundary(self) -> iam.ManagedPolicy:
         """``modelctl-runtime-boundary``: the ceiling for every role this stack creates.
 
@@ -742,7 +854,8 @@ class ModelRuntimeStack(Stack):
         any change to this boundary.
         """
         acct, part = self.account, Aws.PARTITION
-        boundary_arn = f"arn:{part}:iam::{acct}:policy/{self._boundary_name}"
+        # The physical name is ``{name}-{digest}``, so the pattern ends in a wildcard.
+        boundary_arn = f"arn:{part}:iam::{acct}:policy/{self._boundary_name}-*"
         modelctl_roles = self._role_arn(f"{self._prefix}-{self._env}-modelctl-*")
         build_roles = self._build_role_pattern
         slr = self._slr_resources
@@ -750,7 +863,13 @@ class ModelRuntimeStack(Stack):
         # Sid (each is named in a comment); the Deny lines keep theirs.
         statements = [
             iam.PolicyStatement(
-                # S3ThisAccountObjects
+                # S3PlatformBuckets. Every S3 grant in this stack and in the build roles
+                # the role manager creates names one of these: the model artifacts bucket,
+                # the runtime-data bucket (async I/O under audio-models/, inputs under
+                # executions/) and managed derived media (analysis masters under tenant/).
+                # The location roles carry their own boundary. No wildcard: nothing here
+                # reads a connector or customer bucket, so no other bucket of the account
+                # (agents, webhooks, reports, deployable code) is in reach.
                 actions=[
                     "s3:GetObject*",
                     "s3:PutObject*",
@@ -759,14 +878,20 @@ class ModelRuntimeStack(Stack):
                     "s3:ListBucket*",
                     "s3:GetBucket*",
                 ],
-                resources=["arn:" + part + ":s3:::*"],
-                conditions={"StringEquals": {"aws:ResourceAccount": acct}},
+                resources=self._boundary_s3_resources(),
+            ),
+            iam.PolicyStatement(
+                # S3BuildSource: the CDK asset the staging and image builds run from, read
+                # only (CodeBuild reads its ACL and location too).
+                # Reads only ("s3:Get*": objects, ACL, location), for the size limit.
+                actions=["s3:Get*"],
+                resources=self._build_source_arns(),
             ),
             # The bucket's auto-delete handler locks the bucket before emptying it.
             iam.PolicyStatement(
                 # S3ArtifactsBucketTeardown
                 actions=["s3:PutBucketPolicy"],
-                resources=[self._artifacts_bucket.bucket_arn],
+                resources=[f"arn:aws:s3:::{self._prefix}-{self._env}-modelctl-artifacts-*"],
             ),
             iam.PolicyStatement(
                 # KmsThroughServices
@@ -1038,15 +1163,16 @@ class ModelRuntimeStack(Stack):
                 resources=["*"],
             ),
         ]
+        description = (
+            "Permissions boundary for every model-runtime role"
+            ": no IAM beyond passing modelctl-* roles, no network changes, no "
+            "boundary changes."
+        )
         return iam.ManagedPolicy(
             self,
             "RuntimeBoundary",
-            managed_policy_name=self._boundary_name,
-            description=(
-                "Permissions boundary for every model-runtime role"
-                ": no IAM beyond passing modelctl-* roles, no network changes, no "
-                "boundary changes."
-            ),
+            managed_policy_name=replacement_safe_policy_name(self._boundary_name, description),
+            description=description,
             statements=statements,
         )
 
@@ -1063,24 +1189,8 @@ class ModelRuntimeStack(Stack):
                 "artifact read, async I/O, logs and metrics."
             ),
         )
-        pipeline = s3.Bucket.from_bucket_name(
-            self, "PipelineDataBucket", self._pipeline_bucket_name
-        )
-        derived = s3.Bucket.from_bucket_name(self, "DerivedBucket", self._derived_bucket_name)
-        # Imported without their key so each KMS grant below carries kms:ViaService.
-        # Async I/O under the existing `audio-models/<id>/async-*` contract, for
-        # every runtime model: one shared role per runtime cannot isolate one model's
-        # prefixes from another's, which also covers `reuses_outputs_from`.
-        pipeline.grant_read(role, "audio-models/*/async-input/*")
-        pipeline.grant_read_write(role, "audio-models/*/async-output/*")
-        pipeline.grant_read_write(role, "audio-models/*/async-failure/*")
-        pipeline.grant_read(role, "executions/*")
-        # The analysis master `audio-normalize` publishes, exactly as SageMakerModel
-        # grants it today (`tenant/{tenantId}/assets/...`).
-        derived.grant_read(role, "tenant/*/assets/*")
-        # Content-addressed weight bundles. grant_read on this KMS bucket also
-        # grants kms:Decrypt without a ViaService condition; the boundary caps it.
-        self._artifacts_bucket.grant_read(role, "models/*")
+        # By bucket and prefix, with KMS below carrying kms:ViaService.
+        self._grant_runtime_io(role, "SageMakerIo")
         role.add_to_policy(
             iam.PolicyStatement(
                 sid="KmsThroughS3AndSns",
@@ -1150,17 +1260,8 @@ class ModelRuntimeStack(Stack):
                 "reads, async I/O, logs, metrics and VPC ENIs."
             ),
         )
-        pipeline = s3.Bucket.from_bucket_name(
-            self, "LambdaPipelineDataBucket", self._pipeline_bucket_name
-        )
-        derived = s3.Bucket.from_bucket_name(self, "LambdaDerivedBucket", self._derived_bucket_name)
         # The same data contract as the SageMaker role: one shared role per runtime.
-        pipeline.grant_read(role, "audio-models/*/async-input/*")
-        pipeline.grant_read_write(role, "audio-models/*/async-output/*")
-        pipeline.grant_read_write(role, "audio-models/*/async-failure/*")
-        pipeline.grant_read(role, "executions/*")
-        derived.grant_read(role, "tenant/*/assets/*")
-        self._artifacts_bucket.grant_read(role, "models/*")
+        self._grant_runtime_io(role, "LambdaIo")
         role.add_to_policy(
             iam.PolicyStatement(
                 sid="KmsThroughS3",
@@ -1331,11 +1432,25 @@ class ModelRuntimeStack(Stack):
         iam.ManagedPolicy(
             self,
             "LambdaContainerWorkerPolicy",
-            managed_policy_name=ModelRuntime.name(
-                ModelRuntime.LAMBDA_CONTAINER_WORKER_POLICY, env, prefix
-            ),
+            # No fixed name: a description edit replaces the policy (see policy_names).
             description="deploy_model's lambda-container driver grants",
             statements=self._lambda_container_statements(),
+            roles=[worker.function.role],  # type: ignore[list-item]
+        )
+        # The sagemaker-async driver tells a stalled create (no instance launched) from a
+        # slow one by whether the endpoint's log group has a stream. Own managed policy, no
+        # fixed name (see policy_names): the inline policy is near IAM's size limit.
+        iam.ManagedPolicy(
+            self,
+            "EndpointLaunchProbePolicy",
+            description="deploy_model: read the log streams of its own SageMaker endpoints",
+            statements=[
+                iam.PolicyStatement(
+                    sid="EndpointLaunchProbe",
+                    actions=["logs:DescribeLogStreams"],
+                    resources=self._endpoint_log_group_arns(),
+                )
+            ],
             roles=[worker.function.role],  # type: ignore[list-item]
         )
         if self._props.event_bus_name:
@@ -1390,7 +1505,10 @@ class ModelRuntimeStack(Stack):
             self,
             "AlarmReconcileLiveness",
             alarm_name=ModelRuntime.name(ModelRuntime.LIVENESS_ALARM, env, prefix),
-            alarm_description="Runtime models: reconcile published no run for 30 minutes",
+            alarm_description=(
+                "Runtime models: reconcile published no run for "
+                f"{2 * ModelRuntime.RECONCILE_RATE_MINUTES} minutes"
+            ),
             metric=cloudwatch.Metric(
                 namespace=ModelRuntime.METRICS_NAMESPACE,
                 metric_name=ModelRuntime.METRIC_RECONCILE_RUNS,
@@ -1524,6 +1642,16 @@ class ModelRuntimeStack(Stack):
                 sid="QuotaAndPriceRead",
                 actions=["servicequotas:ListServiceQuotas", "pricing:GetProducts"],
                 resources=["*"],
+            ),
+            # Pool headroom at create time: how many instances of each type the account's
+            # live endpoints hold (any endpoint counts against the quota, not only ours).
+            iam.PolicyStatement(
+                sid="EndpointUsageRead",
+                actions=["sagemaker:DescribeEndpoint", "sagemaker:DescribeEndpointConfig"],
+                resources=[
+                    self._arn("sagemaker", "endpoint/*"),
+                    self._arn("sagemaker", "endpoint-config/*"),
+                ],
             ),
             iam.PolicyStatement(
                 sid="RuntimeAlarms",
@@ -1813,9 +1941,7 @@ class ModelRuntimeStack(Stack):
         # The SOURCE of both kinds of build: only the image and package trees, the
         # staging script, the image registry and the two buildspecs. The per-run staging
         # role is granted exactly this one object.
-        self._build_source = s3_assets.Asset(
-            self, "ModelBuildSource", path=str(model_build_source_dir())
-        )
+        self._build_source_asset()
         self._image_role = self._create_image_build_role()
         self._image_projects = {
             arch: self._create_image_project(arch) for arch in ModelRuntime.IMAGE_ARCHITECTURES
@@ -1973,20 +2099,41 @@ class ModelRuntimeStack(Stack):
         # Its own ceiling: the stack boundary keeps S3 and KMS to this account, and this role
         # alone writes into location accounts. It may do exactly what it is granted, no IAM.
         scope = Construct(self, "Replicator")
+        replicator_s3 = [
+            "s3:GetObject*",
+            "s3:PutObject",
+            "s3:*MultipartUpload*",
+            "s3:ListBucket",
+            "s3:GetBucketLocation",
+            "s3:GetBucketAcl",
+        ]
         boundary = iam.ManagedPolicy(
             scope,
             "Boundary",
-            managed_policy_name=self._build_name("replicator-boundary"),
+            # No fixed name: a description edit replaces the policy (see policy_names).
             description="Ceiling of the modelctl replicator",
             statements=[
+                # Location artifact buckets live in other accounts and are named at run
+                # time: any bucket that is not this deployment's own.
+                outside_platform_buckets(
+                    replicator_s3,
+                    resource_prefix=self._prefix,
+                    environment=self._env,
+                    account_id=self.account,
+                ),
+                # In this deployment: the home bundles and replica results in the model
+                # artifacts bucket, and the build-source asset it runs from.
+                iam.PolicyStatement(
+                    actions=replicator_s3,
+                    resources=[
+                        PlatformBuckets.bucket_pattern(
+                            "modelctl-artifacts", self._prefix, self._env, self.account
+                        ),
+                        *self._build_source_arns(),
+                    ],
+                ),
                 iam.PolicyStatement(
                     actions=[
-                        "s3:GetObject*",
-                        "s3:PutObject",
-                        "s3:*MultipartUpload*",
-                        "s3:ListBucket",
-                        "s3:GetBucketLocation",
-                        "s3:GetBucketAcl",
                         "kms:Decrypt",
                         "kms:GenerateDataKey",
                         "sts:AssumeRole",
@@ -2928,6 +3075,25 @@ class ModelRuntimeStack(Stack):
                 sid="EndpointInstanceOfferingAndPrice",
                 actions=["servicequotas:ListServiceQuotas", "pricing:GetProducts"],
                 resources=["*"],
+            )
+        )
+        # A pooled install's preview names pool types whose endpoint quota is used up: the
+        # live endpoints and what each holds (read-only; ListEndpoints takes no resource).
+        api.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="EndpointQuotaUsageList",
+                actions=["sagemaker:ListEndpoints"],
+                resources=["*"],
+            )
+        )
+        api.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="EndpointQuotaUsageRead",
+                actions=["sagemaker:DescribeEndpoint", "sagemaker:DescribeEndpointConfig"],
+                resources=[
+                    self._arn("sagemaker", "endpoint/*"),
+                    self._arn("sagemaker", "endpoint-config/*"),
+                ],
             )
         )
         api.function.add_to_role_policy(

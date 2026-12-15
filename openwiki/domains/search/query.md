@@ -108,9 +108,41 @@ projection binds for sorting is a 400 with detail `sortFieldNotBound`. A lane wh
 lacks the field sorts its rows after every row that carries it, and the plan records
 `sortFieldAbsentOnChannel`.
 
+### Collection filter
+
+`filters.collectionId` is one collection id (a string of 1 to 128 characters; anything else is a
+400). It narrows every channel, assets, moments and entities, to the documents whose
+`collection_ids` hold that id. The match is exact: it is a `term` on `collection_ids` through the
+platform binding `content.collectionId`, and it does not include child collections. The profile need
+not expose the field as a facet. A lane whose projection lacks the binding compiles to `match_none`
+and the plan records `projectionBindingMissing`. The plan lists the filter in `appliedFilters`, and the
+id is part of the cache key of the materialized relevance ordering.
+
+`POST /search/collections/<collection_id>` is the same search with the id taken from the path (the
+Gateway's `search_collection` tool). A body that names another `filters.collectionId` is a 400.
+
+Who may read a collection is decided by Auth and Collections, never by Search, which does not read
+the Collections table. `build_query` takes a `collection_readable` function for the caller's
+readable-collection check. When it answers `False` for the id, the filter compiles to `match_none`,
+so a collection the caller cannot read returns nothing, the same as an empty one.
+
+The route answers it once per request (`backend/src/search/infra/collection_access_gateway.py`): a SigV4-signed
+`GET /collections/{id}` as `search-service` on behalf of the caller (`X-On-Behalf-Of-User`, and
+`X-On-Behalf-Of-Permissions: collections:read`). The authorizer intersects the `search-service`
+ceiling (which holds `collections:read` and `collections:admin`) with that permission, and Collections answers with the
+caller's own access. Only a 200 is readable. A 403 or 404, a failed or slow call (3 seconds), no
+human caller, a caller without `collections:read` or a deployment without `PLATFORM_API_BASE_URL`
+reads as not readable. The answer is part of the materialized-ordering cache key, so a cursor made
+for a caller who can read the collection does not page for one who cannot. The call also relays
+the caller's team ids (`X-On-Behalf-Of-Teams`) and, for a tenant admin (`collections:admin`),
+`X-On-Behalf-Of-Admin`, both taken from the search request's own authorizer context. The
+authorizer surfaces them for `search-service` only (see [strategies](../auth/strategies.md)), and
+adds `collections:admin` only because the `search-service` ceiling holds it, so a collection the
+caller reaches through a team grant, team ownership or the tenant-admin role reads as readable.
+
 ### Filters
 
-`filters` accepts only the keys `values`, `ranges`, `presence` and `entities`. Another key is a
+`filters` accepts only the keys `values`, `ranges`, `presence`, `entities` and `collectionId`. Another key is a
 400 that names the allowed keys.
 
 - `values` maps a field id to a list of values. Values of one field are alternatives (`OR`);
@@ -119,6 +151,7 @@ lacks the field sorts its rows after every row that carries it, and the plan rec
 - `ranges` maps a field id to `{gte, lte}`. Empty bounds are dropped.
 - `presence` maps a field id to `exists` or `missing`. Any other mode is a 400.
 - `entities` is described in [Entity filter](#entity-filter).
+- `collectionId` is described in [Collection filter](#collection-filter).
 
 A selection on a field the profile does not expose as a facet is ignored and recorded as
 `fieldNotExposedByProfile`. A field the profile exposes but a lane's projection does not bind for

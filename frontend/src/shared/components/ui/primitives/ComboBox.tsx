@@ -38,6 +38,14 @@ export interface ComboBoxProps<T extends object> {
   isDisabled?: boolean;
   /** Show the list as soon as the field is focused. */
   menuTrigger?: 'focus' | 'input' | 'manual';
+  /**
+   * Keep the list open while it has no items. Set it when `items` come from a search
+   * that answers after the user types: without it the list closes on the keystroke
+   * (no items yet) and stays closed when the results arrive.
+   */
+  allowsEmptyCollection?: boolean;
+  /** What the open list says while it has no items (with `allowsEmptyCollection`). */
+  emptyLabel?: string;
 }
 
 export interface ComboBoxItemProps extends RACListBoxItemProps {
@@ -130,6 +138,8 @@ export function ComboBox<T extends object>({
   className,
   isDisabled,
   menuTrigger = 'focus',
+  allowsEmptyCollection = false,
+  emptyLabel,
 }: ComboBoxProps<T>) {
   const compact = useControlSize() === 'sm';
   return (
@@ -142,6 +152,7 @@ export function ComboBox<T extends object>({
       allowsCustomValue={allowsCustomValue}
       isDisabled={isDisabled}
       menuTrigger={menuTrigger}
+      allowsEmptyCollection={allowsEmptyCollection}
       className={clsx('flex flex-col gap-1', className)}
     >
       {label && (
@@ -155,7 +166,15 @@ export function ComboBox<T extends object>({
         <RACButton className={cn(toggleButtonClasses, compact && 'py-1.5')}>{chevronSvg}</RACButton>
       </div>
       <Popover className={popoverClasses}>
-        <ListBox items={items} className="outline-none max-h-60 overflow-auto">
+        <ListBox
+          items={items}
+          className="outline-none max-h-60 overflow-auto"
+          renderEmptyState={
+            emptyLabel
+              ? () => <div className="px-3 py-2 text-sm text-text-secondary">{emptyLabel}</div>
+              : undefined
+          }
+        >
           {children}
         </ListBox>
       </Popover>

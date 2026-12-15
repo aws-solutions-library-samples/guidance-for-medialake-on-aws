@@ -190,4 +190,11 @@ ag-ui-strands==1.0.2
 httpx>=0.27.1,<1.0.0
 # caller_proof.py (copied from shared-utilities) imports urllib3 for its pooled STS
 # fetch; botocore already installs it, this declares the direct import.
-urllib3>=2.7.0
+# HIGH advisories found by trivy on the interface-agent image:
+# urllib3 fixed in 2.8.0, msgpack in 1.2.3 (transitive; msgpack is not imported here),
+# setuptools in 78.1.1 (the python:3.13-slim base ships 70.3.0, pip installs this over it).
+# Exact pins, like the rest of this file. Resolved together with the pinned set above
+# (uv pip compile, python 3.13): msgpack 1.2.4, setuptools 84.2.1, urllib3 2.8.0.
+urllib3==2.8.0
+msgpack==1.2.4
+setuptools==84.2.1

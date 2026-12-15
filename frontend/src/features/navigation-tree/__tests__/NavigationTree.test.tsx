@@ -41,19 +41,22 @@ vi.mock('../tree-commands', async (importOriginal) => {
   };
 });
 
+import { makeCollection } from '@/features/collections/__tests__/fixtures';
 import { NavigationTree } from '../NavigationTree';
 import { useTreeStore } from '../tree-store';
 
-const collection = (id: string, over: Record<string, unknown> = {}) => ({
-  collectionId: id,
-  name: id,
-  assetCount: 0,
-  subCollectionCount: 0,
-  isShared: false,
-  isFavorite: false,
-  permissions: { canEdit: true, canDelete: true, canShare: true },
-  ...over,
-});
+const collection = (id: string, over: { subCollectionCount?: number } = {}) =>
+  makeCollection({
+    id,
+    name: id,
+    counts: {
+      itemCount: 0,
+      subCollectionCount: over.subCollectionCount ?? 0,
+      subtreeItemCount: 0,
+      subtreeCollectionCount: over.subCollectionCount ?? 0,
+      asOf: null,
+    },
+  });
 
 beforeEach(() => {
   useTreeStore.getState().reset();
@@ -67,7 +70,10 @@ afterEach(() => {
 describe('NavigationTree', () => {
   it('loads and renders the root level', async () => {
     apiMock.get.mockResolvedValue({
-      data: { items: [collection('Alpha'), collection('Beta')], nextCursor: null },
+      data: {
+        items: [collection('Alpha'), collection('Beta')],
+        pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+      },
     });
 
     render(<NavigationTree height={400} />);
@@ -78,8 +84,38 @@ describe('NavigationTree', () => {
     expect(String(apiMock.get.mock.calls[0][0])).toContain('rootOnly=true');
   });
 
+  it('shows every row its item count, an empty collection included', async () => {
+    const counted = (id: string, itemCount: number) => {
+      const base = collection(id);
+      return {
+        ...base,
+        counts: {
+          ...base.counts,
+          itemCount,
+          subtreeItemCount: itemCount,
+          asOf: '2026-12-09T22:00:00Z',
+        },
+      };
+    };
+    apiMock.get.mockResolvedValue({
+      data: {
+        items: [counted('Alpha', 3), counted('Beta', 0)],
+        pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+      },
+    });
+
+    render(<NavigationTree height={400} />);
+
+    await waitFor(() => expect(screen.getAllByTestId('tree-row-count').length).toBe(2));
+    expect(screen.getAllByTestId('tree-row-count').map((el) => el.firstChild?.textContent)).toEqual(
+      ['3', '0']
+    );
+  });
+
   it('shows an empty state rather than an endless spinner when there is nothing', async () => {
-    apiMock.get.mockResolvedValue({ data: { items: [], nextCursor: null } });
+    apiMock.get.mockResolvedValue({
+      data: { items: [], pagination: { nextCursor: null, hasMore: false, pageSize: 100 } },
+    });
     render(<NavigationTree height={400} />);
     expect(await screen.findByTestId('tree-empty')).toBeInTheDocument();
   });
@@ -88,11 +124,17 @@ describe('NavigationTree', () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url.includes('rootOnly')) {
         return Promise.resolve({
-          data: { items: [collection('Parent', { subCollectionCount: 2 })], nextCursor: null },
+          data: {
+            items: [collection('Parent', { subCollectionCount: 2 })],
+            pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+          },
         });
       }
       return Promise.resolve({
-        data: { items: [collection('Child')], nextCursor: null },
+        data: {
+          items: [collection('Child')],
+          pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+        },
       });
     });
 
@@ -117,9 +159,17 @@ describe('NavigationTree', () => {
     apiMock.get.mockImplementation((url: string) =>
       url.includes('rootOnly')
         ? Promise.resolve({
-            data: { items: [collection('Parent', { subCollectionCount: 5 })], nextCursor: null },
+            data: {
+              items: [collection('Parent', { subCollectionCount: 5 })],
+              pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+            },
           })
-        : Promise.resolve({ data: { items: [collection('Child')], nextCursor: 'next-page' } })
+        : Promise.resolve({
+            data: {
+              items: [collection('Child')],
+              pagination: { nextCursor: 'next-page', hasMore: true, pageSize: 100 },
+            },
+          })
     );
 
     const user = userEvent.setup();
@@ -132,14 +182,24 @@ describe('NavigationTree', () => {
   });
 
   it('exposes per-row actions with an accessible name', async () => {
-    apiMock.get.mockResolvedValue({ data: { items: [collection('Alpha')], nextCursor: null } });
+    apiMock.get.mockResolvedValue({
+      data: {
+        items: [collection('Alpha')],
+        pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+      },
+    });
     render(<NavigationTree height={400} />);
     await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(1));
     expect(screen.getByRole('button', { name: /Actions for Alpha/i })).toBeInTheDocument();
   });
 
   it('selects a row through the callback rather than navigating itself', async () => {
-    apiMock.get.mockResolvedValue({ data: { items: [collection('Alpha')], nextCursor: null } });
+    apiMock.get.mockResolvedValue({
+      data: {
+        items: [collection('Alpha')],
+        pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+      },
+    });
     const onSelect = vi.fn();
     const user = userEvent.setup();
     render(<NavigationTree height={400} onSelect={onSelect} />);
@@ -189,7 +249,16 @@ describe('fillHeight measurement', () => {
     apiMock.get.mockImplementation(
       () =>
         new Promise((resolve) =>
-          setTimeout(() => resolve({ data: { items: [collection('Alpha')], nextCursor: null } }), 0)
+          setTimeout(
+            () =>
+              resolve({
+                data: {
+                  items: [collection('Alpha')],
+                  pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+                },
+              }),
+            0
+          )
         )
     );
 

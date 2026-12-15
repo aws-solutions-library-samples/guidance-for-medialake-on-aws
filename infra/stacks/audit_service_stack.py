@@ -16,6 +16,7 @@ from aws_cdk import Duration, RemovalPolicy, Stack
 from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_events as events
 from aws_cdk import aws_events_targets as events_targets
+from aws_cdk import aws_lambda_destinations as lambda_destinations
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_ssm as ssm
 
@@ -352,6 +353,14 @@ class AuditServiceStack(Stack):
                 removal_policy=props.removal_policy,
             ),
         ).dlq
+        # The target's DLQ above catches only a failure to DELIVER the event. Once Lambda has
+        # accepted it, a function error is retried twice by Lambda's async queue and then
+        # dropped, which left a deleted tenant half-erased with no trace and no alarm. The
+        # on-failure destination sends the exhausted event to the same alarmed queue.
+        deprovision_fn.function.configure_async_invoke(
+            on_failure=lambda_destinations.SqsDestination(audit_deprovision_dlq),
+            retry_attempts=2,
+        )
         cascade_bus = events.EventBus.from_event_bus_name(self, "CascadeBus", props.event_bus_name)
         # The worker acknowledges each erasure by publishing TenantDataErased on
         # the same bus; without PutEvents the ack is rejected, the cascade can
@@ -416,7 +425,7 @@ class AuditServiceStack(Stack):
         )
 
         # --- Cold tier: S3 Tables and 3) ---------------
-        self._create_cold_tier(factory, deprovision_fn, archive_queue)
+        self._create_cold_tier(factory, deprovision_fn, archive_queue, audit_table)
 
         # --- DynamoDB grants ---
         all_fns = [worker_fn, retry_fn, purge_fn, deprovision_fn, self._api_fn]
@@ -431,7 +440,7 @@ class AuditServiceStack(Stack):
         # --- API Gateway deployment ---
         self._create_api_deployment()
 
-    def _create_cold_tier(self, factory, deprovision_fn, archive_queue) -> None:
+    def _create_cold_tier(self, factory, deprovision_fn, archive_queue, audit_table) -> None:
         """The audit namespace's ``events`` table and its single-flight archiver.
 
         Access is IAM and Lake Formation rules only: the archiver may MERGE and the
@@ -478,6 +487,9 @@ class AuditServiceStack(Stack):
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**"],
         )
         cold_tier.grant_writer(archiver.function)
+        # The archiver reads the tenant's erasure marker and drops events written after it.
+        archiver.function.add_environment("AUDIT_TABLE_NAME", audit_table.table_name)
+        audit_table.grant_read_data(archiver.function)
         archiver.function.add_event_source(
             lambda_events.SqsEventSource(
                 archive_queue,

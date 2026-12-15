@@ -124,8 +124,14 @@ concurrency check takes the same re-queue path.
 as well as an asset; assets are probed first. A domain event with a `ref` (`CollectionItemAdded`,
 `ReviewSubjectDecided`) is honoured: the worker keeps an asset segment when the pipeline's trigger declares
 `asset_segment` among its subject kinds (the deploy forwards `TRIGGER_SUBJECT_KINDS`) and collapses to the
-owning asset otherwise. An entity `ref` is ignored when the declared kinds do not include `entity`. A
-trigger that opts into `segment_rows` starts one execution per row of a published segment version, up to
+owning asset otherwise. An entity `ref` is ignored when the declared kinds do not include `entity`.
+
+A Collections event that names no asset or entity (`CollectionCreated`, `CollectionUpdated`,
+`CollectionRuleStateChanged`, source `media-lake.collections`) starts a run on the collection: the envelope has no
+subject, its params carry `collectionId`, and the trigger output exposes it as `collectionId`. Another source that
+carries a `collection_id` is still refused.
+
+A trigger that opts into `segment_rows` starts one execution per row of a published segment version, up to
 `MAX_SEGMENT_ROW_FANOUT` (500), each with an asset-segment subject.
 
 **Compound triggers.** `asset-conditions-trigger` starts a run for an asset exactly once when all of its

@@ -41,7 +41,7 @@ vi.mock('../api', () => ({
 // available, raw ids when the directory cannot be listed.
 const mockResolveUser = vi.fn((id: string | null | undefined) => id ?? '—');
 const mockResolveTeam = vi.fn((id: string | null | undefined) => id ?? '—');
-vi.mock('@/features/review/hooks/useUserLabels', () => ({
+vi.mock('@/shared/hooks/useUserLabels', () => ({
   useUserLabels: () => ({
     resolveUser: mockResolveUser,
     resolveTeam: mockResolveTeam,

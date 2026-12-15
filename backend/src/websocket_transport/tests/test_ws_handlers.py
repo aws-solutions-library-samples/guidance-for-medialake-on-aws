@@ -32,6 +32,21 @@ class TestConnect:
         assert kwargs["user_id"] == "u-1"
         assert kwargs["tenant_id"] == "t-1"
 
+    def test_keeps_the_teams_the_connection_was_opened_with(self, monkeypatch) -> None:
+        repo = MagicMock()
+        monkeypatch.setattr(handlers, "_connection_repo", repo)
+        handlers.connect(
+            _event(authorizer={"userId": "u-1", "tenantId": "t-1", "teams": "team-a,team-b"}),
+            _ctx(),
+        )
+        assert repo.store_connection.call_args.kwargs["teams"] == "team-a,team-b"
+
+    def test_a_connection_without_teams_stores_none(self, monkeypatch) -> None:
+        repo = MagicMock()
+        monkeypatch.setattr(handlers, "_connection_repo", repo)
+        handlers.connect(_event(authorizer={"userId": "u-1", "tenantId": "t-1"}), _ctx())
+        assert repo.store_connection.call_args.kwargs["teams"] == ""
+
     def test_fails_closed_without_user(self, monkeypatch) -> None:
         repo = MagicMock()
         monkeypatch.setattr(handlers, "_connection_repo", repo)

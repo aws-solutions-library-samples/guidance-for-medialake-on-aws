@@ -275,6 +275,25 @@ class TestAttachEvidence:
         status, _body = _call(_event("POST", "/entities/e-x/evidence", body=_attach_body()))
         assert status == 404
 
+    @pytest.mark.parametrize("entity_type_id", ["character", "narrative-location"])
+    @patch("routes.evidence._identity")
+    @patch("routes.evidence._entities")
+    @patch("routes.evidence.get_current_context")
+    def test_a_narrative_entity_is_refused(
+        self, mock_ctx, mock_entities, mock_identity, entity_type_id
+    ):
+        """Evidence identifies a REAL identity; a character's face is the face of the
+        person who plays it. Refused by type, so a
+        celebrity match can never end up bound to a role."""
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-1")
+        mock_entities.get.return_value = _entity(entity_type_id=entity_type_id)
+
+        status, body = _call(_event("POST", "/entities/e-1/evidence", body=_attach_body()))
+
+        assert status == 422
+        assert "ENT_NOT_AN_IDENTITY" in json.dumps(body)
+        mock_identity.attach_evidence.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # GET /entities/{id}/evidence

@@ -43,11 +43,11 @@ sources:
   resource: ../../../extensions/connectors/s3
 provenance:
   extracted:
-  - '50 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '8 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '56 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '9 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: injected_publisher, private_publish_helper, custom_event_publisher, publish_event(variable).'
-  - 'CDK detail_type patterns in the service stack: ConnectorSyncCancelled, ConnectorSyncCompleted, ConnectorSyncFailed, ConnectorSyncStarted, ObjectIngested.'
-  - '5 worker directory/directories with handler.py.'
+  - 'CDK detail_type patterns in the service stack: ConnectorSyncCancelled, ConnectorSyncCompleted, ConnectorSyncFailed, ConnectorSyncStarted, CredentialRotated, IntegrationAuthorizationLost, ObjectIngested, TenantDeletionRequested.'
+  - '6 worker directory/directories with handler.py.'
   inferred:
   - The components, triggers and stores of the Connectors service.
 ---
@@ -95,8 +95,8 @@ Worker, the sync pipeline, and the monitoring workers that read and write the co
 
 The stack is `ConnectorServiceStack`. It owns the connectors, Human Review, sync job and outbox
 tables, the shared queues, the shared functions and the API function. The connector build stack
-owns the version catalog table and the artifact bucket, which the API reaches through SSM
-parameters. The Worker of each connector is not part of the stack: the Connectors API creates it
+owns the version catalog table and writes into the shared `artifacts` bucket (CoreStack), which
+the API reaches by its deterministic name. The Worker of each connector is not part of the stack: the Connectors API creates it
 at runtime, and the Deprovision service removes what teardown missed.
 
 The API function's code is one bundle served by two entry points. `handler.handler` answers
@@ -152,8 +152,8 @@ to it. Each connector's ingestion queue and dead-letter queue are created at run
 | `connector-sync-jobs` table | Sync jobs, failed objects and retry runs. |
 | `connector-outbox` table | Lifecycle events waiting for publication. |
 | `connector-versions` table | The Worker version catalog. |
-| `connector-sync` bucket | Generated manifests and failed-task reports, expired after 30 days. |
-| `connector-artifacts` bucket | Worker artifacts and inventory reports. It is versioned. |
+| `connector-sync/` prefix of the `reports` bucket | Generated manifests, chunk files and failed-task reports, expired after 30 days. The sync roles hold only the `sync-manifests/` and `sync-reports/` prefixes they use. |
+| `artifacts` bucket, `connectors/` prefix | Worker artifacts, shared with the layer, node Lambda and node content builds under their own prefixes. CoreStack owns the bucket, and it is versioned. |
 
 See the [overview](overview.md#data-model) for keys and relationships.
 
@@ -183,17 +183,17 @@ Modules with no caller in deployed code: `domain/dlq_bulk.py`,
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (50 routes, verified from decorators)
+## HTTP API (56 routes, verified from decorators)
 
-- **GET** (25): `/connectors`, `/connectors/<connector_id>`, `/connectors/<connector_id>/debug/invocations`, `/connectors/<connector_id>/debug/trace`, `/connectors/<connector_id>/dlq/summary`, `/connectors/<connector_id>/explorer/objects`, `/connectors/<connector_id>/explorer/registration`, `/connectors/<connector_id>/health`, `/connectors/<connector_id>/metrics`, `/connectors/<connector_id>/sources`, `/connectors/<connector_id>/sources/available`, `/connectors/<connector_id>/storage-root`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>`, `/connectors/<connector_id>/sync/<job_id>/batch`, `/connectors/<connector_id>/sync/<job_id>/failures`, `/connectors/<connector_id>/sync/<job_id>/failures/summary`, `/connectors/<connector_id>/sync/<job_id>/logs`, `/connectors/<connector_id>/sync/<job_id>/pipeline`, `/connectors/<connector_id>/version-status`, `/connectors/available-buckets`, `/connectors/catalog`, `/connectors/metrics/summary`, `/connectors/storage-roots`, `/connectors/sync-consumer`
-- **POST** (18): `/connectors`, `/connectors/<connector_id>/disable`, `/connectors/<connector_id>/enable`, `/connectors/<connector_id>/explorer/folders`, `/connectors/<connector_id>/restore-object`, `/connectors/<connector_id>/rollback`, `/connectors/<connector_id>/rotate-external-id`, `/connectors/<connector_id>/sources/<source_ref>/read`, `/connectors/<connector_id>/sources/<source_ref>/republish`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>/cancel`, `/connectors/<connector_id>/sync/<job_id>/failures/retry`, `/connectors/<connector_id>/test`, `/connectors/<connector_id>/tier-object`, `/connectors/<connector_id>/upgrade`, `/connectors/<connector_id>/webhook/activate`, `/connectors/<connector_id>/webhook/rotate`, `/connectors/versions`
+- **GET** (27): `/connectors`, `/connectors/<connector_id>`, `/connectors/<connector_id>/copy-targets`, `/connectors/<connector_id>/debug/invocations`, `/connectors/<connector_id>/debug/trace`, `/connectors/<connector_id>/dlq/summary`, `/connectors/<connector_id>/explorer/objects`, `/connectors/<connector_id>/explorer/registration`, `/connectors/<connector_id>/health`, `/connectors/<connector_id>/metrics`, `/connectors/<connector_id>/sources`, `/connectors/<connector_id>/sources/available`, `/connectors/<connector_id>/stats`, `/connectors/<connector_id>/storage-root`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>`, `/connectors/<connector_id>/sync/<job_id>/batch`, `/connectors/<connector_id>/sync/<job_id>/failures`, `/connectors/<connector_id>/sync/<job_id>/failures/summary`, `/connectors/<connector_id>/sync/<job_id>/logs`, `/connectors/<connector_id>/sync/<job_id>/pipeline`, `/connectors/<connector_id>/version-status`, `/connectors/available-buckets`, `/connectors/catalog`, `/connectors/metrics/summary`, `/connectors/storage-roots`, `/connectors/sync-consumer`
+- **POST** (22): `/connectors`, `/connectors/<connector_id>/asset-updates/retry`, `/connectors/<connector_id>/disable`, `/connectors/<connector_id>/enable`, `/connectors/<connector_id>/explorer/folders`, `/connectors/<connector_id>/provision`, `/connectors/<connector_id>/restore-object`, `/connectors/<connector_id>/rollback`, `/connectors/<connector_id>/rotate-external-id`, `/connectors/<connector_id>/sources/<source_ref>/read`, `/connectors/<connector_id>/sources/<source_ref>/republish`, `/connectors/<connector_id>/sources/<source_ref>/sync`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>/cancel`, `/connectors/<connector_id>/sync/<job_id>/failures/retry`, `/connectors/<connector_id>/sync/<job_id>/report`, `/connectors/<connector_id>/test`, `/connectors/<connector_id>/tier-object`, `/connectors/<connector_id>/upgrade`, `/connectors/<connector_id>/webhook/activate`, `/connectors/<connector_id>/webhook/rotate`, `/connectors/versions`
 - **PUT** (3): `/connectors/<connector_id>/sources/<source_ref>`, `/connectors/<connector_id>/sources/<source_ref>/scope`, `/connectors/sync-consumer`
 - **PATCH** (2): `/connectors/<connector_id>`, `/connectors/<connector_id>/explorer/prefixes`
 - **DELETE** (2): `/connectors/<connector_id>`, `/connectors/<connector_id>/sources/<source_ref>`
 
 ## Events
 
-Defined in `domain/events.py` (8): `ConnectorCreated`, `ConnectorUpdated`, `ConnectorDeleted`, `ConnectorHealthChanged`, `ConnectorSyncStarted`, `ConnectorSyncCompleted`, `ConnectorSyncFailed`, `ConnectorSyncCancelled`.
+Defined in `domain/events.py` (9): `ConnectorCreated`, `ConnectorUpdated`, `ConnectorDeleted`, `ConnectorHealthChanged`, `ConnectorSyncStarted`, `ConnectorSyncCompleted`, `ConnectorSyncFailed`, `ConnectorSyncCancelled`, `TenantDataErased`.
 
 No direct `publish_event(Class(...))` call was found.
 
@@ -201,23 +201,23 @@ No direct `publish_event(Class(...))` call was found.
 
 ## Consumed events (registry)
 
-`contracts/consumers.json` registers this domain as consuming: `connector-created`, `connector-deleted`, `connector-disabled`, `connector-enabled`, `connector-updated`. Corroborate with the domain CDK rule before treating as live.
+`contracts/consumers.json` registers this domain as consuming: `connector-created`, `connector-deleted`, `connector-disabled`, `connector-enabled`, `connector-updated`, `integration-authorization-lost`, `integration-reconnect-required`, `tenant-deletion-requested`. Corroborate with the domain CDK rule before treating as live.
 
 ## CDK EventBridge detail-type patterns
 
-`ConnectorSyncCancelled`, `ConnectorSyncCompleted`, `ConnectorSyncFailed`, `ConnectorSyncStarted`, `ObjectIngested`
+`ConnectorSyncCancelled`, `ConnectorSyncCompleted`, `ConnectorSyncFailed`, `ConnectorSyncStarted`, `CredentialRotated`, `IntegrationAuthorizationLost`, `ObjectIngested`, `TenantDeletionRequested`
 
 Literal/symbolic patterns from the service stack; symbolic constants are not rewritten as guessed wire values.
 
-## Worker directories with handler.py (5)
+## Worker directories with handler.py (6)
 
-`checksum_compute`, `health`, `liveness_probe`, `outbox_sweep`, `queue_stats`
+`checksum_compute`, `health`, `integration_authorization`, `liveness_probe`, `outbox_sweep`, `queue_stats`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (37)
+## Python domain modules (45)
 
-`breaker_state`, `connectivity`, `crc64nvme`, `declaration`, `deletion_disposition`, `dlq_bulk`, `events`, `explorer`, `external_id_rotation`, `hash_outcomes`, `human_review`, `ingest_mode`, `integration_checks`, `integration_fit`, `invocations`, `keys`, `lifecycle_events`, `liveness`, `naming`, `poll_interval`, `prefix_scope`, `published_events`, `queue_stats`, `replay_override`, `route_refilter`, `s3_grants`, `satellite_mapping`, `settings_migration`, `sources`, `storage_identity`, `sync_monitor`, `sync_pipeline`, `tiering`, `trace`, `version_retention`, `webhook_lifecycle`, `worker_settings`
+`box_watch`, `breaker_state`, `connectivity`, `copy_target`, `crc64nvme`, `declaration`, `deletion_disposition`, `dlq_bulk`, `events`, `explorer`, `external_id_rotation`, `force_delete`, `hash_outcomes`, `human_review`, `ingest_mode`, `integration_authorization`, `integration_checks`, `integration_fit`, `invocations`, `keys`, `lifecycle_events`, `liveness`, `naming`, `poll_interval`, `prefix_scope`, `provisioning`, `published_events`, `queue_stats`, `replay_override`, `role_policies`, `route_refilter`, `s3_grants`, `satellite_mapping`, `settings_migration`, `sources`, `storage_identity`, `sync_engine`, `sync_keys`, `sync_monitor`, `sync_pipeline`, `tiering`, `trace`, `version_retention`, `webhook_lifecycle`, `worker_settings`
 
 ## shared_utilities imports (AST)
 

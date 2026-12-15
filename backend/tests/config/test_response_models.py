@@ -1,9 +1,8 @@
 """Tests for Config service response model remediation.
 
 Validates that:
-- SatelliteRecord, CrossAccountRegistration, SystemSettings, and
-  CollectionType hydrate correctly from snake_case DynamoDB items via
-  ``model_validate()`` (Simple_Domain pattern — no bespoke
+- SatelliteRecord, CrossAccountRegistration and SystemSettings hydrate correctly
+  from snake_case DynamoDB items via ``model_validate()`` (Simple_Domain pattern — no bespoke
   ``from_dynamo_item()`` classmethod).
 - Response models exclude PK/SK and produce camelCase.
 - The SatelliteRepository ``create_*`` flow returns a snake_case dict
@@ -35,14 +34,12 @@ for _mod_name in list(sys.modules):
         del sys.modules[_mod_name]
 
 from api.models import (  # noqa: E402
-    CollectionTypeResponse,
     RegistrationResponse,
     SatelliteResponse,
     SystemSettingsResponse,
 )
 from domain.models import (  # noqa: E402
     BucketConfig,
-    CollectionType,
     FeatureFlags,
     SystemSettings,
 )
@@ -122,7 +119,6 @@ def _raw_settings_dynamo_item(**overrides) -> dict:
         "entity_type": "SYSTEM_SETTINGS",
         "tenant_id": "default",
         "buckets": {
-            "media_assets": "mlake-media",
             "thumbnails": "mlake-thumbs",
             "processing": "mlake-proc",
         },
@@ -132,28 +128,6 @@ def _raw_settings_dynamo_item(**overrides) -> dict:
             "api_keys": True,
         },
         "default_tenant_id": "default",
-    }
-    base.update(overrides)
-    return base
-
-
-def _raw_collection_type_dynamo_item(**overrides) -> dict:
-    """Build a realistic raw DynamoDB collection type item with internal keys."""
-    base = {
-        "PK": "TENANT#default#SYSTEM",
-        "SK": "COLLTYPE#ct-system-general",
-        "entity_type": "COLLECTION_TYPE",
-        "tenant_id": "default",
-        "id": "ct-system-general",
-        "name": "General",
-        "description": "General purpose collection",
-        "color": "#6B7280",
-        "icon": "Folder",
-        "is_system": True,
-        "is_active": True,
-        "allowed_item_types": ["image", "video", "audio", "document", "other"],
-        "created_at": "2024-01-01T00:00:00Z",
-        "updated_at": "2024-01-01T00:00:00Z",
     }
     base.update(overrides)
     return base
@@ -196,7 +170,6 @@ def _make_settings(**overrides) -> SystemSettings:
     """Create a SystemSettings domain model with sensible defaults."""
     defaults = {
         "buckets": BucketConfig(
-            media_assets="mlake-media",
             thumbnails="mlake-thumbs",
             processing="mlake-proc",
         ),
@@ -208,24 +181,6 @@ def _make_settings(**overrides) -> SystemSettings:
     }
     defaults.update(overrides)
     return SystemSettings(**defaults)
-
-
-def _make_collection_type(**overrides) -> CollectionType:
-    """Create a CollectionType domain model with sensible defaults."""
-    defaults = {
-        "id": "ct-system-general",
-        "name": "General",
-        "description": "General purpose collection",
-        "color": "#6B7280",
-        "icon": "Folder",
-        "is_system": True,
-        "is_active": True,
-        "tenant_id": "default",
-        "created_at": "2024-01-01T00:00:00Z",
-        "updated_at": "2024-01-01T00:00:00Z",
-    }
-    defaults.update(overrides)
-    return CollectionType(**defaults)
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +285,7 @@ class TestSystemSettingsModelValidate:
         cleaned = strip_dynamo_keys(_raw_settings_dynamo_item(), extra_keys=_CONFIG_EXTRA_KEYS)
         model = SystemSettings.model_validate(cleaned)
 
-        assert model.buckets.media_assets == "mlake-media"
+        assert model.buckets.processing == "mlake-proc"
         assert model.buckets.thumbnails == "mlake-thumbs"
         assert model.feature_flags.api_keys is True
         assert model.feature_flags.semantic_search is True
@@ -339,39 +294,9 @@ class TestSystemSettingsModelValidate:
     def test_defaults_for_missing_fields(self):
         model = SystemSettings.model_validate({})
 
-        assert model.buckets.media_assets == ""
+        assert model.buckets.processing == ""
         assert model.feature_flags.semantic_search is True
         assert model.default_tenant_id == "default"
-
-
-# ---------------------------------------------------------------------------
-# Unit Tests — CollectionType hydration
-# ---------------------------------------------------------------------------
-
-
-class TestCollectionTypeModelValidate:
-    """Test CollectionType hydration from snake_case DynamoDB items."""
-
-    def test_extracts_business_fields(self):
-        cleaned = strip_dynamo_keys(
-            _raw_collection_type_dynamo_item(), extra_keys=_CONFIG_EXTRA_KEYS
-        )
-        model = CollectionType.model_validate(cleaned)
-
-        assert model.id == "ct-system-general"
-        assert model.name == "General"
-        assert model.is_system is True
-        assert model.color == "#6B7280"
-        assert "image" in model.allowed_item_types
-
-    def test_ignores_dynamo_internal_keys(self):
-        raw = _raw_collection_type_dynamo_item()
-        model = CollectionType.model_validate(raw)
-
-        model_attrs = set(vars(model).keys())
-        assert "PK" not in model_attrs
-        assert "SK" not in model_attrs
-        assert "entity_type" not in model_attrs
 
 
 # ---------------------------------------------------------------------------
@@ -473,41 +398,8 @@ class TestSystemSettingsResponse:
         assert "buckets" in dumped
         assert "featureFlags" in dumped
         assert "defaultTenantId" in dumped
-        assert dumped["buckets"]["mediaAssets"] == "mlake-media"
+        assert dumped["buckets"]["processing"] == "mlake-proc"
         assert dumped["featureFlags"]["apiKeys"] is False
-
-
-# ---------------------------------------------------------------------------
-# Unit Tests — CollectionTypeResponse
-# ---------------------------------------------------------------------------
-
-
-class TestCollectionTypeResponse:
-    def test_from_domain_produces_camel_case(self):
-        ct = _make_collection_type()
-        response = CollectionTypeResponse.from_domain(ct)
-        dumped = response.model_dump(mode="json", by_alias=True)
-
-        assert "id" in dumped
-        assert "name" in dumped
-        assert "isSystem" in dumped
-        assert "allowedItemTypes" in dumped
-        assert dumped["isSystem"] is True
-
-    def test_ignores_extra_fields(self):
-        data = {
-            "id": "ct-1",
-            "name": "Test",
-            "PK": "should-be-dropped",
-            "SK": "should-be-dropped",
-            "entityType": "should-be-dropped",
-        }
-        response = CollectionTypeResponse(**data)
-        dumped = response.model_dump(mode="json", by_alias=True)
-
-        assert "PK" not in dumped
-        assert "SK" not in dumped
-        assert "entityType" not in dumped
 
 
 # ---------------------------------------------------------------------------

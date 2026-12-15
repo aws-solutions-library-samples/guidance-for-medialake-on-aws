@@ -102,3 +102,21 @@ def test_cdk_token_values_resolve_in_the_synthesized_policy(template_dir):
 def test_the_shipped_templates_exist_and_use_placeholders(path):
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
     assert "{{Account}}" in text and "{{Stem}}" in text
+
+
+def test_a_list_value_replaces_a_whole_list_element(template_dir):
+    doc = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Action": "s3:GetObject", "NotResource": ["{{Excluded}}"]}
+        ],
+    }
+    name = _write(template_dir, json.dumps(doc))
+    rendered = bt.render_boundary_json(name, {"Excluded": ["arn:aws:s3:::a-*", "arn:aws:s3:::b-*"]})
+    assert rendered["Statement"][0]["NotResource"] == ["arn:aws:s3:::a-*", "arn:aws:s3:::b-*"]
+
+
+def test_a_list_value_anywhere_else_fails(template_dir):
+    name = _write(template_dir, json.dumps(TEMPLATE).replace("{{Stem}}", "x{{Stem}}"))
+    with pytest.raises(ValueError, match="whole list element"):
+        bt.render_boundary_json(name, {"Account": "1", "Stem": ["a"]})

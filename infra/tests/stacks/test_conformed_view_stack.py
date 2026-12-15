@@ -60,6 +60,15 @@ class TestItOwnsItsOwnBoundary:
         assert props["Name"] == f"{PREFIX}-{ENVIRONMENT}-conformed-cold"
         assert props["WorkGroupConfiguration"]["EnforceWorkGroupConfiguration"] is True
 
+    def test_its_results_go_to_its_prefix_of_the_reports_bucket(self, template: Template) -> None:
+        """It used to write to a ``aws-athena-query-results-*`` bucket no stack creates."""
+        props = next(iter(template.find_resources("AWS::Athena::WorkGroup").values()))["Properties"]
+        location = props["WorkGroupConfiguration"]["ResultConfiguration"]["OutputLocation"]
+        assert (
+            location
+            == f"s3://{PREFIX}-{ENVIRONMENT}-reports-1234567-us-east-1/athena-cold/conformed/"
+        )
+
     def test_it_creates_no_custom_resource(self, template: Template) -> None:
         """A named query is native CloudFormation, so this stack needs no provisioner and
         takes no dependency on the cold tier's custom resource being healthy."""

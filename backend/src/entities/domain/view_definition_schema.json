@@ -358,6 +358,23 @@
               "type": "integer",
               "minimum": 1,
               "description": "Rows shown in the collapsed preview."
+            },
+            "via": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["relationshipType", "direction"],
+              "description": "One further hop (narrative-location spec §7.2). The section's rows become the edges of via.relationshipType, followed in via.direction from each counterpart of the first hop, resolved server-side in one bounded query; each row carries the intermediate as `via`. counterpartTypes and edgeFields then describe this second hop. A narrative scene's 'Shot at' is represents (incoming) via uses-location (outgoing). Validated like the first hop (ENTITYVIEW-019/020/028/045/046); inert on hierarchy-cards and sequence-strip (ENTITYVIEW-012).",
+              "properties": {
+                "relationshipType": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": ["incoming", "outgoing"],
+                  "description": "Explicit, never derived: the first hop's counterpart may legally sit at either end of the second contract."
+                }
+              }
             }
           }
         },
@@ -388,8 +405,22 @@
                 1,
                 2
               ]
+            },
+            "size": {
+              "type": "string",
+              "enum": [
+                "compact",
+                "standard",
+                "hero"
+              ],
+              "description": "Map box preset: compact (a rail minimap), standard (a content card), hero (a page-width map). Read by the map component only; inert elsewhere (ENTITYVIEW-012)."
             }
           }
+        },
+        "linking": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether this section joins the page's linked group: sections bound to the same (relationshipType, direction) share hover, period brushing and map panning. Defaulted IN CODE (no validator here applies defaults); set false to opt out."
         },
         "inlineEditing": {
           "type": "boolean",

@@ -5,10 +5,12 @@ at connector create/delete time (not CDK deploy-time).
 
 """
 
+import fnmatch
 import json
 import os
 import re
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import boto3
@@ -16,23 +18,35 @@ from aws_lambda_powertools import Logger
 from botocore.exceptions import ClientError
 from domain import route_refilter
 from domain import webhook_lifecycle as hooks
-from domain.ingest_mode import tick_minutes
+from domain.declaration import WorkerFunction
 from domain.naming import ConnectorResourceNames
 from domain.poll_interval import tick_input, tick_schedule_expression
-from domain.published_events import CONNECTOR_EVENT_SOURCE
+from domain.role_policies import (
+    POLL_WORKER_RULES,
+    QUEUE_WORKER_RULES,
+    PolicyScope,
+    PollWorkerGrants,
+    QueueWorkerGrants,
+    policy_document,
+)
 from domain.route_refilter import build_s3_event_pattern
-from domain.s3_grants import BUCKET_READ_ACTIONS, OBJECT_READ_ACTIONS, OBJECT_RETRIEVE_ACTIONS
 from domain.worker_settings import (
-    CONFIG_VARIABLE,
-    DEPLOYMENT_NAME_VARIABLE,
     check_environment,
-    encode_settings,
+)
+from infra.connector_plans import (
+    POLL_PLAN,
+    QUEUE_PLAN,
+    PlanRun,
+    PollWorkerSpec,
+    QueueWorkerSpec,
+    error_code,
+    function_queue_variables,
+    poll_worker_environment,
+    run_plan,
+    v2_bus_arn,
 )
 from shared_utilities import queue_tags
 from shared_utilities.custom_tags import merge_custom_tags
-from shared_utilities.live_sources.metrics import DEFAULT_NAMESPACE as CONNECTOR_METRICS_NAMESPACE
-from shared_utilities.live_sources.metrics import NAMESPACE_ENV as METRICS_NAMESPACE_VARIABLE
-from shared_utilities.sdk_retry import with_sdk_retry_env
 
 logger = Logger(child=True)
 
@@ -52,12 +66,8 @@ ESCALATOR_VISIBILITY_TIMEOUT_SECONDS = 300
 UPLOAD_CORS_RULE_ID_PREFIX = "medialake-uploads-"
 
 
-def _error_code(exc: Exception) -> str:
-    """The AWS error code of a botocore ``ClientError`` ("" for anything else)."""
-    response = getattr(exc, "response", None)
-    if isinstance(response, dict):
-        return str((response.get("Error") or {}).get("Code") or "")
-    return ""
+#: One definition, shared with the plan steps.
+_error_code = error_code
 
 
 #: Error codes that mean "already deleted" across the services a teardown touches.
@@ -92,15 +102,17 @@ HOOKS_MAPPING_DELETE_DELAY_SECONDS = 2
 RETAINED_ATTRIBUTE = "retained_resources"
 
 
+def _listed(value: Any) -> list[str]:
+    """A comma-joined resource list as recorded (``a,b``), without empties."""
+    return [v for v in str(value or "").split(",") if v]
+
+
 def _gone(exc: Exception) -> bool:
     """Whether a delete failed only because the resource no longer exists."""
     return _error_code(exc) in _GONE_CODES
 
 
-def _v2_bus_arn() -> str:
-    """This deployment's EventsV2 bus ARN from ``EVENT_BUS_ARN``, or ``""``."""
-    arn = os.environ.get("EVENT_BUS_ARN", "")
-    return arn if ":event-busv2/" in arn else ""
+_v2_bus_arn = v2_bus_arn
 
 
 #: The connector calls the platform as ``connector-worker``. The custom authorizer
@@ -113,6 +125,53 @@ CONNECTOR_SERVICE_CALLER_TAG = {"MediaLakeServiceCaller": "connector-worker"}
 #: PutRolePermissionsBoundary on a connector role without it (runtime-role-boundaries
 #: spec); the document is ``connector_role_boundary.json`` beside this file.
 CONNECTOR_ROLE_BOUNDARY_ENV = "CONNECTOR_ROLE_BOUNDARY_ARN"
+
+#: Variables from the connectors stack. The patterns match the platform's own buckets:
+#: the compact form (``{prefix}-{env}-*-{account7}-*`` plus the CDK bootstrap bucket),
+#: which covers every bucket the role boundary excludes by name and fits the function's
+#: 4 KB environment. The managed intake bucket is the one platform bucket a connector
+#: may watch.
+PLATFORM_BUCKET_PATTERNS_ENV = "PLATFORM_BUCKET_ARN_PATTERNS"
+MANAGED_INTAKE_BUCKET_ENV = "MANAGED_INTAKE_BUCKET"
+#: The roots of the uploads bucket that hold assets (``UploadsBucket.USER_PREFIX`` and
+#: ``SHARED_PREFIX`` in infra); keep in step with the role boundary's named statement.
+MANAGED_INTAKE_ROOTS = ("user", "shared")
+
+
+class PlatformBucketError(RuntimeError):
+    """A connector role would reach a platform bucket, or the check cannot run."""
+
+
+def assert_connector_bucket_allowed(bucket_name: str) -> None:
+    """Refuse a connector bucket that is one of the platform's own.
+
+    A connector's role names its bucket, so the only way it reaches a platform bucket
+    is by being pointed at one. The managed intake connector is the single exception,
+    by exact name. Fails closed: with either variable missing it raises instead of
+    writing a role without the check.
+
+    Raises:
+        PlatformBucketError: the variables are unset, or ``bucket_name`` is a platform
+            bucket other than the managed intake bucket.
+    """
+    patterns = [
+        p.strip() for p in os.environ.get(PLATFORM_BUCKET_PATTERNS_ENV, "").split(",") if p.strip()
+    ]
+    managed = os.environ.get(MANAGED_INTAKE_BUCKET_ENV, "").strip()
+    if not patterns or not managed:
+        raise PlatformBucketError(
+            f"{PLATFORM_BUCKET_PATTERNS_ENV} and {MANAGED_INTAKE_BUCKET_ENV} must be set; "
+            "refusing to write a connector role policy without the platform bucket check"
+        )
+    if bucket_name == managed:
+        return
+    arn = f"arn:aws:s3:::{bucket_name}"
+    if any(fnmatch.fnmatchcase(arn, pattern) for pattern in patterns):
+        raise PlatformBucketError(
+            f"{bucket_name!r} is one of this deployment's own buckets; only the managed "
+            "intake bucket can back a connector"
+        )
+
 
 _BOUNDARY_ARN = re.compile(r"^arn:aws[a-z-]*:iam::\d{12}:policy/[\w+=,.@/-]+$")
 
@@ -538,184 +597,40 @@ class ConnectorProvisioner:
         prefix: str | None = None,
         part_ingest: bool = False,
     ) -> str:
-        """The inline policy a connector's role carries, as a JSON document.
+        """The inline policy a queue-shape (S3) connector's role carries, as JSON.
 
         One builder for both the create and the refresh path, so a role that is
-        refreshed ends up with exactly what a new one is created with.
+        refreshed ends up with exactly what a new one is created with. The statements
+        come from :data:`domain.role_policies.QUEUE_WORKER_RULES`.
         """
-        account = self.account_id
-        region = self._region
-        jail = (prefix or "").strip("/")
-        object_resource = (
-            f"arn:aws:s3:::{bucket_name}/{jail}/*" if jail else f"arn:aws:s3:::{bucket_name}/*"
+        assert_connector_bucket_allowed(bucket_name)
+        # The platform's own uploads bucket holds assets under ``user/`` and ``shared/``
+        # only (``scratch/`` is agent scratch, never an asset), and the role boundary
+        # names just those two roots, so every object grant there is per root.
+        managed = bucket_name == os.environ.get(MANAGED_INTAKE_BUCKET_ENV, "").strip()
+        grants = QueueWorkerGrants(
+            bucket_name=bucket_name,
+            object_roots=MANAGED_INTAKE_ROOTS if managed else (),
+            queue_arn=queue_arn,
+            dlq_t1_arn=dlq_t1_arn,
+            event_bus_name=event_bus_name,
+            asset_api_execute_arn=asset_api_execute_arn,
+            human_review_table_arn=human_review_table_arn,
+            checksum_compute_queue_arn=checksum_compute_queue_arn,
+            upload_permission=upload_permission,
+            prefix=prefix,
+            part_ingest=part_ingest,
         )
-        statements: list[dict[str, Any]] = [
-            # A retrieval writes no bytes: RestoreObject makes a
-            # temporary readable copy S3 owns, so every connector's Worker may issue it on
-            # its own prefix, read_only ones included.
-            {
-                "Sid": "S3Retrieve",
-                "Effect": "Allow",
-                "Action": list(OBJECT_RETRIEVE_ACTIONS),
-                "Resource": [object_resource],
-            },
-            {
-                "Sid": "S3ReadAccess",
-                "Effect": "Allow",
-                # GetObjectAttributes is the checksum-acquisition call:
-                # without it the Worker degrades to hashless ingest on EVERY object
-                # (dedup deferred to async compute) — CRC64NVME is never read natively.
-                "Action": list(OBJECT_READ_ACTIONS),
-                "Resource": [f"arn:aws:s3:::{bucket_name}/*"],
-            },
-            {
-                "Sid": "S3BucketRead",
-                "Effect": "Allow",
-                # ListBucket is required for HeadObject to return an honest 404/405 —
-                # without it S3 masks not-found as 403, so the visibility
-                # reconciliation (delete-marker restore) cannot distinguish
-                # "object gone" from "object visible" and fails closed.
-                "Action": list(BUCKET_READ_ACTIONS),
-                "Resource": [f"arn:aws:s3:::{bucket_name}"],
-            },
-            {
-                # Reading an SSE-KMS object needs kms:Decrypt on its key, and so does
-                # reading its native checksum with GetObjectAttributes. Without it every
-                # object in the platform's own uploads bucket (encrypted with the core
-                # CMK) registered with no checksum, so an overwrite was a no_op and the
-                # catalog kept the old bytes. Decrypt only, and only through S3 — the
-                # grant the checksum worker has. A customer CMK in another account still
-                # needs its own key policy.
-                "Sid": "KmsDecryptViaS3",
-                "Effect": "Allow",
-                "Action": ["kms:Decrypt"],
-                "Resource": [f"arn:aws:kms:{region}:{account}:key/*"],
-                "Condition": {"StringEquals": {"kms:ViaService": f"s3.{region}.amazonaws.com"}},
-            },
-            {
-                "Sid": "SQSAccess",
-                "Effect": "Allow",
-                # ChangeMessageVisibility: S3 connector 3.6.0 holds back an object its
-                # storage root does not accept yet (ROOT_NOT_ACCEPTING) with a backoff,
-                # and re-sends it to its own queue before the redrive limit.
-                "Action": [
-                    "sqs:ReceiveMessage",
-                    "sqs:DeleteMessage",
-                    "sqs:GetQueueAttributes",
-                    "sqs:SendMessage",
-                    "sqs:ChangeMessageVisibility",
-                ],
-                "Resource": [queue_arn, dlq_t1_arn],
-            },
-            {
-                "Sid": "EventBridgePublish",
-                "Effect": "Allow",
-                "Action": ["events:PutEvents"],
-                "Resource": [
-                    f"arn:aws:events:{region}:{account}:event-bus/{event_bus_name}",
-                    # The EventsV2 bus of the same name (any generated id): the
-                    # connector publishes there when EVENT_BUS_ARN is set.
-                    f"arn:aws:events:{region}:{account}:event-busv2/{event_bus_name}/*",
-                ],
-            },
-            {
-                "Sid": "CloudWatchLogs",
-                "Effect": "Allow",
-                "Action": [
-                    "logs:CreateLogGroup",
-                    "logs:CreateLogStream",
-                    "logs:PutLogEvents",
-                ],
-                "Resource": [
-                    f"arn:aws:logs:{region}:{account}:log-group:{self._names.ingest_log_group_wildcard(connector_id)}:*"
-                ],
-            },
-            {
-                "Sid": "XRayTracing",
-                "Effect": "Allow",
-                "Action": [
-                    "xray:PutTraceSegments",
-                    "xray:PutTelemetryRecords",
-                ],
-                "Resource": ["*"],
-            },
-        ]
-        # Asset Service is called with SigV4-signed execute-api requests by the
-        # Worker; grant it here since there is no shared role to fall back on.
-        if asset_api_execute_arn:
-            statements.append(
-                {
-                    "Sid": "AssetServiceInvoke",
-                    "Effect": "Allow",
-                    "Action": ["execute-api:Invoke"],
-                    "Resource": [asset_api_execute_arn],
-                }
-            )
-        # Terminal-failure direct-write to the shared Human Review table.
-        # Only granted same-account; cross-account Workers fall back to the Tier-1 DLQ +
-        # redrive-worker Human Review path, so this stays absent for satellites.
-        if human_review_table_arn:
-            statements.append(
-                {
-                    "Sid": "HumanReviewWrite",
-                    "Effect": "Allow",
-                    "Action": ["dynamodb:PutItem", "dynamodb:UpdateItem"],
-                    "Resource": [human_review_table_arn],
-                }
-            )
-        # Enqueue an async CRC64NVME compute when the native digest is absent.
-        # SendMessage-only — the shared compute worker consumes it.
-        if checksum_compute_queue_arn:
-            statements.append(
-                {
-                    "Sid": "ChecksumComputeEnqueue",
-                    "Effect": "Allow",
-                    "Action": ["sqs:SendMessage"],
-                    "Resource": [checksum_compute_queue_arn],
-                }
-            )
-        # Connector-targeted uploads (opt-in at onboarding). Object write is scoped
-        # to the connector's prefix jail when set, mirroring the read-side event
-        # pattern — the same boundary the Explorer browses and the uploads service
-        # validates chosen destinations against.
-        if upload_permission == "read_write":
-            statements.append(
-                {
-                    "Sid": "S3UploadWrite",
-                    "Effect": "Allow",
-                    "Action": [
-                        "s3:PutObject",
-                        "s3:PutObjectTagging",
-                        # Tagging the current version of a versioned object for a colder
-                        # placement (set_tier) is authorised as a version tagging write.
-                        "s3:PutObjectVersionTagging",
-                        "s3:AbortMultipartUpload",
-                        "s3:ListMultipartUploadParts",
-                    ],
-                    "Resource": [object_resource],
-                }
-            )
-            statements.append(
-                {
-                    "Sid": "S3UploadBucketMultipart",
-                    "Effect": "Allow",
-                    "Action": ["s3:ListBucketMultipartUploads"],
-                    "Resource": [f"arn:aws:s3:::{bucket_name}"],
-                }
-            )
-        # First-part intake (S3 GetPart). The Worker reads part 1 of an in-progress
-        # upload: GetPart authorizes s3:GetObject (above) AND s3:GetIncompleteUpload,
-        # the action that gates incomplete-upload data.
-        if part_ingest:
-            statements.append(
-                {
-                    "Sid": "S3PartIngestObjects",
-                    "Effect": "Allow",
-                    "Action": ["s3:GetIncompleteUpload"],
-                    "Resource": [f"arn:aws:s3:::{bucket_name}/*"],
-                }
-            )
-        return json.dumps({"Version": "2012-10-17", "Statement": statements})
+        return policy_document(self._policy_scope(connector_id), grants, QUEUE_WORKER_RULES)
+
+    def _policy_scope(self, connector_id: str) -> PolicyScope:
+        """Where this provisioner's roles live, for the statement rules."""
+        return PolicyScope(
+            region=self._region,
+            account=self.account_id,
+            deployment=self.deployment_name,
+            log_group_wildcard=self._names.ingest_log_group_wildcard(connector_id),
+        )
 
     def _attach_dlq_escalator(
         self,
@@ -819,14 +734,13 @@ class ConnectorProvisioner:
         checksum_compute_queue_url: str = "",
         checksum_compute_queue_arn: str = "",
         health_sns_topic_arn: str = "",
-        inventory_destination_bucket: str = "",
         upload_permission: str = "read_only",
         ownership: str = "customer",
         connector_type: str = "",
         part_ingest: bool = False,
     ) -> dict[str, str]:
         """Provision a per-connector Worker Lambda, SQS ingestion queue + Tier-1 DLQ,
-        EventBridge rule, scoped role, CloudWatch alarm, and S3 Inventory.
+        EventBridge rule, scoped role and CloudWatch alarm.
 
         With ``part_ingest`` (S3 GetPart first-part intake) the S3 route also matches
         S3's multipart-upload part-created and aborted events, and it is always a
@@ -853,7 +767,7 @@ class ConnectorProvisioner:
         Returns:
             Dict with sqsQueueUrl, sqsQueueArn, dlqTier1Url, dlqTier1Arn,
             eventBridgeRuleName, lambdaFunctionName, connectorRoleArn, and optionally
-            eventSourceMappingUUID, deployedVersion, errorAlarmName, inventoryConfigId.
+            eventSourceMappingUUID, deployedVersion, errorAlarmName.
         """
         if not (version_s3_bucket and version_s3_key):
             # Every Worker is created from a published Version Catalog artifact
@@ -862,425 +776,46 @@ class ConnectorProvisioner:
                 "A published Worker version artifact (version_s3_bucket/version_s3_key) "
                 "is required to provision a connector — no shared-Lambda fallback exists."
             )
-        short_id = connector_id[:8]
-        visibility_timeout = visibility_timeout_multiplier * lambda_timeout_seconds
-
-        # Track resources as they are successfully created so that a failure at
-        # any later step can tear down everything provisioned so far. ``created``
-        # uses the same camelCase keys that ``deprovision_connector`` consumes,
-        # plus ``bucketName`` so the rollback can also remove S3 Inventory.
-        created: dict[str, Any] = {"bucketName": bucket_name}
-
-        try:
-            # 1. Create the Tier-1 DLQ (SQS redrive target for retryable failures).
-            #    There is NO Tier-2 SQS queue.
-            dlq_t1_name = self._names.dlq_tier1(connector_id)
-            dlq_t1 = self.sqs.create_queue(
-                QueueName=dlq_t1_name,
-                Attributes={
-                    "MessageRetentionPeriod": "1209600",
-                    # At least the escalator's own function timeout. Lambda refuses an
-                    # SQS event source whose queue visibility timeout is lower, so the
-                    # SQS default of 30s would make _attach_dlq_escalator below fail
-                    # with "Queue visibility timeout ... is less than Function timeout".
-                    "VisibilityTimeout": str(ESCALATOR_VISIBILITY_TIMEOUT_SECONDS),
-                },
-                # Discovery tags so this queue appears in the platform
-                # observability read path alongside the CDK-declared ones.
-                # Without them the read path would find every platform queue and
-                # none of the tenants' — backwards, since a connector backing up
-                # is the failure an operator most wants to see. The replay target
-                # is the ingestion queue's name, which is deterministic, so it can
-                # be recorded here even though that queue does not exist yet.
-                tags=queue_tags.dlq_tags(
-                    domain="connectors",
-                    replay_target=self._names.ingestion_queue(connector_id),
-                    extra=merge_custom_tags(
-                        {"ConnectorId": connector_id, "TenantId": tenant_id, "Tier": "1"}
-                    ),
-                ),
-            )
-            dlq_t1_url = dlq_t1["QueueUrl"]
-            created["dlqTier1Url"] = dlq_t1_url
-            dlq_t1_attrs = self.sqs.get_queue_attributes(
-                QueueUrl=dlq_t1_url, AttributeNames=["QueueArn"]
-            )
-            dlq_t1_arn = dlq_t1_attrs["Attributes"]["QueueArn"]
-
-            # 2. Attach the Tier-1 DLQ to the platform DLQ escalator, so a message that
-            #    exhausts redelivery is written to the failed-message inbox on ARRIVAL
-            #    rather than ageing out of the queue unseen. This is an event-source
-            #    mapping, not a poller — there is no scheduled redrive.
-            #
-            #    Satellite connectors are skipped: an SQS event source must live in the
-            #    same account as the consuming Lambda, and the escalator is hub-only.
-            self._attach_dlq_escalator(dlq_t1_arn, connector_id, created)
-
-            # 3. Create ingestion queue with redrive to DLQ Tier 1
-            queue_name = self._names.ingestion_queue(connector_id)
-            redrive_policy = json.dumps(
-                {"deadLetterTargetArn": dlq_t1_arn, "maxReceiveCount": max_receive_count}
-            )
-            queue = self.sqs.create_queue(
-                QueueName=queue_name,
-                Attributes={
-                    "VisibilityTimeout": str(visibility_timeout),
-                    "MessageRetentionPeriod": "1209600",
-                    "RedrivePolicy": redrive_policy,
-                },
-                tags=queue_tags.main_queue_tags(
-                    domain="connectors",
-                    extra=merge_custom_tags({"ConnectorId": connector_id, "TenantId": tenant_id}),
-                ),
-            )
-            queue_url = queue["QueueUrl"]
-            created["sqsQueueUrl"] = queue_url
-            queue_attrs = self.sqs.get_queue_attributes(
-                QueueUrl=queue_url, AttributeNames=["QueueArn"]
-            )
-            queue_arn = queue_attrs["Attributes"]["QueueArn"]
-
-            # 4-5. Route the bucket's S3 events to the ingestion queue (and, when
-            #    the queue-stats trigger is configured, a static nudge to it):
-            #    EventsV2 subscribers where the deployment runs V2, else a classic
-            #    rule on the default bus. Same body either way.
-            rule_name = self._names.eventbridge_rule(connector_id)
-            event_pattern = self._build_event_pattern(bucket_name, prefix, part_ingest=part_ingest)
-            stats_queue_arn = self._reachable_stats_queue_arn(
-                os.environ.get("QUEUE_STATS_TRIGGER_QUEUE_ARN", ""), connector_id
-            )
-            # A first-part-intake connector always gets the classic default-bus rule.
-            # The shared EventsV2 ``aws.s3`` event source admits only
-            # S3_CONNECTOR_DETAIL_TYPES, and widening it to the multipart-upload types
-            # would put every UploadPart of every bucket in the Region onto the V2 bus.
-            routes = None if part_ingest else self._connector_routes()
-            if routes is not None:
-                tags = merge_custom_tags({"ConnectorId": connector_id, "TenantId": tenant_id})
-                subscriber_arns: list[str] = []
-                created["eventBridgeSubscriberArns"] = ""
-                for name, target, transformer in self._route_targets(
-                    rule_name, queue_arn, stats_queue_arn, tenant_id, connector_id
-                ):
-                    subscriber_arns.append(
-                        routes.create(
-                            name=name,
-                            event_pattern=event_pattern,
-                            target_arn=target,
-                            transformer=transformer,
-                            tags=tags,
-                        )
-                    )
-                    # Recorded as each is created, so rollback removes what exists.
-                    created["eventBridgeSubscriberArns"] = ",".join(subscriber_arns)
-                rule_name = ""
-            else:
-                # 4. Classic: one rule on the default bus.
-                self.events.put_rule(
-                    Name=rule_name,
-                    EventPattern=event_pattern,
-                    State="ENABLED",
-                    Description=f"S3 events for connector {connector_id}",
-                    Tags=[
-                        {"Key": key, "Value": value}
-                        for key, value in merge_custom_tags(
-                            {"ConnectorId": connector_id, "TenantId": tenant_id}
-                        ).items()
-                    ],
-                )
-                # Record the rule before adding targets so a target/policy failure
-                # still removes the rule on rollback.
-                created["eventBridgeRuleName"] = rule_name
-
-                # 5. Add SQS queue as target. When the queue-stats sampler's trigger
-                #    queue is configured, the same rule ALSO nudges the sampler with a
-                #    static {tenant_id, connector_id} payload so the live queue gauge
-                #    updates on ARRIVAL, not only on drain (`ObjectIngested` fires
-                #    after processing — during a backlog build-up nothing else would
-                #    wake the sampler until the 5-minute liveness floor). The
-                #    sampler's debounce slot caps this at ~1 sample/s per connector,
-                #    so per-object triggers cannot storm it.
-                targets: list[dict[str, Any]] = [{"Id": f"connector-{short_id}", "Arn": queue_arn}]
-                if stats_queue_arn:
-                    targets.append(
-                        {
-                            "Id": f"connector-{short_id}-stats",
-                            "Arn": stats_queue_arn,
-                            # Static template: the trigger shape parse_trigger()
-                            # already accepts. No input paths — the ids are known
-                            # at provision time.
-                            "InputTransformer": {
-                                "InputPathsMap": {},
-                                "InputTemplate": json.dumps(
-                                    {
-                                        "detail": {
-                                            "tenant_id": tenant_id,
-                                            "connector_id": connector_id,
-                                        }
-                                    }
-                                ),
-                            },
-                        }
-                    )
-                self.events.put_targets(Rule=rule_name, Targets=targets)
-
-                # 5b. Set SQS queue policy to allow EventBridge to send messages
-                source_arn_pattern = f"arn:aws:events:{self._region}:*:rule/{rule_name}"
-                policy = json.dumps(
-                    {
-                        "Version": "2012-10-17",
-                        "Statement": [
-                            {
-                                "Sid": "AllowEventBridgeSend",
-                                "Effect": "Allow",
-                                "Principal": {"Service": "events.amazonaws.com"},
-                                "Action": "sqs:SendMessage",
-                                "Resource": queue_arn,
-                                "Condition": {"ArnEquals": {"aws:SourceArn": source_arn_pattern}},
-                            }
-                        ],
-                    }
-                )
-                self.sqs.set_queue_attributes(QueueUrl=queue_url, Attributes={"Policy": policy})
-
-            # 6. Create the per-connector Worker Lambda on its own scoped role.
-            #    Mandatory — there is no shared-Lambda fallback.
-            lambda_function_name = None
-            lambda_function_arn = None
-            event_source_mapping_uuid = None
-            connector_role_arn = None
-            code_param: dict[str, Any] = {}
-
-            # Guaranteed truthy — the early guard above raises if the version
-            # artifact is absent; kept as a defensive assertion of the invariant.
-            if version_s3_bucket and version_s3_key:
-                # 6a. Create per-connector IAM role scoped to this connector's resources
-                human_review_table_arn = (
-                    f"arn:aws:dynamodb:{self._region}:{self.account_id}:table/{human_review_table}"
-                    if human_review_table
-                    else ""
-                )
-                connector_role_arn = self._create_connector_role(
-                    connector_id=connector_id,
-                    tenant_id=tenant_id,
-                    bucket_name=bucket_name,
-                    queue_arn=queue_arn,
-                    dlq_t1_arn=dlq_t1_arn,
-                    event_bus_name=event_bus_name,
-                    asset_api_execute_arn=asset_api_execute_arn,
-                    human_review_table_arn=human_review_table_arn,
-                    checksum_compute_queue_arn=checksum_compute_queue_arn,
-                    upload_permission=upload_permission,
-                    prefix=prefix,
-                    connector_type=connector_type,
-                    part_ingest=part_ingest,
-                )
-                # The role is also removed by name during rollback, but recording
-                # it keeps the teardown intent explicit and aids logging.
-                created["connectorRoleArn"] = connector_role_arn
-
-                # 6b. Deploy per-connector Lambda from version artifact
-                lambda_function_name = self._names.ingest_lambda(connector_id)
-                env_vars = {
-                    "CONNECTOR_ID": connector_id,
-                    "TENANT_ID": tenant_id,
-                    "DEPLOYED_VERSION": deployed_version or "1.0.0",
-                    # The canonical base URL for new connector versions.
-                    "PLATFORM_API_BASE_URL": asset_service_url,
-                    # Legacy name, same value: published connector artifacts under
-                    # extensions/connectors/**/<version>/ are immutable and read
-                    # ASSET_SERVICE_URL, appending bare paths ("/assets"). Retire
-                    # once no supported connector version reads it.
-                    "ASSET_SERVICE_URL": asset_service_url,
-                    "EVENT_BUS_NAME": event_bus_name,
-                    CONFIG_VARIABLE: encode_settings(connector_config or {}),
-                    # EventsV2 (only a V2 ARN; empty keeps the connector classic).
-                    "EVENT_BUS_ARN": _v2_bus_arn(),
-                    # Effective version retention, sent with every registration so the
-                    # Asset Service prunes history.
-                    "VERSION_RETENTION": json.dumps(version_retention or {}, default=str),
-                    "HUMAN_REVIEW_TABLE": human_review_table,
-                    "CHECKSUM_COMPUTE_QUEUE_URL": checksum_compute_queue_url,
-                    "POWERTOOLS_SERVICE_NAME": f"connector-{short_id}",
-                    "POWERTOOLS_LOG_LEVEL": "INFO",
-                    "POWERTOOLS_METRICS_NAMESPACE": "MediaLake/Connectors",
-                }
-                check_environment(env_vars)
-                try:
-                    # For cross-account/cross-region, the S3 artifact bucket may not
-                    # be accessible. Download the code and upload as ZipFile instead.
-                    if self._is_cross_account_or_region(version_s3_bucket):
-                        logger.info(
-                            "Downloading code artifact for cross-account Lambda",
-                            extra={"bucket": version_s3_bucket, "key": version_s3_key},
-                        )
-                        primary_s3 = boto3.client("s3")
-                        code_obj = primary_s3.get_object(
-                            Bucket=version_s3_bucket, Key=version_s3_key
-                        )
-                        code_bytes = code_obj["Body"].read()
-                        code_param = {"ZipFile": code_bytes}
-                    else:
-                        code_param = {"S3Bucket": version_s3_bucket, "S3Key": version_s3_key}
-
-                    create_resp = self.lambda_client.create_function(
-                        FunctionName=lambda_function_name,
-                        Runtime="python3.13",
-                        Role=connector_role_arn,
-                        Handler="handler.handler",
-                        Code=code_param,
-                        Timeout=lambda_timeout_seconds,
-                        MemorySize=1024,
-                        Environment={
-                            "Variables": with_sdk_retry_env(env_vars, lambda_timeout_seconds)
-                        },
-                        Architectures=["arm64"],
-                        Layers=lambda_layers or [],
-                        Tags=merge_custom_tags(
-                            {
-                                "ConnectorId": connector_id,
-                                "TenantId": tenant_id,
-                                "ManagedBy": "medialake-connector-service",
-                            }
-                        ),
-                        TracingConfig={"Mode": "Active"},
-                    )
-                    lambda_function_arn = create_resp["FunctionArn"]
-                    # Record the function as soon as it exists so a subsequent
-                    # failure (Active wait, ESM) still tears it down.
-                    created["lambdaFunctionName"] = lambda_function_name
-                    logger.info(
-                        "Per-connector Lambda created",
-                        extra={
-                            "function_name": lambda_function_name,
-                            "version": deployed_version,
-                        },
-                    )
-                    # Wait for Lambda to become Active before creating ESM
-                    if not self._wait_for_lambda_active(lambda_function_name):
-                        raise RuntimeError(
-                            f"Lambda {lambda_function_name} did not become Active within timeout"
-                        )
-                except Exception as e:
-                    logger.error(
-                        "Failed to create per-connector Lambda",
-                        extra={"connector_id": connector_id, "error": str(e)},
-                    )
-                    # Critical failure — cannot ingest without a Lambda
-                    raise RuntimeError(f"Per-connector Lambda creation failed: {e}") from e
-
-            # 7. Create Lambda event source mapping (SQS → Ingest Lambda)
-            if lambda_function_arn:
-                try:
-                    esm_kwargs: dict[str, Any] = {
-                        "EventSourceArn": queue_arn,
-                        "FunctionName": lambda_function_arn,
-                        "BatchSize": 10,
-                        "Enabled": True,
-                        "FunctionResponseTypes": ["ReportBatchItemFailures"],
-                    }
-                    if max_concurrency:
-                        esm_kwargs["ScalingConfig"] = {"MaximumConcurrency": int(max_concurrency)}
-                    resp = self.lambda_client.create_event_source_mapping(**esm_kwargs)
-                    event_source_mapping_uuid = resp.get("UUID")
-                    if event_source_mapping_uuid:
-                        created["eventSourceMappingUUID"] = event_source_mapping_uuid
-                except Exception as e:
-                    logger.error(
-                        "Failed to create event source mapping",
-                        extra={"connector_id": connector_id, "error": str(e)},
-                    )
-                    raise RuntimeError(f"Event source mapping creation failed: {e}") from e
-            else:  # pragma: no cover - the early guard guarantees a Worker Lambda
-                raise RuntimeError("Per-connector Worker Lambda was not created")
-
-            # 8. Enable EventBridge notifications on the S3 bucket
-            self._enable_eventbridge_on_bucket(bucket_name)
-
-            # 8b. Browser-upload CORS. Only for connectors that opted into
-            # uploads: a presigned PUT from the SPA is cross-origin against the
-            # customer's bucket, so without this rule every browser upload fails
-            # (and read_only connectors get no needless CORS change).
-            # A managed bucket is ours, and its CORS is declared in the CDK
-            # construct. Writing a rule here would fight the template: every deploy
-            # would reassert the declared set and drop this one, so the upload path
-            # would work until the next deploy and then silently stop.
-            if upload_permission == "read_write" and ownership != "managed":
-                cors_rule_id = self.provision_upload_cors(connector_id, bucket_name)
-                if cors_rule_id:
-                    created["uploadCorsRuleId"] = cors_rule_id
-
-            result: dict[str, Any] = {
-                "sqsQueueUrl": queue_url,
-                "sqsQueueArn": queue_arn,
-                "dlqTier1Url": dlq_t1_url,
-                "dlqTier1Arn": dlq_t1_arn,
-                "eventBridgeRuleName": rule_name,
-            }
-            if created.get("eventBridgeSubscriberArns"):
-                result["eventBridgeSubscriberArns"] = created["eventBridgeSubscriberArns"]
-            if created.get("dlqEscalatorMappingUUID"):
-                result["dlqEscalatorMappingUUID"] = created["dlqEscalatorMappingUUID"]
-            if event_source_mapping_uuid:
-                result["eventSourceMappingUUID"] = event_source_mapping_uuid
-            if lambda_function_name:
-                result["lambdaFunctionName"] = lambda_function_name
-            if deployed_version:
-                result["deployedVersion"] = deployed_version
-            if connector_role_arn:
-                result["connectorRoleArn"] = connector_role_arn
-            if created.get("uploadCorsRuleId"):
-                result["uploadCorsRuleId"] = created["uploadCorsRuleId"]
-
-            # 9. Provision CloudWatch error alarm
-            if lambda_function_name and health_sns_topic_arn:
-                alarm_name = self.provision_error_alarm(
-                    connector_id=connector_id,
-                    tenant_id=tenant_id,
-                    ingest_lambda_name=lambda_function_name,
-                    sns_topic_arn=health_sns_topic_arn,
-                )
-                if alarm_name:
-                    result["errorAlarmName"] = alarm_name
-
-            # 10. Provision S3 Inventory configuration for sync optimization
-            if inventory_destination_bucket:
-                inventory_id = self.provision_inventory_config(
-                    connector_id=connector_id,
-                    bucket_name=bucket_name,
-                    destination_bucket=inventory_destination_bucket,
-                )
-                if inventory_id:
-                    result["inventoryConfigId"] = inventory_id
-
-            logger.info(
-                "Connector infrastructure provisioned", extra={"connector_id": connector_id}
-            )
-            return result
-        except Exception as exc:
-            # Compensating teardown: remove every resource created so far so a
-            # failed deploy never leaves orphaned infrastructure behind. The
-            # original error is always re-raised — cleanup errors are logged but
-            # never mask it.
-            logger.error(
-                "Connector provisioning failed — rolling back partially created resources",
-                extra={
-                    "connector_id": connector_id,
-                    "error": str(exc),
-                    "created_resources": sorted(created.keys()),
-                },
-            )
-            try:
-                self._note_retained(exc, self.deprovision_connector(connector_id, created))
-                logger.info(
-                    "Rolled back partially created connector resources",
-                    extra={"connector_id": connector_id},
-                )
-            except Exception as cleanup_exc:  # noqa: BLE001 — never mask the original error
-                logger.error(
-                    "Rollback after provisioning failure encountered errors",
-                    extra={"connector_id": connector_id, "error": str(cleanup_exc)},
-                )
-            raise
+        spec = QueueWorkerSpec(
+            connector_id=connector_id,
+            tenant_id=tenant_id,
+            bucket_name=bucket_name,
+            bucket_region=bucket_region,
+            event_bus_name=event_bus_name,
+            prefix=prefix,
+            max_receive_count=max_receive_count,
+            visibility_timeout_multiplier=visibility_timeout_multiplier,
+            lambda_timeout_seconds=lambda_timeout_seconds,
+            version_s3_bucket=version_s3_bucket,
+            version_s3_key=version_s3_key,
+            deployed_version=deployed_version,
+            lambda_layers=lambda_layers,
+            connector_config=connector_config,
+            max_concurrency=max_concurrency,
+            version_retention=version_retention,
+            asset_service_url=asset_service_url,
+            asset_api_execute_arn=asset_api_execute_arn,
+            human_review_table=human_review_table,
+            checksum_compute_queue_url=checksum_compute_queue_url,
+            checksum_compute_queue_arn=checksum_compute_queue_arn,
+            health_sns_topic_arn=health_sns_topic_arn,
+            upload_permission=upload_permission,
+            ownership=ownership,
+            connector_type=connector_type,
+            part_ingest=part_ingest,
+        )
+        # ``created`` also carries the bucket, so the rollback can remove tier rules and the
+        # upload CORS rule.
+        run = PlanRun(provisioner=self, spec=spec, created={"bucketName": bucket_name})
+        run_plan(
+            run,
+            QUEUE_PLAN,
+            failure_message=(
+                "Connector provisioning failed — rolling back partially created resources"
+            ),
+        )
+        logger.info("Connector infrastructure provisioned", extra={"connector_id": connector_id})
+        return run.result
 
     # =========================================================================
     # Browser-upload CORS (additive, ownership-scoped)
@@ -1458,6 +993,9 @@ class ConnectorProvisioner:
                     )
                     retained.append(("event_source_mapping", esm_uuid))
 
+        # A declared worker function's mappings, functions and queues, in that order.
+        retained.extend(self._delete_worker_functions(resources))
+
         # Delete per-connector Lambda function, then its log group (the writer first).
         fn_name = None if keep_worker else resources.get("lambdaFunctionName")
         if fn_name:
@@ -1522,10 +1060,8 @@ class ConnectorProvisioner:
         if not self.remove_error_alarm(connector_id):
             retained.append(("cloudwatch_alarm", self._names.error_alarm(connector_id)))
 
-        # Remove S3 Inventory configuration
         bucket_name = resources.get("bucketName")
         if bucket_name:
-            self.remove_inventory_config(connector_id, bucket_name)
             # Nothing may keep moving objects after the connector is gone.
             self.remove_tier_lifecycle_rules(connector_id, bucket_name)
             # Remove ONLY our CORS rule; anything the customer had is preserved.
@@ -1541,6 +1077,38 @@ class ConnectorProvisioner:
             "Connector infrastructure deprovisioned",
             extra={"connector_id": connector_id, "retained": [r[1] for r in retained]},
         )
+        return retained
+
+    def _delete_worker_functions(self, resources: dict[str, str]) -> list[tuple[str, str]]:
+        """Delete declared worker functions' mappings, functions, log groups and queues."""
+        retained: list[tuple[str, str]] = []
+        for esm_uuid in _listed(resources.get("workerFunctionMappingUUIDs")):
+            try:
+                self.lambda_client.delete_event_source_mapping(UUID=esm_uuid)
+            except Exception as e:
+                if not _gone(e):
+                    logger.warning(
+                        "Failed to delete a worker function mapping", extra={"error": str(e)}
+                    )
+                    retained.append(("event_source_mapping", esm_uuid))
+        for name in _listed(resources.get("workerFunctionNames")):
+            try:
+                self.lambda_client.delete_function(FunctionName=name)
+            except Exception as e:
+                if not _gone(e):
+                    logger.warning("Failed to delete a worker function", extra={"error": str(e)})
+                    retained.append(("lambda", name))
+            if not self._delete_log_group(f"/aws/lambda/{name}"):
+                retained.append(("log_group", f"/aws/lambda/{name}"))
+        for url in _listed(resources.get("workerFunctionQueueUrls")):
+            try:
+                self.sqs.delete_queue(QueueUrl=url)
+            except Exception as e:
+                if not _gone(e):
+                    logger.warning(
+                        "Failed to delete a worker function queue", extra={"error": str(e)}
+                    )
+                    retained.append(("sqs_queue", url.rsplit("/", 1)[-1]))
         return retained
 
     def _note_retained(self, exc: BaseException, retained: list[tuple[str, str]]) -> None:
@@ -1568,7 +1136,7 @@ class ConnectorProvisioner:
         return True
 
     # =========================================================================
-    # Poll connectors (a scheduled worker: no queue, rule or inventory)
+    # Poll connectors (a scheduled worker: no queue or rule)
     # =========================================================================
 
     def _delete_schedule(self, schedule_name: str) -> bool:
@@ -1682,177 +1250,42 @@ class ConnectorProvisioner:
         execute_api_arns: list[str],
         integrations_cmk_arn: str = "",
         delete_rows: bool = False,
+        owns_state: bool = False,
         hooks_queue_arn: str = "",
         webhook_key_secret_name: str = "",
         event_bus_name: str = "",
         published_detail_types: tuple[str, ...] | list[str] = (),
+        function_queue_arns: Sequence[str] = (),
+        copy_bucket: str = "",
+        copy_prefix: str = "",
     ) -> str:
         """The inline policy of a ``poll`` connector's worker role, as a JSON document.
 
-        Its own connectors-table partition (the ``SOURCE#`` rows it reads and the
-        ``SOURCESTATE#`` rows it writes), the secrets of the integrations its settings
-        name, the platform routes it calls, and its own function (the tick's
-        asynchronous fan-out) — nothing else. One builder for provisioning and
-        :meth:`refresh_poll_role_policy`, so a refreshed role holds exactly what a new
-        one is created with.
-
-        An integration's secret is named ``{prefix}-{env}/{tenant}/integration/{id}`` by
-        the integrations service; Secrets Manager appends a six-character suffix to the
-        ARN, hence ``-??????``. The tag conditions pin it to this tenant and integration
-        as well.
-
-        In webhook mode (``hooks_queue_arn`` and ``webhook_key_secret_name``, set while
-        the connector record names them) the worker also consumes and feeds its own hooks
-        queue and reads and rotates its own key secret.
-
-        A worker that publishes its own events (``publish_events``: ``event_bus_name`` and
-        the type's ``published_detail_types``, live-source) may
-        ``events:PutEvents`` on that bus only, with ``events:source`` =
-        ``media-lake.connectors`` and those detail types only, and makes conditional
-        ``dynamodb:UpdateItem`` writes in its own partition.
+        Its own connectors-table partition, the secrets of the integrations its settings
+        name, the platform routes it calls and its own function, plus what webhook mode
+        and publishing its own events add. One builder for provisioning and
+        :meth:`refresh_poll_role_policy`; the statements come from
+        :data:`domain.role_policies.POLL_WORKER_RULES`.
         """
-        account = self.account_id
-        region = self._region
-        stack_prefix = f"{self._names.resource_prefix}-{self._names.environment}"
-        # ``delete_rows``: a worker that keeps rows it must later drop (the cut-store
-        # rows of ``create_derived_asset_sources``) also deletes in its own partition.
-        publishes = bool(event_bus_name and published_detail_types)
-        partition_actions = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem"]
-        if publishes:
-            partition_actions.append("dynamodb:UpdateItem")
-        if delete_rows:
-            partition_actions.append("dynamodb:DeleteItem")
-        statements: list[dict[str, Any]] = [
-            {
-                "Sid": "ConnectorPartition",
-                "Effect": "Allow",
-                "Action": partition_actions,
-                "Resource": [f"arn:aws:dynamodb:{region}:{account}:table/{connectors_table}"],
-                "Condition": {"ForAllValues:StringEquals": {"dynamodb:LeadingKeys": [state_pk]}},
-            },
-            {
-                "Sid": "SelfInvoke",
-                "Effect": "Allow",
-                "Action": ["lambda:InvokeFunction"],
-                "Resource": [f"arn:aws:lambda:{region}:{account}:function:{function_name}"],
-            },
-            {
-                "Sid": "CloudWatchLogs",
-                "Effect": "Allow",
-                "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
-                "Resource": [
-                    f"arn:aws:logs:{region}:{account}:log-group:{self._names.ingest_log_group_wildcard(connector_id)}:*"
-                ],
-            },
-            {
-                "Sid": "XRayTracing",
-                "Effect": "Allow",
-                "Action": ["xray:PutTraceSegments", "xray:PutTelemetryRecords"],
-                "Resource": ["*"],
-            },
-        ]
-        arns = [arn for arn in execute_api_arns if arn]
-        if arns:
-            statements.append(
-                {
-                    "Sid": "PlatformApiInvoke",
-                    "Effect": "Allow",
-                    "Action": ["execute-api:Invoke"],
-                    "Resource": arns,
-                }
-            )
-        for index, integration_id in enumerate(integration_ids):
-            statements.append(
-                {
-                    "Sid": f"IntegrationSecret{index}",
-                    "Effect": "Allow",
-                    "Action": ["secretsmanager:GetSecretValue"],
-                    "Resource": [
-                        f"arn:aws:secretsmanager:{region}:{account}:secret:"
-                        f"{stack_prefix}/{tenant_id}/integration/{integration_id}-??????"
-                    ],
-                    "Condition": {
-                        "StringEquals": {
-                            "secretsmanager:ResourceTag/tenant_id": tenant_id,
-                            "secretsmanager:ResourceTag/integration_id": integration_id,
-                        }
-                    },
-                }
-            )
-        if hooks_queue_arn:
-            statements.append(
-                {
-                    "Sid": "HooksQueue",
-                    "Effect": "Allow",
-                    "Action": [
-                        "sqs:ReceiveMessage",
-                        "sqs:DeleteMessage",
-                        "sqs:GetQueueAttributes",
-                        "sqs:ChangeMessageVisibility",
-                        "sqs:SendMessage",
-                    ],
-                    "Resource": [hooks_queue_arn],
-                }
-            )
-        if webhook_key_secret_name:
-            statements.append(
-                {
-                    "Sid": "WebhookKey",
-                    "Effect": "Allow",
-                    "Action": [
-                        "secretsmanager:GetSecretValue",
-                        "secretsmanager:PutSecretValue",
-                        "secretsmanager:DescribeSecret",
-                    ],
-                    "Resource": [
-                        f"arn:aws:secretsmanager:{region}:{account}:secret:"
-                        f"{webhook_key_secret_name}-??????"
-                    ],
-                }
-            )
-            statements.append(
-                {
-                    # GetRandomPassword has no resource; the rotation's new key.
-                    "Sid": "WebhookKeyGenerate",
-                    "Effect": "Allow",
-                    "Action": ["secretsmanager:GetRandomPassword"],
-                    "Resource": ["*"],
-                }
-            )
-        if publishes:
-            statements.append(
-                {
-                    "Sid": "PublishConnectorEvents",
-                    "Effect": "Allow",
-                    "Action": ["events:PutEvents"],
-                    "Resource": [
-                        f"arn:aws:events:{region}:{account}:event-bus/{event_bus_name}",
-                        # The EventsV2 bus of the same name (any generated id): the
-                        # worker publishes there when EVENT_BUS_ARN is set. The same
-                        # source / detail-type condition applies to both.
-                        f"arn:aws:events:{region}:{account}:event-busv2/{event_bus_name}/*",
-                    ],
-                    "Condition": {
-                        "StringEquals": {
-                            "events:source": [CONNECTOR_EVENT_SOURCE],
-                            "events:detail-type": sorted(published_detail_types),
-                        }
-                    },
-                }
-            )
-        if integration_ids and integrations_cmk_arn:
-            statements.append(
-                {
-                    "Sid": "IntegrationSecretKey",
-                    "Effect": "Allow",
-                    "Action": ["kms:Decrypt"],
-                    "Resource": [integrations_cmk_arn],
-                    "Condition": {
-                        "StringEquals": {"kms:ViaService": f"secretsmanager.{region}.amazonaws.com"}
-                    },
-                }
-            )
-        return json.dumps({"Version": "2012-10-17", "Statement": statements})
+        grants = PollWorkerGrants(
+            tenant_id=tenant_id,
+            state_pk=state_pk,
+            connectors_table=connectors_table,
+            function_name=function_name,
+            integration_ids=tuple(integration_ids),
+            execute_api_arns=tuple(execute_api_arns),
+            integrations_cmk_arn=integrations_cmk_arn,
+            delete_rows=delete_rows,
+            owns_state=owns_state,
+            hooks_queue_arn=hooks_queue_arn,
+            webhook_key_secret_name=webhook_key_secret_name,
+            event_bus_name=event_bus_name,
+            published_detail_types=tuple(published_detail_types),
+            function_queue_arns=tuple(function_queue_arns),
+            copy_bucket=copy_bucket,
+            copy_prefix=copy_prefix,
+        )
+        return policy_document(self._policy_scope(connector_id), grants, POLL_WORKER_RULES)
 
     def _create_poll_role(
         self, connector_id: str, tenant_id: str, policy: str, connector_type: str
@@ -1955,11 +1388,15 @@ class ConnectorProvisioner:
         required_environment: list[str] | None = None,
         integrations_cmk_arn: str = "",
         delete_rows: bool = False,
+        owns_state: bool = False,
         hooks_queue_arn: str = "",
         webhook_key_secret_name: str = "",
         connector_type: str = "",
         event_bus_name: str = "",
         published_detail_types: tuple[str, ...] | list[str] = (),
+        functions: Sequence[WorkerFunction] = (),
+        copy_bucket: str = "",
+        copy_prefix: str = "",
     ) -> dict[str, Any]:
         """A ``poll`` connector: one worker Lambda on its own scoped role, ticked by Scheduler.
 
@@ -1970,7 +1407,7 @@ class ConnectorProvisioner:
         ``tick_role_arn``. Its
         asynchronous invocations (the tick's own fan-out) are never retried and expire
         after two minutes — the next tick is the retry. There is no queue, event rule,
-        event-source mapping, inventory, bucket notification or CORS.
+        event-source mapping, bucket notification or CORS.
 
         ``lambda_settings`` is the template's ``lambda`` block (runtime, architecture,
         memory_mb, timeout_seconds, reserved_concurrency). ``required_environment`` is
@@ -1988,33 +1425,38 @@ class ConnectorProvisioner:
             )
         if self._is_satellite:
             raise ValueError("Poll connectors run in the primary account only")
-        settings = dict(lambda_settings or {})
-        function_name = self._names.poll_lambda(connector_id)
-        variables = {
-            "CONNECTOR_ID": connector_id,
-            "TENANT_ID": tenant_id,
-            # Which Media Lake deployment this worker belongs to, ``{prefix}-{env}``: a
-            # worker that writes into a shared remote system tags what it creates with
-            # it, and recognises (and refuses to watch) only its own deployment's.
-            DEPLOYMENT_NAME_VARIABLE: self.deployment_name,
-            "CONNECTORS_TABLE": connectors_table,
-            "CONNECTOR_STATE_PK": state_pk,
-            "PLATFORM_API_BASE_URL": platform_api_base_url,
-            "DEPLOYED_VERSION": deployed_version,
-            CONFIG_VARIABLE: encode_settings(connector_config),
-            "POWERTOOLS_SERVICE_NAME": f"connector-{connector_id[:8]}",
-            "POWERTOOLS_LOG_LEVEL": "INFO",
-            # Where the worker's live-source metrics land (the connectors' namespace,
-            # which the metrics gateway reads).
-            METRICS_NAMESPACE_VARIABLE: CONNECTOR_METRICS_NAMESPACE,
-        }
-        if event_bus_name and published_detail_types:
-            # The bus a worker that publishes its own events puts them on.
-            variables["EVENT_BUS_NAME"] = event_bus_name
-            # EventsV2 (only a V2 ARN): the worker's publish helper sends there, with
-            # each ordered event's own EventGroupId and DeduplicationId.
-            if _v2_bus_arn():
-                variables["EVENT_BUS_ARN"] = _v2_bus_arn()
+        spec = PollWorkerSpec(
+            connector_id=connector_id,
+            tenant_id=tenant_id,
+            state_pk=state_pk,
+            connectors_table=connectors_table,
+            platform_api_base_url=platform_api_base_url,
+            connector_config=connector_config,
+            integration_ids=integration_ids,
+            execute_api_arns=execute_api_arns,
+            version_s3_bucket=version_s3_bucket,
+            version_s3_key=version_s3_key,
+            deployed_version=deployed_version,
+            lambda_layers=lambda_layers,
+            tick_role_arn=tick_role_arn,
+            lambda_settings=lambda_settings,
+            required_environment=required_environment,
+            integrations_cmk_arn=integrations_cmk_arn,
+            delete_rows=delete_rows,
+            owns_state=owns_state,
+            hooks_queue_arn=hooks_queue_arn,
+            webhook_key_secret_name=webhook_key_secret_name,
+            connector_type=connector_type,
+            event_bus_name=event_bus_name,
+            published_detail_types=published_detail_types,
+            functions=tuple(functions),
+            copy_bucket=copy_bucket,
+            copy_prefix=copy_prefix,
+        )
+        variables = poll_worker_environment(spec, self)
+        # Each declared function's queue URL, so the size check below counts them; the
+        # queue step writes the URL SQS answers.
+        variables.update(function_queue_variables(self, connector_id, spec.functions))
         missing = [
             name for name in (required_environment or []) if not str(variables.get(name) or "")
         ]
@@ -2025,114 +1467,12 @@ class ConnectorProvisioner:
         # Before anything is created: there is nothing to roll back yet.
         check_environment(variables)
 
-        created: dict[str, Any] = {}
-        try:
-            policy = self._poll_role_policy_document(
-                connector_id,
-                tenant_id=tenant_id,
-                state_pk=state_pk,
-                connectors_table=connectors_table,
-                function_name=function_name,
-                integration_ids=integration_ids,
-                execute_api_arns=execute_api_arns,
-                integrations_cmk_arn=integrations_cmk_arn,
-                delete_rows=delete_rows,
-                hooks_queue_arn=hooks_queue_arn,
-                webhook_key_secret_name=webhook_key_secret_name,
-                event_bus_name=event_bus_name,
-                published_detail_types=published_detail_types,
-            )
-            role_arn = self._create_poll_role(connector_id, tenant_id, policy, connector_type)
-            created["connectorRoleArn"] = role_arn
-
-            function_arn = self.lambda_client.create_function(
-                FunctionName=function_name,
-                Runtime=str(settings.get("runtime") or "python3.13"),
-                Role=role_arn,
-                Handler="handler.handler",
-                Code={"S3Bucket": version_s3_bucket, "S3Key": version_s3_key},
-                Timeout=int(settings.get("timeout_seconds") or 60),
-                MemorySize=int(settings.get("memory_mb") or 512),
-                Environment={"Variables": variables},
-                Architectures=[str(settings.get("architecture") or "arm64")],
-                Layers=lambda_layers or [],
-                Tags=merge_custom_tags(
-                    {
-                        "ConnectorId": connector_id,
-                        "TenantId": tenant_id,
-                        "ManagedBy": "medialake-connector-service",
-                    }
-                ),
-                TracingConfig={"Mode": "Active"},
-            )["FunctionArn"]
-            created["lambdaFunctionName"] = function_name
-            if not self._wait_for_lambda_active(function_name):
-                raise RuntimeError(f"Lambda {function_name} did not become Active")
-            reserved = settings.get("reserved_concurrency")
-            if isinstance(reserved, int) and not isinstance(reserved, bool) and reserved > 0:
-                self.lambda_client.put_function_concurrency(
-                    FunctionName=function_name, ReservedConcurrentExecutions=reserved
-                )
-            # The worker never raises (failures are recorded on its state rows), so a
-            # retried event would only repeat an observe the next tick makes anyway.
-            self.lambda_client.put_function_event_invoke_config(
-                FunctionName=function_name,
-                MaximumRetryAttempts=0,
-                MaximumEventAgeInSeconds=120,
-            )
-
-            schedule_name = self._names.tick_schedule(connector_id)
-            # A new connector has no committed webhook, so it ticks at
-            # ``pollIntervalMinutes`` even when it asks for webhook mode: only the
-            # activation commit moves the tick to ``reconcileIntervalMinutes``.
-            minutes = tick_minutes(connector_config, None)
-            schedule = {
-                "Name": schedule_name,
-                "GroupName": "default",
-                "ScheduleExpression": tick_schedule_expression(minutes),
-                "FlexibleTimeWindow": {"Mode": "OFF"},
-                "State": "ENABLED",
-                "Description": f"Ticks connector {connector_id}",
-                "Target": {
-                    "Arn": function_arn,
-                    "RoleArn": tick_role_arn,
-                    "Input": tick_input(minutes),
-                    "RetryPolicy": {"MaximumRetryAttempts": 0, "MaximumEventAgeInSeconds": 60},
-                },
-            }
-            try:
-                self.scheduler.create_schedule(**schedule)
-            except Exception as e:
-                if _error_code(e) != "ConflictException":
-                    raise
-                # Left by an earlier attempt: point it at this function.
-                self.scheduler.update_schedule(**schedule)
-            created["tickScheduleName"] = schedule_name
-        except Exception as exc:
-            logger.error(
-                "Poll connector provisioning failed — rolling back",
-                extra={
-                    "connector_id": connector_id,
-                    "error": str(exc),
-                    "created_resources": sorted(created),
-                },
-            )
-            try:
-                self._note_retained(exc, self.deprovision_connector(connector_id, created))
-            except Exception as cleanup_exc:  # noqa: BLE001 — never mask the original error
-                logger.error(
-                    "Rollback after poll provisioning failure encountered errors",
-                    extra={"connector_id": connector_id, "error": str(cleanup_exc)},
-                )
-            raise
+        run = PlanRun(provisioner=self, spec=spec, values={"environment": variables})
+        run_plan(
+            run, POLL_PLAN, failure_message="Poll connector provisioning failed — rolling back"
+        )
         logger.info("Poll connector provisioned", extra={"connector_id": connector_id})
-        return {
-            "lambdaFunctionName": function_name,
-            "lambdaFunctionArn": function_arn,
-            "connectorRoleArn": role_arn,
-            "tickScheduleName": schedule_name,
-            "deployedVersion": deployed_version,
-        }
+        return run.result
 
     def set_tick_interval(self, schedule_name: str, *, minutes: int) -> bool:
         """Tick a poll connector every ``minutes``. False when there is no schedule.
@@ -2686,79 +2026,6 @@ class ConnectorProvisioner:
                 extra={"bucket": bucket_name, "error": str(e)},
             )
             raise RuntimeError(f"Failed to enable EventBridge on bucket {bucket_name}: {e}") from e
-
-    # =========================================================================
-    # S3 Inventory Configuration
-    # =========================================================================
-
-    def provision_inventory_config(
-        self,
-        connector_id: str,
-        bucket_name: str,
-        destination_bucket: str,
-        destination_prefix: str = "inventory",
-    ) -> str:
-        """Configure S3 Inventory for sync optimization.
-
-        Returns:
-            Inventory configuration ID.
-        """
-        config_id = self._names.inventory_config(connector_id)
-        try:
-            self.s3.put_bucket_inventory_configuration(
-                Bucket=bucket_name,
-                Id=config_id,
-                InventoryConfiguration={
-                    "Id": config_id,
-                    "IsEnabled": True,
-                    "Destination": {
-                        "S3BucketDestination": {
-                            "Bucket": f"arn:aws:s3:::{destination_bucket}",
-                            "Format": "CSV",
-                            "Prefix": f"{destination_prefix}/{connector_id}",
-                        }
-                    },
-                    "Schedule": {"Frequency": "Weekly"},
-                    "IncludedObjectVersions": "Current",
-                    "OptionalFields": [
-                        "Size",
-                        "LastModifiedDate",
-                        "ETag",
-                        "ChecksumAlgorithm",
-                        "StorageClass",
-                    ],
-                },
-            )
-            logger.info(
-                "S3 Inventory configured",
-                extra={"connector_id": connector_id, "config_id": config_id},
-            )
-            return config_id
-        except Exception as e:
-            logger.warning(
-                "Failed to configure S3 Inventory",
-                extra={"connector_id": connector_id, "error": str(e)},
-            )
-            return ""
-
-    def remove_inventory_config(
-        self,
-        connector_id: str,
-        bucket_name: str,
-    ) -> None:
-        """Remove S3 Inventory configuration for a connector."""
-        config_id = self._names.inventory_config(connector_id)
-        try:
-            self.s3.delete_bucket_inventory_configuration(Bucket=bucket_name, Id=config_id)
-            logger.info(
-                "S3 Inventory removed",
-                extra={"connector_id": connector_id, "config_id": config_id},
-            )
-        except Exception as e:
-            logger.warning(
-                "Failed to remove S3 Inventory config",
-                extra={"connector_id": connector_id, "error": str(e)},
-            )
 
     # =========================================================================
     # Storage tiering lifecycle rules

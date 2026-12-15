@@ -117,6 +117,14 @@ def control_table_name() -> str:
 
 CORE: Final[str] = "CORE"
 CORE_VERSION: Final[str] = "CORE#V#"
+#: The entity's search projection counter (``doc_seq``). A separate item, never on
+#: ``CORE``: a counter there would turn every reindex into a CORE write.
+SEQ: Final[str] = "SEQ"
+#: The entity's local copy of the collections that hold it (``collection_items``,
+#: ``shared_utilities.collection_membership``). A separate item, never on ``CORE``: a
+#: membership change is not an entity edit, so it must not bump the core version or
+#: write an Activity row.
+COLLECTIONS: Final[str] = "COLLECTIONS"
 META: Final[str] = "META#"
 #: Every namespace's alias row (pointers plus the production value).
 META_ALIAS: Final[str] = "META#A#"

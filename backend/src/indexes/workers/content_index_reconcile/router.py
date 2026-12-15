@@ -7,7 +7,11 @@ tenant: ``{family}#{tenant}`` makes runs for one (family, tenant) strictly seria
 What it routes:
 
 * ``TenantCreated``, ``TenantReactivated`` -> that tenant; these create the row.
-* ``TenantDeletionRequested`` -> that tenant; it tombstones the row and erases the indexes.
+* ``TenantDeletionRequested`` -> that tenant; it tombstones the row. A family with no
+  owning domain (vectors) erases its indexes now.
+* ``TenantDataErased`` of the family's owning domain (assets, entities) -> that tenant; it
+  erases the indexes. They are deleted only after the owner has acknowledged, so a write
+  still in flight never meets a missing index before the owner's erasure signal exists.
 * ``BlockVersionPublished`` of a block this family maps -> that tenant, or, for a system
   block (``tenant_id: SYSTEM``), one message per ``CONTENTINDEX`` row.
 * A sweep tick (``{"mode": "sweep"}``) -> one message per ``CONTENTINDEX`` row.
@@ -33,6 +37,8 @@ from shared_utilities.event_constants import EventTypes
 from shared_utilities.reserved_tenants import SYSTEM_TENANT_ID
 from shared_utilities.tenant_index import (
     CREATE_TRIGGERS,
+    ERASURE_ACK_TRIGGER,
+    ERASURE_OWNERS,
     SWEEP_MODE,
     TOMBSTONE_TRIGGERS,
     ReconcileMessage,
@@ -49,7 +55,7 @@ metrics = Metrics()
 
 __all__ = ["block_kind", "handler", "messages_for", "reset"]
 
-_TENANT_TRIGGERS: frozenset[str] = CREATE_TRIGGERS | TOMBSTONE_TRIGGERS
+_TENANT_TRIGGERS: frozenset[str] = CREATE_TRIGGERS | TOMBSTONE_TRIGGERS | {ERASURE_ACK_TRIGGER}
 _QUEUE_ENV = "RECONCILE_QUEUE_URL"
 _BATCH = 10
 
@@ -96,6 +102,16 @@ def _fan_out(
         )
 
 
+def _is_owner_ack(family: Family, event: dict[str, Any], detail: dict[str, Any]) -> bool:
+    """Whether the ack comes from the domain that owns this family's documents."""
+    owner = ERASURE_OWNERS.get(family)
+    return (
+        owner is not None
+        and event.get("source") == owner[0]
+        and str(detail.get("domain") or "") == owner[1]
+    )
+
+
 def messages_for(
     event: dict[str, Any], *, tenants: Iterable[str] | None = None
 ) -> list[ReconcileMessage]:
@@ -117,6 +133,10 @@ def messages_for(
     detail = event.get("detail") or {}
     event_id = str(event.get("id") or detail.get("event_id") or "")
     tenant = str(detail.get("tenant_id") or "")
+
+    if detail_type == ERASURE_ACK_TRIGGER and not _is_owner_ack(family, event, detail):
+        # The rule names the owner; this guards a rule that is wider than it should be.
+        return []
 
     if detail_type in _TENANT_TRIGGERS:
         if not tenant or tenant == SYSTEM_TENANT_ID:

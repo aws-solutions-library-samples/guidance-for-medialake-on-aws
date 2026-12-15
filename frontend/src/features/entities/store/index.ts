@@ -4,6 +4,7 @@ export {
   useEntityViewMode,
   useIsFilterModalOpen,
   useExpandedSections,
+  useCollapsedGroups,
   useSelectedEntityId,
   useEntitiesActions,
 } from './entitiesStore';

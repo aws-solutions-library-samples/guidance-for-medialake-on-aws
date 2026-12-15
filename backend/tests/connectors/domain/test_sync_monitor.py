@@ -92,7 +92,7 @@ class TestReportAndBadge:
     def test_report_location(self):
         assert (
             completion_report_location("infra-bkt", "conn-1", "job-1")
-            == "s3://infra-bkt/sync-reports/conn-1/job-1"
+            == "s3://infra-bkt/connector-sync/sync-reports/conn-1/job-1"
         )
 
     def test_report_location_needs_all_parts(self):
@@ -132,7 +132,7 @@ class TestBuildCard:
         card = build_batch_job_card(
             self._job_row(),
             deployed_version="3.0.0",
-            infrastructure_bucket="infra-bkt",
+            reports_bucket="infra-bkt",
             now=NOW,
         )
         assert card["jobId"] == "job-1"
@@ -143,14 +143,14 @@ class TestBuildCard:
         assert card["workerBadge"] == "Same Worker v3.0.0"
         assert card["etaSeconds"] == 200  # 50 in 200s -> 0.25/s -> 50 left -> 200s
         assert card["completionReport"] == {
-            "location": "s3://infra-bkt/sync-reports/conn-1/job-1",
+            "location": "s3://infra-bkt/connector-sync/sync-reports/conn-1/job-1",
             "scope": "failed_tasks_only",
         }
 
     def test_persisted_completion_report_wins_over_derived(self):
         row = self._job_row()
         row["metadata"]["completion_report"] = "s3://other/sync-reports/conn-1/job-1"
-        card = build_batch_job_card(row, infrastructure_bucket="infra-bkt", now=NOW)
+        card = build_batch_job_card(row, reports_bucket="infra-bkt", now=NOW)
         assert card["completionReport"]["location"] == "s3://other/sync-reports/conn-1/job-1"
 
     def test_card_before_batch_job_exists(self):

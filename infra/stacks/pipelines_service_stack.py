@@ -31,6 +31,7 @@ from aws_cdk import aws_events as events
 from aws_cdk import aws_events_targets as events_targets
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
+from aws_cdk import aws_lambda_destinations as lambda_destinations
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_scheduler as scheduler
@@ -47,6 +48,7 @@ from constants import (
     LambdaLayers,
     NodesService,
     PipelinesService,
+    PlatformBuckets,
     PlatformObservability,
     SSMPaths,
     WebSearchFeatures,
@@ -71,10 +73,10 @@ from constructs.core import (
     import_observability,
 )
 from constructs.core.role_import import import_same_account_role
+from constructs.core.s3_grants import outside_platform_buckets
 from constructs.data.app_bus import AppBusTarget, app_bus_rule, aws_service_rule
 from constructs.data.cold_tier_provisioner import ColdTierProvisioner
 from constructs.data.cold_tier_table import ColdTierTable, ColdTierTableProps
-from constructs.data.pipeline_data_bucket import PipelineDataBucket
 from constructs.data.pipeline_execution_table import (
     PipelineExecutionTableConstruct,
     PipelineExecutionTableProps,
@@ -85,6 +87,7 @@ from constructs.data.pipeline_trigger_state_table import (
     PipelineTriggerStateTableProps,
 )
 from constructs.data.playback_journal_bucket import PlaybackJournalBucket
+from constructs.data.runtime_data_bucket import RuntimeDataBucket
 from constructs.domain.async_job_infra import AsyncJobInfra, AsyncJobInfraProps
 from constructs.domain.name_history_relay import NameHistoryRelay, NameHistoryRelayProps
 from constructs.edge.rest_api import BaseApiGateway
@@ -125,8 +128,8 @@ class PipelinesServiceStackProps:
     #: when enabled the stack adds a GPU compute environment + job queue and wires
     #: the dispatcher and deploy worker to it. See BatchGpuConfig.
     batch_gpu: BatchGpuConfig | None = None
-    #: Applied to this stack's cold-tier namespace, Iceberg table and Athena
-    #: results bucket. DESTROY matches the rest of this stack's resources today.
+    #: Applied to this stack's cold-tier namespace and Iceberg table.
+    #: DESTROY matches the rest of this stack's resources today.
     #: For executions that is defensible — they are operational history — but note
     #: the cold table is the ONLY copy of an expired execution once TTL has run,
     #: so a production environment must set RETAIN.
@@ -138,8 +141,39 @@ class PipelinesServiceStackProps:
     #: builds the bucket with). Passed to the API and deploy Lambdas as
     #: ``PIPELINE_DATA_EXPIRATION_DAYS`` so pipeline-state validation and the bucket
     #: lifecycle cannot disagree (pipeline). ``None`` =
-    #: ``PipelineDataBucket.EXPIRATION_DAYS``.
+    #: ``RuntimeDataBucket.EXPIRATION_DAYS``.
     working_artifact_expiration_days: int | None = None
+
+
+#: S3 actions the per-pipeline role may use on any bucket (the boundary's ceiling).
+PIPELINE_S3_ACTIONS = [
+    "s3:GetObject",
+    "s3:PutObject",
+    "s3:ListBucket",
+    # Managed-file pending tag (B-8): set on publish, cleared on
+    # registration. Granted in the pipe-role inline policy too;
+    # the boundary must permit it or the grant is capped away.
+    # One wildcard for Get, Put and Delete: they are the only
+    # S3 actions that end in ObjectTagging (the version-scoped
+    # ones are named ...ObjectVersionTagging), and the spelled-out
+    # trio left no room under the size quota.
+    "s3:*ObjectTagging",
+    # S3 GetPart: Source Media Info reads the first
+    # part of an upload in progress. Granted in the pipe-role
+    # inline policy; the boundary must permit it too.
+    "s3:GetIncompleteUpload",
+    # streaming-transcode lists an in-progress upload's parts.
+    "s3:ListMultipartUploadParts",
+]
+
+#: Platform buckets a pipeline role may reach at all: the working bucket, the managed
+#: derived media, and the intake bucket's originals (read only, by the inline policy).
+PIPELINE_PLATFORM_BUCKETS = ("runtime-data", "derived", "uploads")
+
+#: What the boundary lets those three buckets be used for: the same actions as on any
+#: other bucket. The inline policy narrows them per bucket and prefix (read only on the
+#: uploads originals and on the node and trigger packages).
+PIPELINE_PLATFORM_S3_ACTIONS = PIPELINE_S3_ACTIONS
 
 
 class PipelinesServiceStack(Stack):
@@ -179,7 +213,7 @@ class PipelinesServiceStack(Stack):
         # The pipeline data bucket's object expiration, for the pipeline-state
         # overflow rule (``PIPELINE_DATA_EXPIRATION_DAYS``).
         self._data_expiration_days = (
-            props.working_artifact_expiration_days or PipelineDataBucket.EXPIRATION_DAYS
+            props.working_artifact_expiration_days or RuntimeDataBucket.EXPIRATION_DAYS
         )
         # Step-log retention is resolved once here and handed to both the Deploy
         # Lambda (which applies it to every node log group it provisions) and the
@@ -651,11 +685,6 @@ class PipelinesServiceStack(Stack):
         """
         props = self._props
 
-        pipeline_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
-            self,
-            SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment),
-        )
-
         # SIZE LIMIT. IAM caps a managed policy document at 6,144 characters
         # (whitespace excluded), and this boundary measured 5,980 on a dev environment
         # before the MediaConvert and completion-buffer statements were added.
@@ -779,19 +808,18 @@ class PipelinesServiceStack(Stack):
                         "dynamodb:Query",
                     ],
                     resources=[
-                        self._pipelines_table.table.table_arn,
-                        f"{self._pipelines_table.table.table_arn}/index/*",
-                        self._executions_table.table.table_arn,
-                        f"{self._executions_table.table.table_arn}/index/*",
+                        # Each table and its indexes in one pattern ("{table}*" matches
+                        # "{table}/index/..."), for the size quota. No other table's name
+                        # starts with one of these; the inline grants name exact ARNs.
+                        f"{self._pipelines_table.table.table_arn}*",
+                        f"{self._executions_table.table.table_arn}*",
                         # Compound-trigger state — written by the
                         # per-pipeline trigger role, which carries this boundary.
-                        self._trigger_state_table.table.table_arn,
-                        f"{self._trigger_state_table.table.table_arn}/index/*",
+                        f"{self._trigger_state_table.table.table_arn}*",
                         # Pending-jobs table (async-wait task-token records). Name is
                         # deterministic; constructed to avoid a construct ordering dep
                         # on AsyncJobInfra (created later in this stack).
-                        f"arn:aws:dynamodb:{self.region}:{self.account}:table/{props.resource_prefix}-{props.environment}-pending-jobs",
-                        f"arn:aws:dynamodb:{self.region}:{self.account}:table/{props.resource_prefix}-{props.environment}-pending-jobs/index/*",
+                        f"arn:aws:dynamodb:{self.region}:{self.account}:table/{props.resource_prefix}-{props.environment}-pending-jobs*",
                     ],
                 ),
                 # Pipeline state (spec pipeline-state-live-entities): the
@@ -823,8 +851,16 @@ class PipelinesServiceStack(Stack):
                     actions=["dynamodb:DeleteItem", "s3:DeleteObject"],
                     resources=[
                         self._trigger_state_table.table.table_arn,
-                        f"arn:aws:s3:::{pipeline_data_bucket_name}/pipeline-state/*",
-                        f"arn:aws:s3:::{pipeline_data_bucket_name}/completion-buffer/*",
+                        *(
+                            PlatformBuckets.object_pattern(
+                                "runtime-data",
+                                f"{prefix}*",
+                                props.resource_prefix,
+                                props.environment,
+                                self.account,
+                            )
+                            for prefix in ("pipeline-state/", "completion-buffer/")
+                        ),
                     ],
                 ),
                 # Allow S3 read for node artifacts + write for trigger payloads / node outputs.
@@ -832,30 +868,31 @@ class PipelinesServiceStack(Stack):
                 # for the ingested source object (a GetObject on a missing key returns
                 # 403 not 404 without it); the boundary must permit it or the role's
                 # inline grant is capped away. Formerly Sid AllowS3ReadWrite.
+                # Customer and connector buckets, whose names are unknown at deploy time:
+                # every bucket except the platform's own (the two patterns cover them all).
+                outside_platform_buckets(
+                    PIPELINE_S3_ACTIONS,
+                    resource_prefix=props.resource_prefix,
+                    environment=props.environment,
+                    account_id=self.account,
+                    compact=True,
+                ),
+                # The platform buckets a pipeline role may ever use, by name. The inline
+                # policy (provisioner._build_s3_data_statements) narrows each to the
+                # tenant's prefixes; the delete of pipeline-state/ and completion-buffer/
+                # objects is AllowPipelineState above. Nothing else of the platform is
+                # here, so a role cannot reach agents, webhooks, reports or code.
                 iam.PolicyStatement(
-                    # No "s3:HeadObject": it is not an IAM action (HeadObject is
-                    # authorized by s3:GetObject), and the size quota has no room
-                    # for a string that grants nothing.
-                    actions=[
-                        "s3:GetObject",
-                        "s3:PutObject",
-                        "s3:ListBucket",
-                        # Managed-file pending tag (B-8): set on publish, cleared on
-                        # registration. Granted in the pipe-role inline policy too;
-                        # the boundary must permit it or the grant is capped away.
-                        # One wildcard for Get, Put and Delete: they are the only
-                        # S3 actions that end in ObjectTagging (the version-scoped
-                        # ones are named ...ObjectVersionTagging), and the spelled-out
-                        # trio left no room under the size quota.
-                        "s3:*ObjectTagging",
-                        # S3 GetPart: Source Media Info reads the first
-                        # part of an upload in progress. Granted in the pipe-role
-                        # inline policy; the boundary must permit it too.
-                        "s3:GetIncompleteUpload",
-                        # streaming-transcode lists an in-progress upload's parts.
-                        "s3:ListMultipartUploadParts",
+                    actions=PIPELINE_PLATFORM_S3_ACTIONS,
+                    resources=[
+                        PlatformBuckets.bucket_pattern(
+                            name,
+                            props.resource_prefix,
+                            props.environment,
+                            self.account,
+                        )
+                        for name in PIPELINE_PLATFORM_BUCKETS
                     ],
-                    resources=["*"],
                 ),
                 # Allow passing the MediaConvert execution role — the
                 # mediaconvert-submit node's CreateJob sets Role=<that role>, which
@@ -1355,7 +1392,7 @@ class PipelinesServiceStack(Stack):
         # inline the provisioner's policy reached that cap (UPDATE_FAILED
         # ServiceLimitExceeded on deploy). Same statements, same role.
         state_bucket = ssm.StringParameter.value_for_string_parameter(
-            self, SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment)
+            self, SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment)
         )
         iam.ManagedPolicy(
             self,
@@ -1542,8 +1579,22 @@ class PipelinesServiceStack(Stack):
         self._provisioner_role.add_to_policy(
             iam.PolicyStatement(
                 sid="S3ArtifactRead",
-                actions=["s3:GetObject", "s3:HeadObject"],
-                resources=["*"],
+                # Node and trigger packages are built into these two prefixes of the
+                # runtime-data bucket (PipelineNodeBuild, buildspec-pipeline-trigger),
+                # and CreateFunction/UpdateFunctionCode read them with this role. No
+                # other bucket holds a package. "s3:HeadObject" is not an IAM action
+                # (GetObject authorizes it), so it is not listed.
+                actions=["s3:GetObject"],
+                resources=[
+                    PlatformBuckets.object_pattern(
+                        "runtime-data",
+                        f"{prefix}*",
+                        props.resource_prefix,
+                        props.environment,
+                        self.account,
+                    )
+                    for prefix in ("pipeline-nodes/", "pipeline-trigger/")
+                ],
             )
         )
 
@@ -1741,9 +1792,9 @@ class PipelinesServiceStack(Stack):
         props = self._props
 
         # Resolve the pipeline data bucket name from SSM (DataPlaneStack).
-        pipeline_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
+        runtime_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
             self,
-            SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment),
+            SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment),
         )
 
         # Resolve the shared content bucket (hosts node manifests + artifacts).
@@ -1814,10 +1865,6 @@ class PipelinesServiceStack(Stack):
         mediaconvert_queue_arn = ssm.StringParameter.value_for_string_parameter(
             self,
             SSMPaths.mediaconvert_queue_arn(props.resource_prefix, props.environment),
-        )
-        media_assets_bucket = ssm.StringParameter.value_for_string_parameter(
-            self,
-            SSMPaths.mediaconvert_output_bucket_name(props.resource_prefix, props.environment),
         )
         # Managed derived-media bucket (DataPlaneStack). The Deploy Lambda passes
         # it into each pipeline's trigger Lambda env; it flows down the SFN context
@@ -1936,7 +1983,7 @@ class PipelinesServiceStack(Stack):
                 "ECS_CONTAINER_NAME": "node",
                 "RESOURCE_PREFIX": props.resource_prefix,
                 "ENVIRONMENT": props.environment,
-                EnvVars.PIPELINE_DATA_BUCKET: pipeline_data_bucket_name,
+                EnvVars.RUNTIME_DATA_BUCKET: runtime_data_bucket_name,
             },
             log_retention=props.log_retention or logs.RetentionDays.TWO_WEEKS,
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
@@ -2011,12 +2058,12 @@ class PipelinesServiceStack(Stack):
                 sid="WriteDispatchContext",
                 actions=["s3:PutObject"],
                 resources=[
-                    f"arn:aws:s3:::{pipeline_data_bucket_name}/executions/*",
-                    f"arn:aws:s3:::{pipeline_data_bucket_name}/test/*",
+                    f"arn:aws:s3:::{runtime_data_bucket_name}/executions/*",
+                    f"arn:aws:s3:::{runtime_data_bucket_name}/test/*",
                 ],
             )
         )
-        # The pipeline-data bucket is KMS-encrypted, so PutObject also needs
+        # The runtime-data bucket is KMS-encrypted, so PutObject also needs
         # GenerateDataKey — without it the dispatcher fails with AccessDenied on
         # kms:GenerateDataKey and never starts the task (reproduced live on the
         # first end-to-end run; s3:PutObject alone is not sufficient on an
@@ -2056,7 +2103,7 @@ class PipelinesServiceStack(Stack):
             "RESOURCE_PREFIX": props.resource_prefix,
             "ENVIRONMENT": props.environment,
             # EVENT_BUS_NAME is auto-injected by LambdaFactory.
-            EnvVars.PIPELINE_DATA_BUCKET: pipeline_data_bucket_name,
+            EnvVars.RUNTIME_DATA_BUCKET: runtime_data_bucket_name,
             EnvVars.NODE_MIDDLEWARE_PYTHON_LAYER_ARN: self._node_middleware_python_layer_arn,
             EnvVars.NODE_MIDDLEWARE_JS_LAYER_ARN: self._node_middleware_js_layer_arn,
             EnvVars.SHARED_UTILS_LAYER_ARN: self._shared_utils_layer_arn,
@@ -2084,8 +2131,13 @@ class PipelinesServiceStack(Stack):
             EnvVars.MEDIACONVERT_ENDPOINT_URL: mediaconvert_endpoint_url,
             EnvVars.MEDIACONVERT_EXECUTION_ROLE_ARN: mediaconvert_execution_role_arn,
             EnvVars.MEDIACONVERT_QUEUE_ARN: mediaconvert_queue_arn,
-            EnvVars.MEDIA_ASSETS_BUCKET: media_assets_bucket,
             "DERIVED_BUCKET": derived_bucket_name,
+            # The per-pipeline role generator names runtime-data, derived and uploads
+            # from this and excludes every platform bucket from its general S3 grant
+            # (provisioner._build_s3_data_statements). Without it no role is created.
+            "PLATFORM_BUCKET_ARN_TEMPLATE": PlatformBuckets.arn_template(
+                props.resource_prefix, props.environment, self.account
+            ),
             # Pending-jobs table — passed down to async-wait node Lambdas so they
             # register their task-token record in the right table (the AsyncJobInfra
             # table below; name is deterministic so no construct ordering dep).
@@ -2259,8 +2311,8 @@ class PipelinesServiceStack(Stack):
                 environment=props.environment,
                 resource_prefix=props.resource_prefix,
                 event_bus_name=props.event_bus_name,
-                pipeline_data_bucket_arn=f"arn:aws:s3:::{pipeline_data_bucket_name}",
-                pipeline_data_bucket_name=pipeline_data_bucket_name,
+                runtime_data_bucket_arn=f"arn:aws:s3:::{runtime_data_bucket_name}",
+                runtime_data_bucket_name=runtime_data_bucket_name,
                 factory=self._factory,
                 removal_policy=getattr(props, "removal_policy", RemovalPolicy.DESTROY),
             ),
@@ -3748,7 +3800,7 @@ class PipelinesServiceStack(Stack):
         """
         props = self._props
         state_bucket = ssm.StringParameter.value_for_string_parameter(
-            self, SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment)
+            self, SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment)
         )
         fn = self._factory.worker_function(
             "PipelineStateErasure",
@@ -3765,7 +3817,7 @@ class PipelinesServiceStack(Stack):
             environment_variables={
                 "PIPELINES_TABLE_NAME": self._pipelines_table.table.table_name,
                 "TRIGGER_STATE_TABLE": self._trigger_state_table.table.table_name,
-                "PIPELINE_DATA_BUCKET": state_bucket,
+                "RUNTIME_DATA_BUCKET": state_bucket,
             },
             log_retention=props.log_retention or logs.RetentionDays.TWO_WEEKS,
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
@@ -3823,6 +3875,14 @@ class PipelinesServiceStack(Stack):
                 removal_policy=props.removal_policy,
             ),
         ).queue
+        # The target's DLQ above catches only a failure to DELIVER the event. Once Lambda has
+        # accepted it, a function error is retried twice by Lambda's async queue and then
+        # dropped, which left a deleted tenant half-erased with no trace and no alarm. The
+        # on-failure destination sends the exhausted event to the same alarmed queue.
+        fn.function.configure_async_invoke(
+            on_failure=lambda_destinations.SqsDestination(dlq),
+            retry_attempts=2,
+        )
         bus = events.EventBus.from_event_bus_name(
             self, "PipelineStateErasureBus", props.event_bus_name
         )
@@ -4027,9 +4087,9 @@ class PipelinesServiceStack(Stack):
         # Resolve the pipeline data bucket name from SSM. The API Lambda
         # needs this so the test-pipeline route can hand the value back to
         # the Deploy Lambda on synchronous invocation.
-        pipeline_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
+        runtime_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
             self,
-            SSMPaths.pipeline_data_bucket_name(props.resource_prefix, props.environment),
+            SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment),
         )
 
         # Shared REST API endpoint (incl. /v1 stage) — base URL for the
@@ -4080,7 +4140,7 @@ class PipelinesServiceStack(Stack):
                 # function for deploy / redeploy / delete and
                 # synchronously-invokes it for test actions.
                 "DEPLOY_PIPELINE_FN_ARN": self._deploy_worker.function.function_arn,
-                "PIPELINE_DATA_BUCKET": pipeline_data_bucket_name,
+                "RUNTIME_DATA_BUCKET": runtime_data_bucket_name,
                 # Pipeline-state validation's overflow rule: the same value
                 # the bucket's lifecycle expiration is built from.
                 "PIPELINE_DATA_EXPIRATION_DAYS": str(self._data_expiration_days),
@@ -4102,8 +4162,14 @@ class PipelinesServiceStack(Stack):
                 # Abort cascade: the abort route queries pending
                 # sub-pipeline jobs to StopExecution on spawned children.
                 "PENDING_JOBS_TABLE": f"{props.resource_prefix}-{props.environment}-pending-jobs",
+                # Cold read for GET /pipelines/executions/{id} after TTL expiry:
+                # the same table the archiver writes.
+                **self._execution_cold_tier.writer_environment(prefix=""),
             },
         )
+
+        # Read-only cold tier access (no MERGE/UpdateTable).
+        self._execution_cold_tier.grant_reader(self._api_lambda.function)
 
         # Grant DynamoDB read/write to both tables
         self._pipelines_table.table.grant_read_write_data(self._api_lambda.function)
@@ -4227,7 +4293,7 @@ class PipelinesServiceStack(Stack):
             iam.PolicyStatement(
                 sid="NodePreviewArtifactRead",
                 actions=["s3:GetObject", "s3:HeadObject"],
-                resources=[f"arn:aws:s3:::{pipeline_data_bucket_name}/executions/*"],
+                resources=[f"arn:aws:s3:::{runtime_data_bucket_name}/executions/*"],
             )
         )
 
@@ -4246,11 +4312,11 @@ class PipelinesServiceStack(Stack):
             iam.PolicyStatement(
                 sid="PipelineStateOverflowRead",
                 actions=["s3:GetObject"],
-                resources=[f"arn:aws:s3:::{pipeline_data_bucket_name}/pipeline-state/*"],
+                resources=[f"arn:aws:s3:::{runtime_data_bucket_name}/pipeline-state/*"],
             )
         )
 
-        # The pipeline-data bucket is SSE-KMS encrypted with the platform master
+        # The runtime-data bucket is SSE-KMS encrypted with the platform master
         # key, so s3:GetObject alone is NOT sufficient — without kms:Decrypt every
         # read of a step document fails AccessDenied and the route returns 500.
         # The S3 grant above and this one only work as a pair.
@@ -4331,7 +4397,7 @@ class PipelinesServiceStack(Stack):
             iam.PolicyStatement(
                 sid="StepDocumentsList",
                 actions=["s3:ListBucket"],
-                resources=[f"arn:aws:s3:::{pipeline_data_bucket_name}"],
+                resources=[f"arn:aws:s3:::{runtime_data_bucket_name}"],
                 conditions={"StringLike": {"s3:prefix": ["executions/*"]}},
             )
         )

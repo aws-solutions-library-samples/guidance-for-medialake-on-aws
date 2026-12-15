@@ -8,7 +8,7 @@ rejects either. But they are not interchangeable for a connector-ingested asset:
 for an asset the platform stores itself. An asset ingested through a connector has its
 bytes in the CONNECTOR bucket, and that canonical key does not exist. Verified against a
 deployment: ``tenants/<tenant-id>/assets/<asset-id>`` for a connector-ingested asset is a 404
-in both the infrastructure and media-assets buckets, so the MediaConvert job is submitted
+in the infrastructure bucket, so the MediaConvert job is submitted
 against a missing input.
 
 ``upstream`` takes the URI the trigger already carries, which is the bucket the bytes are

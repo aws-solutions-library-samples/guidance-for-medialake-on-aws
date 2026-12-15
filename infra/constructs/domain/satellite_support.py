@@ -29,7 +29,15 @@ from aws_cdk import aws_ssm as ssm
 from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 
-from constants import IAM, ConfigService, EventsV2, LambdaLayers, ResourceNames, SSMPaths
+from constants import (
+    IAM,
+    ArtifactsBucket,
+    ConfigService,
+    EventsV2,
+    LambdaLayers,
+    ResourceNames,
+    SSMPaths,
+)
 from constructs._cdk import Construct
 from constructs.compute import LambdaFactory, LambdaFactoryProps
 from constructs.compute.lambda_profiles import LambdaProfiles
@@ -172,9 +180,8 @@ class SatelliteSupport(Construct):
             self._manager_role.add_to_policy(iam.PolicyStatement.from_json(statement))
 
     def _primary_artifact_bucket_name(self) -> str:
-        """The primary layer-artifacts bucket the workers copy layers and artifacts from."""
-        return ResourceNames.bucket_name(
-            "layer-artifacts",
+        """The primary artifacts bucket the workers copy layers and artifacts from."""
+        return ArtifactsBucket.bucket_name_for(
             self._props.environment,
             self._props.resource_prefix,
             account_id=self._stack.account,
@@ -306,7 +313,7 @@ class SatelliteSupport(Construct):
         # buckets (ResourceNames.bucket_name uses a 7-character account fragment).
         # Cross-account buckets are reached with the satellite's own credentials.
         satellite_buckets = [
-            f"arn:aws:s3:::{prefix}-connector-artifacts-{account}-*",
+            f"arn:aws:s3:::{prefix}-artifacts-{account}-*",
             f"arn:aws:s3:::{prefix}-pipeline-io-{account}-*",
         ]
         self._manager_role.add_to_policy(
@@ -329,8 +336,9 @@ class SatelliteSupport(Construct):
                 resources=[*satellite_buckets, *(f"{arn}/*" for arn in satellite_buckets)],
             )
         )
-        # Layer ZIPs and connector/node artifacts are copied FROM the primary
-        # artifact bucket (PRIMARY_ARTIFACT_BUCKET in the workers' environment).
+        # Layer ZIPs, model location code (under layers/) and connector artifacts are
+        # copied FROM the primary artifact bucket (PRIMARY_ARTIFACT_BUCKET in the
+        # workers' environment): the layers/ and connectors/ prefixes only.
         primary_artifact_bucket = self._primary_artifact_bucket_name()
         self._manager_role.add_to_policy(
             iam.PolicyStatement(
@@ -338,7 +346,10 @@ class SatelliteSupport(Construct):
                 actions=["s3:GetObject", "s3:ListBucket"],
                 resources=[
                     f"arn:aws:s3:::{primary_artifact_bucket}",
-                    f"arn:aws:s3:::{primary_artifact_bucket}/*",
+                    *(
+                        f"arn:aws:s3:::{primary_artifact_bucket}/{p}*"
+                        for p in (ArtifactsBucket.LAYERS_PREFIX, ArtifactsBucket.CONNECTORS_PREFIX)
+                    ),
                 ],
             )
         )
@@ -687,10 +698,10 @@ class SatelliteSupport(Construct):
             "PRIMARY_ACCOUNT_ID": self._stack.account,
             "MEDIA_LAKE_ACCOUNT_ID": self._stack.account,
             "PRIMARY_REGION": self._stack.region,
-            # MUST match the real layer-artifacts bucket created by
-            # LayerStorageConstruct via ResourceNames.bucket_name — the
-            # previous inline template merged the token-fallback "s3-" shape
-            # with the account/region suffix and could never match.
+            # MUST match the real artifacts bucket CoreStack creates via
+            # ResourceNames.bucket_name — the previous inline template merged the
+            # token-fallback "s3-" shape with the account/region suffix and could
+            # never match.
             "PRIMARY_ARTIFACT_BUCKET": self._primary_artifact_bucket_name(),
             # Every same-account role the manager creates must carry this boundary
             # (satellite_manager/satellite_roles.py); IAM refuses it otherwise.

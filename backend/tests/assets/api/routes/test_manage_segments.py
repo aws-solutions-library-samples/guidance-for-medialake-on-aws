@@ -953,7 +953,7 @@ def test_an_overview_reads_hour_summaries_not_rows(mock_ctx, plane):
 
 
 # ---------------------------------------------------------------------------
-# Segments plan phase 1 (main), on lanes: version= reads, from_version on alias moves.
+# Segments (main), on lanes: version= reads, from_version on alias moves.
 # max_duration_ms has no lane equivalent to test: a lane records max_span_ms itself.
 # ---------------------------------------------------------------------------
 

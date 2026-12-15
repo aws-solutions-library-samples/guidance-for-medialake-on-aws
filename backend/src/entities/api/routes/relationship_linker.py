@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import Any
 
 from aws_lambda_powertools import Logger
+from domain.edge_metadata import validate_edge_metadata
 from domain.events import RelationshipCreated, RelationshipUpdated
 from domain.relationship_identity import (
     is_open_identity,
@@ -35,6 +36,7 @@ from domain.relationship_types import (
     relationship_type_from_row,
 )
 from domain.relationships import (
+    apply_pair_edge_values,
     source_is_constrained,
     target_is_constrained,
     validate_cardinality,
@@ -205,6 +207,7 @@ def validate_link(
     extra_source: int = 0,
     extra_target: int = 0,
     source_item: dict | None = None,
+    rel_type: RelationshipType | None = None,
 ) -> tuple[RelationshipType, str]:
     """Resolve + enforce a single link without writing anything.
 
@@ -219,9 +222,19 @@ def validate_link(
     inline-on-create path passes a projected item because the source does not
     exist yet.
 
+    ``rel_type`` is the contract, for a caller that already resolved it from
+    :func:`relationship_type_catalog` — a batch of hundreds of links (the OMC
+    import) would otherwise re-read the whole catalog once per link. It must be the
+    contract ``link.relationship_type`` names.
+
     Returns ``(relationship_type, target_type)`` for the subsequent persist.
     """
-    rel_type = resolve_relationship_type(tenant_id, link.relationship_type)
+    if rel_type is None:
+        rel_type = resolve_relationship_type(tenant_id, link.relationship_type)
+    elif rel_type.id != link.relationship_type:
+        raise ValueError(
+            f"contract {rel_type.id!r} was supplied for a {link.relationship_type!r} link"
+        )
 
     target = get_active_entity(tenant_id, link.target_entity_id)
     if target is None:
@@ -230,6 +243,13 @@ def validate_link(
 
     validate_endpoints(rel_type, source_type, target_type)
     validate_circular(rel_type, source_id, link.target_entity_id)
+    # Validation half of the pair stamp: a writer contradicting a pair-determined edge
+    # value is refused here, before an inline-on-create batch writes anything — and the
+    # stamped edge is then checked against the fields its contract declares, so a value
+    # outside a closed vocabulary never reaches a row.
+    validate_edge_metadata(
+        rel_type, apply_pair_edge_values(rel_type, source_type, target_type, link.metadata)
+    )
 
     if rel_type.endpoint_constraints:
         source = source_item
@@ -279,14 +299,18 @@ def persist_link(
 
     Returns ``(forward_item, created)``.
     """
+    # The pair-determined edge values (``depictionType`` on ``depicts``) are stamped by
+    # the platform, never trusted from the writer. They are not identity material, so the
+    # derived id is the same whether or not the writer sent them.
+    metadata = apply_pair_edge_values(rel_type, source_type, target_type, link.metadata)
     relationship_id = relationship_id_for(
         tenant_id=tenant_id,
         relationship_type=rel_type.id,
         source_id=source_id,
         target_id=link.target_entity_id,
-        metadata=link.metadata,
+        metadata=metadata,
     )
-    _start_date, _end_date = _time_anchor_from_metadata(link.metadata)
+    _start_date, _end_date = _time_anchor_from_metadata(metadata)
     provenance = stamp_for_create(
         get_current_context(),
         link.produced_by,
@@ -303,7 +327,7 @@ def persist_link(
         source_type=source_type,
         target_id=link.target_entity_id,
         target_type=target_type,
-        metadata=link.metadata,
+        metadata=metadata,
         ctx=activity_context(get_current_context(), link.produced_by, stamp=provenance),
         provenance=provenance,
         if_absent=True,
@@ -313,7 +337,7 @@ def persist_link(
             source_id=source_id,
             target_id=link.target_entity_id,
             relationship_type=rel_type.id,
-            confidence=_confidence_from_metadata(link.metadata),
+            confidence=_confidence_from_metadata(metadata),
             start_date=_start_date,
             end_date=_end_date,
             created_by=user_id,
@@ -335,7 +359,7 @@ def persist_link(
         )
         # A concurrent writer of the same open link may have written an older end.
         existing, _updated = refresh_open_link(
-            tenant_id, user_id, existing=existing, metadata=link.metadata
+            tenant_id, user_id, existing=existing, metadata=metadata
         )
         return existing, False
     return forward, True
@@ -384,14 +408,17 @@ def link_entity(
     source_type: str,
     link: CreateRelationshipRequest,
     source_item: dict | None = None,
+    rel_type: RelationshipType | None = None,
 ) -> tuple[dict, bool]:
     """Validate + persist a single link (the standalone-route path).
 
     Returns ``(forward_item, created)``; ``created`` is False when the link
     already existed (see :func:`persist_link`). An existing open-identity link has
-    its description refreshed in place (:func:`refresh_open_link`).
+    its description refreshed in place (:func:`refresh_open_link`). ``rel_type`` is as on
+    :func:`validate_link`.
     """
-    rel_type = resolve_relationship_type(tenant_id, link.relationship_type)
+    if rel_type is None:
+        rel_type = resolve_relationship_type(tenant_id, link.relationship_type)
     existing = find_existing_link(
         tenant_id, source_id=source_id, relationship_type=rel_type.id, link=link
     )
@@ -406,6 +433,7 @@ def link_entity(
         source_type=source_type,
         link=link,
         source_item=source_item,
+        rel_type=rel_type,
     )
     return persist_link(
         tenant_id,

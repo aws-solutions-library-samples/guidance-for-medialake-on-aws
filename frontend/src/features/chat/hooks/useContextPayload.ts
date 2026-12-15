@@ -17,6 +17,7 @@ import { owningAssetId } from '@/shared/types/ref';
 import { getFocusedRepresentationId } from '@/features/asset-detail/store/assetDetailStore';
 import { getSelectedProfileId } from '@/features/search/store';
 import { logger } from '@/utils/logger';
+import { collectionIdFromPath } from '@/features/collections/paths';
 import type { ResolvedReference } from '../mentions/types';
 
 /** Maximum context payload size (256 KB transport limit). */
@@ -192,12 +193,12 @@ export function derivePageContext(
     };
   }
 
-  // Collections: /collections/{id}
-  const collectionMatch = pathname.match(/^\/collections\/([^/]+)$/);
-  if (collectionMatch && collectionMatch[1] !== 'all') {
+  // Collections: one collection's page (the static list, types and orphaned pages are not one)
+  const collectionId = collectionIdFromPath(pathname);
+  if (collectionId) {
     return {
       type: 'collection',
-      collectionId: collectionMatch[1],
+      collectionId,
     };
   }
 

@@ -93,6 +93,10 @@ export interface CursorInfiniteListOptions<T, TMeta = ResponseMeta> {
    * scan cost.
    */
   refetchOnWindowFocus?: boolean;
+  /** Overrides the client's retry decision for this list (see `shouldRetryQuery`). */
+  retry?: (failureCount: number, error: ApiError) => boolean;
+  /** Milliseconds to wait before retry number `attempt` (0-based). */
+  retryDelay?: (attempt: number) => number;
 }
 
 /**
@@ -120,6 +124,8 @@ export function useCursorInfiniteList<T, TMeta = ResponseMeta>({
   enabled = true,
   staleTime,
   refetchOnWindowFocus,
+  retry,
+  retryDelay,
 }: CursorInfiniteListOptions<T, TMeta>) {
   return useInfiniteQuery<
     CursorListPage<T, TMeta>,
@@ -135,6 +141,8 @@ export function useCursorInfiniteList<T, TMeta = ResponseMeta>({
     enabled,
     staleTime,
     refetchOnWindowFocus,
+    ...(retry ? { retry } : {}),
+    ...(retryDelay ? { retryDelay } : {}),
   });
 }
 

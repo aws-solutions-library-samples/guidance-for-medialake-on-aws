@@ -1,4 +1,4 @@
-"""Agent Fabric — DynamoDB adapters for the phase-1 row types.
+"""Agent Fabric — DynamoDB adapters for the row types.
 
 These adapters satisfy the duck-typed ports the domain services declare in
 ``domain/{runs,sessions,actions,interrupts,agents_registry,skills_registry,
@@ -153,7 +153,7 @@ def session_tenant_pk(tenant_id: str) -> str:
 # the scheduled scan is a Query ``SK <= now`` with a Limit — never a table scan.
 # Each pointer is written/deleted in the SAME write as the state change that
 # opens/clears the thing it points at. A single partition per sweep is enough at
-# phase-1 volume (a handful of open interrupts / in-flight runs per tenant);
+# current volume (a handful of open interrupts / in-flight runs per tenant);
 # sharding (``#{shard}`` on the PK) is NOT needed here and is deliberately left
 # out — add it only if a hot partition ever appears.
 
@@ -2222,7 +2222,7 @@ class ToolCatalogueRepository(_TableAdapter):
     """Tool rows a tenant sees: its own, then the platform's.
 
     PlatformSeeder writes the ``medialake-api`` catalogue in the platform
-    partition; tenant-registered servers' tools land in the tenant's (phase 2).
+    partition; tenant-registered servers' tools land in the tenant's partition.
     """
 
     _PLATFORM = "platform"
@@ -2330,7 +2330,7 @@ class ModelRegistryRepository(_TableAdapter):
 
         The real counts come from each tenant's policy allow-list; a cross-tenant
         aggregate is a dedicated read the functional design places elsewhere, so
-        phase-1 returns ``(0, {})`` (no tenant has an allow-list), which gives a
+        this returns ``(0, {})`` (no tenant has an allow-list), which gives a
         ``restricted_tenant_count`` of 0 per profile.
         """
         return 0, {}
@@ -2390,14 +2390,14 @@ class PolicyRepository(_TableAdapter):
 
 
 class DueRepository(_TableAdapter):
-    """Due-time pointer items for the four scheduled sweeps (phase-1: unsharded).
+    """Due-time pointer items for the four scheduled sweeps (unsharded).
 
     A pointer carries only what the sweep needs to drive the domain rule:
     ``tenant_id`` and the id of the thing due. The sweep reads a page of due
     pointers, loads each real row through its own repository, and drives the
     domain rule; the pointer is removed by whichever state change clears the
     condition (the interrupt answered/expired, the run started, the action
-    resolved). One partition per sweep is enough at phase-1 volume — sharding is
+    resolved). One partition per sweep is enough at current volume — sharding is
     deliberately omitted (see the ``FABRIC#DUE#*`` constants above).
     """
 

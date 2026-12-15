@@ -7,31 +7,22 @@
  */
 
 export { CollectionFormDialog } from './CollectionFormDialog';
-export type { CollectionFormDialogProps, MembershipType } from './CollectionFormDialog';
+export type { CollectionFormDialogProps } from './CollectionFormDialog';
 
 export { DeleteCollectionDialog } from './DeleteCollectionDialog';
 export type { DeleteCollectionDialogProps } from './DeleteCollectionDialog';
 
-export { ShareCollectionDialog } from './ShareCollectionDialog';
-export type { ShareCollectionDialogProps } from './ShareCollectionDialog';
+export { ShareCollectionDialog } from '../sharing';
+export type { ShareCollectionDialogProps } from '../sharing';
 
-export { CollectionRulesDialog } from './CollectionRulesDialog';
-export type { CollectionRulesDialogProps } from './CollectionRulesDialog';
+export { CollectionRulesDialog } from '../rules';
+export type { CollectionRulesDialogProps } from '../rules';
 
 export { MoveCollectionDialog } from './MoveCollectionDialog';
 export type { MoveCollectionDialogProps } from './MoveCollectionDialog';
 
 export { PrincipalPicker } from './PrincipalPicker';
 export type { PrincipalPickerProps, PrincipalSelection, PrincipalType } from './PrincipalPicker';
-
-export { CoverArtPicker } from './CoverArtPicker';
-export { COVER_COLORS } from './cover-art';
-export type { CoverArtPickerProps } from './CoverArtPicker';
-
-export { MetadataEditor } from './MetadataEditor';
-export type { MetadataEditorProps } from './MetadataEditor';
-export { pairsFromRecord, recordFromPairs } from './metadata-pairs';
-export type { MetadataPair } from './metadata-pairs';
 
 export { CollectionToolbar } from './CollectionToolbar';
 export type { CollectionToolbarProps } from './CollectionToolbar';

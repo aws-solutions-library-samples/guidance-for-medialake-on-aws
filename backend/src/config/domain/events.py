@@ -1,6 +1,7 @@
 """Config domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -288,3 +289,21 @@ class SearchDefaultProfileChanged:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchDefaultProfileChanged", init=False)
+
+
+@dataclass
+class TenantDataErased:
+    """Erasure ack for the tenant cascade delete.
+
+    Published by the config tenant-erasure worker once the deleted tenant's rows in the
+    config table (settings, search profiles, binding projections and the other rows) are gone. Audit's erasure verification waits for ``domain``.
+    """
+
+    tenant_id: str = ""
+    domain: str = "config"
+    items_deleted: int = 0
+    erasure_contract_version: str = "1"
+    #: The tenant is the aggregate: the erasure acks of one tenant stay in order.
+    event_group_by: ClassVar[str | None] = "tenant_id"
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantDataErased", init=False)

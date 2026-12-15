@@ -300,7 +300,7 @@ not a setting.
 |---|---|
 | The web application | Every user-facing team operation. |
 | Users service | `GET /teams`, including the `memberId` filter, for the team names of a profile and the team picker. |
-| Collections, Assets and Nodes services | `GET /teams` for pickers. |
+| Collections, Assets and Nodes services | `GET /teams` for pickers. Collections also calls `GET /teams/<team_id>/admin-check` to decide a user's role in each team of their token. |
 | Notifications service | `GET /teams/<team_id>/members`, to expand a team mention. |
 | Agents service | The service-only routes; it also reads the team and administrator rows directly. |
 | Token issuer | The projection row of the user. |

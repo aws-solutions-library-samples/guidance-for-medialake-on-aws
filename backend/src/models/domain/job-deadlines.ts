@@ -220,12 +220,19 @@ export function deadlineMsFor(invocationType: InvocationType, providerId?: strin
     // A self-hosted image model runs on a scale-to-zero SageMaker async GPU endpoint, the
     // same re-drive loop as audio analysis: a cold start alone can exceed the worker's
     // ceiling.
-    if (invocationType === 'image_generation' && providerId === 'internal') {
+    if (
+        (invocationType === 'image_generation' || invocationType === 'video_generation') &&
+        providerId === 'internal'
+    ) {
         return AUDIO_MAX_POLL_ATTEMPTS * AUDIO_REQUEUE_DELAY_SECONDS * 1000 + DEADLINE_SLACK_MS;
     }
     // A self-hosted LLM (vllm-async) and Segment Anything (sam-async) run on the same kind
     // of endpoint.
-    if (invocationType === 'text_generation' || invocationType === 'image_segmentation') {
+    if (
+        invocationType === 'text_generation' ||
+        invocationType === 'image_segmentation' ||
+        invocationType === 'media_upscale'
+    ) {
         return AUDIO_MAX_POLL_ATTEMPTS * AUDIO_REQUEUE_DELAY_SECONDS * 1000 + DEADLINE_SLACK_MS;
     }
     // Everything else runs to completion inside one worker invocation.

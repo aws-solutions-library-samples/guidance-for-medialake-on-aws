@@ -1,0 +1,40 @@
+# Standalone resource: Align Screenplay to Cut (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: script-alignment-pipeline
+  name: Align Screenplay to Cut
+  kind: pipeline
+  description: >-
+    Run on a cut that has a transcript, with the screenplay's asset id: writes the script's
+    narrative graph and publishes the structure.scenes lane placing each scene on the cut.
+  category: content-model
+  tags: [screenplay, script, alignment, transcript, scenes, timeline, omc, structure]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/script-alignment-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: script_alignment_pipeline_name
+      # Package-scoped like every variable; see screenplay-import-pipeline.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Align-Screenplay-to-Cut
+      description: Display name for the instantiated pipeline.
+    - name: snap_tolerance_ms
+      type: number
+      required: false
+      default: 1500
+      validation:
+        minimum: 0
+        maximum: 10000
+      description: >-
+        How far a scene boundary may move to land on a shot cut. 0 places boundaries on
+        speech alone.
+  dependencies: []

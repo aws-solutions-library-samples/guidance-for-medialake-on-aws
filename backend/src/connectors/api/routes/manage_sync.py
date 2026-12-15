@@ -13,8 +13,18 @@ from aws_lambda_powertools.event_handler.exceptions import (
     InternalServerError,
 )
 from aws_lambda_powertools.metrics import MetricUnit
+from domain.sources import SourceRefInvalid, normalize_source_ref
+from domain.sync_engine import (
+    WORKER,
+    ReportInvalid,
+    history_stats_of,
+    parse_report,
+    sync_engine,
+)
 from domain.sync_monitor import build_batch_job_card, history_stats
+from infra import sync_failures, worker_sync_jobs
 from infra.sync_pipeline_gateway import SyncPipelineGateway
+from infra.worker_dispatch import WorkerCallFailed, invoke_worker
 from shared_utilities import get_current_context, json_response
 from shared_utilities.exceptions import ConflictError, NotFoundError
 
@@ -30,6 +40,7 @@ from handler import (
     tracer,
 )
 from models import SyncHistoryEntry, SyncJobStatus
+from provisioning_guard import refuse_while_provisioning
 from sync_job_gateway import SyncJobGateway
 
 # Read-only monitoring view over the sync JOB# rows (owned by the sync workers). Reused across
@@ -78,6 +89,12 @@ def _owned_job(connector_id: str, job_id: str, tenant_id: str) -> tuple[dict, di
     return item, job_row
 
 
+def _refuse_worker_job(job_row: dict) -> None:
+    """The batch views (S3 Batch card, pipeline, logs) describe the batch engine only."""
+    if job_row.get("engine") == WORKER:
+        raise ConflictError("This sync is run by the connector's own worker, not S3 Batch")
+
+
 @app.get("/connectors/<connector_id>/sync/<job_id>/pipeline")
 @tracer.capture_method
 def get_sync_pipeline(connector_id: str, job_id: str):
@@ -85,6 +102,7 @@ def get_sync_pipeline(connector_id: str, job_id: str):
     with the drain estimate against the queues' 14-day retention."""
     ctx = get_current_context()
     item, job_row = _owned_job(connector_id, job_id, ctx.tenant_id)
+    _refuse_worker_job(job_row)
     return json_response(sync_live.pipeline_view(job_row, item, _pipeline()))
 
 
@@ -95,6 +113,7 @@ def get_sync_logs(connector_id: str, job_id: str):
     finished syncs."""
     ctx = get_current_context()
     _item, job_row = _owned_job(connector_id, job_id, ctx.tenant_id)
+    _refuse_worker_job(job_row)
     try:
         since = int(app.current_event.get_query_string_value("since", "0") or 0)
     except ValueError as err:
@@ -142,6 +161,8 @@ def retry_sync_failures(connector_id: str, job_id: str):
         not isinstance(keys, list) or not all(isinstance(k, str) and k for k in keys)
     ):
         raise BadRequestError("keys must be a list of object keys")
+    if job_row.get("engine") == WORKER:
+        return _retry_worker_failures(item, job_row, keys, ctx)
     if keys is None:
         # All failed objects, or those matching a reason / key prefix: a background
         # run with no per-request limit.
@@ -180,6 +201,34 @@ def retry_sync_failures(connector_id: str, job_id: str):
         raise BadRequestError(str(err)) from err
     logger.info("Sync failures retried", extra={"job_id": job_id, "by": ctx.user_id, **out})
     return json_response(out)
+
+
+def _retry_worker_failures(item: dict, job_row: dict, keys: list[str] | None, ctx):
+    """Hand a worker sync's failed objects back to its worker (up to 1,000 a call).
+
+    The rows move to ``retrying`` first, so a second click does not send them twice;
+    the worker's reports then clear the ones that succeed and count the rest again.
+    """
+    table = _sync_job_gateway.table
+    if keys is None:
+        page = sync_live.list_failures(table, job_row, cursor=None, limit=500)
+        keys = [row["key"] for row in page.get("items", []) if row.get("status") == "failed"]
+    claimed = sync_failures.claim_keys(table, job_row["job_id"], keys[:1000])
+    if claimed:
+        try:
+            invoke_worker(
+                item,
+                "sync_retry",
+                {"syncId": job_row["job_id"], "keys": claimed},
+                asynchronous=True,
+            )
+        except WorkerCallFailed as err:
+            raise ConflictError(err.message) from err
+    logger.info(
+        "Worker sync failures retried",
+        extra={"job_id": job_row["job_id"], "by": ctx.user_id, "queued": len(claimed)},
+    )
+    return json_response({"queued": len(claimed), "skipped": len(keys) - len(claimed)})
 
 
 @app.get("/connectors/sync-consumer")
@@ -238,26 +287,26 @@ def _job_lifecycle_status(
     return _HISTORY_TO_JOB_STATUS.get(raw, raw), history_row.get("status_message")
 
 
-@app.post("/connectors/<connector_id>/sync")
-@tracer.capture_method
-def trigger_sync(connector_id: str):
-    """Trigger manual sync for a connector."""
-    ctx = get_current_context()
-    tenant_id = ctx.tenant_id
-    user_id = ctx.user_id
-    metrics.add_metric(name="TriggerSync", unit=MetricUnit.Count, value=1)
+def _start_sync(item: dict, ctx, *, scope: str | None = None) -> dict:
+    """Start a sync of ``item`` (one watched source when ``scope`` names it).
 
-    item = repository.get_connector(connector_id, tenant_id)
-    if not item:
-        raise NotFoundError(f"Connector {connector_id} not found")
-    # The sync engine re-scans an S3 bucket; a type declares whether it answers `sync`.
-    if not declaration_for(item).supports("sync"):
+    The lock, the ``SYNC#`` history row and ``ConnectorSyncStarted`` are the same for
+    every engine; what then runs follows from the declaration
+    (:func:`domain.sync_engine.sync_engine`). An engine that cannot be started releases
+    the lock, so the connector is never left ``syncing``.
+    """
+    tenant_id, user_id, connector_id = ctx.tenant_id, ctx.user_id, item["connector_id"]
+    engine = sync_engine(declaration_for(item))
+    if engine is None:
         raise BadRequestError("This connector type does not sync")
     if item.get("status") == "inactive":
         raise BadRequestError("Cannot sync inactive connector")
+    if scope is not None and engine != WORKER:
+        raise BadRequestError("This connector type syncs as a whole, not by source")
 
+    sync_type = "manual" if scope is None else "source"
     sync_record = repository.create_sync_record(
-        tenant_id, connector_id, "manual", user_id, triggered_by_email=ctx.email or None
+        tenant_id, connector_id, sync_type, user_id, triggered_by_email=ctx.email or None
     )
     job_id = sync_record["sync_id"]
 
@@ -267,51 +316,165 @@ def trigger_sync(connector_id: str):
         active_job_id = item.get("active_sync_job_id", "unknown")
         raise ConflictError(f"Connector is already syncing (active job: {active_job_id})")
 
-    # Actually start the sync: invoke the Sync Engine asynchronously. Without this the
-    # connector sits in "syncing" forever — no sync JOB row is ever created, so the
-    # completion monitor never finds a job to mark complete and never releases the lock.
-    # If the engine cannot be started, release the lock so the connector is not stuck.
-    sync_lambda_arn = os.environ.get("SYNC_LAMBDA_ARN", "")
-    if not sync_lambda_arn:
-        repository.release_sync_lock(tenant_id, connector_id, status="active")
-        logger.error("SYNC_LAMBDA_ARN not configured; cannot start sync engine")
-        raise InternalServerError("Sync engine is not configured")
     try:
-        lambda_client.invoke(
-            FunctionName=sync_lambda_arn,
-            InvocationType="Event",
-            Payload=json.dumps(
-                {
-                    "jobId": job_id,
-                    "connectorId": connector_id,
-                    "tenantId": tenant_id,
-                    "bucketName": (item.get("config") or {}).get("bucketName", ""),
-                }
-            ).encode("utf-8"),
-        )
+        if engine == WORKER:
+            _start_worker_sync(item, job_id, scope)
+        else:
+            _start_batch_sync(item, job_id)
     except Exception as exc:
         repository.release_sync_lock(tenant_id, connector_id, status="active")
-        logger.exception("Failed to invoke sync engine; released sync lock")
+        repository.mark_sync_record(tenant_id, connector_id, job_id, "failed")
+        logger.exception("Failed to start the sync engine; released sync lock")
         raise InternalServerError("Failed to start sync") from exc
 
-    logger.info("Sync triggered", extra={"connector_id": connector_id, "sync_id": job_id})
-
+    logger.info(
+        "Sync triggered",
+        extra={"connector_id": connector_id, "sync_id": job_id, "engine": engine},
+    )
     _publish_event(
         "ConnectorSyncStarted",
         tenant_id,
         user_id,
-        {"connectorId": connector_id, "syncId": job_id, "type": "manual"},
+        {"connectorId": connector_id, "syncId": job_id, "type": sync_type},
+    )
+    return {
+        "connectorId": connector_id,
+        "syncId": job_id,
+        "status": "syncing",
+        "type": sync_type,
+        "startedAt": sync_record["started_at"],
+        **({"sourceRef": scope} if scope is not None else {}),
+    }
+
+
+def _start_batch_sync(item: dict, job_id: str) -> None:
+    """The batch engine (S3 Batch Operations), invoked asynchronously. Without it the
+    connector would sit in ``syncing`` forever: no ``JOB#`` row would be created, so the
+    completion monitor would never find a job to complete."""
+    sync_lambda_arn = os.environ.get("SYNC_LAMBDA_ARN", "")
+    if not sync_lambda_arn:
+        raise RuntimeError("SYNC_LAMBDA_ARN is not configured")
+    lambda_client.invoke(
+        FunctionName=sync_lambda_arn,
+        InvocationType="Event",
+        Payload=json.dumps(
+            {
+                "jobId": job_id,
+                "connectorId": item["connector_id"],
+                "tenantId": item["tenant_id"],
+                "bucketName": (item.get("config") or {}).get("bucketName", ""),
+            }
+        ).encode("utf-8"),
     )
 
-    return json_response(
-        {
-            "connectorId": connector_id,
-            "syncId": job_id,
-            "status": "syncing",
-            "type": "manual",
-            "startedAt": sync_record["started_at"],
-        }
+
+def _start_worker_sync(item: dict, job_id: str, scope: str | None) -> None:
+    """The worker engine: the job row, then ``sync`` on the connector's own worker."""
+    if not _sync_job_gateway.enabled:
+        raise RuntimeError("SYNC_JOB_TABLE is not configured")
+    worker_sync_jobs.create_job(
+        _sync_job_gateway.table,
+        job_id=job_id,
+        connector_id=item["connector_id"],
+        tenant_id=item["tenant_id"],
+        scope=scope,
     )
+    invoke_worker(
+        item,
+        "sync",
+        {"syncId": job_id, **({"sourceRef": scope} if scope is not None else {})},
+        asynchronous=True,
+    )
+
+
+@app.post("/connectors/<connector_id>/sync")
+@tracer.capture_method
+def trigger_sync(connector_id: str):
+    """Sync a connector: every object in its scope that the catalog lacks."""
+    ctx = get_current_context()
+    metrics.add_metric(name="TriggerSync", unit=MetricUnit.Count, value=1)
+    item = repository.get_connector(connector_id, ctx.tenant_id)
+    if not item:
+        raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
+    return json_response(_start_sync(item, ctx))
+
+
+@app.post("/connectors/<connector_id>/sources/<source_ref>/sync")
+@tracer.capture_method
+def trigger_source_sync(connector_id: str, source_ref: str):
+    """Sync one watched source of a connector whose worker runs its own sync."""
+    ctx = get_current_context()
+    metrics.add_metric(name="TriggerSourceSync", unit=MetricUnit.Count, value=1)
+    item = repository.get_connector(connector_id, ctx.tenant_id)
+    if not item:
+        raise NotFoundError(f"Connector {connector_id} not found")
+    if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
+    if not declaration_for(item).supports("sources"):
+        raise BadRequestError("This connector type does not watch sources")
+    try:
+        ref = normalize_source_ref(source_ref)
+    except SourceRefInvalid as err:
+        raise BadRequestError(str(err)) from err
+    if not repository.get_source(ctx.tenant_id, connector_id, ref):
+        raise NotFoundError(f"Source {ref} is not watched by connector {connector_id}")
+    return json_response(_start_sync(item, ctx, scope=ref))
+
+
+@app.post("/connectors/<connector_id>/sync/<job_id>/report")
+@tracer.capture_method
+def report_sync(connector_id: str, job_id: str):
+    """A worker reports its sync's progress, failures and end (worker engine only).
+
+    Only the connector's own worker may report (``callerConnectorId`` from its signed
+    identity); a report for a job that is not this connector's worker sync is refused.
+    A report on a finished sync (a retried copy that ended later) updates its failure
+    rows and error count only.
+    """
+    ctx = get_current_context()
+    if not _is_connector_worker_of(ctx, connector_id):
+        raise ForbiddenError("Only the connector's own worker reports its sync")
+    item, job_row = _owned_job(connector_id, job_id, ctx.tenant_id)
+    if job_row.get("engine") != WORKER:
+        raise ConflictError("This sync is not run by the connector's worker")
+    try:
+        report = parse_report(app.current_event.json_body)
+    except ReportInvalid as err:
+        raise BadRequestError(str(err)) from err
+    was_running = job_row.get("status") == "processing"
+    try:
+        job = worker_sync_jobs.apply_report(_sync_job_gateway.table, job_row, report)
+    except sync_failures.SyncJobGone as err:
+        # Cancelled or deleted (a tenant erasure) since the row was read: nothing is written.
+        raise ConflictError("This sync was cancelled or does not exist") from err
+    # A report on a finished job only corrects its failure rows: the lock and the
+    # history row were settled when the job ended.
+    if was_running and report.terminal and job.get("status") in ("completed", "failed"):
+        repository.release_sync_lock(ctx.tenant_id, connector_id, status="active")
+        repository.mark_sync_record(
+            ctx.tenant_id,
+            connector_id,
+            job_id,
+            job["status"],
+            stats=history_stats_of(job.get("stats") or {}),
+        )
+        logger.info(
+            "Worker sync finished",
+            extra={"connector_id": connector_id, "job_id": job_id, "status": job["status"]},
+        )
+    return json_response({"syncId": job_id, "status": job.get("status")})
+
+
+def _is_connector_worker_of(ctx, connector_id: str) -> bool:
+    """Whether the signed caller is ``connector_id``'s worker (the authorizer forwards
+    the calling role's ``ConnectorId`` tag as ``callerConnectorId``)."""
+    if getattr(ctx, "is_service", False) is not True:
+        return False
+    claims = getattr(ctx, "raw_claims", None)
+    caller = claims.get("callerConnectorId") if isinstance(claims, dict) else None
+    return isinstance(caller, str) and caller.strip() == connector_id
 
 
 @app.get("/connectors/<connector_id>/sync")
@@ -419,10 +582,11 @@ def get_sync_batch_job(connector_id: str, job_id: str):
     ):
         raise NotFoundError(f"Sync job {job_id} not found")
 
+    _refuse_worker_job(job_row)
     card = build_batch_job_card(
         job_row,
         deployed_version=item.get("deployed_version"),
-        infrastructure_bucket=os.environ.get("INFRASTRUCTURE_BUCKET") or None,
+        reports_bucket=os.environ.get("REPORTS_BUCKET") or None,
     )
     return json_response(card)
 

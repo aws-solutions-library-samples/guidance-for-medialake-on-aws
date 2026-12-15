@@ -85,7 +85,7 @@
           {
             "path": "scene_records[].scene_label",
             "type": "string",
-            "description": "What the scene is CALLED: 'Scene 64 - bedroom', or 'Scene 27' when the scene has no setting \u2014 a black frame, a credit roll, a full-screen graphic, which the prompt lets the model answer by omitting the field. Always non-empty, so a consumer naming an entity from it never falls through to a bare index. Composed here rather than by a consumer's nameTemplate because a template is all-or-nothing: one unresolved placeholder empties the whole string.",
+            "description": "What the scene is CALLED: 'Scene 64 - bedroom', or 'Scene 27' when the scene has no setting \u2014 a black frame, a credit roll, a full-screen graphic, which prompt 2.0.0 lets the model answer by omitting the field. Always non-empty, so a consumer naming an entity from it never falls through to a bare index. Composed here rather than by a consumer's nameTemplate because a template is all-or-nothing: one unresolved placeholder empties the whole string.",
             "example": "Scene 64 - bedroom"
           },
           {
@@ -262,7 +262,7 @@
           {
             "path": "appearances_source",
             "type": "string",
-            "description": "Which route the people came from: 'named_clusters' (the inline join of namedClusters), 'artifact' (the appearance lane) or 'none'. Without it a run that named nobody cannot say whether no source was configured, the source was empty, or nothing overlapped \u2014 all three are one indistinguishable zero.",
+            "description": "Which route the people came from: 'named_clusters' (the inline join), 'artifact' (the appearance lane) or 'none'. Without it a run that named nobody cannot say whether no source was configured, the source was empty, or nothing overlapped \u2014 all three are one indistinguishable zero.",
             "example": "lane"
           },
           {
@@ -409,7 +409,7 @@
       "type": "json",
       "label": "Named Clusters",
       "face": true,
-      "description": "face-name's decided clusters, INLINE \u2014 each with the provider's stable celebrity id and its real presence intervals. Joined against entityLookup to reach the Person entities collect-entities minted, which is how a recognised public figure reaches a scene with no identity-overlay artifact and no appearance-identify step. Takes precedence over the appearances artifact when both are wired: a run that produced named clusters in THIS execution knows who is on screen and when, while an artifact may be an older lane whose rows predate presence intervals.",
+      "description": "face-name 1.2.0's decided clusters, INLINE \u2014 each with the provider's stable celebrity id and its real presence intervals. Joined against entityLookup to reach the Person entities collect-entities minted, which is how a recognised public figure reaches a scene with no identity-overlay artifact and no appearance-identify step. Takes precedence over the appearances artifact when both are wired: a run that produced named clusters in THIS execution knows who is on screen and when, while an artifact may be an older lane whose rows predate presence intervals.",
       "placeholder": "{{nodes.face_name.output.named_clusters}}"
     },
     {
@@ -451,7 +451,7 @@
       "label": "Merge Weak Boundaries",
       "face": true,
       "default": true,
-      "description": "Absorb a scene boundary the model declared as a change of SUBJECT when the voted setting is unchanged. Measured on one 719 s programme, this is what turns five consecutive one-shot end-card scenes (distributor, studio, camera, lab and audio-format logos - each boundary_reason subject_change, each setting title_card) back into one, taking 17 scenes to 12 while leaving every location_change, every after_black, and a subject_change that did move place, untouched. Off removes only this rule; with mergeAtWindowEdge off and similarityMergeThreshold 0 as well, the grouping is the model's raw flags, which is how the two are compared on new material without shipping a version to find out. Where a boundary was overridden is recorded per scene in absorbedBoundaries, never silently."
+      "description": "Absorb a scene boundary the model declared as a change of SUBJECT when the voted setting is unchanged. Measured on one 719 s programme, this is what turns five consecutive one-shot end-card scenes (Netflix, Sony, Red, Fotokem, Dolby logos - each boundary_reason subject_change, each setting title_card) back into one, taking 17 scenes to 12 while leaving every location_change, every after_black, and a subject_change that did move place, untouched. Off removes only this rule; with mergeAtWindowEdge off and similarityMergeThreshold 0 as well, the grouping is the model's raw flags, which is how the two are compared on new material without shipping a version to find out. Where a boundary was overridden is recorded per scene in absorbedBoundaries, never silently."
     },
     {
       "name": "mergeAtWindowEdge",
@@ -534,7 +534,7 @@
       "integer": true,
       "min": 0,
       "default": 0,
-      "description": "Optional operator bound on the scene record list, in bytes. 0 (the default) means no bound. This is NOT the Step Functions 256 KB state limit: the list reaches the next node through this node's output.json on S3, never through state, and the same mechanism carries multi-megabyte lists elsewhere in this pipeline. Set a value only against a ceiling that exists; the real ones (prepare Lambda memory, artifact part caps) are in megabytes."
+      "description": "Optional operator bound on the scene record list, in bytes. 0 (the default) means no bound. This is NOT the Step Functions 256 KB state limit: the list reaches the next node through this node's output.json on S3, never through state, and the same mechanism carries multi-megabyte lists elsewhere in this pipeline. Through 1.4.0 this defaulted to 200000 citing that limit, which failed a 114-scene asset at 469025 bytes in a run where another map-items node had just resolved a 438-item list from a 2.2 MB output. Set a value only against a ceiling that exists; the real ones (prepare Lambda memory, artifact part caps) are in megabytes."
     }
   ],
   "tags": [

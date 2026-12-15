@@ -44,17 +44,16 @@ import { Gated } from './Gated';
 import { useCapabilityReason } from '../../hooks/useCapabilityReason';
 
 /**
- * Identity kinds a reviewer may assign to a NEW identity.
+ * The kind a NEW identity named from a face review is minted with.
  *
- * Mirrors the Entity Service's closed set. `unknown_recurring_identity` is deliberately
- * absent: that is what an unattended run mints for somebody it could not name, and a human
- * who is filling in this form has, by definition, more than that to say.
+ * Fixed rather than chosen: a face belongs to a real person, and that is the only kind a
+ * reviewer can assert about a stranger's face. `unknown_recurring_identity` is what an
+ * unattended run mints for somebody it could not name — a human filling in this form has,
+ * by definition, more than that to say. A character is never named here: it is its own
+ * entity type, linked to the person who plays it with `depicts`, and a face that is not a
+ * person at all is the `reject_not_person` decision.
  */
-const IDENTITY_KIND_OPTIONS = [
-  'human_person',
-  'fictional_character',
-  'animated_character',
-] as const;
+const NEW_IDENTITY_KIND = 'human_person';
 
 /**
  * Assemble the decision from the form's per-kind state.
@@ -67,7 +66,6 @@ function buildDecision(state: {
   kind: IdentityDecisionKind;
   effectiveExistingId: string;
   newName: string;
-  identityKind: string;
   mergeTargetId: string;
   deferReason: string;
   rationale: string;
@@ -81,7 +79,7 @@ function buildDecision(state: {
         // is what the API refuses, so the form never assembles both.
         target: state.effectiveExistingId
           ? { entityId: state.effectiveExistingId }
-          : { name: state.newName.trim(), identityKind: state.identityKind },
+          : { name: state.newName.trim(), identityKind: NEW_IDENTITY_KIND },
         rationale,
       };
     case 'merge_into':
@@ -145,16 +143,6 @@ export function IdentityDecisionPanel({
   };
   const kindItems = kinds.map((option) => ({ id: option, label: kindLabel(option) }));
 
-  const identityKindLabel = (option: string): string => {
-    if (option === 'human_person') return t('IDENTITY.DECISION.KIND_HUMAN');
-    if (option === 'fictional_character') return t('IDENTITY.DECISION.KIND_FICTIONAL');
-    return t('IDENTITY.DECISION.KIND_ANIMATED');
-  };
-  const identityKindItems = IDENTITY_KIND_OPTIONS.map((option) => ({
-    id: option,
-    label: identityKindLabel(option),
-  }));
-
   // One piece of state per kind rather than a shared "target" field. A shared field would
   // carry a name into a merge decision, which the API refuses as misplaced — and pruning at
   // submit time only helps if the values were never conflated in the first place.
@@ -167,7 +155,6 @@ export function IdentityDecisionPanel({
   // they type, which is what makes the field clearable.
   const [existingEntityId, setExistingEntityId] = useState(prefilledEntityId ?? '');
   const [newName, setNewName] = useState('');
-  const [identityKind, setIdentityKind] = useState<string>(IDENTITY_KIND_OPTIONS[0]);
   const [mergeTargetId, setMergeTargetId] = useState('');
   const [deferReason, setDeferReason] = useState('');
   const [rationale, setRationale] = useState('');
@@ -194,7 +181,6 @@ export function IdentityDecisionPanel({
     kind,
     effectiveExistingId: existingEntityId,
     newName,
-    identityKind,
     mergeTargetId,
     deferReason,
     rationale,
@@ -329,15 +315,6 @@ export function IdentityDecisionPanel({
             onChange={setNewName}
             isDisabled={Boolean(existingEntityId)}
           />
-          <Select
-            label={t('IDENTITY.DECISION.KIND_OF_IDENTITY')}
-            items={identityKindItems}
-            selectedKey={identityKind}
-            onSelectionChange={(key) => setIdentityKind(String(key))}
-            isDisabled={Boolean(existingEntityId)}
-          >
-            {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-          </Select>
         </div>
       ) : null}
 

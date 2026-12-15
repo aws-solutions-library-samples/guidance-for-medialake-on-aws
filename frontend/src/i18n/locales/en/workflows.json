@@ -132,6 +132,8 @@
         "ENDED": "Ended",
         "DURATION": "Duration",
         "TRIGGER": "Trigger",
+        "FILE": "File",
+        "ERROR": "Error",
         "ASSETS": "Assets",
         "ASSETS_COUNT_one": "{{count}} asset",
         "ASSETS_COUNT_other": "{{count}} assets",
@@ -246,6 +248,9 @@
         "ERROR_PAYLOAD_HIDE": "Hide full error payload",
         "ERROR_PAYLOAD_LABEL": "Full error payload as JSON",
         "FAILED_STATE": "Failed State",
+        "FAILED_STEP": "Failed step",
+        "RUN_REPORTED": "The run reported:",
+        "SHOW_INTERNAL_STEPS": "Show internal steps ({{count}})",
         "STEPS": "Steps",
         "STEPS_PLACEHOLDER": "Step-level details will be available in a future release.",
         "ARCHIVED_READONLY": "This run is archived and opens read-only.",
@@ -320,7 +325,6 @@
         "LOGS_LOAD_MORE": "Load more lines",
         "UPSTREAM": "Upstream",
         "UPSTREAM_HINT": "This step's input is the output of:",
-        "REFERENCEABLE_TITLE": "Use in another node",
         "REFERENCEABLE_HINT": "Copy a reference and paste it into a field of any node downstream of {{alias}}. Values are what this run produced.",
         "REFERENCEABLE_MORE": "Only the first {{count}} fields are listed.",
         "INSPECT_STEP": "Show step details",
@@ -361,7 +365,20 @@
             "HTTP": "http",
             "AWS": "aws"
           }
-        }
+        },
+        "FILES_TAB": "Files",
+        "FILES_LIST": "Files this step produced",
+        "UPSTREAM_GO": "Go to step {{step}}",
+        "ATTEMPT_PICKER": "Attempt shown",
+        "ATTEMPT_LATEST": "latest",
+        "STEPS_SHOW_MORE": "Show {{n}} more steps",
+        "STEPS_SHOWING": "Showing {{shown}} of {{total}} steps",
+        "STEPS_SHOW_EARLIER": "Show {{n}} earlier steps",
+        "LOGS_COPY_SOURCE": "Copy log group name",
+        "OUTPUT_VIEW": "How to show the output",
+        "OUTPUT_VIEW_JSON": "JSON",
+        "OUTPUT_VIEW_FIELDS": "Fields",
+        "OVERVIEW_TAB": "Overview"
       },
       "COST": {
         "TITLE": "Cost",
@@ -382,12 +399,17 @@
         "TITLE": "No executions yet",
         "DESCRIPTION": "Pipeline executions will appear here once pipelines are deployed and triggered."
       },
+      "NO_MATCH": {
+        "TITLE": "No runs match",
+        "DESCRIPTION": "No run matches the search and filters that are set.",
+        "CLEAR": "Clear filters"
+      },
       "DURATION_SECONDS": "{{count}}s",
       "LIVE": {
         "PAUSED": "Live paused — retrying"
       },
       "FILTERS": {
-        "SEARCH_PLACEHOLDER": "Search by pipeline or error…",
+        "SEARCH_PLACEHOLDER": "Search by pipeline, file or error…",
         "RANGE_LABEL": "Started",
         "RANGE": {
           "ALL": "Any time",
@@ -397,7 +419,7 @@
           "30D": "Last 30 days",
           "CUSTOM": "Custom range…"
         },
-        "NO_FACET_VALUES": "No values on this axis yet",
+        "NO_FACET_VALUES": "No values yet",
         "TRUNCATED_FACET": "Showing the most common values; some are not listed.",
         "ALL_PIPELINES": "All pipelines",
         "SEARCH_PIPELINES": "Search pipelines",
@@ -642,10 +664,9 @@
         "PLAY": "Play recording",
         "SCRUB": "Recorded time",
         "SPEED": "Playback speed",
-        "MODE": "Playback",
-        "EXIT": "Exit playback",
         "LOAD_ERROR": "The recording could not be loaded.",
-        "RETRY": "Retry"
+        "RETRY": "Retry",
+        "LOADING": "Loading the recording…"
       }
     },
     "TRIGGER_TYPE": {
@@ -669,7 +690,31 @@
       "READ_ONLY": "Read-only",
       "CURRENT_DEF_FALLBACK": "current definition (graph may differ from the run)",
       "NODE_DETAIL": "Node detail",
-      "MEDIA_PREVIEW": "Media preview"
+      "MEDIA_PREVIEW": "Media preview",
+      "FAILED_HERE": "Failed here",
+      "STOPPED": "Stopped",
+      "STOPPED_BY": "Stopped because {{step}} failed. This step did not fail.",
+      "STOPPED_HINT": "Stopped before it finished. This step did not fail.",
+      "JUMP_TO_FAILED": "Go to failed step",
+      "WAVE_FAILED": "{{n}} failed",
+      "WAVE_TIMED_OUT": "{{n}} timed out",
+      "WAVE_STOPPED": "{{n}} stopped",
+      "BACK_TO_EDITOR": "Editor",
+      "RUNS": "Runs",
+      "RUN_PAGE": "Run details",
+      "BRANCH_TAKEN": "Branch taken",
+      "BRANCH_DEFAULT": "Default",
+      "OLDER_RUN": "Older run",
+      "NEWER_RUN": "Newer run",
+      "LEGEND": {
+        "TITLE": "What the outcomes mean",
+        "FAILED": "This step failed. It is where the run went wrong.",
+        "TIMED_OUT": "This step ran out of time before it finished.",
+        "ABORTED": "Stopped before it finished, because another step failed. This step did not fail.",
+        "SKIPPED": "Not run: the run took another branch.",
+        "REUSED": "Not run again: its result came from an earlier run.",
+        "RUNNING": "Still running."
+      }
     },
     "RUNS_DOCK": {
       "OPEN": "Runs",
@@ -877,7 +922,14 @@
     "STEP_SETTING": "{{setting}} {{value}}",
     "STEP_SETTINGS_CHANGED": "Step settings changed: {{changes}}",
     "STEP_NOTE": "Note: {{note}}",
-    "STEP_HAS_NOTE": "This step has a note"
+    "STEP_HAS_NOTE": "This step has a note",
+    "REFERENCE_LAST_RUN_TOGGLE": "Show values from the last run",
+    "REFERENCE_LAST_RUN_FROM": "Values from the run started {{time}} ({{status}})",
+    "REFERENCE_LAST_RUN_NONE": "This pipeline has not run yet, so there are no values to show.",
+    "REFERENCE_LAST_RUN_LOADING": "Loading the last run…",
+    "REFERENCE_LAST_RUN_ERROR": "The last run could not be loaded.",
+    "REFERENCE_LAST_RUN_NO_OUTPUT": "This step has no output in that run.",
+    "REFERENCE_LAST_RUN_VALUE": "In the last run: {{value}}"
   },
   "CONDITIONAL_BRANCH": {
     "FIELD": {
@@ -1443,10 +1495,6 @@
     "AVAILABLE_VERSIONS": "Available versions",
     "DEPRECATED_VERSION": "This version is deprecated. Consider upgrading to a newer version.",
     "SAVE": "Save",
-    "SAVED": "Changes saved",
-    "VALIDATION_ERRORS": "{{count}} validation error(s)",
-    "RESET": "Reset",
-    "SUBMIT": "Submit",
     "ARRAY_FIELD_PLACEHOLDER": "Array field: {{label}}",
     "NESTED_FORM_PLACEHOLDER": "Nested form: {{label}}",
     "CODE_FIELD_PLACEHOLDER": "Code editor: {{label}}",
@@ -1740,7 +1788,10 @@
       "TRAINS_ON_INPUT": "Trains on your data",
       "TRAINS_ON_INPUT_HELP": "This provider tier may use the prompts and responses sent to this model to train its own models, and is priced lower in exchange. Review your data-handling obligations before enabling it.",
       "CREDITS_PER_MINUTE": "{{value}} credits/min",
-      "MAX_DURATION": "Max {{value}}"
+      "MAX_DURATION": "Max {{value}}",
+      "PRICE_PER_HOUR": "{{value}}/h",
+      "PRICE_RANGE": "From {{from}} to {{to}} per hour",
+      "PRICE_SERVING": "{{value}}/h on {{type}}"
     },
     "TEST": {
       "ACTION": "Test model",
@@ -1755,12 +1806,14 @@
         "IMAGE_EDIT": "Image editing (asset + prompt)",
         "RERANK": "Rerank (query + documents)",
         "IMAGE_GENERATE": "Image generation",
-        "AUDIO_GENERATE": "Audio generation (text prompt)"
+        "AUDIO_GENERATE": "Audio generation (text prompt)",
+        "UPSCALE": "Upscale (image or video asset)"
       },
       "PROMPT_LABEL": "Prompt",
       "PROMPT_PLACEHOLDER": "Leave empty to use a short default prompt",
       "ASSET_LABEL": "Reference asset ({{mediaType}})",
       "ASSET_PLACEHOLDER": "Search assets...",
+      "ASSET_NO_MATCH": "No matching assets yet. Keep typing or wait a moment.",
       "ASSET_HINT": "The selected asset is resolved to a presigned URL and passed to the model automatically.",
       "RESOLVE_ERROR": "Could not resolve a fetchable URL for this asset. Pick another asset.",
       "NOT_TESTABLE": "This model cannot be tested directly",
@@ -1772,7 +1825,37 @@
       "TOKENS": "{{input}} in / {{output}} out tokens",
       "EMBEDDING_DIM": "Returned a {{dim}}-dimension embedding vector.",
       "IMAGE_GENERATED": "The model generated an image.",
-      "AUDIO_GENERATED": "The model generated {{bytes}} bytes of audio."
+      "AUDIO_GENERATED": "The model generated {{bytes}} bytes of audio.",
+      "UPSCALE": {
+        "TITLE": "Upscale",
+        "MODEL_LABEL": "Model",
+        "NO_MODELS": "No installed model offers upscaling.",
+        "SOURCE": "Input: {{name}}",
+        "MEDIA_LABEL": "Input type",
+        "MEDIA_VIDEO": "Video",
+        "MEDIA_IMAGE": "Image",
+        "ASSET_HINT": "The selected asset is passed to the model by reference; nothing is uploaded.",
+        "MODE_LABEL": "Enlarge by",
+        "MODE_SCALE": "Scale factor",
+        "MODE_RESOLUTION": "Target resolution",
+        "SCALE_LABEL": "Scale (1 to 4)",
+        "RESOLUTION_LABEL": "Target short side (64 to 2160)",
+        "COLOR_FIX_LABEL": "Colour correction",
+        "COLOR_FIX_WAVELET": "Wavelet",
+        "COLOR_FIX_ADAIN": "AdaIN",
+        "COLOR_FIX_NONE": "None",
+        "SEED_LABEL": "Seed (optional)",
+        "RUN": "Upscale",
+        "SUBMITTING": "Submitting the job...",
+        "QUEUED": "Queued. Waiting for a worker to pick the job up.",
+        "PROCESSING": "Running. The GPU endpoint can take several minutes to start, then the clip is processed.",
+        "DONE": "Upscale finished",
+        "FAILED": "Upscale failed",
+        "RESULT_ALT": "Upscaled image",
+        "FRAMES": "{{count}} frames",
+        "COST_UNKNOWN": "Cost not priced",
+        "COMPUTE": "{{seconds}} s compute"
+      }
     },
     "POLICY": {
       "DESCRIPTION": "Control which models are available to your organization",
@@ -1922,6 +2005,8 @@
       "FILTER_REVIEWED": "Reviewed",
       "TASK_TEXT_TO_IMAGE": "Text to image",
       "TASK_IMAGE_TO_IMAGE": "Image to image",
+      "TASK_TEXT_TO_VIDEO": "Text to video",
+      "TASK_IMAGE_TO_VIDEO": "Image to video",
       "TASK_AUTOMATIC_SPEECH_RECOGNITION": "Speech recognition",
       "TASK_FEATURE_EXTRACTION": "Embeddings",
       "INSTALL": "Install",
@@ -1938,6 +2023,9 @@
       "COMMIT": "Commit",
       "TRUST": "Trust",
       "LICENSE": "License",
+      "NON_COMMERCIAL": "Non-commercial",
+      "COMMERCIAL_RESTRICTED": "Commercial use restricted",
+      "LICENSE_TEXT": "Licence text: {{license}}",
       "INSTANCE": "Instance type",
       "COST_BASIS": "Cost basis",
       "COST_BASIS_INSTANCE_HOUR": "Per instance hour while the endpoint runs; it scales to zero when idle.",
@@ -1967,6 +2055,7 @@
       "USE_INSTANCE": "Use {{instance}}",
       "PROFILE": "Serving profile",
       "PROFILE_DIFFUSERS_ASYNC": "Images (diffusers, GPU)",
+      "PROFILE_DIFFUSERS_VIDEO_ASYNC": "Video (diffusers, GPU)",
       "PROFILE_TEI_ASYNC": "Text embeddings (TEI, CPU)",
       "PROFILE_ONNX_ASR_LAMBDA": "Speech recognition (Whisper ONNX, Lambda)",
       "TASK_SENTENCE_SIMILARITY": "Sentence similarity",

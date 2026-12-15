@@ -40,6 +40,7 @@ from .placement import PlacementPolicy
 __all__ = [
     "BUDGET_SOFT_BREACH",
     "COST_UNPRICED",
+    "POOL_TYPE_DROPPED",
     "HOURS_PER_MONTH",
     "Budget",
     "EstimateInputs",
@@ -51,6 +52,7 @@ HOURS_PER_MONTH = 730
 DAYS_PER_MONTH = 30
 BUDGET_SOFT_BREACH = "BUDGET_SOFT_BREACH"
 COST_UNPRICED = "COST_UNPRICED"
+POOL_TYPE_DROPPED = "POOL_TYPE_DROPPED"
 
 
 @dataclass(frozen=True)
@@ -183,6 +185,8 @@ def apply_estimate_rules(
         added[r.member.location_id] = add
         projected[r.member.location_id] = month
     warnings = list(preview.warnings)
+    for r in preview.member_results:
+        warnings += [w for w in r.warnings if w not in warnings]
     total = (
         None if any(v is None for v in projected.values()) else round(sum(projected.values()), 2)
     )  # type: ignore[arg-type]

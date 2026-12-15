@@ -30,7 +30,7 @@ const { processMediaGenerationStep } =
     await import('../../workers/async-job-worker/media-generator.js');
 
 const ARN = 'arn:aws:bedrock:us-east-1:123456789012:async-invoke/abc';
-const OUT = 's3://out/tenants/t-1/video/job-1/';
+const OUT = 's3://out/models/t-1/video/job-1/';
 const PAYLOAD = (requestPayload: Record<string, unknown> = { prompt: 'a fox' }) =>
     ({
         tenantId: 't-1',
@@ -73,7 +73,7 @@ beforeEach(() => {
         () => now,
     );
     _setBedrockStartSleep(async () => undefined);
-    store.mockResolvedValue({ bucket: 'media', key: 'tenants/t-1/job-1/video-0.mp4' });
+    store.mockResolvedValue({ bucket: 'media', key: 'models/t-1/job-1/video-0.mp4' });
 });
 afterEach(() => {
     _resetClock();
@@ -105,7 +105,7 @@ describe('Bedrock video on the queued lifecycle', () => {
         read.mockResolvedValue({
             bytes: new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]),
             contentType: 'application/octet-stream',
-            key: 'tenants/t-1/video/job-1/output.mp4',
+            key: 'models/t-1/video/job-1/output.mp4',
         });
 
         const out = await processMediaGenerationStep(PAYLOAD(), 'video', step([placed()], 3));

@@ -88,8 +88,8 @@ def test_the_status_bus_has_no_cdk_policy_and_feeds_the_verifier(template) -> No
 def test_the_location_home_boundary_denies_iam(template) -> None:
     (boundary,) = [
         v
-        for v in _of_type(template, "AWS::IAM::ManagedPolicy").values()
-        if v["Properties"]["ManagedPolicyName"].endswith("-modelctl-location-home-boundary")
+        for k, v in _of_type(template, "AWS::IAM::ManagedPolicy").items()
+        if "LocationHomeBoundary" in k
     ]
     (deny,) = [
         s for s in boundary["Properties"]["PolicyDocument"]["Statement"] if s["Effect"] == "Deny"

@@ -117,6 +117,9 @@ class SegmentIndexDocument:
     #: The owning asset's search sequence when this segment was projected.
     asset_doc_seq: int | None = None
     asset_title: str | None = None
+    #: The collections holding the owning asset or any of its segments (the asset's
+    #: local copy of the Collections item events), so a collection filter finds moments.
+    collection_ids: list[str] = field(default_factory=list)
     #: The owning asset's entity links, with provenance — the SAME four fields the asset
     #: document carries, from the same resolver (``infra.entity_links``, 0).
     #: A segment is about what its asset is about, so an entity filter narrows moments

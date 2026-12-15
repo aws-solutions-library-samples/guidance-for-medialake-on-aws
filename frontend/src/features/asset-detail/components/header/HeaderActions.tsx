@@ -22,6 +22,7 @@ import {
   Scissors,
   Crop,
   GitMerge,
+  Wand2,
 } from 'lucide-react';
 import type { AssetPermissions } from '../../types';
 import { useAssetPermissions } from '@/authorization';
@@ -60,6 +61,11 @@ export interface HeaderActionsProps {
    * only with edit AND delete: the merge deletes this asset.
    */
   onLinkAsVersion?: () => void;
+  /**
+   * Upscale this asset with a self-hosted model (image and video assets only, the
+   * caller decides). When absent the menu item is not rendered.
+   */
+  onUpscale?: () => void;
   /** Compact mode (icons only) */
   compact?: boolean;
   /** Optional className */
@@ -83,6 +89,7 @@ export function HeaderActions({
   onDuplicate,
   onSetThumbnail,
   onLinkAsVersion,
+  onUpscale,
   compact = false,
   className,
 }: HeaderActionsProps) {
@@ -331,6 +338,26 @@ export function HeaderActions({
               >
                 <Copy className="w-4 h-4" />
                 {t('ACTIONS.DUPLICATE')}
+              </button>
+            )}
+
+            {/* Upscale (image and video assets): output is a new job, saved as a new asset.
+                Gated on the role check alone: the asset payload's own `permissions` is the
+                always-false DEFAULT_PERMISSIONS (transformAsset), which hid this item from
+                every user on dev17. */}
+            {caslCanEdit && onUpscale && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  onUpscale();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-2 text-sm text-text hover:bg-surface/80"
+                role="menuitem"
+                data-testid="menu-upscale"
+              >
+                <Wand2 className="w-4 h-4" />
+                {t('UPSCALE.MENU')}
               </button>
             )}
 

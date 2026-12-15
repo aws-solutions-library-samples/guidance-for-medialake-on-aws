@@ -252,6 +252,83 @@ def test_a_parallel_branch_step_functions_cancels_reads_as_aborted():
     assert "error_message" not in out["b"]
 
 
+def test_cancelled_parallel_branches_read_as_aborted_as_step_functions_writes_them():
+    """The history of a real failed run on dev4 (Default-Image-Pipeline, 2026-12-11).
+
+    image_proxy fails; Step Functions cancels its two siblings. Both
+    TaskStateAborted events, and the ParallelStateFailed, point at the failing
+    branch's FailStateEntered (id 20), not at the cancelled states. Following
+    previousEventId put all three on Handle_n_proxy_Error, the siblings stayed
+    "entered", and the terminal sweep showed them Failed with image_proxy's
+    error. Each cancelled sibling is aborted with no error, and the wave fails.
+    """
+    ts = datetime(2026, 12, 11, 2, 18, 2, tzinfo=UTC)
+
+    def ev(i, prev, type_, name=None, **detail):
+        e = {"id": i, "previousEventId": prev, "type": type_, "timestamp": ts}
+        if name or detail:
+            e["stateEventDetails"] = {**({"name": name} if name else {}), **detail}
+        return e
+
+    client = _FakeSfnClient(
+        _events(
+            ev(7, 6, "ParallelStateEntered", "Wave_1"),
+            ev(8, 7, "ParallelStateStarted"),
+            ev(9, 8, "TaskStateEntered", "image_proxy"),
+            ev(10, 9, "TaskScheduled"),
+            ev(11, 8, "TaskStateEntered", "write_technical_metadata"),
+            ev(12, 11, "TaskScheduled"),
+            ev(13, 8, "TaskStateEntered", "write_descriptive_metadata"),
+            ev(14, 13, "TaskScheduled"),
+            ev(15, 14, "TaskStarted"),
+            ev(16, 12, "TaskStarted"),
+            ev(17, 10, "TaskStarted"),
+            ev(18, 17, "TaskFailed", error="NodePermanentError", cause="No decoder"),
+            ev(19, 18, "TaskStateExited", "image_proxy"),
+            ev(20, 19, "FailStateEntered", "Handle_n_proxy_Error"),
+            ev(21, 20, "TaskStateAborted"),
+            ev(22, 20, "TaskStateAborted"),
+            ev(23, 20, "ParallelStateFailed"),
+        )
+    )
+    out = {e["step_name"]: e for e in SfnGetHistorySource(client=client).get_step_states("arn:x")}
+    assert out["image_proxy"]["status"] == "TaskFailed"
+    assert out["image_proxy"]["error_type"] == "NodePermanentError"
+    for sibling in ("write_technical_metadata", "write_descriptive_metadata"):
+        assert out[sibling]["status"] == "TaskAborted"
+        assert "error_type" not in out[sibling]
+        assert "error_message" not in out[sibling]
+    assert out["Wave_1"]["status"] == "TaskFailed"
+    assert out["Handle_n_proxy_Error"]["status"] == "TaskFailed"
+    assert "_kind" not in out["Wave_1"]
+
+
+def test_a_cancellation_with_no_open_state_is_dropped():
+    """A nameless cancellation that matches no open state is not guessed onto one."""
+    ts = datetime(2026, 12, 11, 2, 18, 2, tzinfo=UTC)
+    client = _FakeSfnClient(
+        _events(
+            {
+                "id": 2,
+                "previousEventId": 1,
+                "type": "TaskStateEntered",
+                "timestamp": ts,
+                "stateEnteredEventDetails": {"name": "a"},
+            },
+            {
+                "id": 3,
+                "previousEventId": 2,
+                "type": "TaskStateExited",
+                "timestamp": ts,
+                "stateExitedEventDetails": {"name": "a"},
+            },
+            {"id": 4, "previousEventId": 3, "type": "TaskStateAborted", "timestamp": ts},
+        )
+    )
+    out = {e["step_name"]: e for e in SfnGetHistorySource(client=client).get_step_states("arn:x")}
+    assert out["a"]["status"] == "TaskStateExited"
+
+
 def test_a_resume_yields_one_entry_per_state_and_epoch():
     """A Resume (RedriveExecution) appends to the same history behind an
     ``ExecutionRedriven`` event. Step rows are keyed by that epoch, so a state

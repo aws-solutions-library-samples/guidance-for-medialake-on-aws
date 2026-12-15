@@ -14,7 +14,7 @@ from aws_cdk import aws_iam as iam
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_assets as s3_assets
 
-from constants import CodeBuild
+from constants import ArtifactsBucket, CodeBuild
 from repo_paths import repo_path
 
 from .._cdk import Construct
@@ -91,7 +91,7 @@ def shared_layer_build_role(
 def grant_layer_build_permissions(grantee: iam.IGrantable, artifact_bucket: s3.IBucket) -> None:
     """What a Python layer build needs beyond logs: artifacts, publish, SSM."""
     stack = Stack.of(artifact_bucket)
-    artifact_bucket.grant_read_write(grantee)
+    artifact_bucket.grant_read_write(grantee, f"{ArtifactsBucket.LAYERS_PREFIX}*")
     iam.Grant.add_to_principal(
         grantee=grantee,
         actions=["lambda:PublishLayerVersion", "lambda:GetLayerVersion"],

@@ -58,6 +58,8 @@ _SENSITIVE_HEADERS: frozenset[str] = frozenset(
         "x-amz-security-token",
         "cookie",
         "set-cookie",
+        # The caller proof: a presigned STS request, a bearer credential until it expires.
+        "x-ml-caller-proof",
         # The signed identity proof: a bearer credential for its lifetime.
         "x-ml-identity-proof",
     }

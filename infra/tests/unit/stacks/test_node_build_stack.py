@@ -165,21 +165,15 @@ class TestCustomResourceTrigger:
 class TestSSMParameters:
     """Tests for SSM parameter creation."""
 
-    def test_creates_ssm_parameter(self, stack_no_triggers):
-        """Stack creates SSM parameter for artifact bucket name."""
+    def test_publishes_no_bucket_parameter(self, stack_no_triggers):
+        """The bucket is CoreStack's `artifacts` bucket, published there, not here."""
         template = assertions.Template.from_stack(stack_no_triggers)
-        template.resource_count_is("AWS::SSM::Parameter", 1)
+        template.resource_count_is("AWS::SSM::Parameter", 0)
 
-    def test_ssm_parameter_path(self, stack_no_triggers):
-        """SSM parameter uses correct path convention."""
+    def test_creates_no_bucket(self, stack_no_triggers):
+        """Bundles go under node-lambdas/ in the shared bucket; this stack owns no bucket."""
         template = assertions.Template.from_stack(stack_no_triggers)
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {
-                "Name": f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/node-lambdas/bucket-name",
-                "Type": "String",
-            },
-        )
+        template.resource_count_is("AWS::S3::Bucket", 0)
 
 
 # ---------------------------------------------------------------------------

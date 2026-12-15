@@ -780,3 +780,73 @@ class TestBindabilityAsksAWiderQuestionThanTheLadder:
         }
         plan = plan_view(body, _signals())
         assert [s.section_id for s in plan.sections] == ["#0", "section-0"]
+
+
+# ---------------------------------------------------------------------------
+# A map with no point of its own maps its located counterparts
+# ---------------------------------------------------------------------------
+
+_DEPICTS = RelationshipContract(
+    id="depicts",
+    source_types=frozenset({"location"}),
+    target_types=frozenset({"narrative-location"}),
+    edge_fields=frozenset(
+        {"depictionType", "depictionScope", "startDate", "endDate", "description", "note"}
+    ),
+)
+
+
+def _story_place_signals(**overrides) -> TypeSignals:
+    base = {
+        "entity_type_id": "narrative-location",
+        "field_types": {"name": "string", "scriptName": "string"},
+        "field_names": frozenset({"name", "scriptName"}),
+        "relationships": {"depicts": _DEPICTS},
+        "geo_types": frozenset({"location"}),
+    }
+    base.update(overrides)
+    return TypeSignals(**base)
+
+
+def _venue(plan):
+    return next(section for section in plan.sections if section.section_id == "venue")
+
+
+class TestAMapIsRepointedAtAGeoCapableRelationship:
+    def test_a_story_place_maps_its_depictions_instead_of_hiding_the_map(self):
+        venue = _venue(plan_view(_ARCHETYPE_EVENT_BODY, _story_place_signals()))
+        assert venue.hidden is False
+        assert venue.rebound_binding == "depicts"
+        assert venue.body["relationshipProfile"] == {
+            "relationshipType": "depicts",
+            "edgeFields": ["startDate", "endDate"],
+        }
+        # The own-fields binding named a field this type does not have; it comes off.
+        assert "bindings" not in venue.body
+
+    def test_a_type_with_its_own_point_keeps_its_own_fields_map(self):
+        signals = _story_place_signals(
+            field_types={"name": "string", "where": "geoPoint"},
+            field_names=frozenset({"name", "where"}),
+        )
+        venue = _venue(plan_view(_ARCHETYPE_EVENT_BODY, signals))
+        assert "relationshipProfile" not in venue.body
+        assert venue.body["bindings"] == {"fields": ["where"]}
+
+    def test_unknown_geo_types_propose_nothing_and_the_map_hides(self):
+        venue = _venue(plan_view(_ARCHETYPE_EVENT_BODY, _story_place_signals(geo_types=None)))
+        assert venue.hidden is True
+        assert venue.hidden_reason == HIDDEN_REASON_NO_GEO_FIELD
+
+    def test_a_relationship_facing_nothing_located_is_not_proposed(self):
+        """The far side is judged as ENTITYVIEW-047 judges it."""
+        venue = _venue(
+            plan_view(_ARCHETYPE_EVENT_BODY, _story_place_signals(geo_types=frozenset({"person"})))
+        )
+        assert venue.hidden is True
+        assert "relationshipProfile" not in venue.body
+
+    def test_the_proposal_is_deterministic(self):
+        first = plan_view(_ARCHETYPE_EVENT_BODY, _story_place_signals()).to_dict()
+        second = plan_view(_ARCHETYPE_EVENT_BODY, _story_place_signals()).to_dict()
+        assert first == second

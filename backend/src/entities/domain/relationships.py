@@ -8,9 +8,9 @@ The Entity Service consumes the Schema-owned relationship-type contract (the
   a violation is **SCHEMA-023** (422).
 - **endpoint field constraints** — a contract may additionally narrow either
   endpoint by the VALUE of a governed field (``endpoint_constraints``), which is
-  the only way to express ``human_person → fictional_character`` when identity
-  kind is a field and both endpoints are ``person``. Also
-  **SCHEMA-023**.
+  the only way to tell two endpoints of the SAME type apart, e.g.
+  ``human_person → unknown_recurring_identity`` when identity kind is a field and
+  both endpoints are ``person``. Also **SCHEMA-023**.
 - **self-link policy** — a ``source == target`` link is rejected unless the
   contract sets ``allow_circular`` (also **SCHEMA-023**, 422).
 - **cardinality** — depending on the contract's ``cardinality`` the source
@@ -118,8 +118,14 @@ def target_is_constrained(cardinality: str) -> bool:
 def validate_endpoints(rel_type: RelationshipType, source_type: str, target_type: str) -> None:
     """Validate the source/target entity types against the contract endpoints.
 
-    Empty ``source_types`` / ``target_types`` means unconstrained. Raises
-    :class:`InvalidEndpointError` (SCHEMA-023) on a mismatch.
+    Empty ``source_types`` / ``target_types`` means unconstrained. When the contract
+    declares ``endpoint_pairs``, the combination must also be one of them — each type
+    being individually legal is not enough (``location → character`` is two legal types
+    and no legal depiction). Raises :class:`InvalidEndpointError` (SCHEMA-023) on a
+    mismatch.
+
+    Every link path — entity↔entity, inline-on-create and asset→entity — calls this, so
+    the pair rule cannot be bypassed by choosing a different route.
     """
     if rel_type.source_types and source_type not in rel_type.source_types:
         raise InvalidEndpointError(
@@ -131,6 +137,45 @@ def validate_endpoints(rel_type: RelationshipType, source_type: str, target_type
             f"target type '{target_type}' is not allowed for relationship "
             f"'{rel_type.id}' (allowed: {sorted(rel_type.target_types)})"
         )
+    if rel_type.endpoint_pairs and rel_type.pair_for(source_type, target_type) is None:
+        allowed = sorted(f"{p['source']} → {p['target']}" for p in rel_type.endpoint_pairs)
+        raise InvalidEndpointError(
+            f"'{source_type} → {target_type}' is not a pairing relationship "
+            f"'{rel_type.id}' allows (allowed: {allowed})"
+        )
+
+
+def apply_pair_edge_values(
+    rel_type: RelationshipType, source_type: str, target_type: str, metadata: dict | None
+) -> dict:
+    """The edge metadata with the pairing's determined values stamped in.
+
+    A pair's ``edge_values`` are facts about the COMBINATION — a ``location`` depicting a
+    ``narrative-location`` is a ``depictionType: depiction`` by definition — so they are
+    written by the platform, not trusted from the writer. A writer that already sends
+    the same value is fine (replays and well-behaved pipelines do); one that sends a
+    DIFFERENT value is refused, because silently overwriting it would hide a writer
+    that misunderstands the contract.
+
+    Returns a new dict and never mutates ``metadata``. Called AFTER
+    :func:`validate_endpoints`, which guarantees the pair exists when pairs are declared.
+
+    Raises:
+        InvalidEndpointError: SCHEMA-023 on a contradicting value.
+    """
+    stamped = dict(metadata or {})
+    pair = rel_type.pair_for(source_type, target_type)
+    if pair is None:
+        return stamped
+    for field_name, value in (pair.get("edge_values") or {}).items():
+        supplied = stamped.get(field_name)
+        if supplied not in (None, "", value):
+            raise InvalidEndpointError(
+                f"{field_name} is determined by the pairing '{source_type} → {target_type}' "
+                f"of relationship '{rel_type.id}' and must be {value!r}, not {supplied!r}"
+            )
+        stamped[field_name] = value
+    return stamped
 
 
 def validate_circular(rel_type: RelationshipType, source_id: str, target_id: str) -> None:
@@ -170,8 +215,8 @@ def endpoint_field_value(entity: dict, field_name: str) -> object | None:
     the same two inside ``metadata`` (where a tenant's own schema fields land).
     A field that is absent everywhere returns ``None``, which no non-empty value
     list can contain — so an unset discriminator FAILS a constraint rather than
-    passing it. That is the safe direction: ``portrays`` must not accept an
-    identity whose kind was never established.
+    passing it. That is the safe direction: a kind-constrained endpoint must not
+    accept an identity whose kind was never established.
     """
     snake = _camel_to_snake(field_name)
     for key in (snake, field_name):
@@ -211,9 +256,11 @@ def validate_endpoint_constraints(
 ) -> None:
     """Validate both endpoints' field values against the contract's constraints.
 
-    This is the check that makes ``portrays`` mean anything: type-level endpoints
-    can only say ``person → person``, and the constraint says
-    ``human_person → fictional_character | animated_character``.
+    This is the check a same-type contract needs to mean anything: type-level
+    endpoints can only say ``person → person``, and only a constraint can say
+    ``human_person → unknown_recurring_identity``. No seeded contract uses it since
+    ``portrays`` was retired (a character is its own type now, so ``depicts``
+    pairs say it); a tenant contract still may.
 
     Raises:
         InvalidEndpointError: SCHEMA-023 on the first failing endpoint, naming the
@@ -245,7 +292,7 @@ def kind_transition_violations(
 
     ``relationships`` is the entity's full link set (outgoing REL# + incoming
     incoming REL# copies); the entity's role in each is derived from ``source_id`` so an
-    incoming ``portrays`` is checked against the TARGET constraint. Rows whose
+    incoming edge is checked against the TARGET constraint. Rows whose
     relationship type is not in ``contracts`` are skipped rather than treated as
     violations: an unresolvable type means the catalog projection is incomplete,
     and refusing a promotion because a contract failed to project would make an

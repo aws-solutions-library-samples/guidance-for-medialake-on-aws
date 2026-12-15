@@ -18,6 +18,9 @@ class EntityIndexDocument:
     entity_type_id: str
     name: str
     aliases: list[str] = field(default_factory=list)
+    #: Collections holding this entity, from the entity's local copy of the Collections
+    #: item events (``shared_utilities.collection_membership``).
+    collection_ids: list[str] = field(default_factory=list)
     external_ids: dict = field(default_factory=dict)
     external_id_values: list[str] = field(default_factory=list)
     status: str = "active"

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-12-11
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. SeedVR2 (3B, 7B, 7B sharp) video and image super-resolution (seedvr-async profile) on a
+  SageMaker async GPU endpoint, with the upstream inference code vendored and hash-listed. A video's audio is
+  carried into the output MP4.

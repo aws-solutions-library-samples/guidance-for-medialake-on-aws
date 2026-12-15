@@ -58,12 +58,14 @@ named below. The other events are defined by their classes in `backend/src/entit
 |---|---|---|
 | `EntityCreated` | An entity is created. | `contracts/events/entity-created.schema.json` |
 | `EntityUpdated` | Core fields change, the primary asset changes, or an entity is restored. | |
-| `EntityDeleted` | An entity moves to Trash, and again in the purge saga. It is the projection-removal trigger. | |
+| `EntityDeleted` | An entity moves to Trash, and again in the purge saga. It is the projection-removal trigger. | `contracts/events/entity-deleted.schema.json` |
 | `EntityTrashed` | An entity moves to Trash. It is the audit record. | `contracts/events/entity-trashed.schema.json` |
 | `EntityRestored` | An entity is restored from Trash. | `contracts/events/entity-restored.schema.json` |
 | `EntityPurging` | A purge job starts. | `contracts/events/entity-purging.schema.json` |
 | `EntityPurged` | The purge saga reaches its projection step. | `contracts/events/entity-purged.schema.json` |
 | `EntityMerged` | A merge commits. | `contracts/events/entity-merged.schema.json` |
+| `DocumentIndexed` | `index_entities` wrote the entity's search document, live or Trash. Carries `tenant_id`, `kind` (`entity`), `id` and `docSeq`, the `doc_seq` the document was written under. A write the index refused as stale is not announced. | `contracts/events/document-indexed.schema.json` |
+| `DocumentDeleted` | `index_entities` deleted the entity's search document: its row is gone or `purging`, or `EntityPurged` arrived. The delete is by query with no version; `docSeq` orders the event. | `contracts/events/document-deleted.schema.json` |
 | `EntityMetadataUpdated` | A metadata namespace write reaches production. | `openwiki/contracts/entity-metadata-updated.md` |
 | `MetadataAliasUpdated` | A metadata alias moves (promote or rollback). | `openwiki/contracts/metadata-alias-updated.md` |
 | `RelationshipCreated` | An entity-to-entity link is created. | |
@@ -86,6 +88,7 @@ id, which is `SYSTEM` for platform views.
 | `RelationshipCreated`, `AssetRelationshipCreated`, `RelationshipDeleted`, `EntityUpdated`, `EntityDeleted`, `EntityMerged`, `EntityTrashed`, `EntityRestored`, `EntityPurging`, `EntityMetadataUpdated`, `MetadataAliasUpdated` | `media-lake.entities` | `project_read_plane` | Relationship documents and display sub-documents. |
 | `BlockVersionPublished`, `BlockPresentationUpdated` | Schema | `project_read_plane` | Refresh of the display of entities of a type, and of asset predicates. |
 | `AssetMetadataUpdated`, `AssetReclassified`, `AssetMovedToTrash`, `AssetRestoredFromTrash`, `AssetPermanentlyDeleted`, `RepresentationRegistered` | `media-lake.assets` | `project_read_plane` | Asset snapshots on link documents, and primary-asset repair. |
+| `CollectionItemAdded`, `CollectionItemRemoved` (entity items only) | `media-lake.collections` | `collection_ids` | Records the item's version and presence on the entity's `COLLECTIONS` row, ignoring an older `itemVersion`, then queues a rebuild of the search document on the `index_entities` queue (a `CollectionIdsChanged` message, not a bus event). The document carries `collection_ids`. |
 | `EntityCreated`, `EntityUpdated`, `EntityDeleted`, `EntityMerged`, `EntityTrashed`, `EntityRestored`, `EntityPurging`, `EntityPurged` | `media-lake.entities` | `update_entity_embedding` | Entity vectors. |
 | The graph-sync event types (see [graph](graph.md)) | `media-lake.entities`, `media-lake.assets`, `media-lake.collections` | `graph_sync` | Neptune vertices and edges. |
 | `EntityCreated` | `media-lake.entities` | `identity_resolution` | Merge and review proposals. |

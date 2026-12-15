@@ -25,7 +25,7 @@ class StorageRefIn(BaseRequest):
     Wire: ``{rootId, key, objectVersionId?, storageClass?}``. ``objectVersionId`` is the
     provider's version of the object (an S3 version id); ``versionId`` elsewhere means a
     catalog version. ``rootId`` is a connector id or
-    a reserved managed root (``managed:derived``, ``managed:media-assets``,
+    a reserved managed root (``managed:derived``, ``managed:uploads``,
     ``managed:pipeline-data``); ``key`` is the full provider key (for S3, relative to the
     bucket, not to the root's prefix). A caller never names a bucket or a URI: the route
     resolves the root for the tenant (:meth:`bind`) and derives them.

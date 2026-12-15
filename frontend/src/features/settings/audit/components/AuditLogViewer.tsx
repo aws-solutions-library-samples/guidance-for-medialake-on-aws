@@ -25,6 +25,7 @@ import { logger } from '@/utils/logger';
 import { Badge, Button, Input, Select, SelectItem, Spinner, Switch } from '@/config/design-system';
 import { DateTimeRangeFields } from '@/shared/components/filters';
 import { surfaceClasses } from '@/config/surface';
+import { JsonView } from '@/shared/components/structured';
 import { UserContext } from '@/authorization';
 import { formatDateTime } from '@/features/asset-detail/utils/metadata-formatters';
 import {
@@ -333,11 +334,19 @@ function AuditRow({
           <td />
           <td colSpan={4} className="py-3 pr-4">
             <div className="text-xs text-text-secondary mb-1">{detailLabel}</div>
-            <pre
-              className={`${surfaceClasses('input')} p-3 rounded-lg overflow-x-auto text-xs text-text whitespace-pre-wrap break-words`}
+            {/* The shared tree, opened in full. Not masked: an audit record is
+                shown as it was written, as it always has been here. */}
+            <div
+              className={`${surfaceClasses('input')} p-3 rounded-lg overflow-x-auto`}
+              data-testid="audit-detail"
             >
-              {JSON.stringify(event.detail, null, 2)}
-            </pre>
+              <JsonView
+                value={event.detail}
+                expandDepth="all"
+                mask={false}
+                ariaLabel={detailLabel}
+              />
+            </div>
           </td>
         </tr>
       )}

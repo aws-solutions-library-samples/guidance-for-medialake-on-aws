@@ -840,6 +840,16 @@ class DynamoDB:
     ASSET_SYNC_CHUNK_TABLE = "asset-sync-chunk"
     ASSET_SYNC_ERROR_TABLE = "asset-sync-error"
     API_KEYS_TABLE = "api-keys"  # pragma: allowlist secret
+    # Auth-owned projection of other domains' access facts: one version-stamped row per
+    # access-controlled resource (PK=RESOURCE#{tenant}#{type}#{id}, SK=ROW). Written only
+    # by the projection consumer; the authorizer and the WebSocket subscribe check read it.
+    # No TTL: a purged resource keeps a tombstone row so a late, older event cannot bring
+    # it back.
+    AUTHZ_PROJECTION_TABLE = "authz-projection"
+    # Every row of one tenant (hash ``tenant_id``, range ``PK``, keys only). Read only by the
+    # Auth tenant-erasure worker. Must equal ``TENANT_INDEX`` in
+    # ``backend/src/auth/workers/tenant_erasure/projection_erasure.py``.
+    AUTHZ_PROJECTION_TENANT_INDEX = "TenantIndex"
     NOTIFICATIONS_TABLE = (
         "notifications"  # Single-table for notifications, connections, preferences
     )
@@ -859,6 +869,15 @@ class DynamoDB:
     # separate table makes that unexpressible. The access patterns differ too — a handful of
     # profile rows against one high-churn cache row per distinct query.
     SEARCH_RESULT_SET_TABLE = "search-result-set"
+    # Saved matches: the rule documents Collections registers with Search, and the source of
+    # truth the percolator index is rebuilt from. Its own table because its stream drives
+    # registration; the profile table has none and a stream there would fire on every profile
+    # write.
+    SEARCH_SAVED_MATCHES_TABLE = "search-saved-matches"
+    # What each document last satisfied, so the match worker emits only changes. Its own table:
+    # one row per document written (high churn, no stream) against the handful of rows per
+    # saved match above, whose stream drives registration.
+    SEARCH_SAVED_MATCH_STATE_TABLE = "search-saved-match-state"
     DASHBOARD_TABLE = "dashboard"
 
     # Central table for Single-Table Design
@@ -1037,6 +1056,119 @@ class VPC:
     AZ_COUNT = 3
 
 
+class VpcEndpoints:
+    """Additional interface VPC endpoints Media Lake can create, off by default.
+
+    The standard endpoints (S3, DynamoDB, Secrets Manager, EventBridge, EventBridge V2)
+    are listed in ``config.models.network_models.ENDPOINT_SERVICES``. The ones here
+    cover every other AWS service a workload in the private subnets calls, so that
+    traffic can stay off the NAT gateways. ``network.endpoints`` turns them on, all at
+    once (``all``) or one by one.
+
+    Not here on purpose:
+
+    * ``execute-api``: its endpoint serves private APIs only, and with private DNS on
+      it stops calls to public APIs from the VPC. Media Lake's shared REST API is a
+      public regional API that VPC workloads call.
+    * ``cognito-idp``: its endpoint does not serve a user pool that has a domain, and
+      Media Lake's user pool has one.
+    """
+
+    #: Config key -> service suffix; the endpoint service is
+    #: ``com.amazonaws.<region>.<suffix>``. Must equal
+    #: ``custom_resources.network_lookup.checks.EXTRA_ENDPOINT_SERVICE_NAMES`` (a
+    #: test checks it): the lookup Lambda cannot import this package.
+    EXTRA: dict[str, str] = {
+        "sqs": "sqs",
+        "kms": "kms",
+        "sts": "sts",
+        "step_functions": "states",
+        "lambda_api": "lambda",
+        "bedrock": "bedrock",
+        "bedrock_runtime": "bedrock-runtime",
+        "bedrock_agent": "bedrock-agent",
+        "bedrock_agent_runtime": "bedrock-agent-runtime",
+        "bedrock_agentcore": "bedrock-agentcore",
+        "bedrock_agentcore_control": "bedrock-agentcore-control",
+        "bedrock_agentcore_gateway": "bedrock-agentcore.gateway",
+        "athena": "athena",
+        "glue": "glue",
+        "s3_tables": "s3tables",
+        "s3_vectors": "s3vectors",
+        "scheduler": "scheduler",
+        "ssm": "ssm",
+        "location_maps": "geo.maps",
+        "location_places": "geo.places",
+        "rekognition": "rekognition",
+        "cloudwatch_logs": "logs",
+        "cloudwatch_metrics": "monitoring",
+        "sagemaker_runtime": "sagemaker.runtime",
+        "cloudformation": "cloudformation",
+        "tagging": "tagging",
+        "cost_explorer": "ce",
+        "ecr_api": "ecr.api",
+        "ecr_docker": "ecr.dkr",
+        "ecs": "ecs",
+        "ecs_agent": "ecs-agent",
+        "ecs_telemetry": "ecs-telemetry",
+    }
+
+    #: Deployable Regions (``Regions.DEPLOYABLE``) that do NOT offer the endpoint
+    #: service, from ``ec2 describe-vpc-endpoint-services`` in each Region
+    #: (2026-12-14). A key that is absent is offered in every deployable Region.
+    NOT_OFFERED: dict[str, tuple[str, ...]] = {
+        "bedrock_agent": ("us-west-1",),
+        "bedrock_agent_runtime": ("us-west-1",),
+        "bedrock_agentcore": ("ap-northeast-3",),
+        "bedrock_agentcore_control": ("ap-northeast-3",),
+        "bedrock_agentcore_gateway": ("ap-northeast-3",),
+        "location_maps": ("us-west-1", "eu-west-3", "ap-northeast-2", "ap-northeast-3"),
+        "location_places": ("us-west-1", "eu-west-3", "ap-northeast-2", "ap-northeast-3"),
+        "rekognition": ("eu-west-3", "eu-north-1", "ap-northeast-3"),
+    }
+
+    #: Endpoint services offered in these Regions only (same source and date). Cost
+    #: Explorer has one endpoint, ``ce.us-east-1.amazonaws.com``, for every Region.
+    ONLY_IN: dict[str, tuple[str, ...]] = {
+        "cost_explorer": ("us-east-1",),
+    }
+
+    @staticmethod
+    def attribute(key: str) -> str:
+        """``step_functions`` -> ``StepFunctions``: the construct id stem of an endpoint
+        and the attribute of the deploy-time lookup that carries its subnets (the same
+        rule as ``checks.endpoint_attribute``)."""
+        return "".join(part.capitalize() for part in key.split("_"))
+
+    @classmethod
+    def service_name(cls, key: str, region: str) -> str:
+        """The endpoint service name of ``key`` in ``region``."""
+        return f"com.amazonaws.{region}.{cls.EXTRA[key]}"
+
+    @classmethod
+    def offered(cls, key: str, region: str) -> bool:
+        """Whether ``region`` offers the endpoint service of ``key``.
+
+        A Region outside ``Regions.DEPLOYABLE``, or an unresolved token
+        (environment-agnostic synth), reads as not offered: an endpoint whose service
+        does not exist fails the stack, so nothing is created on a guess.
+        """
+        from constants._regions import Regions
+
+        if region not in Regions.DEPLOYABLE:
+            return False
+        if key in cls.ONLY_IN:
+            return region in cls.ONLY_IN[key]
+        return region not in cls.NOT_OFFERED.get(key, ())
+
+    @classmethod
+    def split_by_offer(cls, keys: list[str], region: str) -> tuple[list[str], list[str]]:
+        """``keys`` as (offered in ``region``, not offered), each in table order."""
+        wanted = [k for k in cls.EXTRA if k in keys]
+        offered = [k for k in wanted if cls.offered(k, region)]
+        return offered, [k for k in wanted if k not in offered]
+
+
 # =============================================================================
 # Environment Variable Names
 # =============================================================================
@@ -1088,6 +1220,12 @@ class EnvVars:
     # reads (cross-domain registry read, scoped IAM grant).
     SEARCH_CONFIG_TABLE_NAME = "SEARCH_CONFIG_TABLE_NAME"
     SEARCH_RESULT_SET_TABLE_NAME = "SEARCH_RESULT_SET_TABLE_NAME"
+    SEARCH_SAVED_MATCHES_TABLE_NAME = "SEARCH_SAVED_MATCHES_TABLE_NAME"
+    SEARCH_SAVED_MATCH_STATE_TABLE_NAME = "SEARCH_SAVED_MATCH_STATE_TABLE_NAME"
+    # The saved-match limit per tenant, read by the registration route.
+    SEARCH_SAVED_MATCH_TENANT_LIMIT = "SEARCH_SAVED_MATCH_TENANT_LIMIT"
+    # The queue that drives saved-match backfill jobs; the API function and the worker send to it.
+    SEARCH_SAVED_MATCH_BACKFILL_QUEUE_URL = "SEARCH_SAVED_MATCH_BACKFILL_QUEUE_URL"
     # Per-tenant Bedrock managed Knowledge Base provider (feat/search-marengo-kb).
     # The API and the provisioning worker share the role ARN and bucket names; the
     # supported-Region list lives in constants and is mirrored into the domain layer.
@@ -1105,7 +1243,7 @@ class EnvVars:
     # Models service environment variables
     MODELS_CATALOG_TABLE_NAME = "MODELS_CATALOG_TABLE_NAME"
     MODELS_INVOCATIONS_TABLE_NAME = "MODELS_INVOCATIONS_TABLE_NAME"
-    # `s3://{pipeline-data bucket}/audio-models/audioshake/` on the async job worker:
+    # `s3://{runtime-data bucket}/audio-models/audioshake/` on the async job worker:
     # where the AudioShake provider stages region inputs and streams its outputs.
     AUDIOSHAKE_IO_PREFIX = "AUDIOSHAKE_IO_PREFIX"
     # `{prefix}-{env}-models-runtime`: the runtime model table every Models Service
@@ -1138,7 +1276,7 @@ class EnvVars:
     NODES_TABLE = "NODES_TABLE"
     CONTENT_BUCKET = "CONTENT_BUCKET"
     PERMISSIONS_BOUNDARY_ARN = "PERMISSIONS_BOUNDARY_ARN"
-    PIPELINE_DATA_BUCKET = "PIPELINE_DATA_BUCKET"
+    RUNTIME_DATA_BUCKET = "RUNTIME_DATA_BUCKET"
     NODE_MIDDLEWARE_PYTHON_LAYER_ARN = "NODE_MIDDLEWARE_PYTHON_LAYER_ARN"
     NODE_MIDDLEWARE_JS_LAYER_ARN = "NODE_MIDDLEWARE_JS_LAYER_ARN"
     SHARED_UTILS_LAYER_ARN = "SHARED_UTILS_LAYER_ARN"
@@ -1177,7 +1315,6 @@ class EnvVars:
     MEDIACONVERT_ENDPOINT_URL = "MEDIACONVERT_ENDPOINT_URL"
     MEDIACONVERT_EXECUTION_ROLE_ARN = "MEDIACONVERT_EXECUTION_ROLE_ARN"
     MEDIACONVERT_QUEUE_ARN = "MEDIACONVERT_QUEUE_ARN"
-    MEDIA_ASSETS_BUCKET = "MEDIA_ASSETS_BUCKET"
     # Per-node identity vars set by the provisioner (identity keys always win).
     PIPELINE_ID = "PIPELINE_ID"
     NODE_INSTANCE_ID = "NODE_INSTANCE_ID"

@@ -1,12 +1,15 @@
 """Token Refresh Worker — SQS-triggered Lambda.
 
-Refreshes OAuth 2.0 tokens before they expire, using a 5-minute buffer window.
-Acquires a distributed lock via DynamoDB conditional write (30s TTL) to prevent
-concurrent refresh attempts. On RefreshTokenExpiredError, gracefully degrades
-by keeping the existing token if it has not yet expired.
+Refreshes OAuth 2.0 tokens before they expire (the scheduler queues each
+integration on the same lead time). Acquires a distributed lock via DynamoDB
+conditional write (30s TTL) to prevent concurrent refresh attempts.
 
 Publishes CredentialRotated events on successful refresh and invalidates
-the credential resolution cache.
+the credential resolution cache. Stores the token's real lifetime (``expires_in``)
+and the rotated refresh token (Box's work once). When the provider refuses the
+refresh token for good (``invalid_grant``) the integration's authorization is marked
+lost and ``IntegrationAuthorizationLost`` is published, so a consumer can ask the
+user to sign in again.
 
 Requirements: 8.3 (cache invalidation on rotation events)
 """
@@ -24,8 +27,15 @@ import boto3
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain.oauth_providers import (
+    REFRESH_SCHEDULE_ATTRIBUTES,
+    TOKEN_REFRESH_LEAD_SECONDS,
+    refresh_schedule,
+)
+from infra.refresh_lock import LOCK_TTL_SECONDS, RefreshLock  # noqa: F401
 
 from shared_utilities import background_middleware
+from shared_utilities.event_constants import EventSources
 from shared_utilities.events import publish_detail
 
 logger = Logger()
@@ -38,10 +48,15 @@ _dynamodb = boto3.resource("dynamodb")
 _table = _dynamodb.Table(_table_name)
 _secrets_client = boto3.client("secretsmanager")
 
-# Token refresh buffer: refresh 5 minutes before expiry
-TOKEN_REFRESH_BUFFER_SECONDS = 5 * 60
-# Distributed lock TTL: 30 seconds
-LOCK_TTL_SECONDS = 30
+# Refresh this long before expiry; the scheduler queues on the same lead.
+TOKEN_REFRESH_BUFFER_SECONDS = TOKEN_REFRESH_LEAD_SECONDS
+# Used only when a provider's refresh answer carries no usable ``expires_in``. By then
+# the provider has already spent the old refresh token, so the answer must be stored.
+FALLBACK_EXPIRES_IN_SECONDS = 3600
+# Storing the new tokens is the one step that cannot be redone (the provider has spent
+# the old refresh token), so it is retried a few times before giving up.
+SECRET_WRITE_ATTEMPTS = 3
+SECRET_WRITE_BACKOFF_SECONDS = 0.5
 
 
 class RefreshTokenExpiredError(Exception):
@@ -85,56 +100,47 @@ def _publish_event(source: str, detail_type: str, detail: dict) -> None:
     publish_detail(source, detail_type, detail, tenant_id=detail.get("tenantId"))
 
 
-@tracer.capture_method
-def _acquire_refresh_lock(tenant_id: str, integration_id: str) -> bool:
-    """Acquire a distributed lock via DynamoDB conditional write.
+def _publish_authorization_lost(
+    tenant_id: str, integration_id: str, item: dict, now: datetime, reason: str = "invalid_grant"
+) -> None:
+    """Tell the platform an integration needs a new sign-in (contract:
+    ``contracts/events/integration-authorization-lost.schema.json``). No secret."""
+    account = (item.get("oauth_state") or {}).get("account") or {}
+    detail: dict[str, Any] = {
+        "tenant_id": tenant_id,
+        "integration_id": integration_id,
+        "integration_name": item.get("name", ""),
+        "provider": item.get("provider") or "",
+        "reason": reason,
+        "occurred_at": now.isoformat(),
+    }
+    if account.get("login"):
+        detail["account_login"] = account["login"]
+    publish_detail(
+        EventSources.INTEGRATIONS,
+        "IntegrationAuthorizationLost",
+        detail,
+        tenant_id=tenant_id,
+    )
 
-    Sets a `refresh_lock_until` attribute with a 30-second TTL.
-    Returns True if the lock was acquired, False if already held.
+
+@tracer.capture_method
+def _acquire_refresh_lock(tenant_id: str, integration_id: str) -> str | None:
+    """Take the integration's token lock (shared with the OAuth sign-in).
+
+    Returns the owner token, or ``None`` if it is held.
     """
-    lock_expiry = int(time.time()) + LOCK_TTL_SECONDS
-    pk = _pk(tenant_id, integration_id)
-
-    try:
-        _table.update_item(
-            Key={"PK": pk, "SK": "METADATA"},
-            UpdateExpression="SET #lock = :expiry",
-            ConditionExpression=("attribute_not_exists(#lock) OR #lock < :now"),
-            ExpressionAttributeNames={"#lock": "refresh_lock_until"},
-            ExpressionAttributeValues={
-                ":expiry": lock_expiry,
-                ":now": int(time.time()),
-            },
-        )
-        return True
-    except _table.meta.client.exceptions.ConditionalCheckFailedException:
-        logger.info(
-            "Refresh lock already held",
-            extra={"tenant_id": tenant_id, "integration_id": integration_id},
-        )
-        return False
+    return RefreshLock(_table).acquire(tenant_id, integration_id)
 
 
 @tracer.capture_method
-def _release_refresh_lock(tenant_id: str, integration_id: str) -> None:
-    """Release the distributed lock by removing the lock attribute."""
-    pk = _pk(tenant_id, integration_id)
-    try:
-        _table.update_item(
-            Key={"PK": pk, "SK": "METADATA"},
-            UpdateExpression="REMOVE #lock",
-            ExpressionAttributeNames={"#lock": "refresh_lock_until"},
-        )
-    except Exception:
-        logger.exception(
-            "Failed to release refresh lock",
-            extra={"tenant_id": tenant_id, "integration_id": integration_id},
-        )
+def _release_refresh_lock(tenant_id: str, integration_id: str, owner: str) -> None:
+    RefreshLock(_table).release(tenant_id, integration_id, owner)
 
 
 @tracer.capture_method
 def _needs_refresh(oauth_state: dict) -> bool:
-    """Check if the token needs refreshing within the 5-minute buffer window."""
+    """Check if the token needs refreshing within the buffer window."""
     token_expires_at = oauth_state.get("tokenExpiresAt")
     if not token_expires_at:
         return False
@@ -153,10 +159,11 @@ def _needs_refresh(oauth_state: dict) -> bool:
 
 
 @tracer.capture_method
-def _refresh_token(_secret_arn: str, credentials: dict) -> dict:
+def _refresh_token(_secret_arn: str, credentials: dict, now: datetime) -> tuple[dict, datetime]:
     """Perform the OAuth token refresh using the stored refresh token.
 
-    Returns the new credentials dict with updated access_token and expiry.
+    Returns the new credentials dict (access token, rotated refresh token and the real
+    expiry) and that expiry.
     Raises RefreshTokenExpiredError if the refresh token is no longer valid.
     """
     token_url = credentials.get("tokenUrl", "")
@@ -210,13 +217,67 @@ def _refresh_token(_secret_arn: str, credentials: dict) -> dict:
             raise RefreshTokenExpiredError("unknown") from exc
         raise
 
+    access_token = token_response.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        raise ValueError("token response has no access_token")
+    expires_in = token_response.get("expires_in")
+    if isinstance(expires_in, bool) or not isinstance(expires_in, (int, float)) or expires_in <= 0:
+        logger.warning("Token response has no usable expires_in; assuming one hour")
+        expires_in = FALLBACK_EXPIRES_IN_SECONDS
+    expires_at = now + timedelta(seconds=expires_in)
+
     # Build updated credentials
     new_credentials = {**credentials}
-    new_credentials["accessToken"] = token_response.get("access_token", "")
+    new_credentials["accessToken"] = access_token
+    new_credentials["tokenExpiresAt"] = expires_at.isoformat()
+    # Some providers (Box) spend the old refresh token on every refresh.
     if token_response.get("refresh_token"):
         new_credentials["refreshToken"] = token_response["refresh_token"]
 
-    return new_credentials
+    return new_credentials, expires_at
+
+
+def _store_secret(secret_arn: str, credentials: dict) -> str | None:
+    """Write the new secret version; returns its id, or ``None`` after the last attempt."""
+    for attempt in range(1, SECRET_WRITE_ATTEMPTS + 1):
+        try:
+            resp = _secrets_client.put_secret_value(
+                SecretId=secret_arn,
+                SecretString=json.dumps(credentials),
+                VersionStages=["AWSCURRENT"],
+            )
+            return resp["VersionId"]
+        except Exception:
+            logger.exception("Storing the refreshed tokens failed", extra={"attempt": attempt})
+            if attempt < SECRET_WRITE_ATTEMPTS:
+                time.sleep(SECRET_WRITE_BACKOFF_SECONDS * attempt)
+    logger.error("Refreshed tokens could not be stored; the old refresh token is spent")
+    return None
+
+
+def _mark_lost(pk: str, now: datetime, reason: str) -> None:
+    """Record that the user must sign in again, and leave the refresh schedule."""
+    _table.update_item(
+        Key={"PK": pk, "SK": "METADATA"},
+        UpdateExpression=(
+            "SET #os.#as = :as, #os.#la = :la, #os.#lr = :lr, #ua = :ua REMOVE "
+            + ", ".join(f"#r{i}" for i in range(len(REFRESH_SCHEDULE_ATTRIBUTES)))
+        ),
+        ExpressionAttributeNames={
+            "#os": "oauth_state",
+            "#as": "authorizationStatus",
+            "#la": "lostAt",
+            "#lr": "lostReason",
+            "#ua": "updated_at",
+            **{f"#r{i}": a for i, a in enumerate(REFRESH_SCHEDULE_ATTRIBUTES)},
+        },
+        ExpressionAttributeValues={
+            ":as": "lost",
+            ":la": now.isoformat(),
+            ":lr": reason,
+            ":ua": now.isoformat(),
+        },
+    )
 
 
 @tracer.capture_method
@@ -244,46 +305,66 @@ def _process_refresh(tenant_id: str, integration_id: str) -> dict[str, Any]:
         return {"status": "skipped", "reason": "not_due"}
 
     # Acquire distributed lock
-    if not _acquire_refresh_lock(tenant_id, integration_id):
+    owner = _acquire_refresh_lock(tenant_id, integration_id)
+    if not owner:
         return {"status": "skipped", "reason": "lock_held"}
 
-    secret_arn = item.get("secret_arn", "")
     try:
+        # A sign-in may have stored new tokens between the read above and the lock.
+        # Decide again on what is stored now, or this refresh would spend (and
+        # overwrite) the tokens that sign-in just issued.
+        item = _table.get_item(Key={"PK": pk, "SK": "METADATA"}).get("Item") or {}
+        if item.get("status") != "active":
+            return {"status": "skipped", "reason": "not_active"}
+        if not _needs_refresh(item.get("oauth_state") or {}):
+            return {"status": "skipped", "reason": "not_due"}
+        secret_arn = item.get("secret_arn", "")
         # Retrieve current credentials from Secrets Manager
         secret_resp = _secrets_client.get_secret_value(SecretId=secret_arn)
         credentials = json.loads(secret_resp["SecretString"])
 
         # Refresh the token
-        new_credentials = _refresh_token(secret_arn, credentials)
-
-        # Store new credentials in Secrets Manager
-        sm_resp = _secrets_client.put_secret_value(
-            SecretId=secret_arn,
-            SecretString=json.dumps(new_credentials),
-            VersionStages=["AWSCURRENT"],
-        )
-        new_version_id = sm_resp["VersionId"]
-
-        # Update integration record with new token state
         now = datetime.now(UTC)
-        expires_in = 3600  # Default 1 hour; real value from token response
-        new_expiry = (now + timedelta(seconds=expires_in)).isoformat()
+        new_credentials, new_expiry_at = _refresh_token(secret_arn, credentials, now)
+
+        # The provider has now spent the old refresh token: storing the new one comes
+        # before anything else.
+        new_version_id = _store_secret(secret_arn, new_credentials)
+        if new_version_id is None:
+            now = datetime.now(UTC)
+            _mark_lost(pk, now, "token_storage_failed")
+            _publish_authorization_lost(
+                tenant_id, integration_id, item, now, "token_storage_failed"
+            )
+            return {"status": "degraded", "reason": "token_storage_failed"}
+
+        # Update integration record with new token state. The schedule key moves with
+        # the expiry, so the scheduler next queues this integration when it is due again.
+        new_expiry = new_expiry_at.isoformat()
+        schedule = refresh_schedule(new_expiry_at)
 
         _table.update_item(
             Key={"PK": pk, "SK": "METADATA"},
-            UpdateExpression=("SET #sv = :sv, #os.#tea = :tea, #os.#tra = :tra, #ua = :ua"),
+            UpdateExpression=(
+                "SET #sv = :sv, #os.#tea = :tea, #os.#tra = :tra, #os.#as = :as, #ua = :ua, "
+                "GSI4PK = :g4pk, GSI4SK = :g4sk"
+            ),
             ExpressionAttributeNames={
                 "#sv": "secret_version",
                 "#os": "oauth_state",
                 "#tea": "tokenExpiresAt",
                 "#tra": "tokenRefreshedAt",
+                "#as": "authorizationStatus",
                 "#ua": "updated_at",
             },
             ExpressionAttributeValues={
                 ":sv": new_version_id,
                 ":tea": new_expiry,
                 ":tra": now.isoformat(),
+                ":as": "authorized",
                 ":ua": now.isoformat(),
+                ":g4pk": schedule["GSI4PK"],
+                ":g4sk": schedule["GSI4SK"],
             },
         )
 
@@ -312,28 +393,16 @@ def _process_refresh(tenant_id: str, integration_id: str) -> dict[str, Any]:
         return {"status": "refreshed", "new_version": new_version_id}
 
     except RefreshTokenExpiredError:
-        # Graceful degradation: keep existing token if not yet expired
+        # The provider refused the refresh token for good: the user must sign in again.
+        # The access token already stored may still work until it expires; the
+        # integration is taken out of the refresh schedule so it is not retried.
         logger.warning(
-            "Refresh token expired, using existing token",
+            "Refresh token refused, authorization lost",
             extra={"tenant_id": tenant_id, "integration_id": integration_id},
         )
-
-        # Update status to indicate degraded state
         now = datetime.now(UTC)
-        _table.update_item(
-            Key={"PK": pk, "SK": "METADATA"},
-            UpdateExpression=("SET #os.#as = :as, #ua = :ua"),
-            ExpressionAttributeNames={
-                "#os": "oauth_state",
-                "#as": "authorizationStatus",
-                "#ua": "updated_at",
-            },
-            ExpressionAttributeValues={
-                ":as": "expired",
-                ":ua": now.isoformat(),
-            },
-        )
-
+        _mark_lost(pk, now, "invalid_grant")
+        _publish_authorization_lost(tenant_id, integration_id, item, now)
         return {"status": "degraded", "reason": "refresh_token_expired"}
 
     except Exception:
@@ -344,7 +413,7 @@ def _process_refresh(tenant_id: str, integration_id: str) -> dict[str, Any]:
         return {"status": "failed", "reason": "unexpected_error"}
 
     finally:
-        _release_refresh_lock(tenant_id, integration_id)
+        _release_refresh_lock(tenant_id, integration_id, owner)
 
 
 @background_middleware(logger, tracer, metrics)

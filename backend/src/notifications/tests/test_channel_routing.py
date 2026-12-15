@@ -242,3 +242,17 @@ def test_download_restore_started_is_kept_in_the_bell_without_a_toast():
     assert should_persist(NotificationType.DOWNLOAD_RESTORE_STARTED)
     assert config.notification_center and not config.toast
     assert not should_persist(NotificationType.JOB_STARTED)
+
+
+def test_integration_authorization_lost_is_toasted_and_kept_in_the_bell():
+    """Connectors stop until an administrator reconnects: the bridge sends it HIGH
+    priority (a toast), and the bell keeps it after a reload."""
+    from ..models import derive_severity
+
+    kind = NotificationType.INTEGRATION_AUTHORIZATION_LOST
+    assert should_persist(kind)
+    channels = get_delivery_channels(
+        make_notification(kind, NotificationPriority.HIGH), make_preferences()
+    )
+    assert {"toast", "notification_center"} <= channels
+    assert derive_severity(kind, NotificationPriority.HIGH) == "warning"

@@ -147,8 +147,40 @@ function route(handlers: {
     if (url.endsWith('/context-summary')) {
       return Promise.resolve(handlers.summary ?? summary());
     }
+    // The two catalogs the default page reads for its headings.
+    if (url === 'entities/relationship-types' || url === 'entities/types') {
+      return Promise.resolve({ data: { items: [] } });
+    }
     return Promise.resolve(handlers.entity ?? ENTITY_PAYLOAD);
   });
+}
+
+/** The fallback rung's answer: no designed view for the type. */
+const FALLBACK_RESOLUTION = {
+  entityType: 'person',
+  scope: null,
+  version: null,
+  rung: 'fallback',
+  body: null,
+} as const;
+
+/** A fallback-echo summary whose entity holds links, so the default page has sections. */
+function summaryWithLinks() {
+  const base = summary({ scope: null, version: null, rung: 'fallback' });
+  return {
+    ...base,
+    data: {
+      ...base.data,
+      counts: {
+        relationships: [
+          { relationshipType: 'has-key-entity', direction: 'incoming', count: 8 },
+          { relationshipType: 'affiliated-with', direction: 'outgoing', count: 2 },
+          { relationshipType: 'mentions', direction: 'incoming', count: 0 },
+        ],
+        assets: { total: 0, byType: [] },
+      },
+    },
+  };
 }
 
 function renderRoute(ui: ReactElement = <EntityViewRoute entityId={ENTITY_ID} />) {
@@ -216,35 +248,84 @@ describe('EntityViewRoute — resolution ladder', () => {
   });
 
   /** The legacy screen IS the Generic Fallback View. */
-  it('renders the legacy screen on the fallback rung', async () => {
-    route({
-      resolve: () => ({
-        entityType: 'person',
-        scope: null,
-        version: null,
-        rung: 'fallback',
-        body: null,
-      }),
-    });
+  it('draws the generated default page through the shell on the fallback rung', async () => {
+    route({ resolve: () => FALLBACK_RESOLUTION, summary: summaryWithLinks() });
     renderRoute();
-    await waitFor(() => expect(screen.getByTestId('legacy-fallback')).toHaveTextContent(ENTITY_ID));
-    expect(screen.queryByTestId('entity-view-renderer')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('entity-view-renderer')).toBeInTheDocument());
+    // The same shell as a designed page, not the second screen.
+    expect(screen.queryByTestId('legacy-fallback')).not.toBeInTheDocument();
+    // One section per relationship group that HAS links, largest first; the group with
+    // no links gets none.
+    expect(
+      screen.getByTestId('view-section-default-rel-has-key-entity-incoming')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('view-section-default-rel-affiliated-with-outgoing')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('view-section-default-rel-mentions-incoming')).toBeNull();
   });
 
-  it('renders the legacy screen when the body is null even on a non-fallback rung', async () => {
-    route({ resolve: () => resolved({ body: null }) });
+  it('draws the default page when the body is null even on a non-fallback rung', async () => {
+    route({ resolve: () => resolved({ body: null }), summary: summaryWithLinks() });
     renderRoute();
-    await waitFor(() => expect(screen.getByTestId('legacy-fallback')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('entity-view-renderer')).toBeInTheDocument());
+    expect(screen.queryByTestId('legacy-fallback')).not.toBeInTheDocument();
   });
 
-  it('degrades to the legacy screen when resolution errors outright', async () => {
+  it('draws the default page when resolution errors outright', async () => {
     mockGet.mockImplementation((url: string) => {
       if (url.startsWith('entity-views/resolve')) return Promise.reject(new Error('boom'));
-      if (url.endsWith('/context-summary')) return Promise.resolve(summary());
+      if (url.endsWith('/context-summary')) return Promise.resolve(summaryWithLinks());
+      if (url === 'entities/relationship-types' || url === 'entities/types') {
+        return Promise.resolve({ data: { items: [] } });
+      }
       return Promise.resolve(ENTITY_PAYLOAD);
     });
     renderRoute();
+    await waitFor(() => expect(screen.getByTestId('entity-view-renderer')).toBeInTheDocument());
+    expect(screen.queryByTestId('legacy-fallback')).not.toBeInTheDocument();
+  });
+
+  it('waits for the summary before drawing the default page, so sections do not pop in', async () => {
+    const pending = deferred<unknown>();
+    mockGet.mockImplementation((url: string) => {
+      if (url.startsWith('entity-views/resolve')) {
+        return Promise.resolve(envelope(FALLBACK_RESOLUTION));
+      }
+      if (url.endsWith('/context-summary')) return pending.promise;
+      if (url === 'entities/relationship-types' || url === 'entities/types') {
+        return Promise.resolve({ data: { items: [] } });
+      }
+      return Promise.resolve(ENTITY_PAYLOAD);
+    });
+    renderRoute();
+    // Resolution has answered "no designed view", but what the default is generated
+    // from has not: the neutral shell holds.
+    await waitFor(() => expect(resolveCalls()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.getByTestId('entity-view-shell')).toBeInTheDocument();
+    expect(screen.queryByTestId('entity-view-renderer')).not.toBeInTheDocument();
+
+    pending.resolve(summaryWithLinks());
+    await waitFor(() => expect(screen.getByTestId('entity-view-renderer')).toBeInTheDocument());
+  });
+
+  it('keeps the retained screen as the floor when the entity itself did not load', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url.startsWith('entity-views/resolve')) {
+        return Promise.resolve(envelope(FALLBACK_RESOLUTION));
+      }
+      // The summary still names the type, so resolution runs; the entity read fails.
+      if (url.endsWith('/context-summary')) return Promise.resolve(summaryWithLinks());
+      if (url === 'entities/relationship-types' || url === 'entities/types') {
+        return Promise.resolve({ data: { items: [] } });
+      }
+      return Promise.reject(new Error('not found'));
+    });
+    renderRoute();
+    // That screen owns the not-found state; a generated page about nothing would not.
     await waitFor(() => expect(screen.getByTestId('legacy-fallback')).toBeInTheDocument());
+    expect(screen.queryByTestId('entity-view-renderer')).not.toBeInTheDocument();
   });
 
   /**
@@ -622,7 +703,7 @@ describe('EntityViewRoute — version mismatch', () => {
       summary: summary({ scope: null, version: null, rung: 'fallback' }),
     });
     renderRoute();
-    await waitFor(() => expect(screen.getByTestId('legacy-fallback')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('entity-view-renderer')).toBeInTheDocument());
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(resolveCalls()).toHaveLength(1);
   });

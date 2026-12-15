@@ -82,9 +82,10 @@ class TestSyncProcessorReadsChunks:
         assert len(fns) == 1
         return next(iter(fns.values()))
 
-    def test_the_processor_is_told_the_infrastructure_bucket(self, template):
+    def test_the_processor_is_told_the_reports_bucket(self, template):
         env = self._processor(template)["Properties"]["Environment"]["Variables"]
-        assert "INFRASTRUCTURE_BUCKET" in env
+        assert "INFRASTRUCTURE_BUCKET" not in env
+        assert "-reports-" in env["REPORTS_BUCKET"]
 
     def test_the_processor_may_read_only_sync_manifests(self, template):
         role = self._processor(template)["Properties"]["Role"]
@@ -138,7 +139,7 @@ class TestLivenessProbeRouteRefilter:
             for s in self._statements(template)
             if s["Action"] == ["events:DescribeSubscriber", "events:UpdateSubscriber"]
         ]
-        resources = [str(r) for r in _list(stmt["Resource"])]
+        resources = [str(r) for r in _list(stmt.get("Resource", []))]
         assert any(":event-busv2/ml2-dev-events/*" in r for r in resources), resources
         assert not any(":event-busv2/*" in r or r == "*" for r in resources), resources
 
@@ -231,17 +232,28 @@ class TestGeneratedManifestWiring:
             if {"Ref": role_id} in pol["Properties"].get("Roles", [])
             for st in pol["Properties"]["PolicyDocument"]["Statement"]
         ]
-        (gen,) = [
+        generating = [
             st
             for st in statements
             if "s3:PutInventoryConfiguration"
             in (st["Action"] if isinstance(st["Action"], list) else [st["Action"]])
         ]
-        actions = set(gen["Action"])
-        assert actions == {"s3:PutInventoryConfiguration", "s3:ListBucket", "s3:GetBucketLocation"}
-        # Buckets only (no object access), and only buckets this account owns.
-        assert gen["Resource"] == "arn:aws:s3:::*"
-        assert gen["Condition"] == {"StringEquals": {"s3:ResourceAccount": "123456789012"}}
+        # Any connector bucket (everything but the platform's own), plus the managed
+        # intake bucket by name.
+        (gen,) = [st for st in generating if "NotResource" in st]
+        (named,) = [st for st in generating if "NotResource" not in st]
+        for st in (gen, named):
+            assert set(st["Action"]) == {
+                "s3:PutInventoryConfiguration",
+                "s3:ListBucket",
+                "s3:GetBucketLocation",
+            }
+            # Buckets only (no object access), and only buckets this account owns.
+            assert st["Condition"] == {"StringEquals": {"s3:ResourceAccount": "123456789012"}}
+        assert "Resource" not in gen
+        assert any("-uploads-" in p for p in gen["NotResource"])
+        assert named["Resource"].startswith("arn:aws:s3:::ml2-dev-uploads-")
+        assert not named["Resource"].endswith("*")
 
 
 def _statements_for(template, role_ref_id):
@@ -316,6 +328,25 @@ class TestPerSyncIntake:
         assert "sync-intake-*" in json.dumps(sts[0]["Resource"])
         assert "lambda:CreateFunction" not in _actions(sts[0])
         assert props["Environment"]["Variables"]["SYNC_FAILED_RETENTION_DAYS"] == "7"
+
+    def test_the_sync_job_eraser_may_delete_only_sync_intake_functions(self, template):
+        """Tenant erasure ends a running sync: the eraser deletes its intake function (and
+        with it the reserved concurrency), cancels its Batch job and marks its row."""
+        role, props = _role_of(template, "connector-sync-job-eraser")
+        env = props["Environment"]["Variables"]
+        assert {"RESOURCE_PREFIX", "ENVIRONMENT", "ACCOUNT_ID", "SYNC_JOB_TABLE"} <= set(env)
+        sts = _statements_for(template, role)
+        deletes = [st for st in sts if "lambda:DeleteFunction" in _actions(st)]
+        assert len(deletes) == 1
+        assert _actions(deletes[0]) == ["lambda:DeleteFunction"]
+        assert "sync-intake-*" in json.dumps(deletes[0]["Resource"])
+        assert "*" not in json.dumps(deletes[0]["Resource"]).replace("sync-intake-*", "")
+        cancel = [st for st in sts if "s3:UpdateJobStatus" in _actions(st)]
+        assert len(cancel) == 1 and _actions(cancel[0]) == ["s3:UpdateJobStatus"]
+        assert ":job/*" in json.dumps(cancel[0]["Resource"])
+        granted = {a for st in sts for a in _actions(st)}
+        # Deleting the function frees its reservation; nothing creates or reserves here.
+        assert not {"lambda:CreateFunction", "lambda:PutFunctionConcurrency"} & granted
 
     def test_batch_may_invoke_the_intake_functions(self, template):
         (role_id,) = [
@@ -480,8 +511,9 @@ class TestRetryFailedObjects:
 
     def test_the_api_may_queue_work_and_only_update_job_rows(self, template):
         """Retrying marks failure rows and queues their keys. IAM cannot scope a write
-        by sort key, so the grant is UpdateItem alone (no Put or Delete) on the job
-        table."""
+        by sort key, so the grant is single-row writes on the job table: UpdateItem,
+        PutItem for a run row or a worker sync's job row, and DeleteItem for a worker
+        sync report's recovered rows. Never BatchWriteItem."""
         sts = _statements_for(template, self._api_role(template))
         sends = [
             st
@@ -489,17 +521,49 @@ class TestRetryFailedObjects:
             if "sqs:SendMessage" in _actions(st) and "SyncWorkQueue" in json.dumps(st["Resource"])
         ]
         assert sends, "the API cannot queue retries"
-        # UpdateItem for rows; PutItem only for a background run's RUN#retry row.
-        (upd,) = [st for st in sts if _actions(st) == ["dynamodb:UpdateItem", "dynamodb:PutItem"]]
+        # UpdateItem for rows; PutItem for a background run's RUN#retry row and a worker
+        # sync's JOB# row; DeleteItem for a worker sync's recovered rows.
+        # ConditionCheckItem: a worker sync report's failure row is written in a transaction
+        # that checks the job row (not deleted, not cancelled), so none appears after erasure.
+        single_row = [
+            "dynamodb:UpdateItem",
+            "dynamodb:PutItem",
+            "dynamodb:DeleteItem",
+            "dynamodb:ConditionCheckItem",
+        ]
+        (upd,) = [st for st in sts if _actions(st) == single_row]
         assert "SyncJob" in json.dumps(upd["Resource"])
         writes = {
             a
             for st in sts
             if "SyncJob" in json.dumps(st["Resource"])
             for a in _actions(st)
-            if a in ("dynamodb:DeleteItem", "dynamodb:BatchWriteItem")
+            if a == "dynamodb:BatchWriteItem"
         }
         assert writes == set()
+
+
+class TestApiReadsDeclaredDlqDepth:
+    """Health reads a connector's webhook and worker-function dead-letter queues by name;
+    the API role's queue grant must cover them, and only per-connector queues."""
+
+    def test_the_api_may_read_attributes_of_per_connector_queues_only(self, template):
+        role = TestSyncLiveView()._api(template)[0]
+        documents = [
+            p["Properties"]["PolicyDocument"]
+            for kind in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy")
+            for p in template.find_resources(kind).values()
+            if {"Ref": role} in p["Properties"].get("Roles", [])
+        ]
+        grants = [
+            st["Resource"]
+            for doc in documents
+            for st in doc["Statement"]
+            if "sqs:GetQueueAttributes" in _actions(st) and isinstance(st["Resource"], str)
+        ]
+        # ``{prefix}-{env}-connector-*`` covers ``…-hooks-dlq.fifo`` and ``…-fn-<name>-dlq``.
+        assert "arn:aws:sqs:*:123456789012:ml2-dev-connector-*" in grants, grants
+        assert "*" not in grants
 
 
 class TestBackgroundRetryWorker:
@@ -597,7 +661,7 @@ class TestConnectorRoleBoundary:
     def test_the_boundary_is_the_rendered_template(self, template):
         import json
 
-        from constants import ConnectorService
+        from constants import ConnectorService, PlatformBuckets
         from repo_paths import REPO_ROOT
 
         _, document = _connector_boundary(template)
@@ -607,13 +671,20 @@ class TestConnectorRoleBoundary:
             .replace("{{Account}}", "123456789012")
             .replace("{{Stem}}", "ml2-dev")
             .replace("{{EventBusName}}", "test-events")
+            .replace("{{ManagedIntakeBucket}}", "ml2-dev-uploads-1234567-us-east-1")
+            .replace(
+                '"{{PlatformBucketArnPatterns}}"',
+                json.dumps(PlatformBuckets.arn_patterns("ml2", "dev", "123456789012"))[1:-1],
+            )
         )["Statement"]
         actual = document["Statement"]
         assert [s["Sid"] for s in actual] == [s["Sid"] for s in expected]
         for got, want in zip(actual, expected, strict=True):
             assert _list(got["Action"]) == _list(want["Action"])
             assert got.get("Condition") == want.get("Condition")
-            if "{{" not in json.dumps(want["Resource"]):  # token-valued ARNs differ in form
+            if "NotResource" in want:
+                assert _list(got["NotResource"]) == _list(want["NotResource"])
+            elif "{{" not in json.dumps(want["Resource"]):  # token-valued ARNs differ in form
                 assert _list(got["Resource"]) == _list(want["Resource"])
 
     def test_create_and_widen_require_the_boundary(self, template):
@@ -636,13 +707,15 @@ class TestConnectorRoleBoundary:
         for stmt in _all_statements(template):
             actions = set(_list(stmt["Action"]))
             assert "iam:DeleteRolePermissionsBoundary" not in actions
-            if actions & widening and any("connector" in str(r) for r in _list(stmt["Resource"])):
+            if actions & widening and any(
+                "connector" in str(r) for r in _list(stmt.get("Resource", []))
+            ):
                 assert "iam:PermissionsBoundary" in str(stmt.get("Condition")), stmt
 
     def test_role_and_function_scopes_use_the_short_id_pattern(self, template):
         for stmt in _all_statements(template):
             actions = set(_list(stmt["Action"]))
-            resources = [r for r in _list(stmt["Resource"]) if isinstance(r, str)]
+            resources = [r for r in _list(stmt.get("Resource", [])) if isinstance(r, str)]
             if actions & (_CONNECTOR_IAM_ACTIONS - {"iam:PassRole"}) or (
                 "iam:PassRole" in actions
                 and any("connector" in r for r in resources)
@@ -655,7 +728,11 @@ class TestConnectorRoleBoundary:
                 for r in resources:
                     if ":function:ml2-dev-connector" in r:
                         assert r.endswith(
-                            ("ml2-dev-connector-????????-ingest", "ml2-dev-connector-????????-poll")
+                            (
+                                "ml2-dev-connector-????????-ingest",
+                                "ml2-dev-connector-????????-poll",
+                                "ml2-dev-connector-????????-fn-*",
+                            )
                         ), stmt
 
     def test_no_cdk_role_or_function_falls_inside_a_connectors_api_pattern(self, template):
@@ -665,7 +742,7 @@ class TestConnectorRoleBoundary:
             if stmt.get("Effect", "Allow") != "Allow":
                 continue
             actions = set(_list(stmt["Action"]))
-            for r in (r for r in _list(stmt["Resource"]) if isinstance(r, str)):
+            for r in (r for r in _list(stmt.get("Resource", [])) if isinstance(r, str)):
                 # Role-mutating actions; PassRole to the CDK scheduler role is a
                 # different grant (to scheduler.amazonaws.com) and changes no role.
                 if (
@@ -676,10 +753,12 @@ class TestConnectorRoleBoundary:
                 if actions & _LAMBDA_MUTATING and ":function:ml2-dev-connector" in r:
                     function_patterns.add(r.split(":function:", 1)[1])
         assert role_patterns == {"ml2-dev-connector-????????-role"}
-        # A poll connector's worker (a live-source type) is ``…-????????-poll``.
+        # A poll connector's worker (a live-source type) is ``…-????????-poll``, and a
+        # type's declared worker functions are ``…-????????-fn-*``.
         assert function_patterns == {
             "ml2-dev-connector-????????-ingest",
             "ml2-dev-connector-????????-poll",
+            "ml2-dev-connector-????????-fn-*",
         }
         role_names = [
             r["Properties"]["RoleName"]
@@ -718,3 +797,133 @@ class TestConnectorRoleBoundary:
             if "ProvisioningWorkerArn" in r.get("Properties", {})
         ]
         assert seed["Properties"]["SeedRevision"] == "2"
+
+
+def _statements(policy: dict) -> list[dict]:
+    statement = policy["Properties"]["PolicyDocument"]["Statement"]
+    return statement if isinstance(statement, list) else [statement]
+
+
+def test_the_provisioning_worker_can_publish_its_realtime_frames(template):
+    """Each provisioning step is pushed as a ``connector.provisioning`` frame: an
+    ``events:PutEvents`` on the platform bus, from the worker's own role."""
+    (worker,) = [
+        f
+        for f in template.find_resources("AWS::Lambda::Function").values()
+        if str(f["Properties"].get("FunctionName", "")).endswith("connector-provisioning")
+    ]
+    assert worker["Properties"]["Environment"]["Variables"]["EVENT_BUS_NAME"]
+    role = worker["Properties"]["Role"]["Fn::GetAtt"][0]
+
+    # CDK moves what does not fit the role's inline policy into an overflow managed policy.
+    policies = [
+        *template.find_resources("AWS::IAM::Policy").values(),
+        *template.find_resources("AWS::IAM::ManagedPolicy").values(),
+    ]
+    grants = [
+        statement
+        for policy in policies
+        if {"Ref": role} in policy["Properties"].get("Roles", [])
+        for statement in _statements(policy)
+        if "events:PutEvents"
+        in (statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]])
+    ]
+    assert grants, "the provisioning worker's role cannot put events on the bus"
+    # Narrow: the platform bus, not every bus.
+    assert all(g["Resource"] != "*" for g in grants)
+
+
+def test_the_stalled_run_sweep_can_publish_and_write_the_record(template):
+    """The liveness probe fails a stalled run and pushes the frame: it already has the
+    table and the bus, which is what the sweep needs and nothing more."""
+    (probe,) = [
+        f
+        for f in template.find_resources("AWS::Lambda::Function").values()
+        if str(f["Properties"].get("FunctionName", "")).endswith("connector-liveness-probe")
+    ]
+    assert probe["Properties"]["Environment"]["Variables"]["EVENT_BUS_NAME"]
+    assert probe["Properties"]["Environment"]["Variables"]["CONNECTORS_TABLE"]
+
+
+class TestQueueStatsPartialBatch:
+    """The queue-stats sampler returns ``batchItemFailures``; Lambda only honours it
+    when the event source mapping asks for ``ReportBatchItemFailures``."""
+
+    def test_sampler_mapping_reports_batch_item_failures(self, template):
+        (fn_id,) = [
+            lid
+            for lid, f in template.find_resources("AWS::Lambda::Function").items()
+            if "connector-queue-stats" in str(f["Properties"].get("FunctionName", ""))
+        ]
+        mappings = [
+            m["Properties"]
+            for m in template.find_resources("AWS::Lambda::EventSourceMapping").values()
+            if m["Properties"].get("FunctionName") == {"Ref": fn_id}
+        ]
+        assert len(mappings) == 1, mappings
+        assert "ReportBatchItemFailures" in mappings[0]["FunctionResponseTypes"]
+
+
+class TestPlatformBucketsAreOutOfReach:
+    """Connector buckets are named at run time, so S3 grants on them are wildcards; those
+    wildcards must leave every platform bucket out (the managed intake bucket is named)."""
+
+    def test_the_provisioner_patterns_cover_every_bucket_the_boundary_excludes(self, template):
+        import fnmatch
+
+        from constants import ConnectorService, PlatformBuckets
+
+        api = next(
+            f
+            for f in template.find_resources("AWS::Lambda::Function").values()
+            if ConnectorService.PLATFORM_BUCKET_PATTERNS_ENV
+            in f["Properties"].get("Environment", {}).get("Variables", {})
+        )
+        env = api["Properties"]["Environment"]["Variables"]
+        exact = PlatformBuckets.arn_patterns("ml2", "dev", "123456789012")
+        _, boundary = _connector_boundary(template)
+        (wild,) = [s for s in boundary["Statement"] if "NotResource" in s]
+        assert _list(wild["NotResource"]) == exact
+        assert env[ConnectorService.MANAGED_INTAKE_BUCKET_ENV].startswith("ml2-dev-uploads-")
+
+        # The function gets the compact form, which must refuse every bucket the
+        # boundary excludes: a connector the provisioner accepted on a platform bucket
+        # would be created and then denied everything by its boundary.
+        given = env[ConnectorService.PLATFORM_BUCKET_PATTERNS_ENV].split(",")
+        assert given == PlatformBuckets.compact_arn_patterns("ml2", "dev", "123456789012")
+        for name in PlatformBuckets.NAMES:
+            arn = f"arn:aws:s3:::ml2-dev-{name}-1234567-us-east-1"
+            assert any(fnmatch.fnmatchcase(arn, p) for p in given), arn
+        assert any(fnmatch.fnmatchcase("arn:aws:s3:::cdk-hnb659fds-assets-1-r", p) for p in given)
+        assert not any(fnmatch.fnmatchcase("arn:aws:s3:::customer-live-channel", p) for p in given)
+
+    def test_the_platform_patterns_stay_short_in_the_function_environment(self, template):
+        """Lambda refuses an environment over 4 KB, and only at deploy time. The exact
+        per-bucket list measured about 620 characters here and put the connectors API
+        function at the limit, so the variable carries the compact form."""
+        from constants import ConnectorService
+
+        for fn in template.find_resources("AWS::Lambda::Function").values():
+            env = fn["Properties"].get("Environment", {}).get("Variables", {})
+            value = env.get(ConnectorService.PLATFORM_BUCKET_PATTERNS_ENV)
+            if value is not None:
+                assert len(value) < 100, len(value)
+
+    def test_no_connector_policy_names_the_whole_uploads_bucket(self, template):
+        for stmt in _all_statements(template):
+            for r in _list(stmt.get("Resource", [])):
+                if isinstance(r, str) and "-uploads-" in r:
+                    assert not r.endswith("/*") or r.endswith(("/user/*", "/shared/*")), stmt
+
+    def test_the_largest_policies_stay_inside_the_iam_limits(self, template):
+        def size(doc):
+            return len(json.dumps(doc, separators=(",", ":")))
+
+        _, boundary = _connector_boundary(template)
+        assert size(boundary) < 6144
+        per_role: dict[str, int] = {}
+        for pol in template.find_resources("AWS::IAM::Policy").values():
+            for ref in pol["Properties"].get("Roles", []):
+                key = json.dumps(ref, sort_keys=True)
+                per_role[key] = per_role.get(key, 0) + size(pol["Properties"]["PolicyDocument"])
+        assert max(per_role.values()) < 10240, sorted(per_role.items(), key=lambda kv: -kv[1])[:3]

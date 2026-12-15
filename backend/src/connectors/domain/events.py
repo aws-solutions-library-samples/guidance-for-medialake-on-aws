@@ -1,6 +1,7 @@
 """Connectors domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -102,3 +103,25 @@ class ConnectorSyncCancelled:
     cancelled_by: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorSyncCancelled", init=False)
+
+
+@dataclass
+class TenantDataErased:
+    """Erasure ack for the tenant cascade delete.
+
+    Published by the connectors tenant-erasure worker once every connector of the deleted
+    tenant has had its runtime resources torn down (queues, role, event source mappings,
+    rules, schedules, worker function) and its rows in the connectors table are gone.
+    Audit's erasure verification waits for ``domain``. The customer's own buckets and
+    objects are never touched.
+    """
+
+    tenant_id: str = ""
+    domain: str = "connectors"
+    connectors_torn_down: int = 0
+    items_deleted: int = 0
+    erasure_contract_version: str = "1"
+    #: The tenant is the aggregate: the erasure acks of one tenant stay in order.
+    event_group_by: ClassVar[str | None] = "tenant_id"
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="TenantDataErased", init=False)

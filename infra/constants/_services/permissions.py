@@ -38,6 +38,8 @@ class PermissionsService:
     # only, never ``platform.*:*`` — AC #4).
     PROVISION_WORKER_FUNCTION = "permissions-provision-tenant-worker"
     PROVISION_WORKER_DLQ = "permissions-provision-tenant-worker-dlq"
+    # Tenant erasure worker (TenantDeletionRequested -> queue -> worker -> TenantDataErased).
+    TENANT_ERASURE_FUNCTION = "permissions-tenant-erasure"
     # Async-invocation retries EventBridge attempts before routing to the DLQ.
     PROVISION_WORKER_RETRY_ATTEMPTS = 2
 

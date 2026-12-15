@@ -738,6 +738,15 @@ class TestDeclaredCapabilities:
         doc = self._doc(outputModalities=["embedding"], mediaEmbedding={"dim": 512})
         assert doc["capabilities"] == ["embed", "media-embedding"]
 
+    def test_an_upscale_row_is_found_by_the_upscale_facet(self):
+        # The SeedVR2 row as catalog-sync writes it: image and video out, plus its spec.
+        doc = self._doc(
+            inputModalities=["image", "video"],
+            outputModalities=["image", "video"],
+            upscale={"family": "seedvr2", "tasks": ["video-upscale", "image-upscale"]},
+        )
+        assert doc["capabilities"] == ["image", "video", "upscale"]
+
     def test_an_embed_inference_type_is_embed(self):
         doc = self._doc(
             inputModalities=["text"], outputModalities=[], inferenceTypesSupported=["EMBEDDING"]

@@ -168,10 +168,10 @@ class AgentsServiceStack(Stack):
             self, SSMPaths.cognito_domain(props.resource_prefix, props.environment)
         )
         run_store_bucket_name = ssm.StringParameter.value_for_string_parameter(
-            self, SSMPaths.agents_run_store_bucket_name(props.resource_prefix, props.environment)
+            self, SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment)
         )
         run_store_bucket_arn = ssm.StringParameter.value_for_string_parameter(
-            self, SSMPaths.agents_run_store_bucket_arn(props.resource_prefix, props.environment)
+            self, SSMPaths.runtime_data_bucket_arn(props.resource_prefix, props.environment)
         )
         kms_key_arn = ssm.StringParameter.value_for_string_parameter(
             self, SSMPaths.core_kms_key_arn(props.resource_prefix, props.environment)

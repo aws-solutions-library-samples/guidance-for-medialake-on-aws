@@ -1018,6 +1018,14 @@ export interface EntityTypePresentation {
    * only columns is still a Block, and the backend's `is_empty` counts it.
    */
   listColumns?: string[];
+  /**
+   * The type's geo display role — the name of its `geoPoint` field (narrative-location
+   * spec §4.1). A POINTER, like every role here: it says which field a counterpart's
+   * projected `geo` came from, never a value. Absent for a type with no geo field (a
+   * `narrative-location` declares none on purpose), which is exactly the type a
+   * relationship-sourced map cannot plot.
+   */
+  geoField?: string;
 }
 
 /** A single entity-type catalog entry from `GET /entities/types`. */
@@ -1056,6 +1064,13 @@ export interface EntityTypeOption {
    * indistinguishable from one whose roles are all unset.
    */
   presentation: EntityTypePresentation | null;
+  /**
+   * External ontology terms the type maps to (`omc:NarrativeLocation`) — an interop
+   * ANNOTATION read by no runtime rule, shown as an
+   * informational chip. Absent when the type declares none, so "declared nothing" has
+   * one representation and every older fixture still describes a real catalog entry.
+   */
+  ontologyRefs?: string[];
 }
 
 export interface RawEntityTypePresentation {
@@ -1064,6 +1079,7 @@ export interface RawEntityTypePresentation {
   thumbnailField?: string | null;
   color?: string | null;
   listColumns?: unknown;
+  geoField?: string | null;
 }
 
 interface RawEntityTypeItem {
@@ -1074,6 +1090,7 @@ interface RawEntityTypeItem {
   origin?: string;
   sourceSchemaId?: string | null;
   presentation?: RawEntityTypePresentation | null;
+  ontologyRefs?: unknown;
 }
 
 const DEFAULT_ENTITY_TYPE_ICON = 'heroicons:cube';
@@ -1107,12 +1124,26 @@ export function toPresentation(raw: RawEntityTypePresentation | null | undefined
     ? raw.listColumns.filter((column): column is string => typeof column === 'string' && !!column)
     : [];
   if (columns.length > 0) presentation.listColumns = columns;
+  if (raw.geoField) presentation.geoField = raw.geoField;
   return presentation;
+}
+
+/**
+ * The type's ontology refs, narrowed from the wire's `unknown`.
+ *
+ * Exported for its own test, like {@link toPresentation}. Non-strings and blanks are
+ * dropped (a chip with no text is not an annotation), and an empty result is `[]` so
+ * the caller can leave the key ABSENT — one representation for "declared none".
+ */
+export function toOntologyRefs(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((ref): ref is string => typeof ref === 'string' && ref.trim() !== '');
 }
 
 function toEntityTypeOption(raw: RawEntityTypeItem): EntityTypeOption {
   const displayName = raw.displayName ?? raw.id ?? '';
   const sourceSchemaId = raw.sourceSchemaId?.trim();
+  const ontologyRefs = toOntologyRefs(raw.ontologyRefs);
   return {
     id: raw.id ?? '',
     displayName,
@@ -1123,6 +1154,7 @@ function toEntityTypeOption(raw: RawEntityTypeItem): EntityTypeOption {
     // the empty string" must not be distinguishable downstream.
     sourceSchemaId: sourceSchemaId ? sourceSchemaId : null,
     presentation: toPresentation(raw.presentation),
+    ...(ontologyRefs.length > 0 ? { ontologyRefs } : {}),
   };
 }
 
@@ -1270,13 +1302,59 @@ export interface RelationshipTypeOption {
    * Kind-aware endpoint constraints, keyed `source` /
    * `target`.
    *
-   * This is what makes the picker correct rather than merely type-correct. For
-   * `portrays` both endpoints are `person` — identity kind is a field, not an
-   * entity type — so `targetTypes` alone would offer every person in the tenant
-   * and then 422 on submit. The constraint says the target must be a character.
+   * This is what makes the picker correct rather than merely type-correct. When a
+   * contract's two endpoints are both `person` — identity kind is a field, not an
+   * entity type — `targetTypes` alone would offer every person in the tenant and
+   * then 422 on submit; the constraint says which kind the target must be.
    */
   endpointConstraints: RelationshipEndpointConstraints;
   origin: string;
+  /**
+   * The LEGAL `(source, target)` type pairings, when the contract restricts them
+   *. Absent = any listed source with any listed target,
+   * the historical cross product — which is why the key is optional: an older payload,
+   * and every contract that never declared pairs, mean the same thing.
+   *
+   * A picker must narrow by the PAIR rather than by the two lists independently:
+   * once `depicts` admits `person → character` beside `location → narrative-location`,
+   * the lists alone would offer a location a character, and the server would refuse it
+   * with SCHEMA-023.
+   */
+  endpointPairs?: RelationshipEndpointPair[];
+  /** External ontology terms (`omc:Depiction`) — informational, read by no rule. */
+  ontologyRefs?: string[];
+  /**
+   * The fields an EDGE of this type carries, as the
+   * contract declares them — what the link dialog offers an input for, and what the server
+   * checks a link's values against (`ENT_EDGE_METADATA_INVALID`). Absent when the catalog
+   * row predates the field summary: unknown, which is different from "no edge fields".
+   */
+  edgeFields?: RelationshipEdgeField[];
+}
+
+/** One declared edge field of a relationship contract. */
+export interface RelationshipEdgeField {
+  name: string;
+  displayName: string;
+  /** The DECLARED type token (`enum`, `date`, `number`, `boolean`, `string` …). */
+  type: string;
+  /** The closed vocabulary in declared order, or `null` when the field has none. */
+  allowedValues: string[] | null;
+  required: boolean;
+  /** `false` for a field no person may set (stamped by a pair, or system-defined). */
+  editable: boolean;
+  systemDefined: boolean;
+}
+
+/**
+ * One legal endpoint pairing. `edgeValues` are the edge field values the linker stamps
+ * for this pair (`depictionType: portrayal` for `person → character`) — system-defined,
+ * never authored by the client.
+ */
+export interface RelationshipEndpointPair {
+  source: string;
+  target: string;
+  edgeValues: Record<string, unknown>;
 }
 
 /** One endpoint's constraint: allowed values per schema field name. */
@@ -1299,9 +1377,84 @@ interface RawRelationshipType {
   allowCircular?: boolean;
   endpointConstraints?: RelationshipEndpointConstraints;
   origin?: string;
+  endpointPairs?: unknown;
+  ontologyRefs?: unknown;
+  edgeFields?: unknown;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The contract's endpoint pairs, narrowed from the wire.
+ *
+ * Exported for its own test. The list route serialises with `convert_case=False`, so the
+ * authored field names inside each pair's `edgeValues` arrive exactly as declared; the
+ * pair's own keys (`source`, `target`, `edgeValues`) are spelled for the wire by the
+ * response model. `edge_values` is still read, because a service deployed before the model
+ * spelled it sent the projection's key verbatim — and `endpointConstraints[].entity_type_id`
+ * still arrives that way today.
+ *
+ * An entry without a string `source` and `target` is DROPPED: a pair that is not here is
+ * a combination the client will not offer, which can only make the picker stricter —
+ * the safe direction, since the server is the authority either way.
+ */
+export function toEndpointPairs(raw: unknown): RelationshipEndpointPair[] {
+  if (!Array.isArray(raw)) return [];
+  const pairs: RelationshipEndpointPair[] = [];
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) continue;
+    const { source, target } = entry;
+    if (typeof source !== 'string' || source === '' || typeof target !== 'string' || !target) {
+      continue;
+    }
+    const values = entry.edgeValues ?? entry.edge_values;
+    pairs.push({ source, target, edgeValues: isPlainRecord(values) ? { ...values } : {} });
+  }
+  return pairs;
+}
+
+/**
+ * The contract's declared edge fields, narrowed from the wire — or `undefined` when the
+ * catalog carries none (`edgeFields: null`, a row projected before the summary existed).
+ *
+ * Exported for its own test. An entry without a string `name` and `type` is dropped; a
+ * vocabulary that is not a list of strings is read as none. Flags default to the
+ * permissive side only where that cannot widen what is SENT: `editable` defaults to
+ * `false`, so a malformed entry is never offered as an input.
+ */
+export function toEdgeFields(raw: unknown): RelationshipEdgeField[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const fields: RelationshipEdgeField[] = [];
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) continue;
+    const { name, type } = entry;
+    if (typeof name !== 'string' || name === '' || typeof type !== 'string' || type === '') {
+      continue;
+    }
+    const values = entry.allowedValues;
+    const allowedValues = Array.isArray(values)
+      ? values.filter((value): value is string => typeof value === 'string' && value !== '')
+      : [];
+    fields.push({
+      name,
+      displayName:
+        typeof entry.displayName === 'string' && entry.displayName ? entry.displayName : name,
+      type,
+      allowedValues: allowedValues.length > 0 ? allowedValues : null,
+      required: entry.required === true,
+      editable: entry.editable === true,
+      systemDefined: entry.systemDefined === true,
+    });
+  }
+  return fields;
 }
 
 function toRelationshipType(raw: RawRelationshipType): RelationshipTypeOption {
+  const endpointPairs = toEndpointPairs(raw.endpointPairs);
+  const ontologyRefs = toOntologyRefs(raw.ontologyRefs);
+  const edgeFields = toEdgeFields(raw.edgeFields);
   return {
     id: raw.id ?? '',
     displayName: raw.displayName ?? raw.id ?? '',
@@ -1312,7 +1465,61 @@ function toRelationshipType(raw: RawRelationshipType): RelationshipTypeOption {
     allowCircular: raw.allowCircular ?? false,
     endpointConstraints: raw.endpointConstraints ?? {},
     origin: raw.origin ?? 'tenant',
+    // Absent rather than `[]` when empty: "declares no pairs" has one representation.
+    ...(endpointPairs.length > 0 ? { endpointPairs } : {}),
+    ...(ontologyRefs.length > 0 ? { ontologyRefs } : {}),
+    ...(edgeFields !== undefined ? { edgeFields } : {}),
   };
+}
+
+/**
+ * The edge fields a person may set when linking `sourceTypeId → targetTypeId` with this
+ * contract: editable, not system-defined, and not stamped by the pair (a pair's
+ * `edgeValues` are the platform's to write — `depictionType` on `depicts`).
+ */
+export function editableEdgeFields(
+  relationshipType: RelationshipTypeOption,
+  sourceTypeId: string,
+  targetTypeId: string | null
+): RelationshipEdgeField[] {
+  const stamped = new Set(
+    Object.keys(
+      relationshipType.endpointPairs?.find(
+        (pair) => pair.source === sourceTypeId && pair.target === targetTypeId
+      )?.edgeValues ?? {}
+    )
+  );
+  return (relationshipType.edgeFields ?? []).filter(
+    (field) => field.editable && !field.systemDefined && !stamped.has(field.name)
+  );
+}
+
+/**
+ * The entity types a relationship admits on `endpoint` when the OTHER endpoint is
+ * `otherTypeId`, according to its declared pairs — or `null` when it declares none.
+ *
+ * `null` is load-bearing: it means "no pair restriction, use the raw endpoint list",
+ * which is a different answer from `[]` ("pairs are declared and none of them starts
+ * from this type" — nothing can be linked). A mirror of the server's
+ * `validate_endpoint_pairs`; the server stays the authority (SCHEMA-023), this only
+ * keeps a picker from offering a pairing that cannot succeed.
+ *
+ * @param endpoint - the endpoint being CHOSEN: `'target'` when linking from a source
+ *   (the link dialog's only direction today), `'source'` for the reverse.
+ */
+export function pairedEndpointTypes(
+  relationshipType: RelationshipTypeOption,
+  endpoint: 'source' | 'target',
+  otherTypeId: string
+): string[] | null {
+  const pairs = relationshipType.endpointPairs;
+  if (!pairs || pairs.length === 0) return null;
+  const types = new Set<string>();
+  for (const pair of pairs) {
+    if (endpoint === 'target' && pair.source === otherTypeId) types.add(pair.target);
+    if (endpoint === 'source' && pair.target === otherTypeId) types.add(pair.source);
+  }
+  return [...types];
 }
 
 /**
@@ -1321,8 +1528,8 @@ function toRelationshipType(raw: RawRelationshipType): RelationshipTypeOption {
  * A deliberate mirror of the server's check (`domain/relationships.py`) — the
  * server remains the authority and still returns 422, this only keeps the picker
  * from offering a choice that cannot succeed. An entity whose constrained field
- * is *unset* fails, matching the server: `portrays` must not accept an identity
- * whose kind was never established.
+ * is *unset* fails, matching the server: a kind-constrained endpoint must not
+ * accept an identity whose kind was never established.
  *
  * Only `identityKind` is read off the entity today, because that is the only
  * governed discriminator the list response carries. A constraint on any other
@@ -2740,6 +2947,12 @@ export interface RelationshipSectionParams extends SectionPagingParams {
    * section usually wants one. Sent comma-joined; absent means no filter.
    */
   counterpartTypes?: readonly string[];
+  /**
+   * One further hop (`relationshipProfile.via`). Sent as `viaRelationshipType` +
+   * `viaDirection`; the server follows it from each first-hop counterpart and returns
+   * the second hop's edges, each carrying the intermediate as `via`.
+   */
+  via?: { relationshipType: string; direction: 'incoming' | 'outgoing' };
 }
 
 /** `GET entities/{id}/sections/assets` params (all filters optional). */
@@ -2807,6 +3020,17 @@ export interface RelationshipSectionRow {
     closedReason?: string | null;
     /** `trashed` when the counterpart is in Trash (still readable), `gone` when purged. */
     status?: LinkedEntityStatus | string | null;
+    /**
+     * The counterpart's projected point, when its type
+     * declares a geo display role and the stored value is a valid WGS-84 point. Resolved
+     * BY TYPE on the server — never by the field name `coordinates` — and re-checked at
+     * the route, so a value here is plottable as-is. `null` / absent = nothing to plot,
+     * which is the normal case for every non-place counterpart.
+     *
+     * `mapView` (an extent) is in the design and not on the wire today; it is typed so a
+     * later route can add it without a client change, and read defensively.
+     */
+    geo?: { lat: number; lon: number; mapView?: number[] | null } | null;
   };
   metadata: Record<string, unknown>;
   createdAt?: string | null;
@@ -2825,6 +3049,16 @@ export interface RelationshipSectionRow {
    * arrive here) is deliberately not reused.
    */
   createdBy?: string | null;
+  /**
+   * The intermediate of a two-hop row (`relationshipProfile.via`): the first hop's
+   * counterpart this row was reached THROUGH — the production scene a narrative scene's
+   * "Shot at" location is used by. Absent on a one-hop section.
+   */
+  via?: {
+    entityId: string;
+    title?: string | null;
+    entityTypeId?: string | null;
+  } | null;
 }
 
 /** One asset-section row. `display.tombstone` rows still render. */
@@ -3127,6 +3361,10 @@ export function useSectionRelationships(
       });
       if (params.counterpartTypes && params.counterpartTypes.length > 0) {
         search.set('counterpartTypes', params.counterpartTypes.join(','));
+      }
+      if (params.via?.relationshipType) {
+        search.set('viaRelationshipType', params.via.relationshipType);
+        search.set('viaDirection', params.via.direction);
       }
       appendSectionPagingParams(search, params);
       return unwrapSectionPage(

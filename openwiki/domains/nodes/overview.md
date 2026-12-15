@@ -177,7 +177,7 @@ is a table-level foreign key.
 | `nodes` table | The records above. Streams are on, with new and old images. |
 | `nodes` OpenSearch index | One document per node definition, keyed by `node_id`, for `GET /nodes`. |
 | `nodes-presets` OpenSearch index | One document per preset pointer row, keyed by the partition and sort key, for `GET /nodes/presets`. A preset's `configuration` is stored but not indexed. |
-| Nodes content bucket | The shipped catalog (`extensions/nodes/` under `nodes/`, `extensions/blocks/` under `blocks/`), read by the seeder. |
+| `artifacts` bucket, `nodes-content/` prefix | The shipped catalog (`extensions/nodes/` under `nodes-content/nodes/`, `extensions/blocks/` under `nodes-content/blocks/`), read by the seeder. |
 
 Retention and deletion:
 
@@ -238,7 +238,7 @@ and constants in the stack.
 | `PLATFORM_API_BASE_URL` | API | The shared REST API URL (stage `v1`), used for the picker calls. When unset, every picker returns an empty list. |
 | `PIPELINES_TABLE_NAME` | API | The pipelines table, scanned by the in-use check on node deletion. The nodes stack does not set it. When it is unset the check raises, and `DELETE /nodes/{nodeId}` without `force` answers 503. |
 | `EVENT_BUS_NAME` | API, seeder | The event bus, injected by the function factory. When unset, `publish_event` publishes nothing. |
-| `NODES_CONTENT_BUCKET`, `NODES_CONTENT_PREFIX`, `BLOCKS_CONTENT_PREFIX` | Seeder | The bucket and prefixes of the shipped catalog. The prefixes default to `nodes/` and `blocks/`. |
+| `NODES_CONTENT_BUCKET`, `NODES_CONTENT_PREFIX`, `BLOCKS_CONTENT_PREFIX` | Seeder | The bucket and prefixes of the shipped catalog. The prefixes default to `nodes-content/nodes/` and `nodes-content/blocks/`. |
 | `ENVIRONMENT`, `RESOURCE_PREFIX` | Seeder | Build the names of the SSM parameters the seeder reads. |
 | Custom resource `Version` | Seeder | A manual re-run switch; see [seeding](seeding.md#when-the-seeder-runs). |
 
@@ -249,7 +249,7 @@ and constants in the stack.
 | DynamoDB | The `nodes` table, and a scan of the pipelines table for the in-use check. |
 | OpenSearch | The `nodes` and `nodes-presets` indexes. |
 | EventBridge | Publishing events. |
-| S3 | The seeder reads the content bucket. |
+| S3 | The seeder reads the `nodes-content/` prefix of the `artifacts` bucket. |
 | Systems Manager | The seeder reads artifact keys, image URIs, artifact digests and the node-attachable layer allowlist. |
 | Connectors, Teams, Users, Reviews and Integrations APIs | Picker options, through signed service-to-service reads. |
 
@@ -276,8 +276,8 @@ and constants in the stack.
   read routes. A caller needs only `nodes:read` to see a picker.
 - The function runs in the platform VPC and uses an OpenSearch role scoped to the `nodes` and
   `nodes-*` indexes.
-- The table uses AWS-managed encryption. The content bucket blocks public access, requires TLS and
-  uses S3-managed encryption.
+- The table uses AWS-managed encryption. The `artifacts` bucket blocks public access, requires TLS and
+  uses S3-managed encryption, and is versioned.
 
 ## Limits
 

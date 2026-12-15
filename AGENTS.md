@@ -74,7 +74,7 @@ OKF concept instead (validators: `tools/knowledge/validate_okf.py`, `check_sourc
 4. **One Lambda per root resource.**
 5. **Use Pydantic for request validation.**
 6. **No `print()` in Lambda code.** Use Powertools `logger`. Operator CLI scripts
-   run via `__main__` (`*/migration/*.py`, `agents/seed_phase3.py`) may `print()`
+   run via `__main__` (`*/migration/*.py`, `agents/seed_content_review.py`) may `print()`
    their human-readable report to stdout; they never run inside a Lambda.
 7. **Use the `shared_utilities` layer** for middleware and common helpers.
 8. **Use standardized response helpers.** Do not hand-build response dicts.
@@ -92,8 +92,11 @@ OKF concept instead (validators: `tools/knowledge/validate_okf.py`, `check_sourc
       ceiling intersected with the user's (`openwiki/concepts/authentication-authorization.md`).
     - Every such route needs a row in `backend/src/auth/custom_authorizer/route_permissions.py`, and
       the calling service needs the capability in its ceiling (`ApiStack._seed_service_registry`).
-    - Never invoke another domain's Lambda directly, read or write its tables or buckets, or
-      reference its stack.
+    - Never invoke another domain's Lambda directly, read or write its tables, buckets or
+      bucket prefixes, or reference its stack. Where domains share a bucket (the runtime-data
+      bucket: `executions/` and the other pipeline prefixes, `agent-runs/`, `models/`,
+      `webhooks/`), the boundary is the prefix: a domain's role holds a grant on its own
+      prefix and never on `bucket/*`.
 11. **DynamoDB tenant partitioning is mandatory.** Use tenant key helpers, never hand-concatenate keys.
 12. **Business fields are `snake_case`; API JSON is `camelCase`.**
 13. **Use `InternalModel` for domain entities and `BaseResponse` for API responses.**
@@ -103,7 +106,7 @@ OKF concept instead (validators: `tools/knowledge/validate_okf.py`, `check_sourc
 17. **Every AWS resource created at RUNTIME must be registered for teardown.** If
     application code calls `create_function`, `create_queue`, `put_rule`,
     `create_role`, `create_schedule`, `create_secret`, `create_collection`,
-    `create_index`, `put_metric_alarm`, `put_bucket_inventory_configuration`,
+    `create_index`, `put_metric_alarm`,
     `create_model`, `create_endpoint_config`, `create_endpoint`,
     `register_scalable_target`, `put_scaling_policy` or
     any other resource-creating API, it MUST record the result via
@@ -160,7 +163,6 @@ resource that is already gone.
    - `eventbridge_rule` → `extra={"event_bus_name": ...}` for a rule on a custom
      bus. A bus-less `DeleteRule` addresses the *default* bus, returns
      `ResourceNotFoundException`, and the rule survives.
-   - `s3_inventory_config` → `extra={"bucket_name": ...}`
    - `vector_index` → `extra={"vector_bucket_name": ...}`
    - `scheduler_schedule` → `extra={"group_name": ...}` for a non-default group.
    - `autoscaling_target` → `extra={"service_namespace": ..., "resource_id": ...,

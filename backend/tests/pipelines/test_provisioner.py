@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -20,6 +22,7 @@ from infra.provisioner import (
     CrossTenantDeploymentError,
     MissingArtifactError,
     PipelineProvisioner,
+    PipelineRoleScopeError,
     ProvisionedResources,
     _parse_s3_uri,
 )
@@ -931,7 +934,7 @@ class TestCreateIamRole:
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
         }
 
-        arn = provisioner.create_iam_role("pipe-001", state=None)
+        arn = provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
 
         assert "test-role" in arn
         call_kwargs = provisioner._iam.create_role.call_args[1]
@@ -948,7 +951,7 @@ class TestCreateIamRole:
             "Role": {"Arn": "arn:aws:iam::123456789012:role/existing"}
         }
 
-        arn = provisioner.create_iam_role("pipe-001", state=None)
+        arn = provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
         assert "existing" in arn
 
     def test_no_permissions_boundary_when_not_set(self):
@@ -957,7 +960,7 @@ class TestCreateIamRole:
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test"}
         }
 
-        provisioner.create_iam_role("pipe-001", state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
         call_kwargs = provisioner._iam.create_role.call_args[1]
         assert "PermissionsBoundary" not in call_kwargs
 
@@ -1000,7 +1003,7 @@ class TestExistingRolesGetTheBoundaryFirst:
 
     def test_an_existing_node_role(self):
         provisioner = self._existing()
-        provisioner.create_iam_role("pipe-001", state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
         self._assert_boundary_first(provisioner, provisioner._pipeline_role_name("pipe-001"))
 
     def test_an_existing_trigger_role(self):
@@ -1016,7 +1019,7 @@ class TestExistingRolesGetTheBoundaryFirst:
 
     def test_no_boundary_call_without_a_configured_boundary(self):
         provisioner = self._existing(permissions_boundary_arn=None)
-        provisioner.create_iam_role("pipe-001", state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
         provisioner.create_trigger_role("pipe-001", tenant_id="t-1", **self._TABLES)
         provisioner._iam.put_role_permissions_boundary.assert_not_called()
 
@@ -1217,7 +1220,7 @@ class TestCreateTriggerRole:
         )
 
     def test_policy_grants_exactly_the_trigger_bookkeeping(self):
-        provisioner, _ = self._created(pipeline_data_bucket="mlake-dev-pipeline-data")
+        provisioner, _ = self._created(runtime_data_bucket="mlake-dev-runtime-data")
         sids = _statements_by_sid(_put_role_policy_document(provisioner))
 
         # Three tables, three grants, each on its own table — never a wildcard.
@@ -1239,8 +1242,9 @@ class TestCreateTriggerRole:
         # GET-only API reads for condition evaluation.
         assert sids["ReadAssetState"]["Resource"].endswith(":*/*/GET/*")
         # Tenant-scoped S3 (the same statements the node role gets).
-        assert "PipelineDataTenantObjects" in sids
-        assert any("executions/t-1/*" in r for r in sids["PipelineDataTenantObjects"]["Resource"])
+        assert "PlatformTenantObjects" in sids
+        assert any("executions/t-1/*" in r for r in sids["PlatformTenantObjects"]["Resource"])
+        assert "/agent-runs/" not in json.dumps(sids["PlatformTenantObjects"])
 
     def test_policy_grants_nothing_a_node_needs(self):
         provisioner, _ = self._created()
@@ -1498,7 +1502,7 @@ class TestPipelineRoleDeploymentScoping:
         provisioner._iam.create_role.return_value = {
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
         }
-        provisioner.create_iam_role("pipe-001", state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
         return json.loads(provisioner._iam.put_role_policy.call_args.kwargs["PolicyDocument"])
 
     def test_eventbridge_publish_scoped_to_deployment_buses(self):
@@ -1553,7 +1557,7 @@ class TestPipelineRoleDeploymentScoping:
         provisioner._iam.create_role.return_value = {
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
         }
-        provisioner.create_iam_role("pipe-001", state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", state=None)
         return json.loads(provisioner._iam.put_role_policy.call_args.kwargs["PolicyDocument"])
 
     def test_pass_role_names_the_configured_mediaconvert_role(self):
@@ -1572,160 +1576,295 @@ class TestPipelineRoleDeploymentScoping:
         assert stmt["Resource"] == "arn:aws:iam::123456789012:role/*MediaConvert*"
 
 
-class TestPipelineRoleS3TenantScoping:
-    """S3 statements on the per-pipeline role inline policy.
+#: A deployment-shaped S3 scope (what PipelinesServiceStack passes the deploy worker).
+_TEMPLATE = "arn:aws:s3:::mlake-dev-{name}-1234567-*"
+_RDB = "mlake-dev-runtime-data-1234567-us-east-1"
+_DERIVED = "mlake-dev-derived-1234567-us-east-1"
+_UPLOADS = "mlake-dev-uploads-1234567-us-east-1"
+#: The generated statements, checked in so the infra suite can prove they stay inside the
+#: permissions boundary (infra/tests/stacks/test_pipeline_role_within_boundary.py) without
+#: importing backend code. Regenerate with ``MEDIALAKE_WRITE_FIXTURES=1``.
+_FIXTURE = Path(__file__).parent / "fixtures" / "pipeline_role_s3_statements.json"
 
-    The bucket policy only confines ``TenantId``-tagged principals; the
-    per-pipeline roles are untagged, so their tenant isolation on the
-    pipeline-data bucket is enforced here (identity layer).
+
+def _platform_bucket_names() -> list[str]:
+    """``PlatformBuckets.NAMES``, read as source so this suite needs no aws-cdk."""
+    source = (
+        Path(__file__).resolve().parents[3] / "infra/constants/_services/platform_buckets.py"
+    ).read_text(encoding="utf-8")
+    block = source[
+        source.index("NAMES: tuple[str, ...] = (") : source.index(")", source.index("NAMES"))
+    ]
+    names = re.findall(r'"([a-z0-9-]+)"', block)
+    assert len(names) >= 14, names
+    return names
+
+
+def _scoped(**overrides) -> PipelineProvisioner:
+    kwargs = {
+        "runtime_data_bucket": _RDB,
+        "derived_bucket": _DERIVED,
+        "platform_bucket_template": _TEMPLATE,
+        **overrides,
+    }
+    provisioner = _make_provisioner(**kwargs)
+    provisioner._iam.create_role.return_value = {
+        "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
+    }
+    return provisioner
+
+
+def _document(tenant_id: str = "t-42") -> dict:
+    provisioner = _scoped()
+    provisioner.create_iam_role("pipe-001", tenant_id=tenant_id, state=None)
+    return _put_role_policy_document(provisioner)
+
+
+def _allows_s3(document: dict, action: str, bucket: str, key: str = "", prefix: str | None = None):
+    """True when an Allow statement of ``document`` grants ``action``.
+
+    ``bucket`` is a bucket NAME. Object actions are evaluated on ``bucket/key``, ListBucket
+    on the bucket ARN with ``prefix`` as ``s3:prefix``. ``Resource`` / ``NotResource`` are
+    IAM globs (``*`` crosses ``/``, as ``fnmatchcase`` does). The role policy carries no
+    Deny and no other condition key on S3, so nothing else needs modelling.
+    """
+    from fnmatch import fnmatchcase
+
+    def as_list(value):
+        return [value] if isinstance(value, str) else list(value)
+
+    def matches(patterns, arn):
+        return any(fnmatchcase(arn, pattern) for pattern in patterns)
+
+    bucket_arn = f"arn:aws:s3:::{bucket}"
+    arn = bucket_arn if action == "s3:ListBucket" else f"{bucket_arn}/{key}"
+    for statement in document["Statement"]:
+        if statement.get("Effect") != "Allow":
+            continue
+        if not any(fnmatchcase(action, granted) for granted in as_list(statement["Action"])):
+            continue
+        if "NotResource" in statement:
+            if matches(as_list(statement["NotResource"]), arn):
+                continue
+        elif not matches(as_list(statement.get("Resource", [])), arn):
+            continue
+        like = statement.get("Condition", {}).get("StringLike", {}).get("s3:prefix")
+        if action == "s3:ListBucket" and like is not None:
+            if not matches(as_list(like), prefix or ""):
+                continue
+        return True
+    return False
+
+
+def _naming_statements(document: dict, bucket: str, key: str) -> list[str]:
+    """Sids of the Allow statements whose ``Resource`` reaches ``bucket/key``."""
+    from fnmatch import fnmatchcase
+
+    arn = f"arn:aws:s3:::{bucket}/{key}" if key else f"arn:aws:s3:::{bucket}"
+    found = []
+    for statement in document["Statement"]:
+        resources = statement.get("Resource", [])
+        resources = [resources] if isinstance(resources, str) else resources
+        if any(fnmatchcase(arn, r) for r in resources):
+            found.append(statement.get("Sid", ""))
+    return found
+
+
+_OBJECT_ACTIONS = ("s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:PutObjectTagging")
+
+
+class TestPipelineRoleReachesPlatformBucketsOnlyByName:
+    """The general grant excludes every platform bucket; named statements add tenant prefixes.
+
+    The per-pipeline role is untagged, so its identity policy is the only control: the
+    bucket policies confine TenantId-tagged principals only. This evaluates the generated
+    document the way IAM would.
     """
 
-    BUCKET = "ml2-dev-pipeline-data-123456789012-us-east-1"
-    BUCKET_ARN = f"arn:aws:s3:::{BUCKET}"
+    @pytest.mark.parametrize("name", _platform_bucket_names())
+    @pytest.mark.parametrize("region", ["us-east-1", "eu-west-1"])
+    def test_the_general_grant_reaches_no_platform_bucket(self, name, region):
+        general = _statements_by_sid(_document())["S3DataAccessGeneral"]
+        bucket = f"mlake-dev-{name}-1234567-{region}"
+        for target in (f"arn:aws:s3:::{bucket}", f"arn:aws:s3:::{bucket}/any/key"):
+            from fnmatch import fnmatchcase
 
-    def _scoped_provisioner(self) -> PipelineProvisioner:
-        provisioner = _make_provisioner(pipeline_data_bucket=self.BUCKET)
-        provisioner._iam.create_role.return_value = {
-            "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
-        }
-        return provisioner
+            assert any(fnmatchcase(target, p) for p in general["NotResource"]), target
 
-    def test_legacy_broad_statement_without_tenant_context(self):
-        """No tenant_id / no bucket → the single broad S3DataAccess grant."""
+    @pytest.mark.parametrize(
+        "name",
+        [n for n in _platform_bucket_names() if n not in ("runtime-data", "derived", "uploads")],
+    )
+    @pytest.mark.parametrize("action", [*_OBJECT_ACTIONS, "s3:ListBucket"])
+    def test_other_platform_buckets_are_unreachable(self, name, action):
+        bucket = f"mlake-dev-{name}-1234567-us-east-1"
+        assert not _allows_s3(_document(), action, bucket, "t-42/x", "t-42/")
+
+    def test_the_cdk_bootstrap_bucket_is_unreachable(self):
+        bucket = "cdk-hnb659fds-assets-123456789012-us-east-1"
+        for action in _OBJECT_ACTIONS:
+            assert not _allows_s3(_document(), action, bucket, "asset.zip")
+
+    def test_a_customer_bucket_stays_reachable(self):
+        document = _document()
+        for bucket in ("customer-live-channel", "mlake-dev-archive", "mlake-dev-uploads-9999999-x"):
+            assert _allows_s3(document, "s3:GetObject", bucket, "a/b.mp4")
+            assert _allows_s3(document, "s3:PutObject", bucket, "a/b.mp4")
+            assert _allows_s3(document, "s3:ListBucket", bucket, prefix="a/")
+
+    def test_every_platform_access_comes_from_a_statement_that_names_the_bucket(self):
+        document = _document()
+        stem = "arn:aws:s3:::mlake-dev-"
+        for statement in document["Statement"]:
+            resources = statement.get("Resource", [])
+            resources = [resources] if isinstance(resources, str) else resources
+            for resource in resources:
+                if not resource.startswith("arn:aws:s3:::"):
+                    continue
+                head = resource.split("*", 1)[0]
+                assert head.startswith(stem) and len(head) > len(stem) + 3, resource
+
+    @pytest.mark.parametrize(
+        "bucket,key",
+        [
+            (_RDB, "executions/t-42/p/e/nodes/n/output.json"),
+            (_RDB, "tenants/t-42/runs/r/artifacts/x"),
+            (_RDB, "audio-models/m/async-input/a.json"),
+            (_DERIVED, "tenant/t-42/assets/a/representations/r/v1/proxy.mp4"),
+            (_DERIVED, "tenants/t-42/faces/live/a/t/0.jpg"),
+        ],
+    )
+    def test_the_tenant_prefixes_are_read_write(self, bucket, key):
+        document = _document()
+        for action in _OBJECT_ACTIONS[:2] + ("s3:PutObjectTagging", "s3:DeleteObjectTagging"):
+            assert _allows_s3(document, action, bucket, key), (action, key)
+        assert "S3DataAccessGeneral" not in _naming_statements(document, bucket, key)
+
+    @pytest.mark.parametrize(
+        "bucket,key",
+        [
+            (_RDB, "executions/t-other/p/e/output.json"),
+            (_RDB, "tenants/t-other/runs/r/x"),
+            (_RDB, "agent-runs/t-42/run-1/model-calls/0/request.json"),
+            (_RDB, "models/t-42/embed/job-1/0/output.json"),
+            (_RDB, "webhooks/t-42/ep-1/2026/01/02/delivery-1"),
+            (_RDB, "pipeline-state/t-other/p/x"),
+            (_DERIVED, "tenant/t-other/assets/a/x"),
+            (_DERIVED, "tenants/t-other/faces/x"),
+            (_UPLOADS, "shared/t-other/u/a.mp4"),
+            (_UPLOADS, "user/t-other/u/a.mp4"),
+            (_UPLOADS, "scratch/t-42/u/a.txt"),
+        ],
+    )
+    @pytest.mark.parametrize("action", _OBJECT_ACTIONS)
+    def test_other_tenants_and_other_domains_are_unreachable(self, bucket, key, action):
+        assert not _allows_s3(_document(), action, bucket, key)
+
+    @pytest.mark.parametrize("key", ["shared/t-42/u/a.mp4", "user/t-42/u-1/x/a.mov"])
+    def test_uploads_originals_are_read_only(self, key):
+        document = _document()
+        assert _allows_s3(document, "s3:GetObject", _UPLOADS, key)
+        assert _allows_s3(document, "s3:GetIncompleteUpload", _UPLOADS, key)
+        assert _allows_s3(document, "s3:ListMultipartUploadParts", _UPLOADS, key)
+        for action in ("s3:PutObject", "s3:DeleteObject", "s3:PutObjectTagging"):
+            assert not _allows_s3(document, action, _UPLOADS, key), action
+
+    @pytest.mark.parametrize(
+        "key", ["pipeline-nodes/n/1.0.0/abc/handler.zip", "pipeline-trigger/x.zip"]
+    )
+    def test_deployable_code_is_read_only(self, key):
+        document = _document()
+        assert _allows_s3(document, "s3:GetObject", _RDB, key)
+        for action in ("s3:PutObject", "s3:DeleteObject", "s3:PutObjectTagging"):
+            assert not _allows_s3(document, action, _RDB, key), action
+
+    def test_the_completion_buffer_is_read_and_delete_for_the_tenant(self):
+        document = _document()
+        key = "completion-buffer/t-42/mediaconvert/job-1.json"
+        assert _allows_s3(document, "s3:GetObject", _RDB, key)
+        assert _allows_s3(document, "s3:DeleteObject", _RDB, key)
+        assert not _allows_s3(document, "s3:PutObject", _RDB, key)
+        assert not _allows_s3(document, "s3:GetObject", _RDB, "completion-buffer/t-other/j.json")
+
+    @pytest.mark.parametrize(
+        "bucket,prefix,allowed",
+        [
+            (_RDB, "executions/t-42/p/", True),
+            (_RDB, "completion-buffer/t-42/", True),
+            (_RDB, "executions/t-other/", False),
+            (_RDB, "agent-runs/t-42/", False),
+            (_RDB, "", False),
+            (_DERIVED, "tenant/t-42/assets/", True),
+            (_DERIVED, "tenant/t-other/", False),
+            (_UPLOADS, "shared/t-42/", True),
+            (_UPLOADS, "shared/t-other/", False),
+        ],
+    )
+    def test_listing_follows_the_same_prefixes(self, bucket, prefix, allowed):
+        assert _allows_s3(_document(), "s3:ListBucket", bucket, prefix=prefix) is allowed
+
+    def test_the_statements_match_the_checked_in_fixture(self):
+        """The infra suite checks this fixture against the permissions boundary."""
+        statements = [
+            s for s in _document()["Statement"] if any(a.startswith("s3:") for a in s["Action"])
+        ]
+        if os.environ.get("MEDIALAKE_WRITE_FIXTURES") == "1":
+            _FIXTURE.parent.mkdir(exist_ok=True)
+            _FIXTURE.write_text(json.dumps(statements, indent=2) + "\n", encoding="utf-8")
+        assert json.loads(_FIXTURE.read_text(encoding="utf-8")) == statements, (
+            "the generated S3 statements changed; regenerate the fixture with "
+            "MEDIALAKE_WRITE_FIXTURES=1 and re-run the infra boundary test"
+        )
+
+
+class TestPipelineRoleFailsClosed:
+    """Without its inputs the generator refuses; it never falls back to a wildcard."""
+
+    @pytest.mark.parametrize(
+        "overrides,tenant_id,message",
+        [
+            ({}, None, "tenant_id"),
+            ({}, "", "tenant_id"),
+            ({"runtime_data_bucket": ""}, "t-42", "runtime_data_bucket"),
+            ({"derived_bucket": ""}, "t-42", "derived_bucket"),
+            ({"platform_bucket_template": ""}, "t-42", "PLATFORM_BUCKET_ARN_TEMPLATE"),
+            (
+                {"platform_bucket_template": "arn:aws:s3:::mlake-dev-*"},
+                "t-42",
+                "PLATFORM_BUCKET_ARN_TEMPLATE",
+            ),
+            (
+                {"platform_bucket_template": "arn:aws:s3:::other-prod-{name}-1234567-*"},
+                "t-42",
+                "do not cover",
+            ),
+        ],
+    )
+    def test_a_missing_input_raises_and_no_policy_is_written(
+        self, monkeypatch, overrides, tenant_id, message
+    ):
+        for var in ("RUNTIME_DATA_BUCKET", "DERIVED_BUCKET", "PLATFORM_BUCKET_ARN_TEMPLATE"):
+            monkeypatch.delenv(var, raising=False)
+        provisioner = _scoped(**overrides)
+        with pytest.raises(PipelineRoleScopeError, match=message):
+            provisioner.create_iam_role("pipe-001", tenant_id=tenant_id, state=None)
+        provisioner._iam.put_role_policy.assert_not_called()
+        provisioner._iam.create_role.assert_not_called()
+
+    def test_the_inputs_are_read_from_the_deploy_workers_environment(self, monkeypatch):
+        monkeypatch.setenv("RUNTIME_DATA_BUCKET", _RDB)
+        monkeypatch.setenv("DERIVED_BUCKET", _DERIVED)
+        monkeypatch.setenv("PLATFORM_BUCKET_ARN_TEMPLATE", _TEMPLATE)
         provisioner = _make_provisioner()
         provisioner._iam.create_role.return_value = {
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
         }
-
-        provisioner.create_iam_role("pipe-001", state=None)
-
-        sids = _statements_by_sid(_put_role_policy_document(provisioner))
-        assert "S3DataAccess" in sids
-        assert sids["S3DataAccess"]["Resource"] == "*"
-        assert "PipelineDataTenantObjects" not in sids
-        assert "PipelineDataTenantList" not in sids
-        assert "PipelineDataCompletionBuffer" not in sids
-
-    def test_tenant_scoped_statements_when_bucket_and_tenant_known(self):
-        """tenant_id + pipeline_data_bucket → three scoped statements."""
-        provisioner = self._scoped_provisioner()
-
         provisioner.create_iam_role("pipe-001", tenant_id="t-42", state=None)
-
-        sids = _statements_by_sid(_put_role_policy_document(provisioner))
-        assert "S3DataAccess" not in sids, "broad grant must be replaced"
-
-        general = sids["S3DataAccessGeneral"]
-        assert general["Effect"] == "Allow"
-        assert "Resource" not in general
-        assert set(general["NotResource"]) == {self.BUCKET_ARN, f"{self.BUCKET_ARN}/*"}
-
-        objects = sids["PipelineDataTenantObjects"]
-        assert objects["Effect"] == "Allow"
-        assert set(objects["Resource"]) == {
-            f"{self.BUCKET_ARN}/executions/t-42/*",
-            # Run artifacts live under tenants/, NOT
-            # under executions/. Without this grant a bulk-producing node's
-            # artifact write is AccessDenied, so the whole reference-passing
-            # contract fails at the first face pass.
-            f"{self.BUCKET_ARN}/tenants/t-42/*",
-            f"{self.BUCKET_ARN}/pipeline-nodes/*",
-            f"{self.BUCKET_ARN}/pipeline-trigger/*",
-            # Async model I/O. An in-account SageMaker model stages its request and
-            # writes its result here, and the collect node downstream of a
-            # `wait-for-async-job` reads that result — without it a pipeline parks on
-            # the job, the model succeeds, the execution resumes, and the collect step
-            # dies on AccessDenied for the very answer it waited for. Observed exactly
-            # that way in a dev environment.
-            #
-            # Deliberately NOT tenant-keyed, unlike its neighbours: the endpoint is
-            # shared and its I/O path is keyed by model. Objects are per-job and named
-            # by job id, so this is not an enumeration channel, but it is the one prefix
-            # in this statement readable across tenants. Narrowing it means tenant-keying
-            # the model's async output path in SageMakerModel — an endpoint-config
-            # change, not a policy one. Tracked as the follow-up to this grant.
-            f"{self.BUCKET_ARN}/audio-models/*",
-        }
-        # Object grant must never include another tenant's path wildcard.
-        assert not any(r == f"{self.BUCKET_ARN}/executions/*" for r in objects["Resource"]), (
-            "object grant must be scoped to the tenant, not all of executions/"
-        )
-        # The artifact prefix holds face crops and detection rows, so a
-        # cross-tenant read here would be a biometric leak, not a metadata one.
-        assert not any(r == f"{self.BUCKET_ARN}/tenants/*" for r in objects["Resource"]), (
-            "artifact grant must be scoped to the tenant, not all of tenants/"
-        )
-
-        listing = sids["PipelineDataTenantList"]
-        assert listing["Effect"] == "Allow"
-        assert listing["Action"] == ["s3:ListBucket"]
-        assert listing["Resource"] == self.BUCKET_ARN
-        # Exact allowed set: the tenant's executions/ and artifact paths plus
-        # the two read-only system artifact prefixes — nothing else (no bare
-        # wildcard, no executions/* or tenants/* spanning other tenants).
-        prefixes = listing["Condition"]["StringLike"]["s3:prefix"]
-        assert set(prefixes) == {
-            "executions/t-42/*",
-            "tenants/t-42/*",
-            "pipeline-nodes/*",
-            "pipeline-trigger/*",
-            # The ListBucket condition mirrors the object grant, so the async model I/O
-            # prefix appears here for the same reason — and it must, or a GetObject on a
-            # not-yet-written result returns 403 instead of 404 and the poll cannot tell
-            # "not finished" from "forbidden".
-            "audio-models/*",
-            # And the completion buffer, so a GetObject on an absent buffer file
-            # (no early arrival — the overwhelmingly common case) returns
-            # NoSuchKey rather than AccessDenied.
-            "completion-buffer/t-42/*",
-        }
-
-    def test_completion_buffer_grant_is_read_and_delete_scoped_to_the_tenant(self):
-        """The early-arrival buffer must be readable or every fast job hangs.
-
-        The router buffers a terminal event that arrives before the wait node
-        registers its token; the wait node's registration-time buffer check is
-        the ONLY consumer of that file — the router has already exhausted its
-        ~14s retry window by the time it buffers. Without this grant the check
-        fails AccessDenied (non-fatally, logging "will rely on router"), nothing
-        ever resumes the execution, and it parks on an already-finished job
-        until the state's multi-hour timeout. Observed in a dev environment: Default Video
-        Pipeline executions stuck in wait_for_frames with COMPLETE events
-        sitting in the buffer.
-        """
-        provisioner = self._scoped_provisioner()
-
-        provisioner.create_iam_role("pipe-001", tenant_id="t-42", state=None)
-
-        sids = _statements_by_sid(_put_role_policy_document(provisioner))
-        buffer = sids["PipelineDataCompletionBuffer"]
-        assert buffer["Effect"] == "Allow"
-        # Read + delete only: the router WRITES the buffer, the wait node never
-        # does — granting Put here would let any node forge a completion.
-        assert set(buffer["Action"]) == {"s3:GetObject", "s3:DeleteObject"}
-        assert buffer["Resource"] == f"{self.BUCKET_ARN}/completion-buffer/t-42/*"
-
-    def test_provision_pipeline_passes_tenant_to_role(self):
-        """provision_pipeline threads tenant_id through to the role policy."""
-        provisioner = self._scoped_provisioner()
-        provisioner._sfn.create_state_machine.return_value = {
-            "stateMachineArn": "arn:aws:states:us-east-1:123456789012:stateMachine:sm"
-        }
-
-        config = PipelineConfiguration(nodes=[], edges=[])
-        provisioner.provision_pipeline(
-            "pipe-001",
-            "t-42",
-            "t-42",
-            config,
-            "mlake-dev-events",
-            node_packages={},
-        )
-
-        sids = _statements_by_sid(_put_role_policy_document(provisioner))
-        objects = sids["PipelineDataTenantObjects"]
-        assert f"{self.BUCKET_ARN}/executions/t-42/*" in objects["Resource"]
-        assert f"{self.BUCKET_ARN}/tenants/t-42/*" in objects["Resource"]
+        general = _statements_by_sid(_put_role_policy_document(provisioner))["S3DataAccessGeneral"]
+        assert general["NotResource"] == [
+            "arn:aws:s3:::mlake-dev-*-1234567-*",
+            "arn:aws:s3:::cdk-*",
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -3196,7 +3335,7 @@ class TestRekognitionStatements:
         provisioner._iam.create_role.return_value = {
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
         }
-        provisioner.create_iam_role("pipe-001", node_types=node_types, state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", node_types=node_types, state=None)
         return json.loads(provisioner._iam.put_role_policy.call_args.kwargs["PolicyDocument"])
 
     @staticmethod
@@ -3219,9 +3358,11 @@ class TestRekognitionStatements:
 
     def test_a_single_face_node_attaches_both_statements(self):
         sids = self._rekognition_sids(self._policy({"s3-copy", "face-detect"}))
+        # With a tenant (every role has one) the tenant's own transient collections too.
         assert sids == {
             "RekognitionDetection",
             "RekognitionTransientCollections",
+            "RekognitionTenantTransientCollections",
         }
 
     def test_detection_actions_carry_no_collection_resource(self):
@@ -3319,8 +3460,10 @@ class TestRekognitionStatements:
         assert "rekognition:DeleteCollection" not in stmt["Action"]
 
     def test_no_tenant_scoped_statement_without_a_tenant(self):
-        sids = _statements_by_sid(self._policy({"face-cluster"}))
-        assert "RekognitionTenantTransientCollections" not in sids
+        # A role cannot be created without a tenant any more (PipelineRoleScopeError),
+        # so the statement builder is asked directly.
+        statements = _make_provisioner()._build_rekognition_statements({"face-cluster"}, None)
+        assert "RekognitionTenantTransientCollections" not in {s["Sid"] for s in statements}
 
     def test_both_collection_patterns_are_deployment_scoped(self):
         """Several deployments can share one AWS account; an unscoped collection
@@ -3364,7 +3507,7 @@ class TestWebSearchStatements:
         provisioner._iam.create_role.return_value = {
             "Role": {"Arn": "arn:aws:iam::123456789012:role/test-role"}
         }
-        provisioner.create_iam_role("pipe-001", node_types=node_types, state=None)
+        provisioner.create_iam_role("pipe-001", tenant_id="t-1", node_types=node_types, state=None)
         policy = json.loads(provisioner._iam.put_role_policy.call_args.kwargs["PolicyDocument"])
         return provisioner, policy
 
@@ -3716,7 +3859,8 @@ class TestStepReplayPointerGrant:
         }
 
     def test_no_tenant_no_grant(self):
-        assert "StepReplayPointers" not in _statements_by_sid(self._policy(None))
+        # A role needs a tenant (PipelineRoleScopeError), so ask the builder directly.
+        assert _make_provisioner()._replay_pointer_statements(None) == []
 
 
 # ---------------------------------------------------------------------------

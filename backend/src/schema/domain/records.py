@@ -145,6 +145,35 @@ class EndpointConstraint(InternalModel):
     fields: dict[str, list[str]] = {}
 
 
+class EndpointPair(InternalModel):
+    """One legal ``(source type, target type)`` combination of a relationship type.
+
+    ``source_types`` / ``target_types`` are two independent lists, so a contract that
+    admits several types on each side admits their full cross product. That is the
+    right default for a homogeneous contract (``mentions``), and the wrong one for a
+    contract that means one thing per pairing: ``depicts`` joins a production thing to
+    the narrative thing it stands in for — a real ``location`` depicts a
+    ``narrative-location``, a ``person`` (or an ``asset``) portrays a ``character`` —
+    and the cross product would also admit ``location → character``, which asserts
+    nothing (MovieLabs OMC Depiction: ``Depicts``/``Depicter`` are typed per pairing).
+
+    When a contract declares ANY pair, the pairs are the whole truth and a link whose
+    ``(source_type, target_type)`` is not listed is refused (SCHEMA-023). Declaring
+    none keeps the cross-product behaviour, so existing contracts are unaffected.
+
+    ``edge_values`` are edge-field values the PAIRING itself determines. They are
+    stamped onto the edge by the Entity Service at link time, and a client value that
+    contradicts one is refused rather than silently overwritten — a ``depicts`` edge
+    from a ``location`` is a ``depictionType: depiction`` by definition, and a writer
+    claiming otherwise is wrong in a way worth telling it about. Values are strings
+    because the fields they target are closed-vocabulary enums.
+    """
+
+    source: str
+    target: str
+    edge_values: dict[str, str] = {}
+
+
 class RelationshipSpec(InternalModel):
     """The relationship-type contract carried by a ``scope=relationship`` version.
 
@@ -178,6 +207,9 @@ class RelationshipSpec(InternalModel):
     # see the class docstring. Rides the publish event's relationship block so
     # the Entity Service's RELTYPE# projection carries it.
     hierarchy: bool = False
+    #: The legal type pairings (see :class:`EndpointPair`). Empty = every listed
+    #: source type with every listed target type, which is the historical behaviour.
+    endpoint_pairs: list[EndpointPair] = []
 
 
 class Capability(InternalModel):

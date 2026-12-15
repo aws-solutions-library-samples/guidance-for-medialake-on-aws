@@ -108,7 +108,15 @@ export type NodeCategory =
   | 'Agents';
 
 // Node status
-export type NodeStatus = 'idle' | 'running' | 'success' | 'error';
+//
+// `idle`, `running`, `success` and `error` are what the authoring canvas uses.
+// The last three exist for a run shown on the canvas: a step Step Functions
+// stopped because another branch failed (`aborted`), one that ran out of time
+// (`timed_out`) and one the run never took (`skipped`). Folding those into
+// `error` painted every stopped sibling of a failed branch red, so the step that
+// actually failed could not be told apart from the ones that were only stopped.
+export type NodeStatus =
+  'idle' | 'running' | 'success' | 'error' | 'aborted' | 'timed_out' | 'skipped';
 
 // Workflow version
 export interface WorkflowVersion {
@@ -219,6 +227,13 @@ export interface NodeData extends Record<string, unknown> {
     fanOutLabel?: string;
     /** Long-form explanation of the fan-out count, for the chip's title. */
     fanOutTitle?: string;
+    /**
+     * This is the step the run failed at — as opposed to a step that was only
+     * stopped because of it. Renders the "Failed here" tag.
+     */
+    rootFailure?: boolean;
+    /** Display name of the step whose failure stopped this one, for the tooltip. */
+    stoppedBy?: string;
   };
   /**
    * Preset provenance — which preset this instance was configured from.

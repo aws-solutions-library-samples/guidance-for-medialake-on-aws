@@ -16,6 +16,7 @@ import {
     saveDestinationKey,
     saveIntentDeclaration,
     saveObjectTags,
+    s3TagValue,
     type SaveRequest,
 } from '../application/save-generated.js';
 
@@ -169,6 +170,25 @@ describe('saveObjectTags', () => {
         expect(tags['medialake-model-provider']).toBe('bedrock');
         expect(tags['medialake-source-asset']).toBeUndefined();
         expect(tags['medialake-derivation']).toBeUndefined();
+    });
+
+    it('keeps every tag value inside what S3 accepts (a self-hosted #variant id)', () => {
+        const tags = saveObjectTags({
+            request: { jobId: 'job-3', intent: 'new_asset', owner: 'shared' },
+            userId: 'u-1',
+            provider: 'internal',
+            modelId: 'huggingface/Comfy-Org/SeedVR2#3b',
+        });
+        expect(tags['medialake-model-id']).toBe('huggingface/Comfy-Org/SeedVR2_3b');
+        for (const value of Object.values(tags)) {
+            expect(value).toMatch(/^[\p{L}\p{N}\s+\-=._:/@]{0,256}$/u);
+        }
+    });
+
+    it('leaves legal values as they are and bounds the length', () => {
+        expect(s3TagValue('amazon.nova-canvas-v1:0')).toBe('amazon.nova-canvas-v1:0');
+        expect(s3TagValue('a b+c=d_e/f@g')).toBe('a b+c=d_e/f@g');
+        expect(s3TagValue('x'.repeat(300))).toHaveLength(256);
     });
 
     it('records source and derivation together for a transformation', () => {

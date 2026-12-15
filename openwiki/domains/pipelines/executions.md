@@ -140,10 +140,22 @@ manifests. It does not delete records, because executions hold references and no
 not wire this worker.
 
 **Reads.** `GET /pipelines/executions` lists through OpenSearch with filters and pagination. `GET
-/pipelines/executions/facets` counts the distinct values of each filter axis (`pipeline_id`, `status`,
+/pipelines/executions/facets` counts the distinct values of each filter axis (`pipeline`, `status`,
 `trigger_source`, `environment`) with the same tenant, asset-lens and `is_test` predicates as the list. It
 counts each axis as if its own selection were not applied, so sibling options stay visible. The two routes
-share one filter builder. The routes `facets` and `correlations/...` are registered before
+share one filter builder.
+
+**Pipeline lineage.** The `pipeline` axis is the run's `pipeline_lineage_id`, not its `pipeline_id`. A
+pipeline id names one deployed incarnation. A pipeline the templates service installs is created again
+when it is found missing, with a new id and the same name, so its runs would split by id. The lineage is
+`template:<source_template_id>` for an installed pipeline and the pipeline id for any other. The execution
+event processor records it on the run when it first sees the run. `pipeline_id` remains as a filter for one
+exact incarnation, which is what a pipeline's own canvas lists.
+
+**Run ownership.** Step Functions status events reach the event bus for every state machine in the account
+and Region, including those of another environment deployed there. The execution event processor records a
+run only when the run's pipeline is in this environment's pipelines table, or when this environment already
+holds a row for the run. Any other run is ignored and counted in the `ForeignExecutionIgnored` metric. The routes `facets` and `correlations/...` are registered before
 `/pipelines/executions/{executionId}`, so the literal paths win.
 
 Other reads:

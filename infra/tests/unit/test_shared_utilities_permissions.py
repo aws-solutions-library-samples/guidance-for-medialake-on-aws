@@ -239,7 +239,12 @@ class TestResourceHierarchy:
             assert sub in RESOURCES
 
     def test_collections_sub_resources(self) -> None:
-        for sub in ("collections.members", "collections.items"):
+        for sub in (
+            "collections.grants",
+            "collections.items",
+            "collections.rules",
+            "collection-types",
+        ):
             assert sub in RESOURCES
 
     def test_teams_sub_resources(self) -> None:

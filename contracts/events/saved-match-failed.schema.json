@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/saved-match-failed.schema.json",
+  "title": "SavedMatchFailed",
+  "description": "Emitted by Search once, when a saved match's stored rule stops validating (a field it tests left the rule field catalog). Collections moves the rule to failed with the reason and fields. Search stops evaluating the saved match until a new version replaces it. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "SavedMatchFailed"
+    },
+    "source": {
+      "const": "media-lake.search"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "saved_match_id",
+        "owner_ref",
+        "savedMatchVersion",
+        "reason",
+        "failedFields"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Producer-minted id. Dedup key for consumers; a relayed duplicate carries the same id."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "saved_match_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "collection:{collectionId}:rule:{ruleId}."
+        },
+        "savedMatchVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The saved match's version that failed. Collections ignores a failure older than the rule's ruleVersion."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "FIELD_REMOVED",
+            "RULE_INVALID"
+          ],
+          "description": "FIELD_REMOVED: the rule names fields the catalog dropped. RULE_INVALID: it fails validation for another reason."
+        },
+        "failedFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The removed field ids (empty for RULE_INVALID)."
+        }
+      }
+    }
+  }
+}

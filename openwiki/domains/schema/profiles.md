@@ -71,6 +71,12 @@ A profile record has a `scope`, which decides the block scopes that it may mount
 
 No create or update route sets a profile's scope. Every profile therefore has scope `asset`.
 
+A collection type does not mount a profile. It names a block of scope `collection` directly, so a
+collection profile and the axis that would select one by a type value are not used. Moving a type
+to the profile model needs a profile scope on create and seeded collection profiles. That change is
+not built, and Collections reads the block through one adapter
+(`backend/src/collections/infra/schema_source.py`), the only place that would change.
+
 ### Mounts
 
 `POST /schemas/profiles/{profileId}/mounts` adds a mount with `schemas:update`.

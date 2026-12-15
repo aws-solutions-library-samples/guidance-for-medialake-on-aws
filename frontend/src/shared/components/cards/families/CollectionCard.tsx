@@ -36,20 +36,14 @@
 
 import { clsx } from 'clsx';
 import type { PressEvent } from 'react-aria';
-import { FolderIcon, StarIcon, Share2Icon, PlusIcon, SparklesIcon, LayersIcon } from 'lucide-react';
+import { FolderIcon, StarIcon, Share2Icon, PlusIcon, LayersIcon } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useCollectionFields } from '@/stores/cardPreferencesStore';
 import { formatRelativeTime } from '@/shared/utils/format';
 import { CardRoot, CardMedia, CardActionBar, CardOverlay } from '../primitives';
 import { useCardConfig } from '../context/CardConfigContext';
-import { bandBackground, isSmartCollection } from './collection-visuals';
+import { bandBackground } from './collection-visuals';
 import type { CollectionCardData, CardSize, GenericCardAction } from '../types';
-
-const SHARE_SCOPE_KEYS: Record<string, string> = {
-  private: 'CARD.SHARE_SCOPE.PRIVATE',
-  team: 'CARD.SHARE_SCOPE.TEAM',
-  shared: 'CARD.SHARE_SCOPE.SHARED',
-};
 
 /**
  * Cover band heights (px).
@@ -100,21 +94,20 @@ export interface CollectionCardProps {
 function CollectionCover({ data, size }: { data: CollectionCardData; size: CardSize }) {
   const { t } = useI18n('collections');
 
-  if (data.assetCount === 0 && !data.coverImage) {
+  if (data.itemCount === 0 && !data.coverImage) {
     return (
       <div
         className={clsx(
           'flex h-full w-full items-center justify-center',
           'border border-dashed border-[var(--card-media-icon)]/60'
         )}
-        style={{ backgroundColor: bandBackground(data.color) }}
+        style={{ backgroundColor: bandBackground() }}
         title={t('EMPTY_COLLECTION')}
         data-testid="collection-cover-empty"
       >
         <PlusIcon
           size={PLACEHOLDER_ICON[size]}
           className="text-[var(--card-media-icon)]"
-          style={{ color: data.color ?? undefined }}
           aria-hidden="true"
         />
       </div>
@@ -137,13 +130,12 @@ function CollectionCover({ data, size }: { data: CollectionCardData; size: CardS
   return (
     <div
       className="flex h-full w-full items-center justify-center"
-      style={{ backgroundColor: bandBackground(data.color) }}
+      style={{ backgroundColor: bandBackground() }}
       data-testid="cover-placeholder"
     >
       <FolderIcon
         size={PLACEHOLDER_ICON[size]}
         className="text-[var(--card-media-icon)]"
-        style={{ color: data.color ?? undefined }}
         aria-hidden="true"
       />
     </div>
@@ -156,7 +148,7 @@ function CollectionCover({ data, size }: { data: CollectionCardData; size: CardS
  * Icon-only and shared by both layouts. Text badges ("Shared with team") consumed the
  * width the name needed, and the name is what people read.
  */
-function StatusMarkers({ data, isSmart }: { data: CollectionCardData; isSmart: boolean }) {
+function StatusMarkers({ data }: { data: CollectionCardData }) {
   const { t } = useI18n('collections');
   return (
     <div className="absolute bottom-1 left-1.5 flex items-center gap-1">
@@ -176,19 +168,10 @@ function StatusMarkers({ data, isSmart }: { data: CollectionCardData; isSmart: b
       {data.isShared && (
         <span
           className="rounded bg-[var(--card-badge-background)] p-0.5"
-          title={t(SHARE_SCOPE_KEYS[data.shareScope ?? 'private'] ?? SHARE_SCOPE_KEYS.private)}
+          title={t('CARD.SHARE_SCOPE.SHARED')}
           data-testid="shared-badge"
         >
           <Share2Icon size={11} className="text-[var(--card-badge-text)]" aria-hidden="true" />
-        </span>
-      )}
-      {isSmart && (
-        <span
-          className="rounded bg-[var(--card-badge-background)] p-0.5"
-          title={t('CARD.SMART_COLLECTION')}
-          data-testid="smart-badge"
-        >
-          <SparklesIcon size={11} className="text-[var(--card-badge-text)]" aria-hidden="true" />
         </span>
       )}
     </div>
@@ -205,12 +188,10 @@ function StatusMarkers({ data, isSmart }: { data: CollectionCardData; isSmart: b
 function MetadataLine({
   data,
   assetCount,
-  isSmart,
   show,
 }: {
   data: CollectionCardData;
   assetCount: number;
-  isSmart: boolean;
   show: (field: string) => boolean;
 }) {
   const { t } = useI18n('collections');
@@ -225,7 +206,6 @@ function MetadataLine({
           : ''}
         {data.isShared ? `, ${t('CARD.SHARE_SCOPE.SHARED')}` : ''}
         {data.isFavorite ? `, ${t('CARD.FAVORITE')}` : ''}
-        {isSmart ? `, ${t('CARD.SMART_COLLECTION')}` : ''}
       </span>
 
       {show('assetCount') && assetCount > 0 && (
@@ -241,15 +221,9 @@ function MetadataLine({
         </span>
       )}
 
-      {show('owner') && data.owner.name && (
+      {show('owner') && data.ownerName && (
         <span className="truncate" data-field="owner">
-          {data.owner.name}
-        </span>
-      )}
-
-      {show('tags') && (data.tags?.length ?? 0) > 0 && (
-        <span className="truncate" data-field="tags">
-          {data.tags?.join(', ')}
+          {data.ownerName}
         </span>
       )}
 
@@ -275,8 +249,7 @@ export function CollectionCard({ data, getActions, onPress, className }: Collect
   const actions = getActions && config.interactionMode === 'full' ? getActions(data) : [];
 
   const show = (field: string) => collectionFields.includes(field as never);
-  const assetCount = data.totalAssetCount ?? data.assetCount;
-  const isSmart = isSmartCollection(data.membershipType);
+  const assetCount = data.itemCount;
 
   const horizontal = config.orientation === 'horizontal';
 
@@ -289,7 +262,7 @@ export function CollectionCard({ data, getActions, onPress, className }: Collect
     >
       <CollectionCover data={data} size={config.size} />
       <CardOverlay />
-      <StatusMarkers data={data} isSmart={isSmart} />
+      <StatusMarkers data={data} />
       {assetCount > 0 && (
         <div
           className="absolute bottom-1 right-1.5 rounded bg-[var(--card-badge-background)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--card-badge-text)]"
@@ -335,7 +308,7 @@ export function CollectionCard({ data, getActions, onPress, className }: Collect
           {show('description') && data.description && (
             <p className="line-clamp-1 text-xs text-card-metadata-label">{data.description}</p>
           )}
-          <MetadataLine data={data} assetCount={assetCount} isSmart={isSmart} show={show} />
+          <MetadataLine data={data} assetCount={assetCount} show={show} />
         </div>
         {actions.length > 0 && (
           <CardActionBar data={data} actions={actions} alwaysVisible className="!border-t-0" />
@@ -355,7 +328,7 @@ export function CollectionCard({ data, getActions, onPress, className }: Collect
         <CollectionCover data={data} size={config.size} />
         <CardOverlay />
 
-        <StatusMarkers data={data} isSmart={isSmart} />
+        <StatusMarkers data={data} />
 
         {/* The count is the single most useful fact about a collection, so it stays
             pinned to the cover where the eye already is -- as a bare number, since the
@@ -395,7 +368,7 @@ export function CollectionCard({ data, getActions, onPress, className }: Collect
           <p className="line-clamp-1 text-[11px] text-card-metadata-label">{data.description}</p>
         )}
 
-        <MetadataLine data={data} assetCount={assetCount} isSmart={isSmart} show={show} />
+        <MetadataLine data={data} assetCount={assetCount} show={show} />
       </div>
     </CardRoot>
   );

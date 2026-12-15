@@ -77,7 +77,7 @@ With the switch `persistent` (and speakers by voiceprint):
   `vectors` output, which `store-embeddings` writes keyed
   `{hour}#seg:{start}-{end}#opt:speaker`, the keys are recorded in `hour.voice.stored`
   before the write, and an `attach_voice_evidence` action binds them to the person. The
-  action is emitted in `shadow` too, so rollout phase 2 builds cross-hour voiceprints.
+  action is emitted in `shadow` too, so shadow mode builds cross-hour voiceprints.
 
 `ack` reads the apply step's `applied` and `failed` from its input when those settings are
 blank, records applied attaches in `hour.voice.attached`, and moves the keys of an attach

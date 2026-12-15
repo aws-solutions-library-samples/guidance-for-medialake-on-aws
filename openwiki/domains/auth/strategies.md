@@ -98,13 +98,14 @@ and takes the tenant, the acting user and the permission cap from the run, never
   permissions. Unprocessed keys after three passes raise a dependency error.
 - A run whose actor is not a user and that has no teams (a pipeline actor) receives the whole ceiling,
   narrowed by the cap.
-- The ceiling is `GATEWAY_CEILING`, 29 permissions: `search:read`, `assets:read`, `assets:update`,
+- The ceiling is `GATEWAY_CEILING`, 30 permissions: `search:read`, `assets:read`, `assets:update`,
   `assets:create`, `pipelines:list`, `pipelines:read`, `pipelines:delete`,
   `pipelines.executions:list`, `pipelines:read_logs`, `entities:list`, `entities:read`,
   `nodes:read`, `models:read`, `models:invoke`, `agents:invoke`, `collections:list`,
   `collections:read`, `collections:create`, `collections.items:list`, `collections.items:add`,
   `collections.items:remove`, `assets.comments:read`, `assets.comments:write`, `prompts:read`,
-  `prompts:create`, `prompts:update`, `prompts:publish`, `templates:read` and `reviews:read`.
+  `prompts:create`, `prompts:update`, `prompts:publish`, `templates:list`, `templates:read` and
+  `reviews:read`.
 - The principal is a `service` named after the gateway client, with `on_behalf_of` set to the run's
   user. Its metadata carries `run_id`, `acting_service`, the agent id, version and session, and
   the run kind. The strategy adds `runId`, `tenantId` and the trace id to the authorizer's log
@@ -161,9 +162,23 @@ A platform service calls the API with an `Authorization` header that starts with
     - `agents-api` with a proof also needs the role binding above.
 - **Acting for a user.** `X-On-Behalf-Of-User`, and optionally `X-On-Behalf-Of-Permissions`, name an
   actor. Both headers and `x-tenant-id` must be inside the SigV4 `SignedHeaders`, or the call is
-  refused. The effective permissions are the service's `allowedActions` that the actor's permissions
-  grant, so an automated call never exceeds the user's own authority. A service whose row sets
+  refused. Only a service whose registry row sets `allowOnBehalfOf` may name an actor. `ApiStack`
+  sets it for the services in `ServiceIdentity.ON_BEHALF_OF_SERVICES`: `templates-service`,
+  `collections-service` (to start a type's pipeline action as the caller) and `search-service` (to ask
+  Collections whether the searching user may read a collection). The effective permissions are the service's `allowedActions` that the actor's permissions
+  grant, so an automated call never exceeds the user's own authority. These two headers carry the actor's id
+  and permissions only. Without the teams and admin headers of **Actor context** below, a collection
+  that the actor reaches only through a team grant, or only as tenant admin, is not readable on such a call. A service whose row sets
   `requiresOnBehalfOf` to `true` is refused without an actor.
+- **Actor context.** An on-behalf-of call may also relay the actor's `X-On-Behalf-Of-Teams`
+  (comma-separated team ids, at most 50, each 1 to 128 characters of letters, digits and `_.:-`)
+  and `X-On-Behalf-Of-Admin` (`true`). The calling service authenticated the user itself and is
+  trusted to relay that user's context truthfully, so only a service that may name an actor is
+  honored. Each header must be inside `SignedHeaders`. A malformed value, an unsigned header, or
+  either header without `X-On-Behalf-Of-User` refuses the call. The teams become the principal's
+  teams, so the downstream request context lists them. The admin flag adds `collections:admin` to
+  the effective permissions only when the service's own `allowedActions` hold it, so a relayed
+  claim never lets a service do more than its ceiling.
 - **Metering.** Each service id is metered at 500,000 requests per minute, as a backstop against a
   runaway loop. The row's `rateLimit` is carried in the principal's metadata and does not meter.
 - **Registry.** `ApiStack` seeds the `SERVICE#` rows that give each internal service its
@@ -187,6 +202,7 @@ permissions. The handler then applies the key's resource scope. See [API keys](a
 | `X-Tenant-ID` | IAM | The tenant of a service call. |
 | `X-ML-Caller-Proof` | IAM | The proof of the signing role. |
 | `X-On-Behalf-Of-User`, `X-On-Behalf-Of-Permissions` | IAM | The acting user and its permissions. |
+| `X-On-Behalf-Of-Teams`, `X-On-Behalf-Of-Admin` | IAM | The acting user's team ids and tenant-admin flag. |
 | `Authorization: ApiKey <key>` | API key | A tenant API key. |
 
 The principal that a strategy returns feeds the pipeline in [authorizer](authorizer.md).
@@ -208,7 +224,7 @@ The principal that a strategy returns feeds the pipeline in [authorizer](authori
 | JWKS cache lifetime | 3,600 seconds |
 | User metering | 1,000 requests per minute |
 | Service metering | 500,000 requests per minute |
-| Gateway ceiling | 29 permissions |
+| Gateway ceiling | 30 permissions |
 | Role-tag cache | 300 seconds, with stale reads up to 3,600 seconds on an IAM fault |
 | Run-lookup DynamoDB client and role-tag IAM client | 2-second connect and read timeout, two attempts |
 | Permission-row read passes | 3 |

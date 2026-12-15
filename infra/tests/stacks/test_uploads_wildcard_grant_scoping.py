@@ -52,7 +52,10 @@ class TestWildcardUploadGrantIsRegionScoped:
             resources = stmt.get("Resource") or []
             if isinstance(resources, str):
                 resources = [resources]
-            if not any(str(r) in ("arn:aws:s3:::*", "arn:aws:s3:::*/*") for r in resources):
+            # ``NotResource`` is the wildcard minus the platform buckets.
+            if "NotResource" not in stmt and not any(
+                str(r) in ("arn:aws:s3:::*", "arn:aws:s3:::*/*") for r in resources
+            ):
                 continue  # a narrowly scoped statement needs no region ceiling
             conditions = stmt.get("Condition") or {}
             requested = conditions.get("StringEquals", {}).get("aws:RequestedRegion")
@@ -68,7 +71,7 @@ class TestWildcardUploadGrantIsRegionScoped:
             if isinstance(resources, str):
                 resources = [resources]
             flat = [str(r) for r in resources]
-            if "arn:aws:s3:::*" not in flat:
+            if "NotResource" in stmt or "arn:aws:s3:::*" not in flat:
                 continue
             assert "arn:aws:s3:::*/*" in flat, (
                 "bucket-only ARN authorizes no object action (PutObject etc.)"

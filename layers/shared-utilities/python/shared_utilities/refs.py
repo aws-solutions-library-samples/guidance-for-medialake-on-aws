@@ -41,7 +41,15 @@ from decimal import Decimal
 from fractions import Fraction
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    model_validator,
+)
 
 __all__ = [
     "AssetRef",
@@ -148,7 +156,9 @@ def rational_to_microseconds(time: RationalTime) -> int:
 class TimeRange(_Strict):
     """OTIO TimeRange with POSITIVE duration. An instant is a :class:`TimePointExtent`."""
 
-    start_time: RationalTime
+    # OTIO spells it ``start_time``; the camelCase API around it also accepts ``startTime``.
+    # Output keeps ``start_time``, so stored refs and ref keys do not change.
+    start_time: RationalTime = Field(validation_alias=AliasChoices("start_time", "startTime"))
     duration: RationalTime
 
     @model_validator(mode="after")

@@ -73,7 +73,7 @@ phases:
 
         # Same asymmetry the node buildspecs guard against: the stored hash lives
         # in SSM, which survives `cdk destroy`, while the artifact lives in the
-        # pipeline-data bucket, which does not. Skipping on hash alone left
+        # runtime-data bucket, which does not. Skipping on hash alone left
         # `artifact-s3-key` pointing at a handler.zip that no longer existed, and
         # every pipeline deploy then failed at CreateFunction with an S3
         # AccessDenied on the trigger artifact.

@@ -34,6 +34,15 @@ never retried on the header path.
 Only services seeded with ``allowOnBehalfOf`` may name a human actor, and a
 tenant-scoped runtime role (pipeline node, trigger, connector Worker) never may.
 
+An on-behalf-of call may also relay the actor's context: ``X-On-Behalf-Of-Teams`` (team
+ids) and ``X-On-Behalf-Of-Admin`` (``true`` for a tenant admin). Trust model: the calling
+service authenticated the user itself and is trusted to relay that user's context truthfully;
+the headers are covered by the SigV4 signature (an unsigned one is refused), a malformed
+value is refused, and context without an actor is refused. Teams reach ``principal.teams``
+(the ``teams`` authorizer context field). The admin flag becomes ``collections:admin`` in the
+effective permissions ONLY when the service's own ceiling holds it, so the claim never lets a
+service do more than its ceiling.
+
 The service registry lives in the ``auth`` table::
 
     PK = "SERVICE#{service_id}"   # e.g. SERVICE#reviews-service
@@ -92,11 +101,39 @@ from strategies.gateway_client_strategy import DependencyError, _default_lookup
 
 logger = Logger(child=True)
 
+# On-behalf-of context a relaying service forwards with its signed call. Kept in step with
+# ``shared_utilities.service_signing`` (the layer-isolated authorizer cannot import it);
+# ``tests/guardrails/test_on_behalf_of_context_parity.py`` fails when they drift.
+ON_BEHALF_OF_TEAMS_HEADER = "X-On-Behalf-Of-Teams"
+ON_BEHALF_OF_ADMIN_HEADER = "X-On-Behalf-Of-Admin"
+MAX_ON_BEHALF_OF_TEAMS = 50
+_TEAM_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+#: The capability the relayed tenant-admin flag becomes. Honored only when the acting
+#: service's ceiling holds it.
+ON_BEHALF_OF_ADMIN_PERMISSION = "collections:admin"
+
+
+def parse_on_behalf_of_teams(raw: str) -> list[str]:
+    """Team ids of an ``X-On-Behalf-Of-Teams`` value; ``ValueError`` when malformed."""
+    ids: list[str] = []
+    for part in (raw or "").split(","):
+        team = part.strip()
+        if not team:
+            continue
+        if not _TEAM_ID.match(team):
+            raise ValueError("team id outside the allowed alphabet")
+        if team not in ids:
+            ids.append(team)
+    if len(ids) > MAX_ON_BEHALF_OF_TEAMS:
+        raise ValueError("too many team ids")
+    return ids
+
+
 #: The AgentCore runtimes' identity; its tenant comes from the run.
 RUN_CONTRACT_SERVICE = "agents-run-contract"
 #: The agents API Lambda (teams lookups).
 AGENTS_API_SERVICE = "agents-api"
-#: Services whose proven role is compared (phase 1 of the caller proof).
+#: Services whose proven role is compared (the first step of the caller proof).
 #: Pipeline nodes: their tenant is the proven role's tag (design section 8).
 PIPELINE_NODE_SERVICE = "pipeline-node"
 #: TAMS live-source nodes: the other identity a pipeline node role binds to
@@ -446,7 +483,8 @@ class IAMStrategy(BaseAuthStrategy):
         # for the explicit on-behalf-of contract, which always carries them;
         # decided per-call for the gateway-propagated actor below.
         intersect_with_actor = on_behalf_of is not None
-        actor_teams: list[str] = []
+        # The acting user's team ids, as the calling service relayed them (signed).
+        actor_teams: list[str] = list((on_behalf_of or {}).get("teams") or [])
         # True only for the gateway-propagated human, whose tenant membership
         # (teams, and the role the authorizer reads) rides with the call.
         gateway_actor = False
@@ -471,6 +509,14 @@ class IAMStrategy(BaseAuthStrategy):
                 for a in service_identity.allowed_actions
                 if permission_granted(actor_permissions, a)
             ]
+            # The relayed tenant-admin flag becomes ``collections:admin`` for this call, and
+            # only when the service's own ceiling grants it: a service never asserts more
+            # than it may hold, so the claim cannot widen what the service can do.
+            if on_behalf_of.get("admin") and permission_granted(
+                service_identity.allowed_actions, ON_BEHALF_OF_ADMIN_PERMISSION
+            ):
+                if ON_BEHALF_OF_ADMIN_PERMISSION not in effective_permissions:
+                    effective_permissions = [*effective_permissions, ON_BEHALF_OF_ADMIN_PERMISSION]
         elif on_behalf_of is None and service_identity.requires_on_behalf_of is True:
             # A service whose capabilities are only meaningful on a user's
             # behalf may not act as itself.
@@ -991,7 +1037,12 @@ class IAMStrategy(BaseAuthStrategy):
         fails loudly instead of acting as the bare service.
         """
         actor_id = (self._get_header(headers, "X-On-Behalf-Of-User") or "").strip()
+        raw_teams = (self._get_header(headers, ON_BEHALF_OF_TEAMS_HEADER) or "").strip()
+        raw_admin = (self._get_header(headers, ON_BEHALF_OF_ADMIN_HEADER) or "").strip()
         if not actor_id:
+            if raw_teams or raw_admin:
+                # Context of an actor nobody named: refused, never silently dropped.
+                raise InvalidSignatureError("On-behalf-of context without an on-behalf-of actor")
             return None
 
         signed = self._signed_header_names(headers)
@@ -1016,7 +1067,27 @@ class IAMStrategy(BaseAuthStrategy):
                 "On-behalf-of permission claims must be covered by the request signature"
             )
 
-        return {"user_id": actor_id, "permissions": permissions}
+        teams: list[str] = []
+        if raw_teams:
+            if ON_BEHALF_OF_TEAMS_HEADER.lower() not in signed:
+                raise InvalidSignatureError(
+                    "On-behalf-of team claims must be covered by the request signature"
+                )
+            try:
+                teams = parse_on_behalf_of_teams(raw_teams)
+            except ValueError as e:
+                raise InvalidSignatureError("On-behalf-of team claims are malformed") from e
+        admin = False
+        if raw_admin:
+            if ON_BEHALF_OF_ADMIN_HEADER.lower() not in signed:
+                raise InvalidSignatureError(
+                    "On-behalf-of admin claim must be covered by the request signature"
+                )
+            if raw_admin.lower() != "true":
+                raise InvalidSignatureError("On-behalf-of admin claim is malformed")
+            admin = True
+
+        return {"user_id": actor_id, "permissions": permissions, "teams": teams, "admin": admin}
 
     def _signed_header_names(self, headers: dict[str, str]) -> set[str]:
         """Lower-cased header names covered by the SigV4 signature."""

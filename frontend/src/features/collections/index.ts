@@ -1,93 +1,28 @@
 /**
  * Collections Feature - Public Exports
  *
- * This module exports all public components, hooks, and types
- * for the collections feature.
+ * The data layer is `api/` (one file per route group), `mappers/` (wire type to view
+ * model), `realtime/` (channel hooks) and `types/`. Screens consume `CollectionSummary`,
+ * never the wire `Collection`.
  */
 
-// API Hooks
+export * from './api';
+export * from './mappers';
+export * from './realtime';
+export * from './paths';
+export type * from './types';
 export {
-  collectionQueryKeys,
-  useCollections,
-  useInfiniteCollections,
-  useCollection,
-  useCreateCollection,
-  useUpdateCollection,
-  useDeleteCollection,
-  // Assets
-  useCollectionItems,
-  useAddItemToCollection,
-  useRemoveItemFromCollection,
-  useReplaceCollectionItem,
-  useReorderCollectionItem,
-  useBulkAddItemsToCollection,
-  useBulkRemoveItemsFromCollection,
-  useReincludeItem,
-  MAX_BULK_ITEMS,
-  // Hierarchy
-  useCollectionChildren,
-  useCollectionAncestors,
-  useMoveCollection,
-  // Members (people access / sharing)
-  useCollectionMembers,
-  useAddCollectionMemberShare,
-  useRemoveCollectionMemberShare,
-  // Favorites
-  useFavoriteCollections,
-  useToggleCollectionFavorite,
-  // Dynamic rules
-  useCollectionRules,
-  useCreateCollectionRule,
-  useDeleteCollectionRule,
-  // Types
-  useCollectionTypes,
-  useCreateCollectionType,
-  useDeleteCollectionType,
-  // Team ownership
-  useTransferCollectionOwnership,
-} from './api';
-
-export type {
-  BulkAddResult,
-  RemoveResult,
-  CollectionItem,
-  CollectionItemInput,
-  CollectionMember,
-  CollectionPermission,
-  CollectionRule,
-  CollectionType,
-  RuleCondition,
-  RuleOperator,
-} from './api';
-
-// Hooks
-export { useFilteredCollections, useSelectedCollection, useCollectionSelection } from './hooks';
-export { useCollectionCovers, useCollectionCover } from './hooks/useCollectionCovers';
-export type { CollectionWithCover } from './hooks/useCollectionCovers';
-
-// Store
-export {
-  useSelectedCollectionId,
-  useCollectionFilters,
-  useCollectionSort,
-  useCollectionsActions,
-} from './store';
-
-// Context
-
-// Types
-export type {
-  Collection,
-  CollectionOwner,
-  CreateCollectionParams,
-  UpdateCollectionParams,
-  CollectionFilters,
-  CollectionSortField,
-  CollectionSortOrder,
-  CollectionSort,
-  CollectionsState,
-  CollectionsActions,
+  COVER_SLOTS,
+  GRANT_LEVELS,
+  MAX_ITEMS_PER_CALL,
+  COLLECTION_MESSAGE_TYPES,
+  COLLECTION_TENANT_MESSAGE_TYPES,
 } from './types';
 
-// Detail screen — the contents of one collection.
+// Actions: the slot renderer and the run flow.
+export * from './actions';
+export { useCollectionCoverImages, useCoverImages } from './cover/useCoverImages';
+export { OrphanedCollectionsList, ReassignDialog } from './admin/orphans';
+
+// Detail screen: the contents of one collection.
 export { CollectionDetailRoute } from './CollectionDetailRoute';

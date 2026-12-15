@@ -8,6 +8,8 @@ The news-persona interview graph for live sources: interviews, people, organizat
 
 The graph's entity types, relationship types, partition prompt and the Interview Entity Page are the resources `news-persona-package` declares, with the same ranges, so a tenant with both packages keeps one copy of each. Name cards are read with [`lower-third-extraction-live-prompt`](../../resources/prompts/lower-third-extraction-live-prompt/README.md) ("Lower Third Extraction (Live)"), the shared `lower-third-extraction-prompt` text with prompt caching off, which saves about $0.48 per live hour. Keep the two prompts' text in step until the VoD pipelines settle the shared prompt's caching.
 
+The package also installs the Entity Pages for the two other types it creates, [`organization-entity-view`](../../resources/entity-views/organization-entity-view/README.md) and [`topic-entity-view`](../../resources/entity-views/topic-entity-view/README.md), so an organization or a topic opens on a designed page instead of the generic fallback.
+
 ## Before you install
 
 **Install `live-source-analysis` first.** Its transcript pipeline writes the hour's `audio.transcript` lane, which this package reads. A package cannot require another package, so the import does not check it; without it every hour waits the maximum and ends as having no speech.

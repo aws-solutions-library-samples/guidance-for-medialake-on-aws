@@ -82,7 +82,8 @@ def build_cache_key(
     single attribute-fingerprint SEGMENT (never a reordering, so the format stays
     backward-compatible): the base key is unchanged when no resolved attributes are
     supplied (list/create/``/me``/unmodelled decisions), and gains a
-    ``:attr:{resourceTenant}:{owner}`` suffix when they are.
+    ``:attr:{resourceTenant}:{owner}`` suffix when they are. A collection decision also
+    gains ``:acc:{rowFingerprint}:{level}`` (see :func:`_access_segment`).
 
     Args:
         tenant_id: Tenant identifier (the principal's claim tenant)
@@ -104,9 +105,26 @@ def build_cache_key(
     if not resource_attributes:
         return base
     fingerprint = _attribute_fingerprint(resource_attributes)
-    if not fingerprint:
-        return base
-    return f"{base}:attr:{fingerprint}"
+    key = f"{base}:attr:{fingerprint}" if fingerprint else base
+    access = _access_segment(resource_attributes)
+    return f"{key}:acc:{access}" if access else key
+
+
+def _access_segment(resource_attributes: dict) -> str:
+    """``{fingerprint}:{level}`` for a collection decision, else ``""``.
+
+    The fingerprint is the id, version and path version of every projection row the level
+    was computed from. A grant, owner, parent or status change bumps a version and a move
+    bumps the path version, so any fact the decision used changes the key. The level is
+    in the key too: the caller's teams and a grant's expiry change it without changing a
+    row. Both are needed; a missing fingerprint yields no segment, so the key never claims
+    a freshness it cannot prove.
+    """
+    fingerprint = resource_attributes.get("access_fingerprint")
+    level = resource_attributes.get("access_level")
+    if not (isinstance(fingerprint, str) and fingerprint and isinstance(level, str) and level):
+        return ""
+    return f"{fingerprint}:{level}"
 
 
 def _attribute_fingerprint(resource_attributes: dict) -> str:

@@ -137,16 +137,13 @@ def test_observe_needs_a_deployment() -> None:
 # -- draining (uninstall / remove) -----------------------------------------
 
 
-def test_a_draining_deployment_is_removed_once_its_deadline_passes(clock) -> None:
-    """Uninstall waited for the 15-minute reconcile after the drain bound; now it does not."""
-    d = _dispatcher(["removed"], deadline=NOW + timedelta(seconds=40))
-    times = iter([NOW, NOW + timedelta(seconds=15), NOW + timedelta(seconds=45)])
-    d.now.side_effect = lambda: next(times)
+def test_a_draining_deployment_is_observed_every_round_until_removed(clock) -> None:
+    """An idle endpoint ends its drain before the bound, so a drain is observed each round."""
+    d = _dispatcher(["draining", "draining", "removed"], deadline=NOW + timedelta(minutes=50))
     cmd = parse_event({"action": "uninstall", "installationId": IID})
     outcome = Outcome("ok", "uninstall", IID, deployments={LAMBDA: "draining"})
     worker._follow_up_lambda(d, cmd, outcome, _context(clock.remaining))
-    # Not observed while in-flight work may still run; observed once, after the deadline.
-    assert d.observe_deployment.call_count == 1 and clock.sent == []
+    assert d.observe_deployment.call_count == 3 and clock.sent == []
 
 
 def test_a_draining_sagemaker_deployment_is_followed_too(clock) -> None:
@@ -159,11 +156,11 @@ def test_a_draining_sagemaker_deployment_is_followed_too(clock) -> None:
 
 def test_a_long_drain_hands_off_to_a_new_invocation(clock) -> None:
     clock.remaining[0] = worker.FOLLOW_UP_MARGIN_MS + 3 * worker.FOLLOW_UP_POLL_SECONDS * 1000
-    d = _dispatcher([], deadline=NOW + timedelta(minutes=15))
+    d = _dispatcher(["draining"] * 3, deadline=NOW + timedelta(minutes=15))
     cmd = parse_event({"action": "uninstall", "installationId": IID})
     outcome = Outcome("ok", "uninstall", IID, deployments={LAMBDA: "draining"})
     worker._follow_up_lambda(d, cmd, outcome, _context(clock.remaining))
-    d.observe_deployment.assert_not_called()
+    assert d.observe_deployment.call_count == 3
     assert clock.sent == [
         {"action": "observe", "installationId": IID, "deploymentId": LAMBDA, "attempt": 1}
     ]

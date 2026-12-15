@@ -35,9 +35,9 @@ sources:
 ## Purpose
 
 The Config service holds the settings that shape a Media Lake deployment and its tenants. It
-stores the platform's feature defaults and onboarding state, each tenant's theme and onboarding
-policy, and the system collection types. It registers and removes **satellite regions**, the
-extra regions and customer accounts where connectors and pipelines run. It is also where tenants
+stores the platform's feature defaults and onboarding state, and each tenant's theme and onboarding
+policy. It registers and removes **satellite regions**, the extra regions and customer accounts
+where connectors and pipelines run. It is also where tenants
 author **search profiles**, which the Search service executes.
 
 ## Responsibilities
@@ -46,12 +46,11 @@ The service owns:
 
 - system settings, the system-setup onboarding state and each tenant's onboarding policy;
 - each tenant's theme policy and branding;
-- the system collection types the application offers;
 - satellite records, cross-account registrations, and the onboarding template;
 - the satellite manager that provisions, synchronizes and decommissions a satellite region;
 - search profile records, their lifecycle, the publish gate and the tenant default pointer;
 - Config's copy of each tenant's activated search field bindings;
-- the seed that writes the default tenant's configuration row and the system collection types.
+- the seed that writes the default tenant's configuration row.
 
 It does not own:
 
@@ -147,7 +146,6 @@ satellites.
 | Record | Partition key | Sort key |
 |---|---|---|
 | System settings | `TENANT#default#SYSTEM_SETTINGS` | `SETTINGS` |
-| Collection type | `TENANT#{tenantId}#SYSTEM` | `COLLTYPE#{id}` |
 | System-setup onboarding state | `SYSTEM#ONBOARDING` | `STATE` |
 | Tenant onboarding policy | `TENANT#{tenantId}` | `ONBOARDING_POLICY` |
 | Theme policy | `TENANT#{tenantId}` | `THEME_POLICY` |
@@ -180,7 +178,7 @@ The routes use these permissions.
 
 | Routes | Permission |
 |---|---|
-| System settings and collection types, theme policy and satellite reads | `config:read` |
+| System settings, theme policy and satellite reads | `config:read` |
 | Tenant onboarding policy, theme policy and satellite writes | `config:update` |
 | `GET /config/theme-runtime` | `config.themes:read` |
 | Search profile and field catalog reads | `search:read` |
@@ -203,7 +201,7 @@ environment of its functions.
 | `CF_TEMPLATE_GENERATOR_ARN` | API | The function that builds onboarding templates. |
 | `PLATFORM_API_BASE_URL` | API | The platform API base URL for the Schema and Indexes calls. |
 | `PRIMARY_REGION`, `MEDIA_LAKE_ACCOUNT_ID`, `RESOURCE_PREFIX` | API, workers | Naming and trust anchors. |
-| `PRIMARY_ARTIFACT_BUCKET` | Manager, sync workers | The layer-artifacts bucket. |
+| `PRIMARY_ARTIFACT_BUCKET` | Manager, sync workers | The primary `artifacts` bucket. |
 | `SATELLITE_ROLE_BOUNDARY_ARN`, `SATELLITE_FORWARDING_ROLE_ARN` | Manager | The boundary policy and the same-account forwarding role. |
 | `SATELLITE_LAYER_BUILD_PROJECTS` | Layer sync | A map from CodeBuild project name to layer name. |
 
@@ -228,7 +226,7 @@ environment of its functions.
 ## Security and tenancy
 
 - Every tenant record lives in the tenant's own partition, and a route reads and writes the
-  caller's tenant. The exceptions are system settings and collection types, which always use the
+  caller's tenant. The exceptions are system settings, which always use the
   `default` tenant's records, and satellite routes with `owner=platform`.
 - Writes to deployment-wide records need a platform scope that a tenant administrator's `*:*`
   does not satisfy.

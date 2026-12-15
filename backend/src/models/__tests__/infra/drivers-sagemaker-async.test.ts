@@ -37,6 +37,7 @@ import {
     invokeAcceptanceOf,
     parseS3Uri,
     pollAsyncInference,
+    failureLocationFor,
     sagemakerAcceptanceOf,
     submitAsyncInference,
 } from '../../infra/drivers/sagemaker-async.js';
@@ -102,6 +103,9 @@ describe('endpointFromTarget', () => {
             billing: {
                 basis: 'instance_hour',
                 instanceType: 'ml.g5.xlarge',
+                instanceTypes: 'ml.g5.xlarge,ml.g6.xlarge',
+                instancePoolFacts:
+                    '{"ml.g5.xlarge":{"gpuCount":1,"vramBytes":24000000000,"hostMemoryBytes":0},"ml.g6.xlarge":{"gpuCount":1,"vramBytes":24000000000,"hostMemoryBytes":0}}',
                 region: 'eu-west-1',
                 accountId: '123456789012',
             },
@@ -270,7 +274,7 @@ describe('submitAsyncInference', () => {
             `${ENTRY.outputPrefix}${submission.inferenceId}.out`,
         );
         expect(submission.failureLocation).toBe(
-            `${ENTRY.failurePrefix}${submission.inferenceId}.out`,
+            `${ENTRY.failurePrefix}${submission.inferenceId}-error.out`,
         );
     });
 
@@ -450,6 +454,26 @@ describe('pollAsyncInference', () => {
         await expect(pollAsyncInference(submission)).resolves.toEqual({
             status: 'failed',
             reason: 'unsupported sample rate',
+        });
+    });
+
+    it('fails a job with the container message from the <id>-error.out object SageMaker writes', async () => {
+        const failure = failureLocationFor(ENTRY.failurePrefix, `${ENTRY.outputPrefix}inf-1.out`);
+        expect(failure).toBe(`${ENTRY.failurePrefix}inf-1-error.out`);
+        s3Mock
+            .on(GetObjectCommand)
+            .rejects(notFound())
+            .on(GetObjectCommand, { Key: `${ROOT}/async-failure/inf-1-error.out` })
+            .resolves({
+                Body: bodyOf(
+                    JSON.stringify({ error: "name 'ftfy' is not defined", code: 'GENERATION_FAILED' }),
+                ) as never,
+            });
+        await expect(
+            pollAsyncInference({ ...submission, failureLocation: failure }),
+        ).resolves.toEqual({
+            status: 'failed',
+            reason: "GENERATION_FAILED: name 'ftfy' is not defined",
         });
     });
 });

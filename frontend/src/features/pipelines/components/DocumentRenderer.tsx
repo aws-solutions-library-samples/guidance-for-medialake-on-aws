@@ -19,6 +19,7 @@
 import { useI18n } from '@/i18n';
 import { Badge } from '@/shared/components/ui/primitives';
 import { CodeEditor } from '@/shared/components/editor';
+import { CopyTextButton, DownloadTextButton } from '@/shared/components/structured';
 import { useOmakasePlayer } from '@/shared/player';
 import { formatBytes, formatStructured } from './stepInspectorModel';
 import type { StepDocument } from '../api/executions';
@@ -58,6 +59,12 @@ type Translate = ReturnType<typeof useI18n>['t'];
 function editorHeight(text: string, maxHeight: number): number {
   const lines = text.split('\n').length;
   return Math.min(maxHeight, Math.max(72, lines * 18 + 16));
+}
+
+/** A file name for a saved JSON document, without doubling an extension the label has. */
+function jsonFileName(label: string | undefined): string {
+  const base = (label || 'document').replace(/[\\/:*?"<>|]+/g, '_');
+  return base.toLowerCase().endsWith('.json') ? base : `${base}.json`;
 }
 
 function DocumentBody({
@@ -121,7 +128,18 @@ function DocumentBody({
       // JSON/semi-structured and unreadable without highlighting and folding.
       const formatted = formatStructured(inline);
       return (
-        <div data-testid="document-json">
+        <div data-testid="document-json" className="space-y-1.5">
+          {/* The masked text, so what is copied or saved is what is shown — the
+              way to take an output away and use it as test input. */}
+          <div className="flex justify-end gap-1.5">
+            <CopyTextButton text={formatted} data-testid="document-copy" />
+            <DownloadTextButton
+              text={formatted}
+              filename={jsonFileName(label)}
+              mimeType="application/json"
+              data-testid="document-download"
+            />
+          </div>
           <CodeEditor
             value={formatted}
             language="json"

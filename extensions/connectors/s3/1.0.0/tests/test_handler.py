@@ -131,21 +131,19 @@ class TestS3EventRecord:
         assert record.eventName == "ObjectRemoved:Delete"
         assert "Removed" in record.eventName
 
-    def test_url_decode_key(self):
-        """Test URL decoding of S3 object keys."""
+    @pytest.mark.parametrize("key", ["a+b.png", "100%25.png", "my file.jpg", "a%2Bb.png"])
+    def test_eventbridge_key_is_not_decoded(self, key):
+        """EventBridge keys are not URL-encoded: use them exactly as received."""
         from src.handler import S3EventRecord
 
         record = S3EventRecord(
             awsRegion="us-east-1",
             eventTime="2026-01-08T12:00:00.000Z",
             eventName="ObjectCreated:Put",
-            s3={
-                "bucket": {"name": "test-bucket"},
-                "object": {"key": "folder/my+file+with+spaces.jpg"},
-            },
+            s3={"bucket": {"name": "test-bucket"}, "object": {"key": key}},
         )
 
-        assert record.object.key == "folder/my file with spaces.jpg"
+        assert record.object.key == key
 
 
 class TestFilenameFromKey:

@@ -1,0 +1,13 @@
+api_version: medialake.release/v1
+released_at: 2026-12-09
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  The worker is split into one module per job behind one dispatch table (event_routing),
+  with shared modules for settings and clients (worker_runtime), the Asset Service
+  (asset_client), connector events (event_publisher), the checksum step (checksum_gate)
+  and reads of the watched bucket (s3_access). Ingest behaviour, settings, capabilities,
+  resource names, environment variables, event shapes and log fields are those of 1.0.0, so
+  an existing connector upgrades in place.

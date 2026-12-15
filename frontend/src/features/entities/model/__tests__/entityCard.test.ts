@@ -944,6 +944,23 @@ describe('location cards default to the map over a linked asset', () => {
     expect(model.art).toEqual({ kind: 'video', assetId: 'a-9' });
   });
 
+  it('a production location defaults to the map too', () => {
+    // The production's record of a real place: its linked assets are plates and scout
+    // photos shot there, which say less about which place this is than its own point.
+    const model = entityCardModel(
+      location({
+        entityTypeId: 'production-location',
+        metadata: { 'sch-system-entity-production-location': { coordinates: PARIS } },
+        thumbnailAssetType: 'image',
+        primaryAssetId: 'a-2',
+      }),
+      presentation,
+      'Production Location'
+    );
+
+    expect(model.art).toEqual(MAP);
+  });
+
   it('other types with a point still let the linked asset win', () => {
     const model = entityCardModel(
       location({ entityTypeId: 'event', thumbnailAssetType: 'video', primaryAssetId: 'a-9' }),

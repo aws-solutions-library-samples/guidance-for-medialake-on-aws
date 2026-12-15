@@ -4,12 +4,14 @@ from __future__ import annotations
 
 
 class WebhooksService:
-    """Inbound webhooks: the hooks API, endpoint table and claim-check bucket."""
+    """Inbound webhooks: the hooks API, endpoint table and claim-check bodies."""
 
     #: Logical DynamoDB table name (physical: ``{prefix}-{env}-webhooks``).
     TABLE = "webhooks"
-    #: Logical claim-check bucket name.
-    BODY_BUCKET = "webhook-bodies"
+    #: Key prefix of the claim-check bodies in the runtime-data bucket
+    #: (``webhooks/{tenant}/{endpoint}/...``). Must match ``S3BodyStore`` in
+    #: ``backend/src/webhooks/infra/aws_adapters.py``.
+    BODY_PREFIX = "webhooks/"
     #: EventBridge source of ``WebhookReceived`` and endpoint change events.
     EVENT_SOURCE = "media-lake.webhooks"
     WEBHOOK_RECEIVED = "WebhookReceived"

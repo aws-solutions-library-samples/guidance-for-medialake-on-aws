@@ -64,6 +64,15 @@ ROUTING_TABLE = {
     NotificationType.DOWNLOAD_RESTORE_STARTED: RoutingConfig(
         toast=False, notification_center=True, persist=True
     ),
+    # Being given access is news, not an interruption: bell only, like ASSET_SHARED.
+    NotificationType.COLLECTION_GRANTED: RoutingConfig(
+        toast=False, notification_center=True, persist=True
+    ),
+    # Connectors stop syncing until an administrator reconnects: toast (the bridge sends
+    # HIGH priority) plus the notification centre, kept until dismissed.
+    NotificationType.INTEGRATION_AUTHORIZATION_LOST: RoutingConfig(
+        toast=True, notification_center=True, persist=True
+    ),
 }
 
 

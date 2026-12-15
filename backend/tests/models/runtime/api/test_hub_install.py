@@ -599,3 +599,106 @@ def test_a_member_added_later_validates_the_installed_instance_not_the_fitted_on
     assert add["status"] == "applicable", add
     (result,) = [m for m in add["members"] if m["locationId"] == third]
     assert result["estimates"]["instanceType"] == "ml.p5.48xlarge"
+
+
+POOL = ["ml.g6e.xlarge", "ml.p5.4xlarge", "ml.p5.48xlarge"]
+
+
+def _preview_pool(invoke, preflight_id: str, **source: Any) -> dict[str, Any]:
+    body = {
+        "operation": "install",
+        "source": {"type": "huggingface", "preflightId": preflight_id, **source},
+        "placement": {"strategy": "single", "members": [f.member(imageKey=SM_IMAGE)]},
+    }
+    return invoke(
+        "POST", "/models/runtime/placement-previews", permissions=PLATFORM_ADMIN, body=body
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"instanceType": "ml.p5.4xlarge", "instanceTypes": ["ml.p5.48xlarge"]},  # both forms
+        {"instanceTypes": []},
+        {"instanceTypes": ["ml.g6e.xlarge", "ml.g6e.xlarge"]},  # repeated
+        {"instanceTypes": [f"ml.g6e.{i}xlarge" for i in range(6)]},  # more than 5
+        {"instanceTypes": ["g6e.xlarge"]},  # not an ml. name
+    ],
+)
+def test_a_malformed_instance_list_is_a_400(invoke, hub, runtime_api, clock, source) -> None:
+    p = _passed_preflight(runtime_api, clock)
+    resp = _preview_pool(invoke, p.preflight_id, **source)
+    assert resp["statusCode"] == 400, resp
+
+
+def test_a_listed_instance_the_weights_do_not_fit_is_refused_naming_it(
+    invoke, hub, runtime_api, clock
+) -> None:
+    p = _passed_preflight(runtime_api, clock)
+    resp = _preview_pool(invoke, p.preflight_id, instanceTypes=["ml.g6e.xlarge", "ml.g6.2xlarge"])
+    assert resp["statusCode"] == 400, resp
+    assert resp["body"]["error"]["code"] == "INSTANCE_NOT_ALLOWED"
+    assert "ml.g6.2xlarge" in resp["body"]["error"]["message"]
+
+
+def test_an_instance_list_installs_as_a_pool_and_must_match_its_preview(
+    invoke, hub, runtime_api, clock
+) -> None:
+    p = _passed_preflight(runtime_api, clock)
+    data = _preview_pool(invoke, p.preflight_id, instanceTypes=POOL)["body"]["data"]
+    assert data["status"] == "applicable", data
+    (member,) = data["members"]
+    assert member["estimates"]["instanceType"] == "ml.g6e.xlarge"  # priced as the first
+    src = {"type": "huggingface", "preflightId": p.preflight_id}
+    for wrong in ({}, {"instanceTypes": POOL[::-1]}, {"instanceType": "ml.g6e.xlarge"}):
+        resp = invoke(
+            "POST",
+            "/models/runtime/install",
+            permissions=PLATFORM_ADMIN,
+            key="hub-pool-bad",
+            body={"previewId": data["previewId"], "source": {**src, **wrong}},
+        )
+        assert resp["statusCode"] == 409, resp
+        assert resp["body"]["error"]["code"] == "PREVIEW_MISMATCH"
+    resp = invoke(
+        "POST",
+        "/models/runtime/install",
+        permissions=PLATFORM_ADMIN,
+        key="hub-pool",
+        body={"previewId": data["previewId"], "source": {**src, "instanceTypes": POOL}},
+    )
+    assert resp["statusCode"] == 202, resp
+    part = runtime_api.read_model(resp["body"]["data"]["installationId"])
+    (dep,) = part.deployments
+    assert dep.driver_config["instance_types"] == POOL
+    assert dep.driver_config["provision_timeout_seconds"] <= 3600
+
+
+def test_a_pool_type_with_no_quota_headroom_is_a_warning_and_is_not_priced(
+    invoke, hub, runtime_api, clock, offering
+) -> None:
+    offering.free = {POOL[0]: 0, POOL[1]: 1}
+    p = _passed_preflight(runtime_api, clock)
+    data = _preview_pool(invoke, p.preflight_id, instanceTypes=POOL)["body"]["data"]
+    assert data["status"] == "applicable", data
+    assert f"POOL_TYPE_DROPPED:{POOL[0]}" in data["warnings"]
+    (member,) = data["members"]
+    assert member["estimates"]["instanceType"] == POOL[1]  # the first type left
+
+
+def test_a_pool_with_no_quota_headroom_at_all_is_refused(
+    invoke, hub, runtime_api, clock, offering
+) -> None:
+    offering.free = dict.fromkeys(POOL, 0)
+    p = _passed_preflight(runtime_api, clock)
+    data = _preview_pool(invoke, p.preflight_id, instanceTypes=POOL)["body"]["data"]
+    assert data["status"] == "refused", data
+    assert data["refusal"]["code"] == "QUOTA_EXCEEDED"
+
+
+def test_a_single_type_is_not_checked_for_headroom(
+    invoke, hub, runtime_api, clock, offering
+) -> None:
+    offering.free = {"ml.g6e.xlarge": 0}
+    p = _passed_preflight(runtime_api, clock)
+    assert _preview(invoke, p.preflight_id)["body"]["data"]["status"] == "applicable"

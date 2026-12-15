@@ -22,6 +22,7 @@ from ..models import (
     HubCatalogInstallation,
     PackageCatalogEntryResponse,
     PackageCatalogResponse,
+    license_info_response,
 )
 from ..rbac import MODELS_READ, require_permission
 from .hub_catalog import _prefer_offered
@@ -95,6 +96,9 @@ def list_package_catalog():
                 description=meta.description,
                 capability=str(getattr(meta.capability, "value", meta.capability)),
                 license=str(getattr(meta.license, "value", meta.license)),
+                license_info=license_info_response(
+                    str(getattr(meta.license, "value", meta.license))
+                ),
                 variant=None if variant == "default" else variant,
                 serving=serving,
                 instance_type=(serving or {}).get("instanceType"),

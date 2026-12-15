@@ -39,6 +39,7 @@ import { logger } from '@/utils/logger';
 
 import type {
   BlockPlane,
+  BlockScope,
   BlockVersion,
   CreateBlockInput,
   CreateFieldInput,
@@ -74,6 +75,8 @@ export interface SchemaListOptions {
   search?: string;
   /** Blocks only: `plane=asset,segment`. */
   plane?: readonly string[];
+  /** Blocks only: `scope=collection`. */
+  scope?: readonly string[];
   /** Fields only: `type=string,enum`. */
   type?: readonly string[];
   /** `field` or `-field`; the backend refuses an unknown key with 422. */
@@ -111,6 +114,7 @@ function useV2InfiniteList<T>(
   const status = options?.status && options.status !== 'ALL' ? options.status : undefined;
   const search = options?.search?.trim() || undefined;
   const plane = options?.plane?.length ? [...options.plane].sort().join(',') : undefined;
+  const scope = options?.scope?.length ? [...options.scope].sort().join(',') : undefined;
   const type = options?.type?.length ? [...options.type].sort().join(',') : undefined;
   const sort = options?.sort || undefined;
 
@@ -118,13 +122,14 @@ function useV2InfiniteList<T>(
   // to `unknown`: `useInfiniteListAdapter` reads `data.pages[].data.items`, so an `unknown`
   // here compiles at the call site only by casting the shape away.
   return useInfiniteQuery({
-    queryKey: [...keys.lists(), 'infinite', { pageSize, status, search, plane, type, sort }],
+    queryKey: [...keys.lists(), 'infinite', { pageSize, status, search, plane, scope, type, sort }],
     queryFn: async ({ pageParam }: { pageParam: string | undefined }) => {
       const params = new URLSearchParams({ pageSize: String(pageSize) });
       if (pageParam) params.set('cursor', pageParam);
       if (status) params.set('status', status);
       if (search) params.set('search', search);
       if (plane) params.set('plane', plane);
+      if (scope) params.set('scope', scope);
       if (type) params.set('type', type);
       if (sort) params.set('sort', sort);
       return api.get<ApiListResponse<T>>(`${basePath}?${params.toString()}`);
@@ -310,6 +315,7 @@ export function useUpdateSchemaField() {
 export function useSchemaBlocksInfinite(
   options?: Pick<SchemaListOptions, 'pageSize' | 'status' | 'search' | 'sort'> & {
     plane?: readonly BlockPlane[];
+    scope?: readonly BlockScope[];
   }
 ) {
   return useV2InfiniteList<SchemaBlock>(schemaBlockKeys, BLOCKS_PATH, options);

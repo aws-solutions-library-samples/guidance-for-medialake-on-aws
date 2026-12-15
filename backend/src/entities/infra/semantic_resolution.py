@@ -48,6 +48,7 @@ from dataclasses import replace
 from typing import Any
 
 from aws_lambda_powertools import Logger
+from domain.field_summary import field_summaries_from_row
 from domain.relationship_types import (
     STATUS_DEPRECATED,
     merge_relationship_types,
@@ -138,9 +139,17 @@ def _referenced_relationship_ids(definition: Any) -> set[str]:
     sections = (definition or {}).get("sections")
     for section in sections if isinstance(sections, list) else []:
         profile = section.get("relationshipProfile") if isinstance(section, dict) else None
-        rel_id = profile.get("relationshipType") if isinstance(profile, dict) else None
+        if not isinstance(profile, dict):
+            continue
+        rel_id = profile.get("relationshipType")
         if isinstance(rel_id, str) and rel_id:
             out.add(rel_id)
+        # A `via` profile's rows are the SECOND hop's edges, so its edge fields and its
+        # existence are judged on that type too.
+        via = profile.get("via")
+        via_id = via.get("relationshipType") if isinstance(via, dict) else None
+        if isinstance(via_id, str) and via_id:
+            out.add(via_id)
     return out
 
 
@@ -163,8 +172,22 @@ def _with_edge_fields(
     A failed resolve leaves ``edge_fields=None`` (unknown ⇒ the rule skips), which
     is why each id is resolved independently rather than in one try block: one
     unresolvable relationship type must not silence the rule for the others.
+
+    **Only contracts whose row carries no field summary are resolved**: the
+    publish events now carry the summary and ``_relationship_contracts`` reads it off the
+    row, so this is the projection-miss path for rows written before that. It is never
+    attempted on behalf of the SYSTEM partition — the authorizer refuses a reserved tenant
+    id, so the call is doomed and its 401 reads like a Schema outage (the platform-scope
+    hydration logged one per referenced contract).
     """
     if not referenced:
+        return contracts
+    unresolved = sorted(
+        rel_id
+        for rel_id in referenced
+        if rel_id in contracts and contracts[rel_id].edge_fields is None
+    )
+    if not unresolved or tenant_id == SYSTEM_TENANT_ID:
         return contracts
     try:
         validator = _schema_validator()
@@ -172,7 +195,7 @@ def _with_edge_fields(
         logger.warning("edge-metadata resolver unavailable; edge-field rule skipped", exc_info=True)
         return contracts
 
-    for rel_id in sorted(referenced):
+    for rel_id in unresolved:
         contract = contracts.get(rel_id)
         schema_id = schema_ids.get(rel_id)
         if contract is None or not schema_id:
@@ -296,6 +319,9 @@ def _relationship_contracts(
             # only registry fact that answers it. It was dropped here until then,
             # which meant the pure layer could not see a fact the store held.
             hierarchy=bool(getattr(item, "hierarchy", False)),
+            # Straight off the row when the publish carried a field summary;
+            # `_with_edge_fields` resolves only the contracts whose row has none.
+            edge_fields=_edge_field_names(item),
         )
         if isinstance(item.source_schema_id, str) and item.source_schema_id:
             schema_ids[item.id] = item.source_schema_id
@@ -309,8 +335,17 @@ def _relationship_contracts(
                 target_types=frozenset(item.target_types or ()),
                 deprecated=True,
                 hierarchy=bool(getattr(item, "hierarchy", False)),
+                edge_fields=_edge_field_names(item),
             )
     return contracts, schema_ids
+
+
+def _edge_field_names(item: Any) -> frozenset[str] | None:
+    """A projected contract's edge field names, or ``None`` when its row carries none."""
+    summaries = getattr(item, "edge_fields", None)
+    if summaries is None:
+        return None
+    return frozenset(summary.name for summary in summaries)
 
 
 # ---------------------------------------------------------------------------
@@ -371,9 +406,33 @@ def _field_sets(tenant_id: str, entity_type_id: str) -> dict[str, FieldSet] | No
     ``relationship_catalog_authoritative`` documents. Naming one arbitrary tenant would
     trade a known blind spot for a confident wrong answer. A system-scoped resolve route is
     filed.
+
+    **The row's field summary answers first, in every partition**. The publish events carry the type's field names and declared types and the
+    projection stores them on the ``ENTITYTYPE#`` row, so a seeded type (whose block a
+    tenant-scoped resolve cannot see) and a platform view (resolved on behalf of SYSTEM)
+    both get a field set without a Schema call. The artifact resolve below is the
+    projection-miss path for a row written before the summary existed — tenant partitions
+    only, for the reason above.
     """
     if not entity_type_id:
         return {}
+    try:
+        row = _entity_type_row(tenant_id, entity_type_id)
+    except Exception:
+        logger.warning(
+            "entity-type row read failed; field rules skipped",
+            extra={"entity_type_id": entity_type_id},
+            exc_info=True,
+        )
+        return {}
+    summaries = field_summaries_from_row((row or {}).get("fields"))
+    if summaries is not None:
+        return {
+            entity_type_id: FieldSet(
+                names=frozenset(summary.name for summary in summaries),
+                types={summary.name: summary.type for summary in summaries},
+            )
+        }
     if tenant_id == SYSTEM_TENANT_ID:
         logger.debug(
             "SYSTEM partition resolve skipped; the route is tenant-scoped and SYSTEM is "
@@ -382,7 +441,6 @@ def _field_sets(tenant_id: str, entity_type_id: str) -> dict[str, FieldSet] | No
         )
         return {}
     try:
-        row = _entity_type_row(tenant_id, entity_type_id)
         schema_id = (row or {}).get("source_schema_id")
         if not isinstance(schema_id, str) or not schema_id:
             # An ungoverned type has no schema to resolve — not an error, just
@@ -495,7 +553,36 @@ def build_resolution_inputs(
         relationship_catalog_authoritative=(scope != SCOPE_PLATFORM),
         known_workflow_ids=_known_workflow_ids(tenant_id),
         asset_predicate_fields=_asset_predicate_fields(tenant_id),
+        geo_types=_geo_types(tenant_id),
     )
+
+
+def _geo_types(tenant_id: str) -> frozenset[str] | None:
+    """The entity types (SYSTEM + tenant) whose catalog row declares a ``geo_field``.
+
+    The facts ENTITYVIEW-047 judges a relationship-sourced map against: a type with a
+    geo display role is one whose instances the read plane projects a point for. Two
+    partition reads, the same two the type catalog itself is built from. ``None`` when
+    either read fails — a partial set would accuse a map whose counterparts sit in the
+    partition that could not be read.
+    """
+    types: set[str] = set()
+    for partition in {SYSTEM_TENANT_ID, tenant_id}:
+        try:
+            rows = _entity_repository.list_entity_types(partition)
+        except Exception:  # noqa: BLE001 — an unreadable catalog skips the rule
+            logger.warning(
+                "Entity-type catalog unreadable; map-source rule skipped",
+                extra={"tenant_id": tenant_id, "partition": partition},
+                exc_info=True,
+            )
+            return None
+        types.update(
+            str(row.get("entity_type_id"))
+            for row in rows
+            if row.get("entity_type_id") and row.get("geo_field")
+        )
+    return frozenset(types)
 
 
 def _known_workflow_ids(tenant_id: str) -> frozenset[str] | None:

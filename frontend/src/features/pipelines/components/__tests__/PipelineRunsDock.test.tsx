@@ -95,20 +95,32 @@ describe('PipelineRunsDock', () => {
     });
   });
 
-  it('queries this pipeline server-side, newest first, including test runs', () => {
+  it('queries this pipeline server-side, newest first, without test runs', () => {
+    // Same default as the Executions page: the two used to open with opposite
+    // defaults, so one pipeline showed a different run count in each.
     mockUseExecutionsInfinite.mockReturnValue(listResult([run()]));
     render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} />);
 
     const [listFilters] = mockUseExecutionsInfinite.mock.lastCall!;
     expect(listFilters).toMatchObject({
       pipeline_id: 'p1',
-      include_test: true,
       sort_by: 'start_time',
       sort_order: 'desc',
     });
+    expect(listFilters).not.toHaveProperty('include_test');
     const [facetFilters] = mockUseExecutionFacets.mock.lastCall!;
-    expect(facetFilters).toEqual({ pipeline_id: 'p1', include_test: true });
+    expect(facetFilters).toEqual({ pipeline_id: 'p1' });
     expect(mockUseExecutionWebSocket).toHaveBeenCalledWith('p1');
+  });
+
+  it('lists test runs from the start when the host asks for them', () => {
+    // The editor (where tests are started) and a run view showing a test run.
+    mockUseExecutionsInfinite.mockReturnValue(listResult([run()]));
+    render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} defaultIncludeTest />);
+
+    expect(mockUseExecutionsInfinite.mock.lastCall![0]).toMatchObject({ include_test: true });
+    // Opening that way is not a filter the reader set, so it carries no chip.
+    expect(screen.queryByText(/including test runs/i)).not.toBeInTheDocument();
   });
 
   it('does not fetch or subscribe while closed', () => {
@@ -158,11 +170,20 @@ describe('PipelineRunsDock', () => {
 
   it('excluding test runs is a server scope with a removable chip', async () => {
     mockUseExecutionsInfinite.mockReturnValue(listResult([run()]));
-    render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} />);
+    render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} defaultIncludeTest />);
 
     await userEvent.click(screen.getByRole('switch', { name: /include test runs/i }));
     expect(mockUseExecutionsInfinite.mock.lastCall![0]).not.toHaveProperty('include_test');
     expect(screen.getByText(/excluding test runs/i)).toBeInTheDocument();
+  });
+
+  it('including test runs is a server scope with a removable chip', async () => {
+    mockUseExecutionsInfinite.mockReturnValue(listResult([run()]));
+    render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('switch', { name: /include test runs/i }));
+    expect(mockUseExecutionsInfinite.mock.lastCall![0]).toMatchObject({ include_test: true });
+    expect(screen.getByText(/including test runs/i)).toBeInTheDocument();
   });
 
   it('opens a replay on select', async () => {
@@ -260,13 +281,25 @@ describe('PipelineRunsDock', () => {
     );
   });
 
-  it('opens the Executions page filtered to this pipeline', async () => {
+  it('opens the Executions page filtered to this pipeline, by its lineage', async () => {
+    mockUseExecutionsInfinite.mockReturnValue(
+      listResult([run({ pipelineLineageId: 'template:default-video' })])
+    );
+    render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: /open in executions/i }));
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: '/workflows/executions',
+      search: { pipelines: 'template:default-video' },
+    });
+  });
+
+  it('falls back to the pipeline id while no listed run names a lineage', async () => {
     mockUseExecutionsInfinite.mockReturnValue(listResult([run()]));
     render(<PipelineRunsDock pipelineId="p1" isOpen onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: /open in executions/i }));
     expect(mockNavigate).toHaveBeenCalledWith({
       to: '/workflows/executions',
-      search: { pipelineId: 'p1' },
+      search: { pipelines: 'p1' },
     });
   });
 });

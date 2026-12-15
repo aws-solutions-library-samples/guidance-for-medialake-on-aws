@@ -62,6 +62,8 @@ class CredentialRotated:
     correlation_id: str = ""
     performed_by: str = ""
     occurred_at: datetime | None = None
+    #: Why, when it is not a person's rotation: ``oauth_sign_in`` after a sign-in.
+    reason: str = ""
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="CredentialRotated", init=False)
 

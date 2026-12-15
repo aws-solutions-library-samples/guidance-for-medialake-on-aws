@@ -165,9 +165,21 @@ function relationshipTypes(
   });
 }
 
+/** Every relationship type a definition's sections bind, as unconstrained catalog rows. */
+function boundTypesOf(definition: ViewDefinitionBody): Array<{ id: string }> {
+  const ids = new Set<string>();
+  for (const section of definition.sections ?? []) {
+    const type = section.relationshipProfile?.relationshipType;
+    if (type) ids.add(type);
+    const via = section.relationshipProfile?.via?.relationshipType;
+    if (via) ids.add(via);
+  }
+  return [...ids].map((id) => ({ id }));
+}
+
 interface SectionAnswer {
   /** The full row list. The fixture slices it by the REQUESTED pageSize. */
-  rows: Array<ReturnType<typeof rowDoc>>;
+  rows: Array<ReturnType<typeof rowDoc> & { via?: Record<string, unknown> | null }>;
   /** `meta.summary.total` — the whole section, independent of the page. */
   total?: number;
 }
@@ -237,7 +249,14 @@ function route(options: RouteOptions) {
       );
     }
     if (url === 'entities/relationship-types') {
-      return Promise.resolve(options.relationshipTypes ?? relationshipTypes([]));
+      // By default the catalog PUBLISHES every type the definition binds, with
+      // unconstrained endpoints (direction still falls back to outgoing). A catalog that
+      // was read and lacks a bound type now leaves that section out of the page, so a
+      // fixture that meant "the direction cannot be derived" must not also mean "this
+      // tenant never installed the contract".
+      return Promise.resolve(
+        options.relationshipTypes ?? relationshipTypes(boundTypesOf(options.definition))
+      );
     }
     if (url.includes('/sections/relationships')) {
       if (options.sectionHandler) return options.sectionHandler(url);
@@ -349,6 +368,56 @@ describe('unbound / designed-empty / error are three different states', () => {
     expect(screen.queryByTestId('section-error')).not.toBeInTheDocument();
     // A configured section DID ask — which is what distinguishes this from unbound.
     expect(sectionUrls()).toHaveLength(1);
+  });
+
+  /*
+    The fourth state, and the one that is not drawn at all: the tenant's catalog was read
+    and does not publish the bound type (a platform page binding a package's contract on a
+    tenant that never installed the package). An empty list here would offer a link the
+    Entity Service refuses, so the section is left out — and reads nothing.
+  */
+  it('a section bound to a type the tenant does not publish is left out and reads nothing', async () => {
+    route({
+      definition: body({
+        sections: [{ id: 'details', component: 'metadata-table', label: 'Details' }, castTable()],
+      }),
+      relationshipTypes: relationshipTypes([{ id: 'somethingElse' }]),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(mockGet.mock.calls.map(([url]) => url)).toContain('entities/relationship-types')
+    );
+    await settleEverythingElse();
+    expect(screen.getByTestId('view-section-details')).toBeInTheDocument();
+    expect(screen.queryByTestId('view-section-cast')).not.toBeInTheDocument();
+    expect(sectionUrls()).toEqual([]);
+  });
+
+  it('a failed catalog read keeps the section rather than guessing it away', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url === 'entities/relationship-types') return Promise.reject(new Error('catalog down'));
+      if (url.startsWith('entity-views/resolve')) {
+        return Promise.resolve(envelope(resolved(oneSection(castTable()))));
+      }
+      if (url.endsWith('/context-summary')) {
+        return Promise.resolve(envelope(summaryDoc({ entityType: 'title' })));
+      }
+      if (url.includes('/sections/relationships')) {
+        return Promise.resolve({
+          data: { items: [], pagination: { nextCursor: null, hasMore: false, pageSize: 6 } },
+          meta: { summary: { total: 0 } },
+        });
+      }
+      if (url === 'entities/types') return Promise.resolve(entityTypes([{ id: 'title' }]));
+      return Promise.resolve(
+        envelope({ entityId: ENTITY_ID, entityTypeId: 'title', metadata: {} })
+      );
+    });
+    renderRoute();
+    await awaitRenderer();
+    await waitFor(() => expect(screen.getByTestId('view-section-cast')).toBeInTheDocument());
   });
 
   it('a failed read renders the section error state with a working retry', async () => {
@@ -1343,6 +1412,97 @@ describe('the cards renderer', () => {
   });
 
   /**
+   * A card's summary rows are the LINK's own fields, in the author's order — the
+   * counterpart snapshot carries no metadata, but the edge does. Found live: the shipped
+   * narrative-location page authored scope, period and note on its depiction cards and
+   * none of them rendered. Capped at the card's three rows; a field the edge does not
+   * carry keeps its row as a miss rather than vanishing.
+   */
+  it.each(['cards', 'map-linked-cards'] as const)(
+    "%s shows the section's edge fields as the card's summary rows",
+    async (renderer) => {
+      route({
+        definition: oneSection({
+          ...cards(renderer),
+          relationshipProfile: {
+            relationshipType: CAST_TYPE,
+            renderer,
+            edgeFields: ['creditedAs', 'startDate', 'missing', 'note'],
+          },
+        }),
+        sections: {
+          outgoing: {
+            rows: [
+              rowDoc(1, {
+                metadata: { creditedAs: 'Young Example', startDate: '2014', note: 'dropped' },
+              }),
+            ],
+          },
+        },
+      });
+      renderRoute();
+      await awaitRenderer();
+
+      const rows = await screen.findByTestId('entity-presentation-card-columns');
+      expect(rows).toHaveTextContent('Young Example');
+      expect(rows).toHaveTextContent('2014');
+      // The fourth authored field is past the card's three rows.
+      expect(rows).not.toHaveTextContent('dropped');
+    }
+  );
+
+  it('draws no summary rows when the section authors no edge fields', async () => {
+    route({
+      definition: oneSection(cards('cards')),
+      sections: { outgoing: { rows: [rowDoc(1, { metadata: { creditedAs: 'Unasked' } })] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+    await waitFor(() => expect(screen.getByTestId('relationship-card-rel-1')).toBeInTheDocument());
+    expect(screen.queryByTestId('entity-presentation-card-columns')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unasked')).not.toBeInTheDocument();
+  });
+
+  /*
+    `relationshipProfile.via`: the read carries the second hop, the
+    rows face its far side, and each card names the entity the row was reached through. The
+    section is countless and offers no link CTA — a second hop cannot be linked into.
+  */
+  it('a two-hop section reads the second hop and names what each row came through', async () => {
+    route({
+      definition: oneSection({
+        ...cards('cards'),
+        relationshipProfile: {
+          relationshipType: CAST_TYPE,
+          renderer: 'cards',
+          via: { relationshipType: 'uses-location', direction: 'outgoing' },
+          edgeFields: ['note'],
+        },
+      }),
+      sections: {
+        outgoing: {
+          rows: [
+            {
+              ...rowDoc(1, { metadata: { note: 'front porch' } }),
+              via: { entityId: 'pscn-1', title: 'Sc 12 pt 1', entityTypeId: 'production-scene' },
+            },
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const rows = await screen.findByTestId('entity-presentation-card-columns');
+    expect(rows).toHaveTextContent('VIEW_RENDERER.RELATIONSHIP_VIA');
+    expect(rows).toHaveTextContent('Sc 12 pt 1');
+    expect(rows).toHaveTextContent('front porch');
+    const [url] = sectionUrls();
+    expect(paramsOf(url).get('viaRelationshipType')).toBe('uses-location');
+    expect(paramsOf(url).get('viaDirection')).toBe('outgoing');
+  });
+
+  /**
    * `renderer: 'timeline'` is legal on a relationship-list section per the schema,
    * and the timeline visual is the `timeline` component. The rows still render as a list —
    * never nothing.
@@ -1698,7 +1858,9 @@ describe('hierarchy cards', () => {
       }
       if (url.endsWith('/context-summary')) return contextSummary.promise;
       if (url === 'entities/types') return Promise.resolve(entityTypes([{ id: 'episode' }]));
-      if (url === 'entities/relationship-types') return Promise.resolve(relationshipTypes([]));
+      if (url === 'entities/relationship-types') {
+        return Promise.resolve(relationshipTypes(boundTypesOf(oneSection(hierarchy()))));
+      }
       return Promise.resolve(
         envelope({ entityId: ENTITY_ID, entityTypeId: 'episode', name: 'Pilot', metadata: {} })
       );

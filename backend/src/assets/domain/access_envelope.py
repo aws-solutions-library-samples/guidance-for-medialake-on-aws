@@ -25,12 +25,11 @@ __all__ = ["build_access_envelope"]
 def build_access_envelope(
     *,
     projects: list | None = None,
-    collections: list | None = None,
 ) -> dict:
     """Build the access envelope, keyed as the content-index MAPPING declares it.
 
     Keys matter more than they look. ``access`` in ``contracts/indexes/assets.baseline.json``
-    declares exactly ``space_ids``, ``project_ids``, ``collection_ids``, ``classification``
+    declares exactly ``space_ids``, ``project_ids``, ``classification``
     and ``policy_version``, and every kind's root is ``dynamic: false`` — so any OTHER key written
     inside ``access`` lands in ``_source`` and is never indexed. A plausible-looking
     envelope with the wrong names produces a field that exists on the document,
@@ -48,6 +47,4 @@ def build_access_envelope(
     envelope: dict = {}
     if projects:
         envelope["project_ids"] = list(projects)
-    if collections:
-        envelope["collection_ids"] = list(collections)
     return envelope

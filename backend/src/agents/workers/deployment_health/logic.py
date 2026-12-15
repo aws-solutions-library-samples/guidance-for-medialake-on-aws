@@ -7,7 +7,7 @@ changed; the handler writes each one with an AgentDeploymentChanged
 ``health-changed`` event in the same transaction. A deployment whose health is
 unchanged is not written, so an unchanged fleet emits nothing.
 
-MCP server probes join this worker with the ToolRegistry in phase 3;
+MCP server probes join this worker with the ToolRegistry later;
 ``domain.health.server_health`` already holds their thresholds.
 """
 

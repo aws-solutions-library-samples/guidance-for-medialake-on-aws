@@ -296,3 +296,126 @@ def test_a_tei_preflight_reads_the_config_and_passes() -> None:
     )
     assert r["passed"], r["refusals"]
     assert r["embeddingDim"] == 384
+
+
+# ── companions ──────────────────────────────────────────────────────────────
+
+CN_REPO = "InstantX/FLUX.1-dev-Controlnet-Union"
+CN_SHA = "4f32d6f2b220f8873d49bb8acc073e1df180c994"
+CN_CONFIG = json.dumps({"_class_name": "FluxControlNetModel", "num_mode": 10}).encode()
+CN_OVERRIDE = hv.LicenseOverride(
+    "flux-1-dev-non-commercial-license",
+    "LicenseRef-FLUX-1-dev-Non-Commercial",
+    "d",
+    "r",
+    "m",
+)
+
+
+class TwoRepoHub(FakeHub):
+    """The FLUX.1-schnell snapshot plus a ControlNet repository."""
+
+    def __init__(self, *, cn_class: str = "FluxControlNetModel") -> None:
+        super().__init__()
+        self.cn_config = json.dumps({"_class_name": cn_class, "num_mode": 10}).encode()
+        self.cn_api = {
+            "id": CN_REPO,
+            "sha": CN_SHA,
+            "private": False,
+            "gated": False,
+            "library_name": "diffusers",
+            "cardData": {"license": "other"},
+            "securityRepoStatus": {"scansDone": True, "filesWithIssues": []},
+            "siblings": [
+                {"rfilename": "config.json", "size": len(self.cn_config), "blobId": _blob(self.cn_config)},
+                {
+                    "rfilename": "diffusion_pytorch_model.safetensors",
+                    "size": 6_603_953_920,
+                    "blobId": "e" * 40,
+                    "lfs": {"sha256": "f" * 64, "size": 6_603_953_920},
+                },
+            ],
+        }
+
+    def open(self, url: str):
+        if f"/{CN_REPO}/" in url or url.endswith(f"/api/models/InstantX/FLUX.1-dev-Controlnet-Union/revision/{CN_SHA}?blobs=true&securityStatus=true"):
+            self.urls.append(url)
+            if "/api/models/" in url:
+                return io.BytesIO(json.dumps(self.cn_api).encode())
+            return io.BytesIO(self.cn_config)
+        return super().open(url)
+
+
+def _companion() -> "hp.CompanionSpec":
+    return hp.CompanionSpec(CN_REPO, CN_SHA, "controlnet", license_override=CN_OVERRIDE)
+
+
+def test_vet_only_vets_a_companion_and_adds_its_weights_to_the_fit() -> None:
+    hub = TwoRepoHub()
+    plain = _vet(TwoRepoHub())
+    r = _vet(hub, companions=[_companion()])
+    assert r["passed"], r["refusals"]
+    (c,) = r["companions"]
+    assert (c["repo"], c["revision"], c["mount"]) == (CN_REPO, CN_SHA, "controlnet")
+    assert c["license"] == "LicenseRef-FLUX-1-dev-Non-Commercial"
+    assert sorted(f["file"] for f in c["files"]) == [
+        "config.json",
+        "diffusion_pytorch_model.safetensors",
+    ]
+    assert all("sha256" in f for f in c["files"])
+    assert c["weightBytes"] == 6_603_953_920
+    assert r["weightBytes"] == plain["weightBytes"] + 6_603_953_920
+    assert "companions" not in plain
+    assert [f["file"] for f in r["files"]] == [f["file"] for f in plain["files"]]
+
+
+def test_a_refused_companion_refuses_the_whole_entry() -> None:
+    r = _vet(TwoRepoHub(cn_class="UNet2DConditionModel"), companions=[_companion()])
+    assert not r["passed"]
+    assert any(
+        x["code"] == "REMOTE_CODE" and x["message"].startswith(f"{CN_REPO}: ")
+        for x in r["refusals"]
+    )
+
+
+def test_the_decisions_json_carries_companions_to_the_build() -> None:
+    spec = hp._companion_spec(
+        {
+            "repo": CN_REPO,
+            "revision": CN_SHA,
+            "mount": "controlnet",
+            "spdx": "LicenseRef-FLUX-1-dev-Non-Commercial",
+            "license_override": {
+                "license_name": "n",
+                "decision": "d",
+                "reviewer": "r",
+                "mr": "m",
+            },
+            "scan_review": {"decision": "d", "reviewer": "r", "mr": "m"},
+        }
+    )
+    assert spec.license_override.spdx == "LicenseRef-FLUX-1-dev-Non-Commercial"
+    assert spec.scan_review.reviewer == "r" and spec.mount == "controlnet"
+
+
+def test_a_variant_profile_vets_the_dit_the_entry_names() -> None:
+    """``seedvr-async`` has three DiT files in one repository; ``only_files`` picks one."""
+    sha = "a31b4bb015e3c4c5e0f518cfbe071c808e3929ce"
+    snap = json.loads(
+        (
+            HERE.parents[1]
+            / "extensions/models/hub-snapshots/Comfy-Org"
+            / f"SeedVR2@{sha}.json"
+        ).read_text()
+    )
+
+    def open_url(url: str):
+        assert "/api/models/" in url, "no file is fetched: every selected file is LFS"
+        return io.BytesIO(json.dumps(snap["api"]).encode())
+
+    dit = "diffusion_models/seedvr2_7b_fp16.safetensors"
+    kw = dict(repo="Comfy-Org/SeedVR2", revision=sha, profile="seedvr-async", token=None, open_url=open_url)
+    r = hp.vet_only(**kw, only_files=[dit, "vae/ema_vae_fp16.safetensors"])
+    assert r["passed"] and sorted(f["file"] for f in r["files"]) == [dit, "vae/ema_vae_fp16.safetensors"]
+    refused = hp.vet_only(**kw)
+    assert not refused["passed"] and refused["refusals"][0]["code"] == "FILE_NOT_ALLOWED"

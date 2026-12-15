@@ -13,16 +13,11 @@
  */
 
 import { useCallback, useEffect } from 'react';
-import { api } from '@/shared/api';
+import { api, type ApiListResponse } from '@/shared/api';
+import { fetchCollectionChildren } from '@/features/collections/api';
 import type { Collection } from '@/features/collections/types';
 import { toEntity } from './tree-commands';
 import { useTreeStore, type NodeId } from './tree-store';
-
-/** api.get<T>() resolves to the BODY, so response.data is the envelope below. */
-interface ItemsEnvelope {
-  items: Collection[];
-  nextCursor?: string | null;
-}
 
 const PAGE_SIZE = 100;
 
@@ -36,8 +31,8 @@ export function useTreeRoots(): { isLoading: boolean } {
     let cancelled = false;
     void (async () => {
       try {
-        const response = await api.get<{ data: ItemsEnvelope }>(
-          `collections?rootOnly=true&limit=${PAGE_SIZE}&sortBy=name&sortOrder=asc`
+        const response = await api.get<ApiListResponse<Collection>>(
+          `collections?rootOnly=true&limit=${PAGE_SIZE}&sort=name`
         );
         if (cancelled) return;
         setRoots((response.data.items ?? []).map(toEntity));
@@ -70,14 +65,13 @@ export function useLoadChildren() {
 
       markChildrenLoading(parentId, true);
       try {
-        const cursor =
-          opts.more && node.childCursor ? `&cursor=${encodeURIComponent(node.childCursor)}` : '';
-        const response = await api.get<{ data: ItemsEnvelope }>(
-          `collections/${parentId}/children?limit=${PAGE_SIZE}${cursor}`
-        );
-        const items = response.data.items ?? [];
+        const response = await fetchCollectionChildren(parentId, {
+          limit: PAGE_SIZE,
+          cursor: opts.more && node.childCursor ? node.childCursor : undefined,
+        });
+        const { items, pagination } = response.data;
         mergeChildren(parentId, items.map(toEntity), {
-          cursor: response.data.nextCursor ?? null,
+          cursor: pagination.hasMore ? pagination.nextCursor : null,
         });
       } catch {
         // Mark loaded so the row stops spinning; hasMoreChildren stays true so the
@@ -111,4 +105,56 @@ export function useRevealNode() {
     },
     [loadChildren]
   );
+}
+
+/** Most pages one level is refetched across; a longer level pages on demand. */
+const REFRESH_MAX_PAGES = 10;
+
+/**
+ * Re-read the roots and every branch the user has opened, and reconcile the store.
+ *
+ * The store is not a query cache, so a server-side change (a create elsewhere, a move, a
+ * delete, a realtime hint) only shows when something calls this. It refetches each level
+ * across as many pages as the level had loaded, so the user's place is kept.
+ */
+export function useRefreshTree() {
+  return useCallback(async () => {
+    const reload = async (parentId: NodeId | null) => {
+      const state = useTreeStore.getState();
+      const wanted =
+        parentId === null ? state.roots.length : (state.entities[parentId]?.childIds.length ?? 0);
+      const nodes: Collection[] = [];
+      let cursor: string | undefined;
+      let next: string | null = null;
+      for (let page = 0; page < REFRESH_MAX_PAGES; page += 1) {
+        const response =
+          parentId === null
+            ? await api.get<ApiListResponse<Collection>>(
+                `collections?rootOnly=true&limit=${PAGE_SIZE}&sort=name${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+              )
+            : await fetchCollectionChildren(parentId, { limit: PAGE_SIZE, cursor });
+        const { items, pagination } = response.data;
+        nodes.push(...(items ?? []));
+        next = pagination?.hasMore ? (pagination.nextCursor ?? null) : null;
+        if (!next || nodes.length >= wanted) break;
+        cursor = next;
+      }
+      useTreeStore.getState().reconcileLevel(parentId, nodes.map(toEntity), { cursor: next });
+    };
+
+    try {
+      await reload(null);
+      // Breadth first over what is still loaded after the roots changed.
+      const queue: NodeId[] = [...useTreeStore.getState().roots];
+      while (queue.length > 0) {
+        const id = queue.shift() as NodeId;
+        const node = useTreeStore.getState().entities[id];
+        if (!node || !node.childrenLoaded || node.childIds.length === 0) continue;
+        await reload(id);
+        queue.push(...(useTreeStore.getState().entities[id]?.childIds ?? []));
+      }
+    } catch {
+      // A failed refresh leaves the tree as it was; the next hint tries again.
+    }
+  }, []);
 }

@@ -6,3 +6,5 @@ breaking: false
 notes: |
   Initial release. Serves allowlisted diffusers pipelines imported from the Hugging Face Hub
   (diffusers-async profile): text-to-image and image-to-image on a SageMaker async GPU endpoint.
+  Also serves Wan 2.2 and LTX-2 video pipelines (diffusers-video-async profile): text-to-video and
+  image-to-video, written as an H.264 MP4 (video.diffusers-request.v1 / -result.v1).

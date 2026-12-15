@@ -9,6 +9,10 @@ Subscribes to the tenant-deletion cascade bus and handles TWO detail-types:
    The policy is env-driven (``AUDIT_ERASURE_MODE`` = ``erase`` | ``retain``,
    default ``erase``): audit records are frequently subject to a *retention*
    obligation that can outweigh erasure, so compliance may require KEEPING them.
+   In erase mode the tenant's documents in the OpenSearch ``audit-logs`` and
+   ``activity-logs`` indexes are deleted too (``infra/search_erasure.py``).
+   The tenant's erasure events and acks stay as proof of the wipe, with
+   every personal field blanked (``domain/erasure_records.py``); all other rows go.
    Either way the worker acks so the deletion cascade and its verification can complete.
 
 2. ``TenantDataErased`` — accumulate each domain's ack for the tenant, then run
@@ -22,6 +26,7 @@ EventBridge-only; retry + DLQ on the target (mirrors teams 6.1 / users 5.8). The
 ``default`` tenant is never erased.
 """
 
+import json
 import os
 from typing import Any
 
@@ -29,10 +34,17 @@ import boto3
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain.erasure_records import (
+    KEPT_DETAIL_TYPES,
+    erasure_marker_key,
+    is_kept,
+    scrub_detail,
+)
 from domain.erasure_verification import verify_erasure
 from domain.events import TenantDataErased, TenantErasureVerified
+from infra.search_erasure import erase_tenant_search_documents
 
-from shared_utilities import background_middleware
+from shared_utilities import background_middleware, tenant_erasure
 from shared_utilities.events import publish_event
 
 logger = Logger()
@@ -41,6 +53,8 @@ metrics = Metrics()
 
 AUDIT_TABLE_NAME = os.environ.get("AUDIT_TABLE_NAME", "")
 DEFAULT_TENANT_ID = "default"
+#: Most erasure events a tenant has in the cold copy (a handful per domain).
+_KEPT_ROW_LIMIT = 1000
 
 _dynamodb = boto3.resource("dynamodb")
 
@@ -78,30 +92,109 @@ def _erasure_mode() -> str:
 
 
 def _erase_tenant_audit_records(tenant_id: str) -> int:
-    """Delete all audit DynamoDB rows for a tenant (PK = ``TENANT#{tenant}``).
+    """Wipe the tenant's audit DynamoDB rows, except its erasure events, which stay blanked.
 
     ``PK``/``SK`` uppercase, matching the table's key schema. Lowercase — as this was —
     is not a query that matches nothing; it is a ``ValidationException``, so an erasure
     request raised instead of erasing. Either way the tenant's audit rows survived a
     deletion that reported success, which is the failure mode that matters most in this
     function: this is the code path that discharges a data-deletion obligation.
+
+    A row of a kept type (``KEPT_DETAIL_TYPES``) is proof the wipe happened. It is
+    rewritten with its personal fields removed (``scrub_detail``) instead of deleted.
+    Returns the rows deleted.
     """
     deleted = 0
     pk = f"TENANT#{tenant_id}"
     query_kwargs: dict[str, Any] = {
         "KeyConditionExpression": "PK = :pk",
         "ExpressionAttributeValues": {":pk": pk},
-        "ProjectionExpression": "PK, SK",
+        "ProjectionExpression": "PK, SK, detail_type",
+        "ConsistentRead": True,
     }
     while True:
         resp = _table().query(**query_kwargs)
         for item in resp.get("Items", []):
+            if is_kept(item.get("detail_type", "")):
+                _blank_kept_row({"PK": item["PK"], "SK": item["SK"]})
+                continue
             _table().delete_item(Key={"PK": item["PK"], "SK": item["SK"]})
             deleted += 1
         if "LastEvaluatedKey" not in resp:
             break
         query_kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
     return deleted
+
+
+def _blank_kept_row(key: dict[str, str]) -> None:
+    """Replace a kept row's detail with its scrubbed form."""
+    row = _table().get_item(Key=key, ConsistentRead=True).get("Item")
+    if not row:
+        return
+    _table().update_item(
+        Key=key,
+        UpdateExpression="SET detail = :d",
+        ExpressionAttributeValues={":d": scrub_detail(row.get("detail"))},
+    )
+
+
+def _blank_kept_cold_rows(cold: Any, tenant_id: str) -> None:
+    """The same blanking in the S3 Tables copy (a MERGE on the row key rewrites ``detail``)."""
+    rows = cold.select(
+        columns=("tenant_id", "event_id", "detail"),
+        equals={"tenant_id": tenant_id},
+        limit=_KEPT_ROW_LIMIT,
+    )
+    if rows:
+        cold.merge_batch(
+            [
+                {
+                    "tenant_id": r["tenant_id"],
+                    "event_id": r["event_id"],
+                    "detail": json.dumps(
+                        scrub_detail(json.loads(r.get("detail") or "{}")),
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                }
+                for r in rows
+            ]
+        )
+
+
+def _search_client():
+    from opensearch_client import get_client
+
+    return get_client()
+
+
+def _erase_hot_and_cold(tenant_id: str) -> int:
+    """One erase pass over the DynamoDB rows, the S3 Tables copy and the search indexes.
+
+    Returns the records deleted.
+    """
+    records_deleted = _erase_tenant_audit_records(tenant_id)
+    # The S3 Tables copy, before the ack: a failure raises, EventBridge
+    # retries, and the tenant is not reported erased while rows remain.
+    cold = _cold_store()
+    if cold is not None:
+        cold.delete_where(
+            column="tenant_id", value=tenant_id, keep=("detail_type", KEPT_DETAIL_TYPES)
+        )
+        _blank_kept_cold_rows(cold, tenant_id)
+    # The audit-logs and activity-logs documents: they hold the same names and emails.
+    # A failure raises here for the same reason: no ack while documents remain.
+    records_deleted += erase_tenant_search_documents(_search_client(), tenant_id)
+    return records_deleted
+
+
+def _mark_erasing(tenant_id: str) -> None:
+    """Record that this tenant's erasure has started, before anything is deleted.
+
+    The audit writers refuse every non-erasure event once this row exists. Domains emit
+    events while they erase; without the marker those land after the wipe.
+    """
+    _table().put_item(Item={**erasure_marker_key(tenant_id), "tenant_id": tenant_id})
 
 
 def _record_ack(tenant_id: str, domain: str) -> set[str]:
@@ -121,15 +214,8 @@ def _handle_deletion_requested(tenant_id: str, contract_version: str) -> None:
     mode = _erasure_mode()
     records_deleted = 0
     if mode == "erase":
-        records_deleted = _erase_tenant_audit_records(tenant_id)
-        # The S3 Tables copy, before the ack: a failure raises, EventBridge
-        # retries, and the tenant is not reported erased while rows remain.
-        cold = _cold_store()
-        if cold is not None:
-            cold.delete_where(column="tenant_id", value=tenant_id)
-        # OpenSearch FGAC indices: ISM/tenant-index lifecycle handles doc removal;
-        # a delete_by_query hook is added here when the audit-per-tenant index
-        # policy requires eager deletion. The ack records the applied mode.
+        _mark_erasing(tenant_id)
+        records_deleted = _erase_hot_and_cold(tenant_id)
         logger.info(
             "Erased audit-domain data for deleted tenant",
             extra={"tenant_id": tenant_id, "records_deleted": records_deleted},
@@ -144,13 +230,14 @@ def _handle_deletion_requested(tenant_id: str, contract_version: str) -> None:
         )
         metrics.add_metric(name="TenantAuditRecordsRetained", unit=MetricUnit.Count, value=1)
 
-    publish_event(
+    tenant_erasure.publish_ack(
         TenantDataErased(
             tenant_id=tenant_id,
             action=mode + "d" if mode == "erase" else "retained",
             records_deleted=records_deleted,
             erasure_contract_version=contract_version,
-        )
+        ),
+        publish=publish_event,
     )
 
 
@@ -174,15 +261,21 @@ def _handle_data_erased(tenant_id: str, domain: str, contract_version: str) -> N
         },
     )
     if outcome.verified:
+        if _erasure_mode() == "erase":
+            # Every domain has stopped emitting. The marker already keeps the hot table
+            # clean; this pass catches a cold write that was past its marker check
+            # before the marker existed, and any event still in flight.
+            _erase_hot_and_cold(tenant_id)
         metrics.add_metric(name="TenantErasureVerified", unit=MetricUnit.Count, value=1)
-        publish_event(
+        tenant_erasure.publish_ack(
             TenantErasureVerified(
                 tenant_id=tenant_id,
                 verified=True,
                 acked_domains=outcome.acked_domains,
                 missing_domains=outcome.missing_domains,
                 erasure_contract_version=contract_version,
-            )
+            ),
+            publish=publish_event,
         )
 
 

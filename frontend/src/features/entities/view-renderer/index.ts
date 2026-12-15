@@ -265,6 +265,16 @@ export {
   resetSupportSectionWarnings,
   resolveObjectBinding,
   timelineMarkers,
+  // The map's size preset and the relationship sources.
+  DEFAULT_MAP_SIZE,
+  MAP_SIZE_PRESETS,
+  MAP_TILE_SIZE_CLASS,
+  RELATED_PAGE_SIZE_DEFAULT,
+  RELATED_PAGE_SIZE_MAX,
+  mapSizeOf,
+  relatedPageSizeOf,
+  relatedPointsOf,
+  relationshipTimelineOf,
 } from './support';
 export type {
   DroppedTimelineBinding,
@@ -272,12 +282,32 @@ export type {
   GeoPoint,
   GeoSource,
   HelpTextContent,
+  MapMarker,
   TimeValue,
   TimeValueKind,
   TimelineDropReason,
   TimelineMarker,
   TimelineScale,
 } from './support';
+// Section linking — the page-scoped link bus and the row
+// model the linked sections share.
+export {
+  KNOWN_EDGE_VOCABULARIES,
+  LinkBusProvider,
+  categoryFieldOf,
+  categoryLegendOf,
+  categorySlotOf,
+  edgePeriodOf,
+  edgeValueLabel,
+  isLinkingEnabled,
+  isOutsideBrush,
+  linkKeyOf,
+  sectionLinkKey,
+  useLinkBusActions,
+  useLinkedBrush,
+  useLinkedHover,
+} from './linking';
+export type { CategorySlot, EdgePeriod, LinkBrush } from './linking';
 export {
   ANCHOR_SCROLL_GAP_PX,
   ANCHOR_SCROLL_MARGIN_TOP,
@@ -301,6 +331,7 @@ export {
   isContentRegionEmpty,
   isRailPlacement,
   partitionSections,
+  partitionWithout,
   resolveArrangement,
   shouldRenderJumpBar,
   spanOf,
@@ -367,6 +398,7 @@ export type {
   ViewGroupPlacement,
   ViewHeader,
   ViewHelpText,
+  ViewMapSize,
   ViewPlacement,
   ViewRailPlacement,
   ViewRelationshipProfile,

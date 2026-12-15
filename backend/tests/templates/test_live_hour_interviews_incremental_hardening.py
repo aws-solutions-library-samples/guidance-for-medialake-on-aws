@@ -1,4 +1,4 @@
-"""live-hour-interviews-incremental 1.3.0: failure injection (rollout phase 4).. 1.3.0 is 1.2.0 plus one validation-only variable,
+"""live-hour-interviews-incremental 1.3.0: failure injection. 1.3.0 is 1.2.0 plus one validation-only variable,
 ``live_hour_fault_injection``, wired into the four steps whose node versions host the
 injection points. What is pinned: the variable is declared off by default, every hosting
 step reads it, the hosting node versions declare the setting and the ``faults`` slot,

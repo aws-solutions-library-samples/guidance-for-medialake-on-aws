@@ -20,7 +20,7 @@ import { api, meKeys } from '@/shared/api';
 import type { ApiResponse } from '@/shared/api/types';
 import { logger } from '@/utils/logger';
 import { assetQueryKeys, readAssetRev } from '@/features/assets/api';
-import { collectionQueryKeys } from '@/features/collections/api';
+import { collectionKeys } from '@/features/collections/api';
 import { entityKeys } from '@/features/entities/api';
 import { useTenantContext } from '@/features/tenants/hooks/useTenantContext';
 import type { MeSettings, OnboardingSampleData } from '@/features/me/types/me.types';
@@ -104,11 +104,11 @@ export interface LoadSampleDataInput {
  * so removal still cleans up; the error is rethrown for the UI to report.
  */
 /**
- * The platform upload bucket's storage root. Sample records have no bytes, but every
+ * The platform intake bucket's storage root. Sample records have no bytes, but every
  * Location names a root and a key, and this root admits the tenant's own keys
  * (`{area}/{tenantId}/…`), so the records sit under `samples/{tenantId}/…`.
  */
-const SAMPLE_ROOT_ID = 'managed:media-assets';
+const SAMPLE_ROOT_ID = 'managed:uploads';
 
 async function loadSampleData(
   input: LoadSampleDataInput,
@@ -122,12 +122,12 @@ async function loadSampleData(
     entityIds: [],
   };
   try {
-    const collection = await api.post<ApiResponse<{ collectionId: string }>>('collections', {
+    const collection = await api.post<ApiResponse<{ id: string }>>('collections', {
       name: input.collectionName,
       description: input.collectionDescription,
-      collectionTypeId: 'default',
+      typeId: 'default',
     });
-    const collectionId = collection.data.collectionId;
+    const collectionId = collection.data.id;
     created.collectionIds.push(collectionId);
 
     for (const spec of SAMPLE_ASSETS) {
@@ -147,7 +147,9 @@ async function loadSampleData(
       const assetId = assetIdOf(res.data);
       if (!assetId) throw new Error(`sample asset ${spec.slug}: no assetId in response`);
       created.assetIds.push(assetId);
-      await api.post(`collections/${collectionId}/items`, { ref: { kind: 'asset', assetId } });
+      await api.post(`collections/${collectionId}/items`, {
+        items: [{ kind: 'asset', assetId }],
+      });
     }
 
     for (const spec of SAMPLE_ENTITIES) {
@@ -207,7 +209,7 @@ function useInvalidateSampleLists() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: assetQueryKeys.all });
-    void queryClient.invalidateQueries({ queryKey: collectionQueryKeys.all });
+    void queryClient.invalidateQueries({ queryKey: collectionKeys.all });
     void queryClient.invalidateQueries({ queryKey: entityKeys.all });
   };
 }

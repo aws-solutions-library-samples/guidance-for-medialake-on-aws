@@ -17,7 +17,7 @@
  * - download        → useDownloads (POST /downloads): the viewer copy, presigned and
  *                     started by the browser; greyed out without assets:download
  * - share           → useCreateShareLink → clipboard + toast
- * - addToCollection → AddToCollectionDialog (useBulkAddItemsToCollection; assets and segments)
+ * - addToCollection → AddToCollectionDialog (useAddItems; assets and segments)
  * - addToBin        → useAssetBinActions().addItem(cardDataToBinItem)
  * - delete          → DeleteConfirmationModal + useDeleteAsset (POST /assets/{id}/trash)
  * - requestBulkDelete → DeleteConfirmationModal + useBulkDeleteAssets (POST /assets/bulk/trash)
@@ -50,7 +50,7 @@ import { toast } from '@/shared/toast';
 import { useI18n } from '@/i18n';
 import { logger } from '@/utils/logger';
 import { AddToCollectionDialog } from './AddToCollectionDialog';
-import type { CollectionItemInput } from '@/features/collections/api';
+import type { Ref } from '@/shared/types/ref';
 import {
   ACTIONS_BY_CONTEXT,
   ACTION_ICONS,
@@ -140,24 +140,18 @@ export function segmentDeepLink(segment: SegmentCardRef, origin: string): string
 }
 
 /**
- * Resolve the segment targets this build can honour: the bin (phase 6), collections
- * (phase 7) and share links (phase 10) all take a segment ref.
+ * Resolve the segment targets this build can honour: the bin, collections
+ * and share links all take a segment ref.
  */
 function useSegmentTargets(
-  openCollectionDialog: (items: CollectionItemInput[]) => void,
+  openCollectionDialog: (items: Ref[]) => void,
   shareSegment: (segment: SegmentCardRef) => Promise<void>
 ): SegmentTargets {
   const { addItem } = useAssetBinActions();
   return useMemo(
     () => ({
       bin: (segment, data) => addItem(segmentToBinItem(segment, data)),
-      collection: (segment) =>
-        openCollectionDialog([
-          {
-            ref: segment.ref,
-            ...(segment.provenance.length ? { provenance: segment.provenance } : {}),
-          },
-        ]),
+      collection: (segment) => openCollectionDialog([segment.ref]),
       share: (segment) => void shareSegment(segment),
     }),
     [addItem, openCollectionDialog, shareSegment]
@@ -198,7 +192,7 @@ export function useAssetCardActions(
    * silently redirecting it to the asset.
    */
   // Dialog state — hosted here, rendered once per grid via `dialogs`.
-  const [collectionTargets, setCollectionTargets] = useState<CollectionItemInput[] | null>(null);
+  const [collectionTargets, setCollectionTargets] = useState<Ref[] | null>(null);
   /** Share a segment: the link records the segment as its subject; the copied URL opens it. */
   const shareSegment = useCallback(
     async (segment: SegmentCardRef) => {
@@ -367,7 +361,7 @@ export function useAssetCardActions(
               ...base,
               labelKey: ACTION_LABEL_KEYS.addToCollection,
               onAction: (d: AssetCardData) =>
-                setCollectionTargets([{ ref: { kind: 'asset', assetId: d.id } }]),
+                setCollectionTargets([{ kind: 'asset', assetId: d.id }]),
             };
           case 'download':
             return {

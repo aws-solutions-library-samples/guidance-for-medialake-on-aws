@@ -37,6 +37,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
+  EV_CATEGORY_COUNT,
   deriveTokens,
   deriveFieldPanelTokens,
   FIELD_BOX_EDGE_MIN,
@@ -672,6 +673,16 @@ const FEATURE_TOKEN_ROWS: readonly FeatureTokenRow[] = [
     min: AA_TEXT,
     why: 'text: the muted tier at micro-1 (notes, provenance, rtag, legend labels) and micro-2 (table th, group headers, filter-bar labels). Exists because --color-text-tertiary, which the DESIGN Colors table maps the muted #8a8fa3 to, fails 4.5:1 over the surface tier in 16 of 28 theme × mode combos',
   },
+  // The categorical ramp: a map pin's outer category ring
+  // and a timeline bar's border both sit ON the marker ground, so each step carries the
+  // same non-text obligation as the pin ring — and against the same unclamped ground.
+  ...Array.from({ length: EV_CATEGORY_COUNT }, (_, index) => ({
+    name: `category ramp step ${index + 1} vs the marker ground`,
+    token: `--ev-cat-${index + 1}`,
+    against: 'markerGround' as const,
+    min: NON_TEXT_MIN,
+    why: 'non-text: a pin category ring / a timeline bar border; the category LABEL is always text-text beside it, so colour is never the only cue',
+  })),
 ];
 
 /** Every `--ev-*` var `deriveFeatureTokens` is contracted to emit. */
@@ -686,6 +697,11 @@ const EV_TOKENS = [
   '--ev-accent-positive',
   '--ev-accent-positive-bg',
   '--ev-micro-muted',
+  '--ev-cat-1',
+  '--ev-cat-2',
+  '--ev-cat-3',
+  '--ev-cat-4',
+  '--ev-cat-5',
 ] as const;
 
 describe('Entity-view feature tokens (--ev-*) meet their role obligation', () => {
@@ -714,7 +730,7 @@ describe('Entity-view feature tokens (--ev-*) meet their role obligation', () =>
   });
 
   it.each(themeModeEffects)(
-    '%s / %s (reduceEffects=%s): all ten --ev-* vars are emitted',
+    '%s / %s (reduceEffects=%s): every contracted --ev-* var is emitted',
     (themeName, mode, reduceEffects) => {
       const { css } = surfaceTiers(themeName, mode, reduceEffects);
       for (const token of EV_TOKENS) {

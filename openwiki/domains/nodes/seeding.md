@@ -69,8 +69,9 @@ excluded from version control, and deleted when their YAML source is gone.
 
 ### Delivery to the seeder
 
-- The stack uploads `extensions/nodes/` to the nodes content bucket under `nodes/`, and
-  `extensions/blocks/` under `blocks/`, pruning objects that are absent from the source. The
+- The stack uploads `extensions/nodes/` to the `artifacts` bucket under `nodes-content/nodes/`, and
+  `extensions/blocks/` under `nodes-content/blocks/`, pruning objects that are absent from the source.
+  Each prune stays under `nodes-content/`, and the deployment role is granted that prefix only. The
   node upload excludes `node_modules`, bytecode and build caches. The block upload has no
   exclusions.
 - The seeder reads the bucket named by `NODES_CONTENT_BUCKET`, downloads both prefixes to its

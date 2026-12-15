@@ -103,7 +103,7 @@ def _registry_by_alias() -> dict[str, dict[str, str]]:
 
 @pytest.fixture(scope="module")
 def seeded() -> tuple[tuple[str, str, str, str], ...]:
-    """The seed's ``(family, alias, modality, representation)`` rows.
+    """The seed's ``(channel_id, alias, modality, representation)`` rows.
 
     This one IS a pure literal, so it is read as a value rather than picked apart.
     """
@@ -128,12 +128,14 @@ class TestEverySeededChannelPointsAtARealIndex:
             f"known aliases are {sorted(registry)}"
         )
 
-    def test_there_is_one_channel_per_marengo_family(self, seeded) -> None:
-        """Three, and the reason is in the seed's own docstring: Marengo returns three
-        families per video into three indexes. Two would make "semantic search" mean
-        "whatever two thirds of it happens to cover"."""
-        families = [family for family, _, _, _ in seeded]
-        assert families == ["visual", "audio", "text"], families
+    def test_every_media_kind_has_a_semantic_channel(self, seeded) -> None:
+        """Video, image and audio each need a lane. Without the image and audio ones,
+        semantic search could only ever return videos."""
+        assert {modality for _, _, modality, _ in seeded} == {"video", "image", "audio"}
+
+    def test_channel_ids_are_unique(self, seeded) -> None:
+        ids = [channel_id for channel_id, _, _, _ in seeded]
+        assert len(ids) == len(set(ids)), ids
 
 
 class TestTheRestatedTaxonomyMatchesTheRegistry:
@@ -158,14 +160,13 @@ class TestTheRestatedTaxonomyMatchesTheRegistry:
             f"seeded representation != registry representation (seed, registry): {drift}"
         )
 
-    def test_the_family_name_is_the_representation(self, seeded) -> None:
-        """``channel_id`` is built as ``video-{family}``, so the family is what an operator
-        reads in a search plan. It matching the representation is what makes ``video-text``
-        legible as "the text vectors of a video" rather than as an arbitrary third lane."""
+    def test_the_channel_id_names_the_source_and_representation(self, seeded) -> None:
+        """An operator reads the channel id in a search plan, so it must say what the lane
+        searches: ``video-text`` is the text vectors of a video."""
         mismatched = [
-            (family, representation)
-            for family, _, _, representation in seeded
-            if family != representation
+            channel_id
+            for channel_id, _, modality, representation in seeded
+            if channel_id != f"{modality}-{representation}"
         ]
         assert not mismatched, mismatched
 

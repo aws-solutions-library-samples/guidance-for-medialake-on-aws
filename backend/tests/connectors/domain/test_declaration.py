@@ -142,6 +142,8 @@ class TestReadingADeclaration:
             "create_derived_asset_sources",
             "publish_events",
             "source_preview",
+            "cleanup",
+            "stats",
         } == CAPABILITIES
 
     def test_creating_derived_asset_sources_is_a_declarable_capability(self) -> None:
@@ -382,6 +384,27 @@ class TestTheCatalogShape:
         assert wire["configSchema"]["required"] == ["integration"]
         assert wire["sourceConfigSchema"]["properties"]["windowSeconds"]["minimum"] == 10
 
+    def test_a_copying_type_names_its_target_settings(self) -> None:
+        template = {
+            **_TEMPLATE,
+            "parameters": [
+                *_TEMPLATE["parameters"],
+                {"name": "toConnector", "type": "text", "label": "To", "required": True},
+                {"name": "toPath", "type": "text", "label": "Path", "required": True},
+            ],
+            "immutable_parameters": ["toConnector", "toPath"],
+            "copy_target": {"connector": "toConnector", "prefix": "toPath"},
+        }
+        wire = declaration_of(template, strict=True).as_wire()
+        assert wire["copyTarget"] == {
+            "connector": "toConnector",
+            "prefix": "toPath",
+            "targetTypes": ["s3"],
+        }
+
+    def test_a_type_that_copies_nothing_has_no_copy_target(self) -> None:
+        assert "copyTarget" not in declaration_of(_TEMPLATE, strict=True).as_wire()
+
     def test_an_undeclared_type_sends_no_schema(self) -> None:
         wire = declaration_of({"name": "old"}).as_wire()
         assert wire == {
@@ -483,3 +506,55 @@ class TestIntegrationChecks:
     def test_it_needs_parameters(self) -> None:
         with pytest.raises(DeclarationError, match="need parameters"):
             declaration_of({"integration_checks": []}, strict=True)
+
+
+class TestPublishedEvents:
+    """``published_events``: the detail types a worker may put on the platform bus."""
+
+    @staticmethod
+    def _template(**extra):
+        return {
+            "parameters": [],
+            "capabilities": ["publish_events"],
+            **extra,
+        }
+
+    def test_a_version_may_declare_its_events(self) -> None:
+        declared = declaration_of(
+            self._template(published_events=["TamsSourceIdle", "TamsFlowCreated"]), strict=True
+        )
+        assert declared.published_events == ("TamsSourceIdle", "TamsFlowCreated")
+
+    def test_a_version_that_declares_none_has_none(self) -> None:
+        assert declaration_of(self._template(), strict=True).published_events == ()
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            [],
+            "TamsSourceIdle",
+            ["TamsSourceIdle", "TamsSourceIdle"],
+            ["AssetCreated"],  # another domain's event
+            ["NoSuchEvent"],
+            [7],
+        ],
+    )
+    def test_anything_else_is_refused(self, bad) -> None:
+        with pytest.raises(DeclarationError):
+            declaration_of(self._template(published_events=bad), strict=True)
+        assert declaration_of(self._template(published_events=bad)).declared is False
+
+    def test_it_needs_the_capability(self) -> None:
+        with pytest.raises(DeclarationError, match="publish_events"):
+            declaration_of(
+                {"parameters": [], "capabilities": [], "published_events": ["TamsSourceIdle"]},
+                strict=True,
+            )
+
+    def test_the_declared_list_is_what_the_role_gets(self) -> None:
+        from connectors.domain.published_events import published_detail_types
+
+        assert published_detail_types("tams", ("TamsSourceIdle",)) == ("TamsSourceIdle",)
+        # No declaration: the type's table, as before the template carried the list.
+        assert "TamsFlowSegmentsAdded" in published_detail_types("tams")
+        assert published_detail_types("other") == ()

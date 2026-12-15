@@ -1,8 +1,7 @@
 """Integration tests for Config service — DynamoDB key leakage prevention.
 
 Tests the full ``strip_dynamo_keys`` → ``Model.model_validate()`` → response
-model chain for all Config domain entities (Satellite, Registration, Settings,
-CollectionType). Config is a Simple_Domain under the snake_case backend
+model chain for all Config domain entities (Satellite, Registration, Settings). Config is a Simple_Domain under the snake_case backend
 refactor so hydration happens via ``model_validate()`` directly — no
 ``from_dynamo_item()`` classmethod is required.
 
@@ -23,18 +22,17 @@ for _mod in list(sys.modules):
         del sys.modules[_mod]
 
 from api.models import (  # noqa: E402
-    CollectionTypeResponse,
     RegistrationResponse,
     SatelliteResponse,
     SystemSettingsResponse,
 )
-from domain.models import CollectionType, SystemSettings  # noqa: E402
+from domain.models import SystemSettings  # noqa: E402
 from domain.satellite_models import CrossAccountRegistration, SatelliteRecord  # noqa: E402
 
 from shared_utilities.dynamo_utils import _DYNAMO_INTERNAL_KEYS, strip_dynamo_keys  # noqa: E402
 
 # tenant_id is a legitimate business field on Config models (satellite,
-# registration, collection type); entity_type is the snake_case STD
+# registration); entity_type is the snake_case STD
 # discriminator column added by the repository and must be stripped.
 _CONFIG_EXTRA_KEYS = frozenset({"entity_type"})
 _ALL_INTERNAL_KEYS = _DYNAMO_INTERNAL_KEYS
@@ -92,30 +90,11 @@ def _raw_settings_item() -> dict:
         "entity_type": "SYSTEM_SETTINGS",
         "tenant_id": "default",
         "buckets": {
-            "media_assets": "mlake-media",
             "thumbnails": "mlake-thumbs",
             "processing": "mlake-proc",
         },
         "feature_flags": {"semantic_search": True, "api_keys": False},
         "default_tenant_id": "default",
-    }
-
-
-def _raw_collection_type_item() -> dict:
-    return {
-        "PK": "TENANT#default#SYSTEM",
-        "SK": "COLLTYPE#ct-general",
-        "entity_type": "COLLECTION_TYPE",
-        "tenant_id": "default",
-        "id": "ct-general",
-        "name": "General",
-        "description": "General purpose",
-        "color": "#6B7280",
-        "icon": "Folder",
-        "is_system": True,
-        "is_active": True,
-        "created_at": "2024-01-01T00:00:00Z",
-        "updated_at": "2024-01-01T00:00:00Z",
     }
 
 
@@ -157,17 +136,3 @@ class TestSettingsNoDynamoLeakage:
 
         for key in _ALL_INTERNAL_KEYS:
             assert key not in output, f"Internal key '{key}' leaked into settings response"
-
-
-class TestCollectionTypeNoDynamoLeakage:
-    def test_full_chain_no_leakage(self):
-        raw = _raw_collection_type_item()
-        cleaned = strip_dynamo_keys(raw, extra_keys=_CONFIG_EXTRA_KEYS)
-        domain = CollectionType.model_validate(cleaned)
-        response = CollectionTypeResponse.from_domain(domain)
-        output = response.model_dump(mode="json", by_alias=True)
-
-        for key in _ALL_INTERNAL_KEYS:
-            assert key not in output, f"Internal key '{key}' leaked into collection type response"
-
-        assert output["id"] == "ct-general"
